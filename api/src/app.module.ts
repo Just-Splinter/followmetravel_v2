@@ -35,6 +35,10 @@ import { SeoController } from "./seo/seo.controller";
 import { SeoService } from "./seo/seo.service";
 import { IntegrationsController } from "./secrets/integrations.controller";
 import { SecretsService } from "./secrets/secrets.service";
+import { MetaGraphClient } from "./social/meta.graph";
+import { SocialController } from "./social/social.controller";
+import { SocialPublisher } from "./social/social.publisher";
+import { SocialService } from "./social/social.service";
 import { StorageController } from "./storage/storage.controller";
 import { StorageService } from "./storage/storage.service";
 
@@ -73,6 +77,7 @@ class HealthController {
     AiController,
     IntegrationsController,
     SeoController,
+    SocialController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -96,6 +101,9 @@ class HealthController {
     AiService,
     SeoService,
     SeoAgentService,
+    MetaGraphClient,
+    SocialService,
+    SocialPublisher,
   ],
 })
 export class AppModule implements NestModule {

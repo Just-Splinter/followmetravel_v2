@@ -57,6 +57,7 @@ const FollowupsPage      = lazy(() => import("../pages/ops/FollowupsPage.jsx"));
 const TeamPage           = lazy(() => import("../pages/ops/TeamPage.jsx"));
 const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
 const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
+const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
 
 const EXCLUDED_ROUTES = [
   "/dashboard",
@@ -277,6 +278,17 @@ export default function Starter() {
               <Route path="equipe" element={<RoleRoute roles={["admin"]}><TeamPage /></RoleRoute>} />
               <Route path="journal" element={<RoleRoute roles={["admin"]}><AuditPage /></RoleRoute>} />
               <Route path="seo" element={<RoleRoute roles={["admin", "agent"]}><SeoPage /></RoleRoute>} />
+              {/* Réseaux : images et pages du catalogue (TravelDataProvider) pour l'éditeur de post. */}
+              <Route
+                path="reseaux"
+                element={
+                  <RoleRoute roles={["admin", "agent"]}>
+                    <TravelDataProvider>
+                      <SocialPage />
+                    </TravelDataProvider>
+                  </RoleRoute>
+                }
+              />
               <Route
                 path="reservations"
                 element={

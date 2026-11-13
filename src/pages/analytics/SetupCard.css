@@ -1,0 +1,23 @@
+/* Tableau de bord → « Mise en route » (admin). Tokens --adm-* (admin-theme.css). */
+.su-root { display: flex; flex-direction: column; gap: 10px; }
+.su-head { display: flex; align-items: baseline; gap: 6px 12px; flex-wrap: wrap; }
+.su-count { font-size: 12.5px; color: var(--adm-muted); }
+.su-list {
+  list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  border: 1px solid var(--adm-line); border-radius: var(--adm-radius-lg); background: var(--adm-surface); overflow: hidden;
+}
+.su-list li { min-width: 0; border-top: 1px solid var(--adm-line-soft); margin-top: -1px; }
+.su-item { display: flex; align-items: center; gap: 12px; padding: 12px 16px; min-width: 0; color: var(--adm-ink); text-decoration: none; }
+.su-item:hover { background: var(--adm-surface-2); color: var(--adm-ink); }
+.su-item:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: -2px; }
+.su-dot { width: 8px; height: 8px; border-radius: 999px; flex-shrink: 0; background: var(--adm-warning); }
+.su-dot.warn { background: var(--adm-danger); }
+.su-dot.info { background: var(--adm-info); }
+.su-text { display: flex; flex-direction: column; gap: 2px; line-height: 1.3; flex: 1 1 auto; min-width: 0; }
+.su-text b { font-size: 13.5px; font-weight: 600; }
+.su-text span { font-size: 12.5px; color: var(--adm-muted); overflow-wrap: anywhere; }
+.su-tone { flex-shrink: 0; height: 20px; padding: 0 8px; border-radius: 999px; font-size: 11.5px; font-weight: 500; display: inline-flex; align-items: center; }
+.su-tone.todo { color: var(--adm-warning-fg); background: var(--adm-warning-bg); }
+.su-tone.warn { color: var(--adm-danger-fg); background: var(--adm-danger-bg); }
+.su-tone.info { color: var(--adm-info-fg); background: var(--adm-info-bg); }
+@media (max-width: 420px) { .su-tone { display: none; } }

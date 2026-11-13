@@ -16,6 +16,7 @@ import {
 import "../styles/Analyticsdashboard.css";
 import BusinessOverview from "./analytics/BusinessOverview";
 import TodayTodo from "./analytics/TodayTodo";
+import SetupCard from "./analytics/SetupCard";
 import { ADM, GRID } from "../styles/adminTokens";
 
 // ─── Design Tokens ──────────────────────────────────────────────────────────
@@ -2236,6 +2237,7 @@ export default function AnalyticsDashboard() {
         {section === "business" && !activeSession && (
           <>
             <TodayTodo reloadKey={reloadKey} />
+            <SetupCard reloadKey={reloadKey} />
             <BusinessOverview days={range.days} reloadKey={reloadKey} />
           </>
         )}

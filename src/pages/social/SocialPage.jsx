@@ -1,0 +1,234 @@
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { X } from "lucide-react";
+import { Page } from "../../components/ops/OpsUI";
+import { useAuth } from "../../context/AuthContext";
+import { isAdmin as isAdminUser } from "../../services/roles";
+import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listSocialAccounts, listSocialPosts } from "../../services/social";
+import { casaDayKey, addDays, normalizeAccounts, normalizePosts, normalizeSettings, normalizeStats } from "../../services/socialFormat";
+import { socialSetupSteps } from "../../services/socialSetup";
+import SocialSetup from "./SocialSetup";
+import SocialPostsTab from "./SocialPostsTab";
+import SocialPostEditor from "./SocialPostEditor";
+import SocialConnectionsTab from "./SocialConnectionsTab";
+import SocialPlanTab from "./SocialPlanTab";
+import SocialStatsTab from "./SocialStatsTab";
+import "./social.css";
+
+const TABS = [
+  { key: "posts", label: "Posts", Comp: SocialPostsTab },
+  { key: "connexions", label: "Connexions", Comp: SocialConnectionsTab },
+  { key: "plan", label: "Plan", Comp: SocialPlanTab },
+  { key: "mesure", label: "Mesure", Comp: SocialStatsTab },
+];
+
+const COPIED_KEY = "fmt-social-redirect-copied";
+const readFlag = (k) => {
+  try {
+    return localStorage.getItem(k) === "1";
+  } catch {
+    return false;
+  }
+};
+const writeFlag = (k, v) => {
+  try {
+    if (v) localStorage.setItem(k, "1");
+    else localStorage.removeItem(k);
+  } catch {
+    /* stockage indisponible : simple confort */
+  }
+};
+
+/** Réglages, comptes, posts et statistiques (année écoulée), lus ensemble. */
+function useSocialData() {
+  const [reloadKey, setReloadKey] = useState(0);
+  const [data, setData] = useState({ status: "loading" });
+  const reload = useCallback(() => setReloadKey((n) => n + 1), []);
+
+  useEffect(() => {
+    let alive = true;
+    const today = casaDayKey(new Date());
+    Promise.allSettled([
+      getSocialSettings(),
+      listSocialAccounts(),
+      listSocialPosts(),
+      getSocialStats({ from: addDays(today, -365), to: addDays(today, 1) }),
+    ]).then(([s, a, p, st]) => {
+      if (!alive) return;
+      const missing = [s, a, p].filter((r) => r.status === "rejected" && isUnavailable(r.reason)).length;
+      if (missing === 3 || (p.status === "rejected" && isUnavailable(p.reason))) {
+        setData({ status: "unavailable", available: false, settings: null, accounts: [], posts: [], stats: null });
+        return;
+      }
+      const hardError = [a, p].find((r) => r.status === "rejected")?.reason;
+      setData({
+        status: hardError ? "error" : "ready",
+        available: true,
+        error: hardError || null,
+        settings: s.status === "fulfilled" ? normalizeSettings(s.value) : null,
+        settingsForbidden: s.status === "rejected" && isForbidden(s.reason),
+        settingsError: s.status === "rejected" && !isForbidden(s.reason) ? s.reason : null,
+        accounts: a.status === "fulfilled" ? normalizeAccounts(a.value) : [],
+        posts: p.status === "fulfilled" ? normalizePosts(p.value) : [],
+        stats: st.status === "fulfilled" ? normalizeStats(st.value) : null,
+      });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [reloadKey]);
+
+  return { ...data, reload };
+}
+
+/**
+ * Dashboard → Réseaux (admin + conseiller) : posts à publier sur Facebook,
+ * Instagram et les autres réseaux (mode manuel), connexions, plan de
+ * publication et mesure. Onglet dans l'URL (?tab=connexions), éditeur
+ * ouvert par ?new=1 (bouton « Nouveau post » de la barre du haut).
+ */
+export default function SocialPage() {
+  const { user } = useAuth() || {};
+  const isAdmin = isAdminUser(user);
+  const [params, setParams] = useSearchParams();
+  const tab = TABS.find((t) => t.key === params.get("tab")) || TABS[0];
+  const data = useSocialData();
+  const [editor, setEditor] = useState(null); // { post, duplicate } | { post: null }
+  const [anchor, setAnchor] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const [redirectCopied, setRedirectCopiedState] = useState(() => readFlag(COPIED_KEY));
+  const setRedirectCopied = useCallback((v) => {
+    writeFlag(COPIED_KEY, v);
+    setRedirectCopiedState(v);
+  }, []);
+
+  const select = useCallback(
+    (key) =>
+      setParams((p) => {
+        if (key === TABS[0].key) p.delete("tab");
+        else p.set("tab", key);
+        p.delete("meta");
+        return p;
+      }, { replace: true }),
+    [setParams]
+  );
+
+  // « Nouveau post » de la barre du haut : ?new=1 ouvre l'éditeur puis disparaît de l'URL.
+  useEffect(() => {
+    if (params.get("new") !== "1") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lien entrant, appliqué une fois puis retiré de l'URL
+    setEditor({ post: null });
+    setParams((p) => {
+      p.delete("new");
+      return p;
+    }, { replace: true });
+  }, [params, setParams]);
+
+  // Défilement vers la section demandée par la liste de mise en route.
+  useEffect(() => {
+    if (!anchor) return;
+    let tries = 0;
+    let raf;
+    const go = () => {
+      const el = document.getElementById(anchor);
+      if (el) {
+        el.scrollIntoView({ behavior: "smooth", block: "start" });
+        el.classList.add("soc-flash");
+        setTimeout(() => el.classList.remove("soc-flash"), 1600);
+        setAnchor(null);
+      } else if (tries++ < 30) raf = requestAnimationFrame(go);
+      else setAnchor(null);
+    };
+    raf = requestAnimationFrame(go);
+    return () => cancelAnimationFrame(raf);
+  }, [anchor, tab.key]);
+
+  const steps = useMemo(
+    () =>
+      data.status === "loading"
+        ? []
+        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied }),
+    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, redirectCopied]
+  );
+
+  const goStep = (step) => {
+    const { tab: t, anchor: a } = step.action;
+    if (a === "new") {
+      select("posts");
+      setEditor({ post: null });
+      return;
+    }
+    select(t);
+    if (a) setAnchor(a);
+  };
+
+  const onKeyDown = (e) => {
+    const i = TABS.indexOf(tab);
+    const next = e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length] : e.key === "ArrowLeft" ? TABS[(i + TABS.length - 1) % TABS.length] : null;
+    if (!next) return;
+    e.preventDefault();
+    select(next.key);
+    document.getElementById(`soc-tab-${next.key}`)?.focus();
+  };
+  const Comp = tab.Comp;
+
+  return (
+    <Page
+      title="Réseaux"
+      subtitle="Posts Facebook, Instagram et autres réseaux : préparation, validation par un administrateur, publication programmée et mesure des visites et demandes qu'ils apportent."
+    >
+      {data.status !== "loading" && <SocialSetup steps={steps} accounts={data.accounts} available={data.available !== false} onGo={goStep} />}
+
+      <div className="res-tabs soc-tabs" role="tablist" aria-label="Sections Réseaux" onKeyDown={onKeyDown}>
+        {TABS.map((t) => (
+          <button
+            key={t.key}
+            id={`soc-tab-${t.key}`}
+            type="button"
+            role="tab"
+            aria-selected={t.key === tab.key}
+            aria-controls="soc-panel"
+            tabIndex={t.key === tab.key ? 0 : -1}
+            className={`res-tab ${t.key === tab.key ? "active" : ""}`}
+            onClick={() => select(t.key)}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+      {notice && (
+        <div className="ops-alert ok" role="status">
+          <div style={{ flex: 1 }}>{notice}</div>
+          <button type="button" className="ops-icon-btn" style={{ width: 24, height: 24 }} onClick={() => setNotice(null)} aria-label="Fermer"><X size={14} /></button>
+        </div>
+      )}
+      <div id="soc-panel" role="tabpanel" aria-labelledby={`soc-tab-${tab.key}`} className="soc-panel">
+        <Comp
+          key={tab.key}
+          data={data}
+          isAdmin={isAdmin}
+          userId={user?.$id || null}
+          onOpenPost={(post, opts) => setEditor({ post, ...opts })}
+          redirectCopied={redirectCopied}
+          setRedirectCopied={setRedirectCopied}
+        />
+      </div>
+
+      {editor && (
+        <SocialPostEditor
+          key={editor.post?.id || "new"}
+          post={editor.post}
+          duplicate={!!editor.duplicate}
+          data={data}
+          isAdmin={isAdmin}
+          onClose={() => setEditor(null)}
+          onSaved={(message) => {
+            setEditor(null);
+            setNotice(message || null);
+            data.reload();
+          }}
+        />
+      )}
+    </Page>
+  );
+}

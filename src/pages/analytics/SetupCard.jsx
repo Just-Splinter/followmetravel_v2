@@ -1,0 +1,77 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { ChevronRight } from "lucide-react";
+import { useAuth } from "../../context/AuthContext";
+import { isAdmin } from "../../services/roles";
+import { request } from "../../services/api";
+import db, { Collections, Query } from "../../services/database";
+import { agencyFromPackages } from "../../services/agency";
+import { getSeoIndexing } from "../../services/seoAdmin";
+import { listSocialAccounts } from "../../services/social";
+import { normalizeAccounts } from "../../services/socialFormat";
+import { globalSetupItems } from "../../services/socialSetup";
+import "./SetupCard.css";
+
+/** Fiche agence (même lecture que le site : document `products` data.kind = "agency"). */
+async function loadAgencyDoc() {
+  const res = await db.list(Collections.PRODUCTS, [Query.search("data", '"kind":"agency"'), Query.limit(1)]);
+  return agencyFromPackages(res.documents);
+}
+
+// Chaque source qui échoue (404, erreur, droits) vaut null : elle est ignorée.
+const quiet = (p) => p.then((v) => v).catch(() => null);
+
+const TONE_LABEL = { todo: "À faire", warn: "À corriger", info: "Info" };
+
+/**
+ * « Mise en route » (admin) : configurations encore à faire sur le site —
+ * clés d'intégration, Search Console, réseaux sociaux, fiche agence, page
+ * « Bientôt en ligne ». Masquée quand tout est fait ou pendant la lecture.
+ */
+export default function SetupCard({ reloadKey = 0 }) {
+  const { user } = useAuth() || {};
+  const admin = isAdmin(user);
+  const [items, setItems] = useState(null);
+
+  useEffect(() => {
+    if (!admin) return;
+    let alive = true;
+    Promise.all([
+      quiet(request("GET", "/v1/settings/integrations").then((r) => (Array.isArray(r?.integrations) ? r.integrations : null))),
+      quiet(getSeoIndexing()),
+      quiet(listSocialAccounts().then(normalizeAccounts)),
+      quiet(loadAgencyDoc()),
+    ]).then(([integrations, indexing, socialAccounts, agency]) => {
+      if (alive) setItems(globalSetupItems({ integrations, indexing, socialAccounts, agency }));
+    });
+    return () => {
+      alive = false;
+    };
+  }, [admin, reloadKey]);
+
+  if (!admin || !items?.length) return null;
+
+  return (
+    <section className="su-root" aria-labelledby="su-title">
+      <div className="su-head">
+        <h2 id="su-title" className="td-title">Mise en route</h2>
+        <span className="su-count">{items.length} configuration{items.length > 1 ? "s" : ""} à terminer</span>
+      </div>
+      <ul className="su-list">
+        {items.map((it) => (
+          <li key={it.key}>
+            <Link to={it.to} className="su-item">
+              <span className={`su-dot ${it.tone}`} aria-hidden="true" />
+              <span className="su-text">
+                <b>{it.label}</b>
+                <span>{it.hint}</span>
+              </span>
+              <span className={`su-tone ${it.tone}`}>{TONE_LABEL[it.tone]}</span>
+              <ChevronRight size={15} className="td-chevron" aria-hidden="true" />
+            </Link>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}

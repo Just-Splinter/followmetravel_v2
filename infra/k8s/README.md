@@ -152,6 +152,80 @@ compris `seo.php`, `seo-config.php` et `.htaccess`). Vérifier ensuite :
 Search Console (propriété de domaine : enregistrement TXT dans la zone DNS cPanel).
 Vider le cache après un changement urgent : supprimer `~/seo-cache/*.json`.
 
+## Réseaux sociaux (`/v1/social`, dashboard → Configuration → Réseaux)
+
+Publication programmée (Facebook, Instagram) et mesure des posts, avec
+validation humaine obligatoire (l'admin valide ; agent : création et
+soumission). Côté API : module `api/src/social/`, migration `006_social.sql`
+(tables `social_accounts`, `social_settings`, `social_posts`,
+`social_post_targets`, `social_links`, `social_clicks`, `social_metrics`,
+jamais exposées par `/v1/collections`). Tout se configure dans le dashboard :
+aucune variable d'environnement à ajouter.
+
+- **Planificateur interne** (dans le pod, `replicas: 1`) : toutes les 60 s,
+  publie les posts arrivés à échéance (verrou SQL : une cible n'est jamais
+  publiée deux fois, même pendant un déploiement où deux pods coexistent) ;
+  toutes les 6 h, collecte les métriques Meta des posts de moins de 30 jours ;
+  une fois par jour, vérifie les jetons. Échec : nouvel essai à 1 min, 5 min,
+  15 min puis 1 h, ensuite « échec » (visible dans le dashboard et le journal
+  d'audit). Jeton expiré : compte « expiré », pas de nouvel essai. Une
+  publication coupée par un redémarrage passe en échec « à vérifier » (jamais
+  republiée d'office). `SOCIAL_SCHEDULER=off` dans `api-config` le coupe.
+- **Sortie HTTP** du pod vers `graph.facebook.com` ; Meta télécharge les
+  images depuis `MEDIA_PUBLIC_URL` (doit rester joignable depuis Internet ;
+  Instagram : JPEG uniquement, vérifié à la saisie).
+- **Jetons et App Secret** chiffrés en base avec la même clé que
+  Paramètres → Intégrations (`SECRETS_ENCRYPTION_KEY`, sinon dérivée de
+  `SESSION_SECRET`) : changer cette clé oblige à ressaisir l'App Secret et à
+  reconnecter les comptes. Rien n'est renvoyé au dashboard ni journalisé.
+
+### Application Meta (une fois, dashboard → Réseaux → Connexions)
+
+1. developers.facebook.com : compte développeur, application de type
+   **Business**, produit **Facebook Login for Business** (ou Facebook Login).
+2. Paramètres → Général : App ID et App Secret à saisir dans le dashboard ;
+   **Domaines de l'app** : `api-followmetravel.oneiro-lego.com` (l'hôte
+   d'`API_PUBLIC_URL`) et `followmetravel.ma`.
+3. Facebook Login → Paramètres : **URI de redirection OAuth valide** =
+   `https://api-followmetravel.oneiro-lego.com/v1/social/meta/callback`
+   (affichée et copiable dans le dashboard). « Connexion OAuth Web » et
+   « Mode strict pour les URI de redirection » activés.
+4. Rôles de l'app : l'admin de la Page Facebook doit être administrateur ou
+   développeur de l'app (le mode développement suffit pour publier sur ses
+   propres comptes, sans revue de l'app). Le compte Instagram doit être
+   professionnel et relié à la Page.
+5. Dashboard : « Connecter Facebook / Instagram » → autorisation Meta → choix
+   de la Page (le compte Instagram lié est ajouté automatiquement).
+
+Au passage sur `api.followmetravel.ma` : changer l'URI de redirection et le
+domaine dans l'application Meta, puis reconnecter.
+
+### Liens courts `/go/<code>` (site cPanel)
+
+Chaque post reçoit un lien court par réseau, inséré dans la légende
+(`https://www.followmetravel.ma/go/<code>`, Instagram : « Lien dans la bio »
++ le lien). `public/.htaccess` envoie `/go/*` à `seo.php`, qui appelle
+`GET /v1/social/go/<code>` (sans cache : chaque clic compte ; IP, navigateur
+et référent transmis en `X-Go-*` pour être hachés, jamais stockés en clair),
+puis redirige (302) vers la page avec `utm_source=<réseau>&utm_medium=social&utm_campaign=<code du post>`.
+Code invalide ou inconnu, API injoignable : redirection vers l'accueil. Les
+robots d'aperçu (Facebook, WhatsApp…) ne sont pas comptés. Secours sans
+cPanel : `GET /v1/social/go/<code>?redirect=1` (302 direct).
+
+À vérifier après l'envoi de `dist/` sur cPanel (avec un code réel, visible
+dans le dashboard) :
+
+```bash
+curl -sI https://www.followmetravel.ma/go/<code>      # 302, Location: …utm_source=…, X-Seo-Source: go, Cache-Control: no-store
+curl -sI https://www.followmetravel.ma/go/inconnu1    # 302, Location: /, X-Seo-Source: go-home
+curl -sI https://www.followmetravel.ma/go/<code>/     # 301 vers /go/<code> (règle « / » final)
+curl -sI https://www.followmetravel.ma/omra           # toujours X-Seo-Source: api (DirectorySlash Off intact)
+```
+
+Ordre de mise en production : 1) API (migration 006 au démarrage), 2) front
+(dashboard + `seo.php` + `.htaccess`). Avant l'API, `/go/*` redirige vers
+l'accueil (API en 404), sans erreur.
+
 ## Tâches planifiées (`cronjobs.yaml`, heure de Casablanca)
 
 | CronJob | Quand | Rôle |

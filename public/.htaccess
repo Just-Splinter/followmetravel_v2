@@ -1,6 +1,7 @@
 # Site public Follow Me Travel (cPanel / Apache) — généré avec le build Vite.
 # Pages publiques gérées par le SEO dynamique (/, /search, /omra, /contact,
-# /voyages/*, /voyages-organises/*), sitemap.xml et clé IndexNow : servies par
+# /voyages/*, /voyages-organises/*), sitemap.xml, clé IndexNow et liens courts
+# des réseaux sociaux (/go/<code>) : servis par
 # seo.php, qui demande le rendu à l'API (balises + contenu, cache 5 min) et
 # retombe sur les fichiers pré-rendus au build (scripts/prerender.mjs) si
 # l'API ne répond pas. Le reste : fichiers pré-rendus, sinon coquille SPA.
@@ -42,6 +43,9 @@ DirectorySlash Off
   RewriteRule ^sitemap\.xml$ /seo.php [L]
   RewriteCond %{REQUEST_FILENAME} !-f
   RewriteRule ^[a-f0-9]{32}\.txt$ /seo.php [L]
+  # Liens courts des réseaux sociaux : seo.php demande la page à l'API (clic
+  # compté, jamais en cache) puis redirige ; code invalide ou inconnu → accueil.
+  RewriteRule ^go/[^/]+$ /seo.php [L]
 
   # Fichier réel (assets, images, sitemap…) : servi tel quel
   RewriteCond %{REQUEST_FILENAME} -f

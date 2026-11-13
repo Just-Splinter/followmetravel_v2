@@ -3,8 +3,9 @@
  * SEO dynamique du site public (cPanel / Apache + PHP 7.4+).
  *
  * public/.htaccess envoie ici les pages publiques gérées (/, /search, /omra,
- * /contact, /voyages/*, /voyages-organises/*), /sitemap.xml et le fichier de
- * clé IndexNow (/<clé>.txt). Pour une page, le rendu pour les robots (balises
+ * /contact, /voyages/*, /voyages-organises/*), /sitemap.xml, le fichier de
+ * clé IndexNow (/<clé>.txt) et les liens courts des réseaux sociaux
+ * (/go/<code>, jamais en cache). Pour une page, le rendu pour les robots (balises
  * <head> + contenu texte) est demandé à l'API (GET /v1/seo/snapshot) puis
  * injecté dans la coquille SPA app.html, exactement comme scripts/prerender.mjs.
  * React remplace ce contenu au chargement.
@@ -93,10 +94,13 @@ function seo_cache_put(string $key, $data): void
 
 /* ── Appel à l'API ──────────────────────────────────────────────────── */
 
-/** GET → [code HTTP, corps], ou null si l'API ne répond pas (cURL, sinon file_get_contents). */
-function seo_http_get(string $url): ?array
+/**
+ * GET → [code HTTP, corps], ou null si l'API ne répond pas (cURL, sinon file_get_contents).
+ * $extraHeaders : lignes « Nom: valeur » déjà nettoyées (lien court /go).
+ */
+function seo_http_get(string $url, array $extraHeaders = []): ?array
 {
-    $headers = ['Accept: application/json, application/xml, text/plain', 'X-Seo-Proxy: cpanel'];
+    $headers = array_merge(['Accept: application/json, application/xml, text/plain', 'X-Seo-Proxy: cpanel'], $extraHeaders);
     if (function_exists('curl_init')) {
         $ch = curl_init($url);
         if ($ch === false) {
@@ -302,6 +306,74 @@ function seo_indexnow_key(string $key, string $api): void
     echo $missing ? 'Introuvable.' : 'Momentanément indisponible.';
 }
 
+/* ── Lien court des réseaux sociaux (/go/<code>) ───────────────────── */
+
+/** Valeur d'en-tête sûre : sans caractère de contrôle (pas d'injection d'en-tête), tronquée. */
+function seo_header_value($value, int $max): string
+{
+    return is_string($value) ? substr((string) preg_replace('/[\x00-\x1F\x7F]/', '', $value), 0, $max) : '';
+}
+
+/** Nom d'hôte sans « www. » ni port, en minuscules. */
+function seo_bare_host(string $host): string
+{
+    return preg_replace('#^www\.#', '', strtolower((string) preg_replace('#:\d+$#', '', $host)));
+}
+
+/**
+ * Destination acceptée : https sur le domaine du site (seo-config.php « site »,
+ * sinon l'hôte de la requête). Jamais un autre domaine : le lien court ne
+ * doit pas devenir une redirection ouverte, même si l'API répondait mal.
+ */
+function seo_go_allowed(string $url): bool
+{
+    if ($url === '' || strlen($url) > 2000 || preg_match('/[\x00-\x20\x7F]/', $url)) {
+        return false;
+    }
+    $parts = parse_url($url);
+    if (!is_array($parts) || ($parts['scheme'] ?? '') !== 'https' || !isset($parts['host']) || isset($parts['user']) || isset($parts['pass'])) {
+        return false;
+    }
+    $file = __DIR__ . '/seo-config.php';
+    $config = is_file($file) ? include $file : null;
+    $site = is_array($config) && is_string($config['site'] ?? null) ? (string) parse_url($config['site'], PHP_URL_HOST) : '';
+    if ($site === '') {
+        $site = isset($_SERVER['HTTP_HOST']) && is_string($_SERVER['HTTP_HOST']) && preg_match('#^[a-z0-9.-]+(:\d+)?$#i', $_SERVER['HTTP_HOST'])
+            ? $_SERVER['HTTP_HOST'] : '';
+    }
+    return $site !== '' && seo_bare_host($parts['host']) === seo_bare_host($site);
+}
+
+/**
+ * /go/<code> : l'API compte le clic (IP, navigateur et référent transmis pour
+ * être hachés, jamais stockés en clair) et renvoie la page avec ses utm_*.
+ * Aucun cache : chaque clic compte. Code inconnu, API injoignable ou réponse
+ * douteuse : redirection vers l'accueil.
+ */
+function seo_go(string $code, string $api): void
+{
+    $target = null;
+    if ($api !== '') {
+        $res = seo_http_get($api . '/v1/social/go/' . $code, [
+            'X-Go-Ip: ' . seo_header_value($_SERVER['REMOTE_ADDR'] ?? '', 64),
+            'X-Go-Ua: ' . seo_header_value($_SERVER['HTTP_USER_AGENT'] ?? '', 400),
+            'X-Go-Referer: ' . seo_header_value($_SERVER['HTTP_REFERER'] ?? '', 400),
+        ]);
+        if ($res !== null && $res[0] === 200) {
+            $data = json_decode($res[1], true);
+            $url = is_array($data) && is_string($data['url'] ?? null) ? $data['url'] : '';
+            if (seo_go_allowed($url)) {
+                $target = $url;
+            }
+        }
+    }
+    http_response_code(302);
+    header('Location: ' . ($target ?? '/'));
+    header('Cache-Control: no-store, max-age=0');
+    header('X-Robots-Tag: noindex');
+    header('X-Seo-Source: ' . ($target === null ? 'go-home' : 'go'));
+}
+
 /* ── Aiguillage (liste blanche de chemins) ──────────────────────────── */
 
 function seo_main(): void
@@ -326,6 +398,15 @@ function seo_main(): void
     }
     if (preg_match('#^/([a-f0-9]{32})\.txt$#', $path, $m)) {
         seo_indexnow_key($m[1], $api);
+        return;
+    }
+    if (strpos($path, '/go/') === 0) {
+        // Liste blanche stricte du code ; tout autre /go/… part sur l'accueil sans appeler l'API.
+        if (preg_match('#^/go/([0-9A-Za-z]{6,8})$#', $path, $m)) {
+            seo_go($m[1], $api);
+        } else {
+            seo_go('', '');
+        }
         return;
     }
     // Hors liste blanche : la coquille SPA, comme la règle générale du .htaccess.
