@@ -53,8 +53,8 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "client_message", label: "Message d'un client", description: "Réponse d'un client depuis sa boîte de réception (l'espace client ne permet pas encore de répondre).", group: "Clients", status: "soon", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
   { key: "payment_recorded", label: "Paiement enregistré", description: "Un membre enregistre un paiement sur un dossier.", group: "Paiements", status: "live", defaultRoles: MONEY, scoped: true, urgency: "normal", ttl: DAY },
   { key: "installment_overdue", label: "Échéance en retard", description: "Détectée chaque matin par la tâche des relances.", group: "Paiements", status: "live", defaultRoles: MONEY, scoped: true, urgency: "normal", ttl: 2 * DAY },
-  { key: "social_post_pending", label: "Post à valider", description: "Un post du module Réseaux attend une validation.", group: "Réseaux", status: "soon", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: DAY },
-  { key: "social_publish_failed", label: "Publication en échec", description: "Une publication programmée n'a pas pu partir.", group: "Réseaux", status: "soon", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
+  { key: "social_post_pending", label: "Post à valider", description: "Un post du module Réseaux attend une validation.", group: "Réseaux", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: DAY },
+  { key: "social_publish_failed", label: "Publication en échec", description: "Une publication programmée n'a pas pu partir.", group: "Réseaux", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
 ];
 
 export const isStaffEvent = (v: unknown): v is StaffEvent => STAFF_EVENTS.some((e) => e.key === v);

@@ -30,6 +30,7 @@ import OmraBookingPage from "../marketing/OmraBookingPage.jsx";
 import ProfilePage from "../marketing/ProfilePage.jsx";
 import LegalPage from "../marketing/LegalPage.jsx";
 import NotFoundPage from "../marketing/NotFoundPage.jsx";
+import PushManagePage from "../marketing/PushManagePage.jsx";
 import ComingSoonGate from "../marketing/ComingSoonGate.jsx";
 import { reloadIfOutdated } from "../services/appVersion";
 
@@ -59,6 +60,7 @@ const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
 const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
 const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
 const NotificationsPage  = lazy(() => import("../pages/notifications/NotificationsPage.jsx"));
+const PushCampaignsPage  = lazy(() => import("../pages/push/PushCampaignsPage.jsx"));
 
 const EXCLUDED_ROUTES = [
   "/dashboard",
@@ -242,6 +244,8 @@ export default function Starter() {
               <Route path="/voyages-organises/:slug" element={<DestinationPage />} />
               <Route path="/profil" element={<ProfilePage />} />
               <Route path="/legal/:slug" element={<LegalPage />} />
+              {/* Notifications push de ce navigateur (lien « Se désabonner » des notifications d'offres). */}
+              <Route path="/notifications" element={<PushManagePage />} />
               <Route path="*" element={<NotFoundPage />} />
             </Route>
 
@@ -277,6 +281,17 @@ export default function Starter() {
               <Route path="pipeline" element={<PipelinePage />} />
               <Route path="relances" element={<FollowupsPage />} />
               <Route path="notifications" element={<NotificationsPage />} />
+              {/* Campagnes push : images et pages du catalogue (TravelDataProvider). */}
+              <Route
+                path="push"
+                element={
+                  <RoleRoute roles={["admin", "agent"]}>
+                    <TravelDataProvider>
+                      <PushCampaignsPage />
+                    </TravelDataProvider>
+                  </RoleRoute>
+                }
+              />
               <Route path="equipe" element={<RoleRoute roles={["admin"]}><TeamPage /></RoleRoute>} />
               <Route path="journal" element={<RoleRoute roles={["admin"]}><AuditPage /></RoleRoute>} />
               <Route path="seo" element={<RoleRoute roles={["admin", "agent"]}><SeoPage /></RoleRoute>} />

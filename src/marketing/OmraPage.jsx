@@ -12,6 +12,7 @@ import { breadcrumbJsonLd } from "./seo";
 import { seoFaq, useSeoPage, withSeo } from "../services/seoPages";
 import { faqJsonLd } from "./destinations";
 import FaqSection from "./FaqSection";
+import PushOptIn from "./PushOptIn";
 import "./marketing.css";
 import "./omra.css";
 
@@ -525,6 +526,8 @@ export default function OmraPage() {
         {/* — Le retour — */}
         <section className="om-cta-sec">
           <div className="om-wrap">
+          {/* Notifications push : ouverture des inscriptions (encart discret, au clic). */}
+          <PushOptIn kind="omra" interest={{ omra: true }} className="om-push" />
           <div className="om-cta">
           <img src="/omra/madinah-court.jpg" alt="" loading="lazy" />
           <Reveal className="om-cta-in">

@@ -23,8 +23,10 @@ import { usePageMeta } from "./usePageMeta";
 import { formuleMode } from "../services/formules";
 import { breadcrumbJsonLd, packageJsonLd, packagePath, packageSeo } from "./seo";
 import { customIntro, destinationPageForPackage, seoFaq, useSeoPages, withSeo } from "../services/seoPages";
-import { faqJsonLd, inPlace, introParagraphs } from "./destinations";
+import { faqJsonLd, inPlace, introParagraphs, packageDestinationId } from "./destinations";
 import FaqSection from "./FaqSection";
+import PushOptIn from "./PushOptIn";
+import { destinationInterest } from "../services/pushOffer";
 import { roomTypesFor } from "../services/roomTypes";
 import "./marketing.css";
 
@@ -702,6 +704,15 @@ export default function PackagePage({ previewDoc = null }) {
                     </span>
                   </button>
                 </section>
+              )}
+
+              {/* Notifications push : prochains départs de la destination (encart discret, au clic). */}
+              {!preview && (destPage?.label || pkg.country) && (
+                <PushOptIn
+                  kind="trip"
+                  name={destPage?.label || pkg.country}
+                  interest={{ destinations: [destinationInterest(destPage?.entityId || packageDestinationId(doc), destPage?.label || pkg.country)].filter(Boolean) }}
+                />
               )}
 
               {/* Maillage : tous les voyages de la même destination */}

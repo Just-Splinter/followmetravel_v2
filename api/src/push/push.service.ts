@@ -31,6 +31,21 @@ import {
   type StaffEventPayload,
 } from "./push.core";
 import { generateVapidKeys, vapidKeysMatch, type VapidKeys } from "./push.crypto";
+import {
+  CLIENT_EVENTS,
+  UNSUB_LABEL,
+  buildClientNotification,
+  clientChangeEvents,
+  consentText,
+  hasInterests,
+  isClientEvent,
+  langOf,
+  mergeInterests,
+  parseInterests,
+  type ClientEvent,
+  type ClientEventPayload,
+  type Lang,
+} from "./push.public";
 import { PushSender, type PushTarget, type SendOptions, type SendOutcome } from "./push.sender";
 
 /** Envois simultanés au plus (tous services push confondus). */
@@ -63,6 +78,9 @@ interface SubRow {
   auth: string;
   user_id: string | null;
   audience: Audience;
+  lang?: string;
+  marketing?: boolean;
+  interests?: unknown;
   user_agent: string | null;
   created_at: Date;
   last_success_at: Date | null;
@@ -94,6 +112,18 @@ const toDevice = (r: SubRow): DeviceView => ({
   failing: r.failure_count > 0,
 });
 
+/** Un envoi : un message de l'historique, un appareil, son contenu. */
+export interface DeliveryJob {
+  messageId: string;
+  target: PushTarget;
+  content: NotificationContent;
+  opts: SendOptions;
+  lang?: Lang;
+  image?: string | null;
+  /** Notification d'offres : bouton « Se désabonner » (désinscription en un clic). */
+  marketing?: boolean;
+}
+
 /** Une livraison : un contenu, un message de l'historique, des membres. */
 interface Delivery {
   messageId: string;
@@ -111,10 +141,11 @@ interface Delivery {
  * applique les préférences de chaque membre et n'envoie que des textes sans
  * donnée sensible (voir push.core.ts).
  *
- * Module Réseaux (à brancher par son agent) :
- *   void this.push?.notifyStaff("social_post_pending", { postId, postTitle, actorId: caller.id });
- *   void this.push?.notifyStaff("social_publish_failed", { postId, postTitle, network, dedupeKey: `social-failed:${targetId}` });
- * puis passer leur `status` à "live" dans STAFF_EVENTS (push.core.ts).
+ * Module Réseaux (branché) : SocialService.submit → "social_post_pending" ;
+ * SocialPublisher (échec définitif d'une publication) → "social_publish_failed".
+ *
+ * Clients (phase 2) : `notifyClient(userId, event, payload)` — notifications
+ * de service de leurs dossiers (confirmation, documents, échéance, message).
  */
 @Injectable()
 export class PushService {
@@ -292,7 +323,10 @@ export class PushService {
    * Enregistre (ou met à jour) l'abonnement de ce navigateur. Un endpoint
    * déjà connu est repris par le compte qui s'abonne (dédoublonnage).
    *  - staff : réservé aux comptes de l'équipe connectés ;
-   *  - public (phase 2) : consentement explicite exigé (loi 09-08).
+   *  - public : consentement explicite exigé (loi 09-08, texte conservé).
+   *    Offres (marketing) : centres d'intérêt ajoutés à ceux déjà choisis sur
+   *    ce navigateur. Client connecté : notifications de service de ses
+   *    dossiers (user_id). Un navigateur de l'équipe reste « staff ».
    */
   async subscribe(caller: Caller | null, body: Record<string, unknown>, userAgent: unknown): Promise<DeviceView> {
     const audience: Audience = body?.audience === "public" ? "public" : "staff";
@@ -300,21 +334,89 @@ export class PushService {
     if (audience === "public" && body?.consent !== true) throw badRequest("Consentement requis pour recevoir des notifications.");
     const sub = parseSubscription(body?.subscription);
     if ("error" in sub) throw badRequest(sub.error);
-    const lang = ["fr", "en", "ar"].includes(String(body?.lang)) ? String(body.lang) : "fr";
-    const interests = audience === "public" && body?.interests && typeof body.interests === "object" && !Array.isArray(body.interests) ? body.interests : {};
+    const lang = langOf(body?.lang);
+    const wanted = audience === "public" ? parseInterests(body?.interests) : parseInterests(null);
+    const wantsMarketing = audience === "public" && (body?.marketing === true || hasInterests(wanted));
+    if (audience === "public" && !wantsMarketing && !caller) throw badRequest("Choisissez ce qui vous intéresse.");
+
+    const { rows: found } = await this.db.query<SubRow>(
+      "SELECT id, user_id, audience, marketing, interests FROM push_subscriptions WHERE endpoint = $1",
+      [sub.endpoint],
+    );
+    const existing = found[0];
+    const userId = caller?.id ?? (audience === "public" ? existing?.user_id ?? null : null);
+    const keepStaff = existing?.audience === "staff" && audience === "public" && !!caller && existing.user_id === caller.id;
+    const finalAudience: Audience = keepStaff ? "staff" : audience;
+    const interests = mergeInterests(existing?.interests, wanted);
+    const marketing = !!existing?.marketing || wantsMarketing;
+    // Texte accepté : celui envoyé par l'encart ; le premier est gardé si un nouvel abonnement n'en envoie pas.
+    const consent = audience === "public" ? consentText(body?.consentText) || (existing ? null : "consentement donné sur le site") : null;
     const vapid = await this.vapid();
     const { rows } = await this.db.query<SubRow>(
-      `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, user_id, audience, lang, interests, user_agent, consent_at, vapid_key)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, CASE WHEN $10 THEN now() END, $11)
+      `INSERT INTO push_subscriptions (id, endpoint, p256dh, auth, user_id, audience, lang, interests, user_agent, consent_at, vapid_key, marketing, consent_text)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8::jsonb, $9, CASE WHEN $10 THEN now() END, $11, $12, $13)
        ON CONFLICT (endpoint) DO UPDATE SET p256dh = EXCLUDED.p256dh, auth = EXCLUDED.auth, user_id = EXCLUDED.user_id,
          audience = EXCLUDED.audience, lang = EXCLUDED.lang, interests = EXCLUDED.interests, user_agent = EXCLUDED.user_agent,
          consent_at = coalesce(EXCLUDED.consent_at, push_subscriptions.consent_at), vapid_key = EXCLUDED.vapid_key,
+         marketing = EXCLUDED.marketing, consent_text = coalesce(EXCLUDED.consent_text, push_subscriptions.consent_text),
          failure_count = 0, last_error = NULL, updated_at = now()
        RETURNING id, endpoint, p256dh, auth, user_id, audience, user_agent, created_at, last_success_at, last_failure_at, failure_count`,
-      [uniqueId(), sub.endpoint, sub.p256dh, sub.auth, caller?.id ?? null, audience, lang, JSON.stringify(interests), shortUserAgent(userAgent), audience === "public", vapid.keys.publicKey],
+      [uniqueId(), sub.endpoint, sub.p256dh, sub.auth, userId, finalAudience, lang, JSON.stringify(interests), shortUserAgent(userAgent), audience === "public", vapid.keys.publicKey, marketing, consent],
     );
-    if (caller) await this.trimDevices(caller.id);
+    if (userId) await this.trimDevices(userId);
     return toDevice(rows[0]);
+  }
+
+  /** Ce navigateur (par son endpoint) : abonnement, offres, centres d'intérêt. */
+  async lookup(endpoint: unknown) {
+    if (typeof endpoint !== "string" || !endpoint || endpoint.length > 1024) throw badRequest("Endpoint manquant.");
+    const { rows } = await this.db.query<SubRow>(
+      "SELECT id, user_id, audience, marketing, interests, lang FROM push_subscriptions WHERE endpoint = $1",
+      [endpoint],
+    );
+    const r = rows[0];
+    if (!r) return { subscribed: false, marketing: false, interests: parseInterests(null), lang: "fr", linked: false, audience: null };
+    return { subscribed: true, marketing: !!r.marketing, interests: parseInterests(r.interests), lang: langOf(r.lang), linked: !!r.user_id, audience: r.audience };
+  }
+
+  /**
+   * Offres reçues par ce navigateur (gestion sur le site ou dans l'espace
+   * client) : `{ endpoint, marketing, interests }`. Sans offres ni compte
+   * client, l'abonnement est supprimé.
+   */
+  async updateMarketing(body: Record<string, unknown>) {
+    const endpoint = body?.endpoint;
+    if (typeof endpoint !== "string" || !endpoint || endpoint.length > 1024) throw badRequest("Endpoint manquant.");
+    const interests = parseInterests(body?.interests);
+    const marketing = body?.marketing === true;
+    const { rows } = await this.db.query<SubRow>(
+      `UPDATE push_subscriptions SET marketing = $2, interests = $3::jsonb, lang = coalesce($4, lang), updated_at = now()
+       WHERE endpoint = $1 RETURNING id, user_id, audience`,
+      [endpoint, marketing, JSON.stringify(marketing ? interests : parseInterests(null)), body?.lang ? langOf(body.lang) : null],
+    );
+    if (!rows[0]) throw notFound("push_subscription_not_found", "Abonnement introuvable.");
+    if (!marketing && !rows[0].user_id && rows[0].audience === "public") {
+      await this.db.query("DELETE FROM push_subscriptions WHERE id = $1", [rows[0].id]);
+      return { subscribed: false, marketing: false };
+    }
+    return { subscribed: true, marketing };
+  }
+
+  /** Jeton du lien « Se désabonner » d'une notification d'offres. */
+  unsubToken(subscriptionId: string): string {
+    return createHmac("sha256", this.clickKey).update(`unsub.${subscriptionId}`).digest("base64url").slice(0, 22);
+  }
+
+  /** Désinscription en un clic (bouton de la notification) : plus aucune offre sur cet appareil. */
+  async unsubscribeOneClick(body: Record<string, unknown>): Promise<{ unsubscribed: boolean }> {
+    const s = String(body?.s ?? "");
+    const t = String(body?.t ?? "");
+    if (!/^[a-zA-Z0-9]{1,36}$/.test(s)) return { unsubscribed: false };
+    const expected = this.unsubToken(s);
+    if (t.length !== expected.length || !timingSafeEqual(Buffer.from(t), Buffer.from(expected))) return { unsubscribed: false };
+    await this.db.query("UPDATE push_subscriptions SET marketing = false, interests = '{}'::jsonb, updated_at = now() WHERE id = $1", [s]);
+    await this.db.query("DELETE FROM push_subscriptions WHERE id = $1 AND user_id IS NULL AND audience = 'public'", [s]);
+    return { unsubscribed: true };
   }
 
   /** Garde les MAX_DEVICES_PER_USER appareils les plus récents d'un compte. */
@@ -347,10 +449,11 @@ export class PushService {
     return { renewed: true };
   }
 
-  async devices(userId: string): Promise<DeviceView[]> {
+  /** Appareils du compte : ceux de l'équipe (staff), ou ceux d'un client (public). */
+  async devices(userId: string, audience: Audience = "staff"): Promise<DeviceView[]> {
     const { rows } = await this.db.query<SubRow>(
       `SELECT id, endpoint, p256dh, auth, user_id, audience, user_agent, created_at, last_success_at, last_failure_at, failure_count
-       FROM push_subscriptions WHERE user_id = $1 AND audience = 'staff' ORDER BY created_at DESC`,
+       FROM push_subscriptions WHERE user_id = $1 AND audience = '${audience === "staff" ? "staff" : "public"}' ORDER BY created_at DESC`,
       [userId],
     );
     return rows.map(toDevice);
@@ -376,12 +479,29 @@ export class PushService {
     return { id: caller.id, roles: caller.roles };
   }
 
-  async prefs(caller: Caller) {
+  async prefs(caller: Caller, langRaw?: unknown) {
     const { rows } = await this.db.query<{ event: string; enabled: boolean; scope: string }>(
       "SELECT event, enabled, scope FROM push_prefs WHERE user_id = $1",
       [caller.id],
     );
     const saved = new Map(rows.map((r) => [r.event, { enabled: r.enabled, scope: r.scope as Pref["scope"] }]));
+    // Client : notifications de service de ses dossiers, activées par défaut.
+    if (!caller.isStaff) {
+      const lang = langOf(langRaw);
+      return {
+        events: CLIENT_EVENTS.map((def) => ({
+          event: def.key,
+          label: def.label[lang],
+          description: def.description[lang],
+          group: "client",
+          status: "live",
+          scoped: false,
+          enabled: saved.get(def.key)?.enabled ?? true,
+          scope: "all",
+          isDefault: !saved.has(def.key),
+        })),
+      };
+    }
     return {
       events: STAFF_EVENTS.map((def) => {
         const pref = effectivePref(def, this.member(caller), saved.get(def.key));
@@ -400,8 +520,13 @@ export class PushService {
     };
   }
 
-  async savePrefs(caller: Caller, body: unknown) {
-    const prefs = parsePrefs(body);
+  async savePrefs(caller: Caller, body: unknown, langRaw?: unknown) {
+    const prefs = caller.isStaff
+      ? parsePrefs(body)
+      : (Array.isArray((body as { prefs?: unknown })?.prefs) ? (body as { prefs: Record<string, unknown>[] }).prefs : [])
+          .filter((r) => isClientEvent(r?.event) && typeof r.enabled === "boolean")
+          .slice(0, 10)
+          .map((r) => ({ event: r.event as string, enabled: r.enabled as boolean, scope: "all" }));
     if (!prefs.length) throw badRequest("Aucune préférence valide.");
     await this.db.query(
       `INSERT INTO push_prefs (user_id, event, enabled, scope, updated_at)
@@ -409,7 +534,7 @@ export class PushService {
        ON CONFLICT (user_id, event) DO UPDATE SET enabled = EXCLUDED.enabled, scope = EXCLUDED.scope, updated_at = now()`,
       [caller.id, JSON.stringify(prefs)],
     );
-    return this.prefs(caller);
+    return this.prefs(caller, langRaw);
   }
 
   /* ── Notifications de l'équipe ────────────────────────────────────── */
@@ -480,8 +605,40 @@ export class PushService {
   notifyReservationChange(id: string, before: Record<string, unknown>, patch: Record<string, unknown>, caller: Caller | null): void {
     try {
       for (const { event, payload } of reservationChangeEvents(id, before, patch, caller)) void this.notifyStaff(event, payload);
+      for (const { userId, event, payload } of clientChangeEvents(id, before, patch, caller)) void this.notifyClient(userId, event, payload);
     } catch (e) {
       this.logger.warn(`notification de réservation ignorée : ${(e as Error).message}`);
+    }
+  }
+
+  /* ── Notifications de service aux clients ─────────────────────────── */
+
+  /**
+   * Notification de service au client d'un dossier, sur ses appareils
+   * (abonnés depuis son espace ou le site en étant connecté), dans la langue
+   * de chaque appareil, sauf s'il l'a désactivée. Jamais bloquant, ne lève
+   * jamais : `void this.push?.notifyClient(userId, event, payload)`.
+   */
+  async notifyClient(userId: string | null | undefined, event: ClientEvent, payload: ClientEventPayload = {}): Promise<void> {
+    try {
+      if (!userId || !isClientEvent(event)) return;
+      const { rows: pref } = await this.db.query<{ enabled: boolean }>("SELECT enabled FROM push_prefs WHERE user_id = $1 AND event = $2", [userId, event]);
+      if (pref[0] && !pref[0].enabled) return;
+      const { rows: subs } = await this.db.query<SubRow & PushTarget>(
+        "SELECT id, endpoint, p256dh, auth, user_id, lang FROM push_subscriptions WHERE user_id = $1 AND audience = 'public'",
+        [userId],
+      );
+      if (!subs.length) return;
+      const content = buildClientNotification(event, payload, "fr");
+      const id = await this.insertMessage("service", null, content, { userIds: [userId], event }, payload.dedupeKey ?? null, null, "public");
+      if (!id) return;
+      const opts: SendOptions = { ttl: 2 * 86_400, urgency: "normal", topic: event };
+      await this.deliverJobs(subs.map((s) => {
+        const lang = langOf(s.lang);
+        return { messageId: id, target: s, content: buildClientNotification(event, payload, lang), opts, lang };
+      }));
+    } catch (e) {
+      this.logger.warn(`notification client ${event} non envoyée : ${(e as Error).message}`);
     }
   }
 
@@ -526,19 +683,20 @@ export class PushService {
 
   /** Message de l'historique ; null si la clé de dédoublonnage existe déjà. */
   private async insertMessage(
-    kind: "event" | "test",
+    kind: "event" | "test" | "service",
     event: StaffEvent | null,
     content: NotificationContent,
     segment: Record<string, unknown>,
     dedupeKey: string | null,
     createdBy: string | null,
+    audience: Audience = "staff",
   ): Promise<string | null> {
     const id = uniqueId();
     const { rows } = await this.db.query<{ id: string }>(
       `INSERT INTO push_messages (id, kind, event, title, body, url, audience, segment, status, dedupe_key, created_by)
-       VALUES ($1, $2, $3, $4, $5, $6, 'staff', $7::jsonb, 'sending', $8, $9)
+       VALUES ($1, $2, $3, $4, $5, $6, $10, $7::jsonb, 'sending', $8, $9)
        ON CONFLICT (dedupe_key) DO NOTHING RETURNING id`,
-      [id, kind, event, content.title, content.body, content.url, JSON.stringify(segment), dedupeKey, createdBy],
+      [id, kind, event, content.title, content.body, content.url, JSON.stringify(segment), dedupeKey, createdBy, audience],
     );
     return rows[0]?.id ?? null;
   }
@@ -556,8 +714,12 @@ export class PushService {
     return createHmac("sha256", this.clickKey).update(`${messageId}.${subscriptionId}`).digest("base64url").slice(0, 22);
   }
 
-  /** Contenu JSON lu par public/sw.js (événement push). */
-  payloadFor(messageId: string, subscriptionId: string, content: NotificationContent): string {
+  /**
+   * Contenu JSON lu par public/sw.js (événement push). Notification d'offres :
+   * bouton « Se désabonner » vers /notifications?unsub=<id>.<jeton> (un clic).
+   */
+  payloadFor(messageId: string, subscriptionId: string, content: NotificationContent, extra: { lang?: Lang; image?: string | null; marketing?: boolean } = {}): string {
+    const lang = extra.lang ?? "fr";
     return JSON.stringify({
       v: 1,
       title: content.title,
@@ -566,16 +728,19 @@ export class PushService {
       tag: content.tag,
       icon: ICON,
       badge: BADGE,
-      lang: "fr",
+      lang,
       ts: this.now(),
+      ...(extra.image ? { image: extra.image } : {}),
+      ...(extra.marketing
+        ? { actions: [{ action: "unsub", title: UNSUB_LABEL[lang], url: `/notifications?unsub=${subscriptionId}.${this.unsubToken(subscriptionId)}` }] }
+        : {}),
       ping: { u: `${this.config.apiPublicUrl}/v1/push/clicks`, m: messageId, s: subscriptionId, t: this.clickToken(messageId, subscriptionId) },
     });
   }
 
   /**
-   * Envoie chaque livraison à tous les appareils de ses membres (concurrence
-   * limitée), puis met à jour les abonnements (succès, échecs, suppression
-   * des expirés) et les compteurs des messages.
+   * Envoie chaque livraison à tous les appareils de ses membres (équipe),
+   * voir deliverJobs.
    */
   async deliver(deliveries: Delivery[]): Promise<SendOutcome[]> {
     const userIds = [...new Set(deliveries.flatMap((d) => d.userIds))];
@@ -584,23 +749,47 @@ export class PushService {
       "SELECT id, endpoint, p256dh, auth, user_id FROM push_subscriptions WHERE audience = 'staff' AND user_id = ANY($1::text[])",
       [userIds],
     );
-    const jobs = deliveries.flatMap((d) => subs.filter((s) => d.userIds.includes(s.user_id ?? "")).map((s) => ({ d, s })));
+    const jobs: DeliveryJob[] = deliveries.flatMap((d) =>
+      subs.filter((s) => d.userIds.includes(s.user_id ?? "")).map((s) => ({ messageId: d.messageId, target: s, content: d.content, opts: d.opts })),
+    );
+    const outcomes = await this.deliverJobs(jobs);
+    // Livraison sans appareil : message clos, 0 destinataire.
+    const empty = deliveries.filter((d) => !jobs.some((j) => j.messageId === d.messageId)).map((d) => d.messageId);
+    for (const id of empty) await this.countMessage(id, 0, 0);
+    return outcomes;
+  }
+
+  /**
+   * Envoi d'une série (concurrence limitée), puis mise à jour des abonnements
+   * (succès, échecs, suppression des expirés) et des compteurs des messages.
+   */
+  async deliverJobs(jobs: DeliveryJob[]): Promise<SendOutcome[]> {
+    if (!jobs.length) return [];
     const vapid = await this.vapid();
     const subject = await this.subject();
-    const outcomes = await mapLimit(jobs, SEND_CONCURRENCY, ({ d, s }) =>
-      this.sender.send(s, this.payloadFor(d.messageId, s.id, d.content), d.opts, vapid.keys, subject),
+    const outcomes = await mapLimit(jobs, SEND_CONCURRENCY, (j) =>
+      this.sender.send(j.target, this.payloadFor(j.messageId, j.target.id, j.content, { lang: j.lang, image: j.image, marketing: j.marketing }), j.opts, vapid.keys, subject),
     );
     await this.recordOutcomes(outcomes);
-    for (const d of deliveries) {
-      const mine = outcomes.filter((_, i) => jobs[i].d === d);
-      const sent = mine.filter((o) => o.result === "ok").length;
-      await this.db.query(
-        `UPDATE push_messages SET recipients = recipients + $2, sent_count = sent_count + $3, failed_count = failed_count + $4,
-           status = CASE WHEN $3 > 0 OR $2 = 0 THEN 'sent' ELSE 'failed' END, sent_at = now(), updated_at = now() WHERE id = $1`,
-        [d.messageId, mine.length, sent, mine.length - sent],
-      );
-    }
+    const byMessage = new Map<string, { total: number; sent: number }>();
+    outcomes.forEach((o, i) => {
+      const c = byMessage.get(jobs[i].messageId) ?? { total: 0, sent: 0 };
+      c.total++;
+      if (o.result === "ok") c.sent++;
+      byMessage.set(jobs[i].messageId, c);
+    });
+    for (const [id, c] of byMessage) await this.countMessage(id, c.total, c.sent);
     return outcomes;
+  }
+
+  /** Compteurs d'un message après un envoi (une campagne en plusieurs lots les cumule). */
+  private async countMessage(id: string, total: number, sent: number) {
+    await this.db.query(
+      `UPDATE push_messages SET recipients = recipients + $2, sent_count = sent_count + $3, failed_count = failed_count + $4,
+         status = CASE WHEN kind = 'campaign' THEN status WHEN $3 > 0 OR $2 = 0 THEN 'sent' ELSE 'failed' END,
+         sent_at = coalesce(sent_at, now()), updated_at = now() WHERE id = $1`,
+      [id, total, sent, total - sent],
+    );
   }
 
   private async recordOutcomes(outcomes: SendOutcome[]) {
@@ -644,7 +833,8 @@ export class PushService {
        ON CONFLICT (message_id, subscription_id) DO NOTHING RETURNING id`,
       [m, s, action],
     );
-    if (rows.length) await this.db.query("UPDATE push_messages SET clicked_count = clicked_count + 1 WHERE id = $1", [m]);
+    // « Se désabonner » n'est pas une ouverture : enregistré, pas compté.
+    if (rows.length && action !== "unsub") await this.db.query("UPDATE push_messages SET clicked_count = clicked_count + 1 WHERE id = $1", [m]);
     return { ok: true };
   }
 }

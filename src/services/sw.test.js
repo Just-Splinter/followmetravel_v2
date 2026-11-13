@@ -127,6 +127,15 @@ describe("événements du service worker", () => {
     expect(JSON.parse(init.body)).toEqual({ oldEndpoint: "https://push.example.com/old", oldAuth: "secret-auth", subscription: { endpoint: "https://push.example.com/new", keys: { p256dh: "p", auth: "a" } } });
   });
 
+  it("bouton « Se désabonner » d'une notification d'offres : ouvre la page de désinscription", async () => {
+    const { self, fetch, fire } = loadWorker();
+    const n = self.fmtPush.parsePush({ title: "Omra", url: "/omra?utm_source=push", actions: [{ action: "unsub", title: "Se désabonner", url: "/notifications?unsub=s1.tok" }], ping: { u: "https://api.followmetravel.ma/v1/push/clicks", m: "m", s: "s1", t: "t" } }, ORIGIN);
+    expect(n.options.actions).toEqual([{ action: "unsub", title: "Se désabonner" }]);
+    await fire("notificationclick", { notification: { data: n.options.data, close: () => {} }, action: "unsub" });
+    expect(self.clients.openWindow).toHaveBeenCalledWith(`${ORIGIN}/notifications?unsub=s1.tok`);
+    expect(JSON.parse(fetch.mock.calls.at(-1)[1].body).a).toBe("unsub");
+  });
+
   it("pas de gestionnaire fetch : aucune mise en cache du site", () => {
     expect(SOURCE).not.toMatch(/addEventListener\(\s*["']fetch["']/);
     expect(SOURCE).not.toMatch(/caches\./);

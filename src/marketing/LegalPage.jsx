@@ -95,6 +95,14 @@ const LEGAL_CONTENT = {
           "L'Agence met en œuvre les mesures techniques raisonnables (accès restreint, hébergement sécurisé) pour protéger les données contre l'accès non autorisé, la perte ou l'altération.",
         ],
       },
+      {
+        heading: "6. Notifications push",
+        body: [
+          "Avec votre accord explicite (bouton « Me prévenir » ou « Activer sur cet appareil »), le site peut vous envoyer des notifications sur votre téléphone ou votre ordinateur : nouveaux départs, ouverture des inscriptions, offres, et pour les clients connectés, le suivi de leurs dossiers (confirmation, documents, échéances, messages).",
+          "Données conservées : l'adresse technique d'abonnement fournie par votre navigateur, la langue, les sujets choisis (destinations, Omra), la date et le texte du consentement. Aucune donnée personnelle sensible n'apparaît dans les notifications.",
+          "Désinscription à tout moment, en un clic : bouton « Se désabonner » de la notification, page Notifications du site, espace client, ou réglages du navigateur. Les abonnements inactifs sont supprimés automatiquement.",
+        ],
+      },
     ],
   },
   cookies: {

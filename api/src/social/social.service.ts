@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { randomBytes } from "node:crypto";
 import { AuditService } from "../audit/audit.service";
 import { toCaller, type UserRow } from "../auth/users";
@@ -9,6 +9,7 @@ import { CONFIG, type Config } from "../config";
 import { DbService } from "../db/db.service";
 import { checkSecretValue, decryptSecret, deriveEncryptionKey, encryptSecret } from "../secrets/secrets.crypto";
 import { StorageService } from "../storage/storage.service";
+import { PushService } from "../push/push.service";
 import { GraphError, MetaGraphClient, type MetaApp, type MetaPage } from "./meta.graph";
 import { PostizClient, type PostizConfig, type PostizIntegration } from "./postiz.client";
 import {
@@ -217,6 +218,8 @@ export class SocialService {
     @Inject(CONFIG) private readonly config: Config,
     private readonly tiktok: TikTokClient,
     private readonly postiz: PostizClient,
+    /** Alertes push de l'équipe (post à valider) — facultatif, jamais bloquant. */
+    @Optional() private readonly push?: PushService,
   ) {
     // Même clé que app_secrets (SECRETS_ENCRYPTION_KEY, sinon dérivée de
     // SESSION_SECRET) ; le nom en données authentifiées sépare les usages.
@@ -1746,7 +1749,10 @@ export class SocialService {
   async submit(id: string, caller: Caller) {
     const post = await this.postRow(id);
     if (!canTransition("submit", post.status)) throw conflict("Seul un brouillon peut être soumis pour validation.");
-    return this.move(post, "submit", { status: "pending", rejection_reason: null }, "pending", caller, `Post soumis pour validation : « ${post.title} »`);
+    const moved = await this.move(post, "submit", { status: "pending", rejection_reason: null }, "pending", caller, `Post soumis pour validation : « ${post.title} »`);
+    // Notification push aux membres qui suivent « Post à valider » (sans attendre).
+    void this.push?.notifyStaff("social_post_pending", { postId: post.id, postTitle: post.title, actorId: caller.id });
+    return moved;
   }
 
   async reject(id: string, reason: unknown, caller: Caller) {

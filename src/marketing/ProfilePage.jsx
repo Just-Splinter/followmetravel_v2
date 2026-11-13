@@ -13,6 +13,8 @@ import { Footer, NewsletterToggle } from "./Sections";
 import { FavoriteButton, Arrow } from "./ui";
 import ReservationExtras from "./ProfileExtras";
 import Inbox from "./Inbox";
+import ClientPushPanel from "./ClientPushPanel";
+import { pushT } from "./pushI18n";
 import { getInbox } from "../services/operations";
 import { packagePath } from "./seo";
 import { usePageMeta } from "./usePageMeta";
@@ -168,7 +170,10 @@ export default function ProfilePage() {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const [tab, setTab] = useState(() =>
-    window.location.hash === "#profil" ? "profile" : window.location.hash === "#inbox" ? "inbox" : "res"
+    window.location.hash === "#profil" ? "profile"
+      : window.location.hash === "#inbox" ? "inbox"
+        : window.location.hash === "#notifications" ? "notifications"
+          : "res"
   );
   const [messages, setMessages] = useState([]);
   const unread = messages.filter((m) => !m.readAt).length;
@@ -266,6 +271,9 @@ export default function ProfilePage() {
                 <button role="tab" aria-selected={tab === "fav"} className={tab === "fav" ? "is-active" : ""} onClick={() => setTab("fav")}>
                   {t("pf_tab_fav")}{favoritePackages.length ? ` (${favoritePackages.length})` : ""}
                 </button>
+                <button role="tab" aria-selected={tab === "notifications"} className={tab === "notifications" ? "is-active" : ""} onClick={() => setTab("notifications")}>
+                  {pushT(locale)("footer_notif")}
+                </button>
                 <button role="tab" aria-selected={tab === "profile"} className={tab === "profile" ? "is-active" : ""} onClick={() => setTab("profile")}>
                   {t("pf_tab_profile")}
                 </button>
@@ -295,6 +303,8 @@ export default function ProfilePage() {
                     ))}
                   </div>
                 )
+              ) : tab === "notifications" ? (
+                <ClientPushPanel />
               ) : tab === "inbox" ? (
                 <Inbox messages={messages} setMessages={setMessages} t={t} dateFmt={dateFmt} onBrowse={() => navigate("/search")} />
               ) : tab === "fav" ? (

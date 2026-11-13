@@ -2,8 +2,9 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Quer
 import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
 import { toCaller } from "../auth/users";
-import type { Caller } from "../collections/policies";
+import { EDITORS, hasRole, type Caller } from "../collections/policies";
 import { badRequest, forbidden, unauthorized } from "../common/errors";
+import { PushCampaignService } from "./push.campaigns";
 import { PushService } from "./push.service";
 
 const PRIVATE = "private, no-store";
@@ -12,13 +13,32 @@ const PRIVATE = "private, no-store";
  * Notifications Web Push.
  *  - Public : clé publique VAPID, désabonnement par endpoint, renouvellement
  *    par le service worker, ping de clic (jeton signé).
- *  - Équipe : abonnement de ses appareils, préférences par événement, test.
+ *  - Visiteurs : abonnement aux offres (consentement), gestion de ce
+ *    navigateur par son endpoint, désinscription en un clic.
+ *  - Comptes connectés : leurs appareils et leurs préférences (équipe :
+ *    événements de l'agence ; client : notifications de service), test.
+ *  - Campagnes : préparées par l'admin ou un conseiller, envoyées par l'admin.
  *  - Admin : contact VAPID, régénération des clés.
  * Écritures : en-tête X-Fmt-Client exigé par requireClientHeader (main.ts).
  */
 @Controller("v1/push")
 export class PushController {
-  constructor(private readonly push: PushService) {}
+  constructor(
+    private readonly push: PushService,
+    private readonly campaigns: PushCampaignService,
+  ) {}
+
+  private requireUser(req: Request): Caller {
+    const caller = toCaller(req.user);
+    if (!caller) throw unauthorized();
+    return caller;
+  }
+
+  private requireEditor(req: Request): Caller {
+    const caller = this.requireStaff(req);
+    if (!hasRole(caller, EDITORS)) throw forbidden("Campagnes push : admin ou conseiller.");
+    return caller;
+  }
 
   private requireStaff(req: Request): Caller {
     const caller = toCaller(req.user);
@@ -69,6 +89,32 @@ export class PushController {
     return this.push.renew(body ?? {});
   }
 
+  /** Ce navigateur : `{ endpoint }` → abonné ?, offres, centres d'intérêt. */
+  @Post("subscriptions/lookup")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 60, ttl: 600_000 } })
+  lookup(@Body() body: Record<string, unknown>) {
+    return this.push.lookup(body?.endpoint);
+  }
+
+  /** Offres reçues par ce navigateur : `{ endpoint, marketing, interests, lang? }`. */
+  @Put("subscriptions/marketing")
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  marketing(@Body() body: Record<string, unknown>) {
+    return this.push.updateMarketing(body ?? {});
+  }
+
+  /** Désinscription en un clic (bouton « Se désabonner » d'une notification) : `{ s, t }`. */
+  @Post("unsubscribe")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  unsubscribeOneClick(@Body() body: Record<string, unknown>) {
+    return this.push.unsubscribeOneClick(body ?? {});
+  }
+
   /** Ping du service worker au clic : `{ m, s, t, a? }`. Toujours 200 (rien à apprendre). */
   @Post("clicks")
   @HttpCode(200)
@@ -78,14 +124,14 @@ export class PushController {
     return this.push.recordClick(body ?? {});
   }
 
-  /* ── Équipe ───────────────────────────────────────────────────────── */
+  /* ── Comptes connectés (équipe et clients) ───────────────────────── */
 
-  /** Mes appareils abonnés. */
+  /** Mes appareils abonnés (équipe : ceux du dashboard ; client : ceux de son espace). */
   @Get("subscriptions")
   @Header("Cache-Control", PRIVATE)
   async devices(@Req() req: Request) {
-    const caller = this.requireStaff(req);
-    return { devices: await this.push.devices(caller.id) };
+    const caller = this.requireUser(req);
+    return { devices: await this.push.devices(caller.id, caller.isStaff ? "staff" : "public") };
   }
 
   @Delete("subscriptions/:id")
@@ -93,22 +139,23 @@ export class PushController {
   @Header("Cache-Control", PRIVATE)
   @Throttle({ default: { limit: 30, ttl: 600_000 } })
   removeDevice(@Req() req: Request, @Param("id") id: string) {
-    const caller = this.requireStaff(req);
+    const caller = this.requireUser(req);
     return this.push.removeDevice(caller.id, id);
   }
 
+  /** Équipe : événements de l'agence ; client : notifications de service (`?lang=fr|en|ar`). */
   @Get("prefs")
   @Header("Cache-Control", PRIVATE)
-  prefs(@Req() req: Request) {
-    return this.push.prefs(this.requireStaff(req));
+  prefs(@Req() req: Request, @Query("lang") lang?: string) {
+    return this.push.prefs(this.requireUser(req), lang);
   }
 
   /** `{ prefs: [{ event, enabled, scope?: "all" | "mine" }] }` */
   @Put("prefs")
   @Header("Cache-Control", PRIVATE)
   @Throttle({ default: { limit: 60, ttl: 600_000 } })
-  savePrefs(@Req() req: Request, @Body() body: Record<string, unknown>) {
-    return this.push.savePrefs(this.requireStaff(req), body);
+  savePrefs(@Req() req: Request, @Body() body: Record<string, unknown>, @Query("lang") lang?: string) {
+    return this.push.savePrefs(this.requireUser(req), body, lang);
   }
 
   /** Notification de test à tous mes appareils. */
@@ -118,6 +165,95 @@ export class PushController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   test(@Req() req: Request) {
     return this.push.sendTest(this.requireStaff(req));
+  }
+
+  /* ── Campagnes (admin, conseiller) ────────────────────────────────── */
+
+  @Get("campaigns")
+  @Header("Cache-Control", PRIVATE)
+  listCampaigns(@Req() req: Request) {
+    this.requireEditor(req);
+    return this.campaigns.list();
+  }
+
+  /** Abonnés par segment (offres, langues, Omra, destinations, départs à venir). */
+  @Get("audience")
+  @Header("Cache-Control", PRIVATE)
+  audience(@Req() req: Request) {
+    this.requireEditor(req);
+    return this.campaigns.audience();
+  }
+
+  /** `{ segment }` → nombre d'abonnés visés. */
+  @Post("audience/count")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 120, ttl: 600_000 } })
+  countAudience(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    this.requireEditor(req);
+    return this.campaigns.count(body?.segment);
+  }
+
+  @Get("campaigns/:id")
+  @Header("Cache-Control", PRIVATE)
+  getCampaign(@Req() req: Request, @Param("id") id: string) {
+    this.requireEditor(req);
+    return this.campaigns.get(id);
+  }
+
+  /** `{ title, body, image?, linkPath, segment }` → brouillon. */
+  @Post("campaigns")
+  @HttpCode(201)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  createCampaign(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.campaigns.create(body, this.requireEditor(req));
+  }
+
+  @Put("campaigns/:id")
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 60, ttl: 600_000 } })
+  updateCampaign(@Req() req: Request, @Param("id") id: string, @Body() body: Record<string, unknown>) {
+    return this.campaigns.update(id, body, this.requireEditor(req));
+  }
+
+  @Delete("campaigns/:id")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  deleteCampaign(@Req() req: Request, @Param("id") id: string) {
+    return this.campaigns.remove(id, this.requireEditor(req));
+  }
+
+  @Post("campaigns/:id/submit")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  submitCampaign(@Req() req: Request, @Param("id") id: string) {
+    return this.campaigns.submit(id, this.requireEditor(req));
+  }
+
+  /** Admin : `{ scheduledLocal?: "AAAA-MM-JJTHH:mm" }` (heure du Maroc) ; sans date : envoi immédiat. */
+  @Post("campaigns/:id/approve")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  approveCampaign(@Req() req: Request, @Param("id") id: string, @Body() body: Record<string, unknown>) {
+    return this.campaigns.approve(id, body ?? {}, this.requireAdmin(req));
+  }
+
+  @Post("campaigns/:id/cancel")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  cancelCampaign(@Req() req: Request, @Param("id") id: string) {
+    return this.campaigns.cancel(id, this.requireEditor(req));
+  }
+
+  /** Aperçu réel sur mes appareils de l'équipe. */
+  @Post("campaigns/:id/test")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  testCampaign(@Req() req: Request, @Param("id") id: string) {
+    return this.campaigns.test(id, this.requireEditor(req));
   }
 
   /* ── Admin ────────────────────────────────────────────────────────── */

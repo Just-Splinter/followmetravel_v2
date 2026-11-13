@@ -1,4 +1,4 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { Agency, AgencyService } from "../agency/agency";
 import { AuditService } from "../audit/audit.service";
 import { badRequest, forbidden, notFound, unauthorized } from "../common/errors";
@@ -9,6 +9,7 @@ import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationTravel } from "../finance/schedule";
 import { MailerService } from "./mailer.service";
 import { InboxService } from "./inbox.service";
+import { PushService } from "../push/push.service";
 import { packagePath } from "../common/slug";
 import { escapeHtml } from "../auth/auth.service";
 import {
@@ -72,6 +73,7 @@ export class EmailsService {
     private readonly pdf: PdfService,
     private readonly audit: AuditService,
     private readonly inbox: InboxService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   private async settings(): Promise<EmailSettings | null> {
@@ -218,6 +220,8 @@ export class EmailsService {
       replyTo: agency.email || undefined,
     });
     await this.docs.patch("reservations", id, { documentsSentAt: new Date().toISOString() });
+    // Notification push au client (ses appareils), sans attendre.
+    void this.push?.notifyClient(r.userId, "client_documents", { reservationId: id, packageTitle: r.packageTitle, travelStart: travel?.travelStart ?? null });
     await this.audit.record({ caller, collection: "reservations", documentId: id, action: "email", message: `Fiche de réservation, facture et conditions de vente → ${to} (+${attachments.length} PDF)` });
     return { sent: true, to, attachments: attachments.length };
   }
@@ -242,6 +246,7 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
 <p style="margin:16px 0 0;color:#7a6a55;font-size:12px">Dossier ${escapeHtml(String(r.ref || ""))} — ${escapeHtml(String(r.packageTitle || ""))}</p>
 <p style="margin:4px 0 0">${escapeHtml(agency.tradeName)}</p></div>`;
     await this.inbox.record({ email: to || "", userId: r.userId || null, subject, html, kind: "agency_message", reservationId: id });
+    void this.push?.notifyClient(r.userId, "client_agency_message", { reservationId: id, packageTitle: r.packageTitle });
     let emailed = false;
     if (to && this.mailer.configured) {
       try {

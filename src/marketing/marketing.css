@@ -6637,6 +6637,8 @@ body:has(.mk) .grecaptcha-badge {
 /* ── Espace client : menu du compte à gauche, contenu à droite ── */
 .mk-pf-layout {
   display: grid;
+  /* minmax(0, 1fr) : la rangée d'onglets (défilante) ne doit pas élargir la page sur mobile. */
+  grid-template-columns: minmax(0, 1fr);
   gap: 24px;
 }
 .mk-pf-main {

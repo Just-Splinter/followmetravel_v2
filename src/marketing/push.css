@@ -1,0 +1,114 @@
+/* Notifications push du site public : encarts « Être prévenu », page
+   /notifications, espace client, installation de l'app. Même langage que
+   marketing.css (fond blanc, encre, orange en accent, filets fins). */
+
+.mk-push-offer {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 14px 18px;
+  align-items: start;
+  padding: 18px 20px;
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  background: var(--paper);
+  color: var(--ink);
+  margin: 28px 0 0;
+}
+.mk-push-offer.is-wide { max-width: 860px; margin-inline: auto; }
+.mk-push-icon {
+  width: 38px;
+  height: 38px;
+  border-radius: 999px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: #fff1e6;
+  color: var(--accent-deep);
+}
+.mk-push-body h3 { margin: 0; font-family: var(--sans); font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }
+.mk-push-body p { margin: 4px 0 0; font-size: 14px; line-height: 1.55; color: var(--ink-2); }
+.mk-push-body .mk-push-consent { font-size: 12px; margin-top: 8px; }
+.mk-push-consent a, .mk-push-note a { color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+.mk-push-actions { display: flex; flex-direction: column; align-items: stretch; gap: 6px; min-width: 150px; }
+.mk-push-no {
+  background: none;
+  border: 0;
+  padding: 6px 4px;
+  font: inherit;
+  font-size: 13px;
+  color: var(--ink-2);
+  cursor: pointer;
+}
+.mk-push-no:hover { color: var(--ink); text-decoration: underline; }
+.mk-push-note { margin: 8px 0 0; font-size: 13.5px; color: var(--ink-2); }
+.mk-push-note.is-ok { color: #166534; }
+.mk-push-note.is-bad { color: #b42318; }
+.mk-push-steps { margin: 8px 0 0; padding-inline-start: 20px; font-size: 13.5px; color: var(--ink-2); line-height: 1.6; }
+
+/* Page /notifications et espace client */
+.mk-push-page { max-width: 760px; padding-bottom: 110px; }
+.mk-push-lead { font-size: 16px; color: var(--ink-2); line-height: 1.6; margin: 0 0 28px; }
+.mk-push-card { border: 1px solid var(--line); border-radius: 16px; padding: 20px 22px; margin-top: 16px; background: var(--paper); }
+.mk-push-card h2, .mk-push-card h4 { font-family: var(--sans); font-size: 16px; font-weight: 600; margin: 0 0 6px; letter-spacing: 0; }
+.mk-push-card > p { margin: 0; font-size: 14px; color: var(--ink-2); line-height: 1.55; }
+.mk-push-banner { border-radius: 12px; padding: 12px 14px; font-size: 14px; margin-bottom: 8px; border: 1px solid var(--line); }
+.mk-push-banner.is-ok { background: #f0fdf4; border-color: #bbf7d0; color: #166534; }
+.mk-push-banner.is-bad { background: #fef3f2; border-color: #fecdca; color: #b42318; }
+.mk-push-topics { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; }
+.mk-push-topics li { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.mk-push-topics li:first-child { border-top: 0; }
+.mk-push-link { background: none; border: 0; padding: 0; font: inherit; font-size: 13px; color: var(--ink-2); text-decoration: underline; text-underline-offset: 2px; cursor: pointer; }
+.mk-push-link:hover { color: var(--ink); }
+.mk-push-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; margin-top: 14px; }
+.mk-push-toggles { list-style: none; margin: 10px 0 0; padding: 0; }
+.mk-push-toggles li { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; padding: 12px 0; border-top: 1px solid var(--line); }
+.mk-push-toggles li:first-child { border-top: 0; }
+.mk-push-toggles b { display: block; font-size: 14px; font-weight: 600; }
+.mk-push-toggles span { font-size: 13px; color: var(--ink-2); }
+.mk .mk-push-switch {
+  position: relative;
+  flex-shrink: 0;
+  width: 40px;
+  height: 24px;
+  border-radius: 999px;
+  border: 0;
+  padding: 0;
+  background: rgba(27, 23, 19, 0.22);
+  cursor: pointer;
+  transition: background 200ms var(--ease);
+}
+.mk .mk-push-switch[aria-checked="true"] { background: var(--accent); }
+.mk-push-switch::after {
+  content: "";
+  position: absolute;
+  top: 3px;
+  inset-inline-start: 3px;
+  width: 18px;
+  height: 18px;
+  border-radius: 999px;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.25);
+  transition: transform 200ms var(--ease);
+}
+.mk-push-switch[aria-checked="true"]::after { transform: translateX(16px); }
+[dir="rtl"] .mk-push-switch[aria-checked="true"]::after { transform: translateX(-16px); }
+.mk-push-switch:focus-visible { outline: 2px solid var(--accent-deep); outline-offset: 2px; }
+.mk-push-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; }
+
+/* Installer l'app */
+.mk-install { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 0; font: inherit; font-size: 14px; color: var(--ink); cursor: pointer; }
+.mk-install:hover { text-decoration: underline; }
+.mk-install-hint { display: block; font-size: 12px; color: var(--ink-2); margin-top: 4px; }
+
+@media (max-width: 640px) {
+  .mk-push-offer { grid-template-columns: auto 1fr; padding: 16px; }
+  .mk-push-actions { grid-column: 1 / -1; flex-direction: row; align-items: center; }
+  .mk-push-actions .mk-btn { flex: 1 1 auto; }
+}
+
+/* Pied de page : « Installer l'app » comme les autres liens */
+.mk-footer ul .mk-install { font-size: 14px; color: var(--ink-2); transition: color 250ms; }
+.mk-footer ul .mk-install:hover { color: var(--ink); text-decoration: none; }
+
+/* Page Omra : encart au-dessus du bandeau final */
+.mk-push-offer.om-push { margin: 0 0 28px; }

@@ -26,6 +26,8 @@ import {
   packagesForDestination,
 } from "./destinations";
 import "./marketing.css";
+import PushOptIn from "./PushOptIn";
+import { destinationInterest } from "../services/pushOffer";
 
 /**
  * Page destination : /voyages-organises/<slug>. Textes SEO (H1, intro, FAQ,
@@ -226,6 +228,12 @@ export default function DestinationPage() {
                 </a>
               </li>
             </Reveal>
+            {/* Notifications push : nouveaux voyages de cette destination (au clic). */}
+            <PushOptIn
+              kind="destination"
+              name={name}
+              interest={{ destinations: [destinationInterest(seoPage?.entityId || entry?.id, name)].filter(Boolean) }}
+            />
           </div>
         </section>
 

@@ -314,6 +314,10 @@ export class FinanceService {
         if (inst.daysToDue < 0) {
           overdue.push({ ...reservationPayload(row.id, r), installmentLabel: inst.label, daysLate: -inst.daysToDue, dedupeKey: `overdue:${row.id}:${key}` });
         }
+        // Rappel au client sur ses appareils (push), une fois par relance, sans montant.
+        void this.push?.notifyClient(r.userId, "client_payment_reminder", {
+          reservationId: row.id, packageTitle: r.packageTitle, dueDate: inst.dueDate, late: inst.daysToDue < 0, dedupeKey: `client-reminder:${row.id}:${key}`,
+        });
         try {
           const result = await this.emails.sendForReservation("payment_reminder", toDocument(row), {
             installment_label: inst.label,

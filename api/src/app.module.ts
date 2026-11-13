@@ -16,6 +16,7 @@ import { FinanceService } from "./finance/finance.service";
 import { OperationsController } from "./finance/operations.controller";
 import { PlanningExportService } from "./finance/planning-export";
 import { PdfService } from "./pdf/pdf.service";
+import { PushCampaignService } from "./push/push.campaigns";
 import { PushController } from "./push/push.controller";
 import { PushSender, PushTransport } from "./push/push.sender";
 import { PushService } from "./push/push.service";
@@ -125,6 +126,7 @@ class HealthController {
     PushTransport,
     PushSender,
     PushService,
+    PushCampaignService,
   ],
 })
 export class AppModule implements NestModule {

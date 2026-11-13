@@ -66,9 +66,11 @@ export async function endpointHash(endpoint) {
 /**
  * « Activer sur cet appareil » : autorisation du navigateur (au clic
  * seulement), service worker, abonnement avec la clé VAPID de l'API, puis
- * enregistrement côté API. Renvoie l'appareil enregistré.
+ * enregistrement côté API. Renvoie l'appareil enregistré. `body` : audience
+ * (staff par défaut ; public pour le site : consent, consentText, interests,
+ * marketing, lang).
  */
-export async function enableOnThisDevice() {
+export async function enableOnThisDevice(body = { audience: "staff", lang: "fr" }) {
   const publicKey = await getPublicKey();
   if (!publicKey) throw new Error("Clé de notification indisponible.");
   const permission = await Notification.requestPermission();
@@ -85,7 +87,7 @@ export async function enableOnThisDevice() {
     sub = null;
   }
   if (!sub) sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyToBytes(publicKey) });
-  return request("POST", `${BASE}/subscriptions`, { body: { subscription: sub.toJSON(), audience: "staff", lang: "fr" } });
+  return request("POST", `${BASE}/subscriptions`, { body: { ...body, subscription: sub.toJSON() } });
 }
 
 /** Désactive sur cet appareil : désabonnement du navigateur et suppression côté API. */

@@ -12,6 +12,8 @@ import { useGoogleReviews } from "../services/googleReviews";
 import { destinationPagePath, useSeoPages } from "../services/seoPages";
 import { getNewsletter, setNewsletter, submitLead } from "../services/operations";
 import { useEvents } from "../context/EventsContext";
+import InstallApp from "./InstallApp";
+import { pushT } from "./pushI18n";
 
 /* ─── Values / the house ──────────────────────────────────────────────────── */
 export function Values() {
@@ -182,7 +184,7 @@ export function CtaBand() {
 
 /* ─── Footer ──────────────────────────────────────────────────────────────── */
 export function Footer() {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const navigate = useNavigate();
   const [email, setEmail] = useState("");
   const [sent, setSent] = useState(false);
@@ -269,6 +271,8 @@ export function Footer() {
               <li><a href="/legal/cgv" onClick={(e) => { e.preventDefault(); navigate("/legal/cgv"); }}>{t("footer_terms")}</a></li>
               <li><a href="/legal/confidentialite" onClick={(e) => { e.preventDefault(); navigate("/legal/confidentialite"); }}>{t("footer_privacy")}</a></li>
               <li><a href="/legal/cookies" onClick={(e) => { e.preventDefault(); navigate("/legal/cookies"); }}>{t("footer_cookies")}</a></li>
+              <li><a href="/notifications" onClick={(e) => { e.preventDefault(); navigate("/notifications"); }}>{pushT(locale)("footer_notif")}</a></li>
+              <li><InstallApp /></li>
               <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigate("/contact"); }}>{t("footer_mice")}</a></li>
             </ul>
           </div>

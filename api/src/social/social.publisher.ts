@@ -1,6 +1,7 @@
-import { BeforeApplicationShutdown, Injectable, Logger, OnApplicationBootstrap } from "@nestjs/common";
+import { BeforeApplicationShutdown, Injectable, Logger, OnApplicationBootstrap, Optional } from "@nestjs/common";
 import { AuditService } from "../audit/audit.service";
 import { DbService } from "../db/db.service";
+import { PushService } from "../push/push.service";
 import { GraphError, MetaGraphClient, type PostMetrics } from "./meta.graph";
 import { PostizClient, type PostizConfig, type PostizPost } from "./postiz.client";
 import { DAY_MS, NETWORK_LABELS, followDelay, isVideoUrl, postizSettings, retryDelay, scrub, tiktokOptionsOf, type Provider } from "./social.core";
@@ -101,6 +102,8 @@ export class SocialPublisher implements OnApplicationBootstrap, BeforeApplicatio
     private readonly audit: AuditService,
     private readonly tiktok: TikTokClient,
     private readonly postiz: PostizClient,
+    /** Alertes push de l'équipe (publication en échec) — facultatif, jamais bloquant. */
+    @Optional() private readonly push?: PushService,
   ) {}
 
   onApplicationBootstrap() {
@@ -547,6 +550,7 @@ export class SocialPublisher implements OnApplicationBootstrap, BeforeApplicatio
       changes: { [t.network]: [t.status, "failed"] },
       message: `${NETWORK_LABELS[t.network]} : « ${title} » — ${message}`,
     });
+    void this.push?.notifyStaff("social_publish_failed", { postId: t.post_id, postTitle: title, network: NETWORK_LABELS[t.network], dedupeKey: `social-failed:${t.id}:${t.attempts ?? 0}` });
   }
 
   private async followTikTok(t: TargetRow) {
@@ -656,6 +660,7 @@ export class SocialPublisher implements OnApplicationBootstrap, BeforeApplicatio
         changes: { [t.network]: ["publishing", "failed"] },
         message: `${label} : publication de « ${postTitle} » en échec après ${t.attempts} tentative(s) — ${message}`,
       });
+      void this.push?.notifyStaff("social_publish_failed", { postId: t.post_id, postTitle, network: label, dedupeKey: `social-failed:${t.id}:${t.attempts ?? 0}` });
     }
   }
 

@@ -1,7 +1,6 @@
-import { HttpException, Logger } from "@nestjs/common";
-import { createDecipheriv, createECDH, hkdfSync } from "node:crypto";
+import { Logger } from "@nestjs/common";
+import type { createECDH } from "node:crypto";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import type { Caller } from "../src/collections/policies";
 import type { Config } from "../src/config";
 import type { DbService } from "../src/db/db.service";
 import {
@@ -30,7 +29,7 @@ import { PushSender, type PushTransport, type TransportResponse } from "../src/p
 import { MAX_CONSECUTIVE_FAILURES, PushService } from "../src/push/push.service";
 import { decryptSecret, deriveEncryptionKey } from "../src/secrets/secrets.crypto";
 
-const SESSION_SECRET = "s".repeat(64);
+import { ADMIN, AGENT, AGENT2, CLIENT, COMPTA, SESSION_SECRET, browserKeys, config, decryptAsBrowser, device, fakeTransport, setup, status } from "./push.helpers";
 
 afterEach(() => vi.restoreAllMocks());
 beforeEach(() => {
@@ -38,38 +37,6 @@ beforeEach(() => {
   vi.spyOn(Logger.prototype, "warn").mockImplementation(() => {});
 });
 
-/* ── Navigateur simulé : clés d'abonnement et déchiffrement (RFC 8291) ── */
-
-function browserKeys() {
-  const ecdh = createECDH("prime256v1");
-  ecdh.generateKeys();
-  const auth = Buffer.from(Array.from({ length: 16 }, (_, i) => i * 7 + 3));
-  return { ecdh, p256dh: b64url(ecdh.getPublicKey()), auth: b64url(auth) };
-}
-
-/** Déchiffrement côté navigateur, écrit d'après la RFC (indépendant de encryptPayload). */
-function decryptAsBrowser(body: Buffer, uaPrivate: Buffer, authB64: string): string {
-  const salt = body.subarray(0, 16);
-  const rs = body.readUInt32BE(16);
-  const idlen = body[20];
-  const asPublic = body.subarray(21, 21 + idlen);
-  const ciphertext = body.subarray(21 + idlen);
-  expect(rs).toBe(4096);
-  const ecdh = createECDH("prime256v1");
-  ecdh.setPrivateKey(uaPrivate);
-  const uaPublic = ecdh.getPublicKey();
-  const secret = ecdh.computeSecret(asPublic);
-  const prkKey = Buffer.from(hkdfSync("sha256", secret, fromB64url(authB64), Buffer.concat([Buffer.from("WebPush: info\0"), uaPublic, asPublic]), 32));
-  const cek = Buffer.from(hkdfSync("sha256", prkKey, salt, Buffer.from("Content-Encoding: aes128gcm\0"), 16));
-  const nonce = Buffer.from(hkdfSync("sha256", prkKey, salt, Buffer.from("Content-Encoding: nonce\0"), 12));
-  const d = createDecipheriv("aes-128-gcm", cek, nonce);
-  d.setAuthTag(ciphertext.subarray(ciphertext.length - 16));
-  const plain = Buffer.concat([d.update(ciphertext.subarray(0, ciphertext.length - 16)), d.final()]);
-  let end = plain.length - 1;
-  while (end >= 0 && plain[end] === 0) end--;
-  expect(plain[end]).toBe(2); // délimiteur du dernier enregistrement
-  return plain.subarray(0, end).toString("utf8");
-}
 
 /* ── Cryptographie ─────────────────────────────────────────────────────── */
 
@@ -306,20 +273,6 @@ describe("réponses des services push", () => {
   });
 });
 
-/* ── Envoi (transport bouchonné) ───────────────────────────────────────── */
-
-function fakeTransport(responses: Record<string, (TransportResponse | number)[]>) {
-  const calls: { url: string; headers: Record<string, string>; body: Buffer }[] = [];
-  const transport = {
-    post: vi.fn(async (url: string, headers: Record<string, string>, body: Buffer): Promise<TransportResponse> => {
-      calls.push({ url, headers, body });
-      const queue = responses[url] ?? [201];
-      const next = queue.length > 1 ? queue.shift()! : queue[0];
-      return typeof next === "number" ? { status: next } : next;
-    }),
-  };
-  return { transport: transport as unknown as PushTransport, calls };
-}
 
 describe("PushSender", () => {
   const vapid = generateVapidKeys();
@@ -366,219 +319,6 @@ describe("PushSender", () => {
   });
 });
 
-/* ── PushService avec une base en mémoire ──────────────────────────────── */
-
-interface Sub {
-  id: string;
-  endpoint: string;
-  p256dh: string;
-  auth: string;
-  user_id: string | null;
-  audience: string;
-  lang: string;
-  interests: unknown;
-  user_agent: string | null;
-  consent_at: Date | null;
-  vapid_key: string | null;
-  created_at: Date;
-  updated_at: Date;
-  last_success_at: Date | null;
-  last_failure_at: Date | null;
-  failure_count: number;
-  last_error: string | null;
-}
-
-/** Tables push_* et users en mémoire : mêmes requêtes que PushService. */
-class FakeDb {
-  settings = new Map<string, Record<string, unknown>>();
-  subs: Sub[] = [];
-  prefs: { user_id: string; event: string; enabled: boolean; scope: string }[] = [];
-  messages: Record<string, any>[] = [];
-  clicks: { message_id: string; subscription_id: string }[] = [];
-  users = [
-    { id: "admin", labels: ["admin"], status: true },
-    { id: "agent", labels: ["agent"], status: true },
-    { id: "agent2", labels: ["agent"], status: true },
-    { id: "compta", labels: ["accounting"], status: true },
-    { id: "client", labels: [], status: true },
-  ];
-  tick = 0;
-  sql: string[] = [];
-
-  query = vi.fn(async (text: string, p: any[] = []): Promise<{ rows: any[]; rowCount: number }> => {
-    const sql = text.replace(/\s+/g, " ").trim();
-    this.sql.push(sql);
-    const res = (rows: any[] = [], rowCount = rows.length) => ({ rows, rowCount });
-    const now = () => new Date(Date.UTC(2026, 10, 13, 10, 0, this.tick++));
-
-    if (sql.startsWith("SELECT value FROM push_settings WHERE name = 'vapid'")) return res(this.settings.has("vapid") ? [{ value: this.settings.get("vapid") }] : []);
-    if (sql.startsWith("SELECT value FROM push_settings WHERE name = 'config'")) return res(this.settings.has("config") ? [{ value: this.settings.get("config") }] : []);
-    if (sql.startsWith("INSERT INTO push_settings") && sql.includes("'vapid'")) {
-      if (sql.includes("DO NOTHING") && this.settings.has("vapid")) return res([], 0);
-      this.settings.set("vapid", JSON.parse(p[0]));
-      return res([], 1);
-    }
-    if (sql.startsWith("INSERT INTO push_settings") && sql.includes("'config'")) {
-      this.settings.set("config", { ...(this.settings.get("config") ?? {}), ...JSON.parse(p[0]) });
-      return res([], 1);
-    }
-    if (sql.startsWith("UPDATE push_settings SET value = value - 'subject'")) {
-      const c = { ...(this.settings.get("config") ?? {}) };
-      delete c.subject;
-      this.settings.set("config", c);
-      return res([], 1);
-    }
-    if (sql === "DELETE FROM push_subscriptions") {
-      const n = this.subs.length;
-      this.subs = [];
-      return res([], n);
-    }
-    if (sql.startsWith("SELECT count(*) AS n FROM push_subscriptions")) return res([{ n: String(this.subs.length) }]);
-    if (sql.startsWith("SELECT audience, count(*)")) {
-      const groups = [...new Set(this.subs.map((s) => s.audience))];
-      return res(groups.map((a) => ({ audience: a, n: String(this.subs.filter((s) => s.audience === a).length), failing: String(this.subs.filter((s) => s.audience === a && s.failure_count > 0).length) })));
-    }
-    if (sql.startsWith("SELECT count(*) AS n, coalesce(sum(sent_count)")) {
-      return res([{ n: String(this.messages.length), sent: String(this.messages.reduce((s, m) => s + m.sent_count, 0)), clicked: String(this.messages.reduce((s, m) => s + m.clicked_count, 0)) }]);
-    }
-    if (sql.startsWith("INSERT INTO push_subscriptions")) {
-      const [id, endpoint, p256dh, auth, user_id, audience, lang, interests, user_agent, consent, vapid_key] = p;
-      let row = this.subs.find((s) => s.endpoint === endpoint);
-      if (row) {
-        Object.assign(row, { p256dh, auth, user_id, audience, lang, interests: JSON.parse(interests), user_agent, vapid_key, failure_count: 0, last_error: null, updated_at: now() });
-        if (consent) row.consent_at ??= now();
-      } else {
-        const t = now();
-        row = { id, endpoint, p256dh, auth, user_id, audience, lang, interests: JSON.parse(interests), user_agent, consent_at: consent ? t : null, vapid_key, created_at: t, updated_at: t, last_success_at: null, last_failure_at: null, failure_count: 0, last_error: null };
-        this.subs.push(row);
-      }
-      return res([{ ...row }]);
-    }
-    if (sql.startsWith("DELETE FROM push_subscriptions WHERE user_id = $1 AND id NOT IN")) {
-      const mine = this.subs.filter((s) => s.user_id === p[0]).sort((a, b) => b.updated_at.getTime() - a.updated_at.getTime());
-      const keep = new Set(mine.slice(0, p[1]).map((s) => s.id));
-      const before = this.subs.length;
-      this.subs = this.subs.filter((s) => s.user_id !== p[0] || keep.has(s.id));
-      return res([], before - this.subs.length);
-    }
-    if (sql.startsWith("SELECT id, auth FROM push_subscriptions WHERE endpoint = $1")) return res(this.subs.filter((s) => s.endpoint === p[0]).map((s) => ({ id: s.id, auth: s.auth })));
-    if (sql.startsWith("DELETE FROM push_subscriptions WHERE endpoint = $1 AND id <> $2")) {
-      this.subs = this.subs.filter((s) => !(s.endpoint === p[0] && s.id !== p[1]));
-      return res();
-    }
-    if (sql.startsWith("UPDATE push_subscriptions SET endpoint = $2")) {
-      const s = this.subs.find((x) => x.id === p[0])!;
-      Object.assign(s, { endpoint: p[1], p256dh: p[2], auth: p[3] });
-      return res([], 1);
-    }
-    if (sql.includes("FROM push_subscriptions WHERE user_id = $1 AND audience = 'staff'")) return res(this.subs.filter((s) => s.user_id === p[0] && s.audience === "staff"));
-    if (sql.startsWith("DELETE FROM push_subscriptions WHERE endpoint = $1")) {
-      const before = this.subs.length;
-      this.subs = this.subs.filter((s) => s.endpoint !== p[0]);
-      return res([], before - this.subs.length);
-    }
-    if (sql.startsWith("DELETE FROM push_subscriptions WHERE id = $1 AND user_id = $2")) {
-      const before = this.subs.length;
-      this.subs = this.subs.filter((s) => !(s.id === p[0] && s.user_id === p[1]));
-      return res([], before - this.subs.length);
-    }
-    if (sql.startsWith("SELECT event, enabled, scope FROM push_prefs WHERE user_id = $1")) return res(this.prefs.filter((x) => x.user_id === p[0]));
-    if (sql.startsWith("INSERT INTO push_prefs")) {
-      for (const x of JSON.parse(p[1])) {
-        this.prefs = this.prefs.filter((y) => !(y.user_id === p[0] && y.event === x.event));
-        this.prefs.push({ user_id: p[0], ...x });
-      }
-      return res();
-    }
-    if (sql.startsWith("SELECT DISTINCT u.id, u.labels FROM users u")) {
-      return res(this.users.filter((u) => u.status && u.labels.some((l) => p[0].includes(l)) && this.subs.some((s) => s.user_id === u.id && s.audience === "staff")));
-    }
-    if (sql.startsWith("SELECT user_id, enabled, scope FROM push_prefs WHERE event = $1")) return res(this.prefs.filter((x) => x.event === p[0]));
-    if (sql.startsWith("INSERT INTO push_messages")) {
-      const [id, kind, event, title, body, url, segment, dedupe_key, created_by] = p;
-      if (dedupe_key && this.messages.some((m) => m.dedupe_key === dedupe_key)) return res([], 0);
-      this.messages.push({ id, kind, event, title, body, url, segment: JSON.parse(segment), status: "sending", dedupe_key, created_by, recipients: 0, sent_count: 0, failed_count: 0, clicked_count: 0 });
-      return res([{ id }]);
-    }
-    if (sql.startsWith("UPDATE push_messages SET status = 'sent'")) {
-      for (const m of this.messages) if (p[0].includes(m.id)) m.status = "sent";
-      return res();
-    }
-    if (sql.startsWith("SELECT id, endpoint, p256dh, auth, user_id FROM push_subscriptions WHERE audience = 'staff' AND user_id = ANY")) {
-      return res(this.subs.filter((s) => s.audience === "staff" && p[0].includes(s.user_id)));
-    }
-    if (sql.startsWith("UPDATE push_messages SET recipients")) {
-      const m = this.messages.find((x) => x.id === p[0])!;
-      m.recipients += p[1];
-      m.sent_count += p[2];
-      m.failed_count += p[3];
-      m.status = p[2] > 0 || p[1] === 0 ? "sent" : "failed";
-      return res([], 1);
-    }
-    if (sql.startsWith("UPDATE push_subscriptions SET last_success_at")) {
-      for (const s of this.subs) if (p[0].includes(s.id)) Object.assign(s, { last_success_at: now(), failure_count: 0, last_error: null });
-      return res();
-    }
-    if (sql.startsWith("DELETE FROM push_subscriptions WHERE id = ANY")) {
-      this.subs = this.subs.filter((s) => !p[0].includes(s.id));
-      return res();
-    }
-    if (sql.startsWith("UPDATE push_subscriptions SET last_failure_at")) {
-      const s = this.subs.find((x) => x.id === p[0]);
-      if (s) Object.assign(s, { last_failure_at: now(), failure_count: s.failure_count + 1, last_error: p[1] });
-      return res();
-    }
-    if (sql.startsWith("DELETE FROM push_subscriptions WHERE failure_count >= $1")) {
-      this.subs = this.subs.filter((s) => s.failure_count < p[0]);
-      return res();
-    }
-    if (sql.startsWith("INSERT INTO push_clicks")) {
-      if (!this.messages.some((m) => m.id === p[0]) || this.clicks.some((c) => c.message_id === p[0] && c.subscription_id === p[1])) return res([], 0);
-      this.clicks.push({ message_id: p[0], subscription_id: p[1] });
-      return res([{ id: this.clicks.length }]);
-    }
-    if (sql.startsWith("UPDATE push_messages SET clicked_count")) {
-      this.messages.find((m) => m.id === p[0])!.clicked_count++;
-      return res([], 1);
-    }
-    throw new Error(`requête inattendue : ${sql}`);
-  });
-}
-
-const config = {
-  cookie: { secret: SESSION_SECRET },
-  secrets: { encryptionKey: "" },
-  apiPublicUrl: "https://api.followmetravel.ma",
-  smtp: { from: "Follow Me Travel <noreply@followmetravel.ma>" },
-  seo: { siteUrl: "https://www.followmetravel.ma" },
-} as unknown as Config;
-
-const caller = (id: string, roles: Caller["roles"] = []): Caller => ({ id, name: id, roles, isAdmin: roles.includes("admin"), isStaff: roles.length > 0 });
-const ADMIN = caller("admin", ["admin"]);
-const AGENT = caller("agent", ["agent"]);
-const AGENT2 = caller("agent2", ["agent"]);
-const COMPTA = caller("compta", ["accounting"]);
-const CLIENT = caller("client");
-
-function setup(responses: Record<string, (TransportResponse | number)[]> = {}, agencyEmail = "contact@followmetravel.ma") {
-  const db = new FakeDb();
-  const { transport, calls } = fakeTransport(responses);
-  const sender = new PushSender(transport);
-  sender.sleep = async () => {};
-  const audit = { record: vi.fn(async () => {}) };
-  const agency = { get: vi.fn(async () => ({ email: agencyEmail })) };
-  const svc = new PushService(config, db as unknown as DbService, sender, agency as never, audit as never);
-  return { db, svc, calls, audit };
-}
-
-/** Abonne un appareil (navigateur simulé) pour ce compte. */
-async function device(svc: PushService, who: Caller | null, name: string, extra: Record<string, unknown> = {}) {
-  const b = browserKeys();
-  const view = await svc.subscribe(who, { subscription: { endpoint: `https://push.example.com/${name}`, keys: { p256dh: b.p256dh, auth: b.auth } }, ...extra }, "Mozilla/5.0 (Linux; Android 14) Chrome/131.0 Mobile");
-  return { ...b, view, endpoint: `https://push.example.com/${name}` };
-}
-
-const status = (e: unknown) => (e as HttpException).getStatus();
 
 describe("PushService — clés VAPID", () => {
   it("générées à la première utilisation, clé privée chiffrée au repos, puis réutilisées", async () => {
@@ -687,7 +427,7 @@ describe("PushService — préférences", () => {
     const before = await svc.prefs(COMPTA);
     const pay = before.events.find((e) => e.event === "payment_recorded")!;
     expect(pay).toMatchObject({ enabled: true, scope: "all", isDefault: true, status: "live" });
-    expect(before.events.find((e) => e.event === "social_post_pending")).toMatchObject({ status: "soon", enabled: false });
+    expect(before.events.find((e) => e.event === "social_post_pending")).toMatchObject({ status: "live", enabled: false });
     expect(before.events.find((e) => e.event === "client_message")).toMatchObject({ status: "soon" });
     const after = await svc.savePrefs(COMPTA, { prefs: [{ event: "payment_recorded", enabled: true, scope: "mine" }, { event: "reservation_new", enabled: false }] });
     expect(after.events.find((e) => e.event === "payment_recorded")).toMatchObject({ scope: "mine", isDefault: false });
@@ -794,7 +534,7 @@ describe("PushService — notifications de l'équipe", () => {
     expect(db.messages[0].clicked_count).toBe(1);
   });
 
-  it("événements « bientôt » (Réseaux) : notifyStaff fonctionne déjà pour le module qui les branchera", async () => {
+  it("événements Réseaux (branchés dans api/src/social) : publication en échec", async () => {
     const { svc, calls } = setup();
     const admin = await device(svc, ADMIN, "admin");
     await svc.notifyStaff("social_publish_failed", { postId: "p1", postTitle: "Promo Omra", network: "instagram" });
