@@ -4,9 +4,10 @@ import { X } from "lucide-react";
 import { Page } from "../../components/ops/OpsUI";
 import { useAuth } from "../../context/AuthContext";
 import { isAdmin as isAdminUser } from "../../services/roles";
-import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listSocialAccounts, listSocialPosts } from "../../services/social";
+import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listSocialAccounts, listSocialPosts, listSocialVideos } from "../../services/social";
 import { casaDayKey, addDays, normalizeAccounts, normalizePosts, normalizeSettings, normalizeStats } from "../../services/socialFormat";
 import { socialSetupSteps } from "../../services/socialSetup";
+import { normalizeVideos } from "../../services/socialVideo";
 import SocialSetup from "./SocialSetup";
 import SocialPostsTab from "./SocialPostsTab";
 import SocialPostEditor from "./SocialPostEditor";
@@ -39,7 +40,7 @@ const writeFlag = (k, v) => {
   }
 };
 
-/** Réglages, comptes, posts et statistiques (année écoulée), lus ensemble. */
+/** Réglages, comptes, posts, statistiques (année écoulée) et rendus vidéo, lus ensemble. */
 function useSocialData() {
   const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState({ status: "loading" });
@@ -53,11 +54,12 @@ function useSocialData() {
       listSocialAccounts(),
       listSocialPosts(),
       getSocialStats({ from: addDays(today, -365), to: addDays(today, 1) }),
-    ]).then(([s, a, p, st]) => {
+      listSocialVideos(),
+    ]).then(([s, a, p, st, v]) => {
       if (!alive) return;
       const missing = [s, a, p].filter((r) => r.status === "rejected" && isUnavailable(r.reason)).length;
       if (missing === 3 || (p.status === "rejected" && isUnavailable(p.reason))) {
-        setData({ status: "unavailable", available: false, settings: null, accounts: [], posts: [], stats: null });
+        setData({ status: "unavailable", available: false, settings: null, accounts: [], posts: [], stats: null, videos: null, videosAvailable: false });
         return;
       }
       const hardError = [a, p].find((r) => r.status === "rejected")?.reason;
@@ -71,6 +73,10 @@ function useSocialData() {
         accounts: a.status === "fulfilled" ? normalizeAccounts(a.value) : [],
         posts: p.status === "fulfilled" ? normalizePosts(p.value) : [],
         stats: st.status === "fulfilled" ? normalizeStats(st.value) : null,
+        // Vidéos : routes ajoutées après le module Réseaux (404 tant que l'API n'est pas à jour).
+        videos: v.status === "fulfilled" ? normalizeVideos(v.value) : null,
+        videosAvailable: !(v.status === "rejected" && isUnavailable(v.reason)),
+        videosError: v.status === "rejected" && !isUnavailable(v.reason) ? v.reason : null,
       });
     });
     return () => {
@@ -93,7 +99,7 @@ export default function SocialPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.key === params.get("tab")) || TABS[0];
   const data = useSocialData();
-  const [editor, setEditor] = useState(null); // { post, duplicate } | { post: null }
+  const [editor, setEditor] = useState(null); // { post, duplicate } | { post: null, preset?, openVideo? }
   const [anchor, setAnchor] = useState(null);
   const [notice, setNotice] = useState(null);
   const [redirectCopied, setRedirectCopiedState] = useState(() => readFlag(COPIED_KEY));
@@ -147,15 +153,15 @@ export default function SocialPage() {
     () =>
       data.status === "loading"
         ? []
-        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied }),
-    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, redirectCopied]
+        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied, videos: data.videos }),
+    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, data.videos, redirectCopied]
   );
 
   const goStep = (step) => {
     const { tab: t, anchor: a } = step.action;
-    if (a === "new") {
+    if (a === "new" || a === "new-video") {
       select("posts");
-      setEditor({ post: null });
+      setEditor({ post: null, openVideo: a === "new-video" });
       return;
     }
     select(t);
@@ -219,6 +225,8 @@ export default function SocialPage() {
           key={editor.post?.id || "new"}
           post={editor.post}
           duplicate={!!editor.duplicate}
+          preset={editor.preset || null}
+          openVideo={!!editor.openVideo}
           data={data}
           isAdmin={isAdmin}
           onClose={() => setEditor(null)}

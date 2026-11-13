@@ -14,6 +14,8 @@ import { scrub } from "./social.core";
 
 export const GRAPH_HOST = "https://graph.facebook.com";
 export const DIALOG_HOST = "https://www.facebook.com";
+/** Envoi de vidéos de Page (POST /{page}/videos) : hôte vidéo de l'API Graph. */
+export const GRAPH_VIDEO_HOST = "https://graph-video.facebook.com";
 const TIMEOUT_MS = 20_000;
 
 export const META_SCOPES = [
@@ -110,6 +112,8 @@ export interface GraphCall {
   query?: Record<string, string>;
   body?: Json;
   token?: string;
+  /** Hôte (GRAPH_HOST par défaut). */
+  host?: string;
 }
 
 @Injectable()
@@ -120,11 +124,16 @@ export class MetaGraphClient {
   /** Conteneur Instagram : essais de lecture du statut, et délai entre deux. */
   containerPolls = 6;
   containerPollMs = 3_000;
+  /**
+   * Conteneur Reels : traitement vidéo plus long, interrogé avec un délai
+   * croissant (≈ 5 min au total) avant d'abandonner (nouvel essai plus tard).
+   */
+  videoPollDelaysMs = [5_000, 5_000, 10_000, 10_000, 15_000, 20_000, 25_000, 30_000, 30_000, 30_000, 40_000, 40_000, 40_000];
 
   /* ── Appel générique ──────────────────────────────────────────────── */
 
   async call<T = Json>(version: string, req: GraphCall): Promise<T> {
-    const url = new URL(`${GRAPH_HOST}/${version}/${req.path.replace(/^\//, "")}`);
+    const url = new URL(`${req.host ?? GRAPH_HOST}/${version}/${req.path.replace(/^\//, "")}`);
     for (const [k, v] of Object.entries(req.query ?? {})) url.searchParams.set(k, v);
     const headers: Record<string, string> = { Accept: "application/json" };
     if (req.token) headers.Authorization = `Bearer ${req.token}`;
@@ -275,9 +284,10 @@ export class MetaGraphClient {
 
   /* ── Publication Instagram ────────────────────────────────────────── */
 
-  /** Attend qu'un conteneur soit prêt (status_code FINISHED). */
-  async waitContainer(version: string, containerId: string, token: string): Promise<void> {
-    for (let i = 0; i < this.containerPolls; i++) {
+  /** Attend qu'un conteneur soit prêt (status_code FINISHED). Vidéo : délais croissants. */
+  async waitContainer(version: string, containerId: string, token: string, kind: "image" | "video" = "image"): Promise<void> {
+    const delays = kind === "video" ? this.videoPollDelaysMs : Array.from({ length: this.containerPolls }, () => this.containerPollMs);
+    for (let i = 0; i < delays.length; i++) {
       const res = await this.call<{ status_code?: string; status?: string }>(version, {
         method: "GET",
         path: encodeURIComponent(containerId),
@@ -287,11 +297,72 @@ export class MetaGraphClient {
       const code = String(res.status_code ?? "");
       if (code === "FINISHED" || code === "PUBLISHED") return;
       if (code === "ERROR" || code === "EXPIRED") {
-        throw new GraphError("invalid", `Instagram n'a pas pu traiter l'image (${scrub(res.status || code, 160)}) : JPEG public, ratio entre 4:5 et 1.91:1 attendu.`);
+        throw new GraphError(
+          "invalid",
+          kind === "video"
+            ? `Instagram n'a pas pu traiter la vidéo (${scrub(res.status || code, 160)}) : MP4 H.264 public, 3 à 90 s, vertical 9:16 recommandé.`
+            : `Instagram n'a pas pu traiter l'image (${scrub(res.status || code, 160)}) : JPEG public, ratio entre 4:5 et 1.91:1 attendu.`,
+        );
       }
-      await this.sleep(this.containerPollMs);
+      await this.sleep(delays[i]);
     }
-    throw new GraphError("transient", "Instagram traite encore l'image : nouvel essai plus tard.");
+    throw new GraphError("transient", kind === "video" ? "Instagram traite encore la vidéo : nouvel essai plus tard." : "Instagram traite encore l'image : nouvel essai plus tard.");
+  }
+
+  /** Permalien d'un média publié ; une erreur ici ne doit surtout pas relancer la publication. */
+  private async permalink(version: string, id: string, token: string): Promise<string | null> {
+    try {
+      const res = await this.call<{ permalink?: string }>(version, { method: "GET", path: encodeURIComponent(id), token, query: { fields: "permalink" } });
+      return typeof res.permalink === "string" ? res.permalink : null;
+    } catch {
+      return null;
+    }
+  }
+
+  /**
+   * Reel : POST /{ig}/media { media_type: REELS, video_url, caption,
+   * share_to_feed, thumb_offset } → statut FINISHED (délais croissants,
+   * ≈ 5 min) → POST /{ig}/media_publish → permalien.
+   */
+  async publishInstagramReel(version: string, igUserId: string, token: string, post: { caption: string; videoUrl: string; thumbOffsetMs?: number }): Promise<PublishResult> {
+    const ig = encodeURIComponent(igUserId);
+    const res = await this.call<{ id?: string }>(version, {
+      method: "POST",
+      path: `${ig}/media`,
+      token,
+      body: {
+        media_type: "REELS",
+        video_url: post.videoUrl,
+        caption: post.caption,
+        share_to_feed: true,
+        ...(post.thumbOffsetMs ? { thumb_offset: post.thumbOffsetMs } : {}),
+      },
+    });
+    const creationId = String(res.id ?? "");
+    if (!creationId) throw new GraphError("invalid", "Instagram n'a pas créé le conteneur du Reel.");
+    await this.waitContainer(version, creationId, token, "video");
+    const published = await this.call<{ id?: string }>(version, { method: "POST", path: `${ig}/media_publish`, token, body: { creation_id: creationId } });
+    const id = String(published.id ?? "");
+    if (!id) throw new GraphError("invalid", "Instagram n'a pas renvoyé l'identifiant du Reel.");
+    return { id, url: await this.permalink(version, id, token) };
+  }
+
+  /**
+   * Vidéo de Page Facebook : POST graph-video /{page}/videos { file_url,
+   * description } (Facebook télécharge le MP4 depuis le stockage public).
+   */
+  async publishFacebookVideo(version: string, pageId: string, token: string, post: { description: string; videoUrl: string }): Promise<PublishResult> {
+    const page = encodeURIComponent(pageId);
+    const res = await this.call<{ id?: string }>(version, {
+      method: "POST",
+      host: GRAPH_VIDEO_HOST,
+      path: `${page}/videos`,
+      token,
+      body: { file_url: post.videoUrl, description: post.description },
+    });
+    const id = String(res.id ?? "");
+    if (!id) throw new GraphError("invalid", "Meta n'a pas renvoyé l'identifiant de la vidéo.");
+    return { id, url: `https://www.facebook.com/${page}/videos/${encodeURIComponent(id)}` };
   }
 
   /**
@@ -333,14 +404,7 @@ export class MetaGraphClient {
     const id = String(published.id ?? "");
     if (!id) throw new GraphError("invalid", "Instagram n'a pas renvoyé l'identifiant du post.");
     // Publié : une erreur sur le permalien ne doit surtout pas relancer la publication.
-    let url: string | null = null;
-    try {
-      const res = await this.call<{ permalink?: string }>(version, { method: "GET", path: encodeURIComponent(id), token, query: { fields: "permalink" } });
-      url = typeof res.permalink === "string" ? res.permalink : null;
-    } catch {
-      url = null;
-    }
-    return { id, url };
+    return { id, url: await this.permalink(version, id, token) };
   }
 
   /* ── Métriques ────────────────────────────────────────────────────── */

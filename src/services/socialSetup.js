@@ -4,6 +4,7 @@
 // absente (404, erreur) vaut `null`.
 import { isFilled } from "./agency";
 import { NETWORK_KEYS } from "./socialFormat";
+import { isVideoUrl } from "./socialVideo";
 
 /** États d'une étape. */
 export const STEP_STATE = {
@@ -25,9 +26,10 @@ const anyOf = (accounts, network) => (accounts || []).find((a) => a.network === 
  * @param {Array} d.posts  posts normalisés
  * @param {object|null} d.stats  statistiques normalisées
  * @param {boolean} d.redirectCopied  l'URI de redirection a été copiée depuis ce navigateur
- * @returns {Array<{ key, title, text, state, reason?, manualOptional?, action: { label, tab, anchor? } }>}
+ * @param {Array|null} d.videos  rendus vidéo normalisés (null : routes /v1/social/videos absentes ou illisibles)
+ * @returns {Array<{ key, title, text, state, reason?, manualOptional?, optional?, action: { label, tab, anchor? } }>}
  */
-export function socialSetupSteps({ available = true, settings = null, accounts = [], posts = [], stats = null, redirectCopied = false } = {}) {
+export function socialSetupSteps({ available = true, settings = null, accounts = [], posts = [], stats = null, redirectCopied = false, videos = null } = {}) {
   const plans = settings?.plans || {};
   const planOn = NETWORK_KEYS.some((n) => plans[n]?.enabled && plans[n]?.slots?.length && plans[n]?.days?.length);
   const appId = !!settings?.metaAppId;
@@ -41,6 +43,9 @@ export function socialSetupSteps({ available = true, settings = null, accounts =
   const validated = live.some((p) => VALIDATED.includes(p.status));
   const published = live.some((p) => p.status === "published" || p.targets?.some((t) => t.status === "published"));
   const clicks = Number(stats?.totals?.clicks) || 0;
+  const doneVideos = (videos || []).filter((v) => v.status === "done").length;
+  const videoInPost = live.some((p) => (p.media || []).some((u) => isVideoUrl(u)));
+  const hasVideo = doneVideos > 0 || videoInPost;
 
   const steps = [
     {
@@ -135,6 +140,19 @@ export function socialSetupSteps({ available = true, settings = null, accounts =
       reason: clicks || published ? undefined : "Publiez d'abord un post.",
       action: { label: "Ouvrir la mesure", tab: "mesure" },
     },
+    {
+      key: "first-video",
+      title: "Créer une première vidéo",
+      text: hasVideo
+        ? doneVideos
+          ? `${doneVideos} vidéo${doneVideos > 1 ? "s" : ""} générée${doneVideos > 1 ? "s" : ""} à partir des photos du catalogue.`
+          : "Un post contient une vidéo."
+        : "Diaporama de 10 à 45 s généré à partir des photos du catalogue (titre, prix, dates, logo), pour les Reels, TikTok et Shorts.",
+      state: hasVideo ? "done" : videos ? "todo" : "blocked",
+      reason: hasVideo || videos ? undefined : "Disponible après la mise à jour de l'API.",
+      optional: true,
+      action: { label: "Créer une vidéo", tab: "posts", anchor: "new-video" },
+    },
   ];
 
   if (!available) {
@@ -143,10 +161,11 @@ export function socialSetupSteps({ available = true, settings = null, accounts =
   return steps;
 }
 
-/** Avancement : { done, total, finished }. */
+/** Avancement des étapes obligatoires (les étapes facultatives ne comptent pas) : { done, total, finished }. */
 export function setupProgress(steps) {
-  const done = steps.filter((s) => s.state === "done").length;
-  return { done, total: steps.length, finished: steps.length > 0 && done === steps.length };
+  const required = steps.filter((s) => !s.optional);
+  const done = required.filter((s) => s.state === "done").length;
+  return { done, total: required.length, finished: required.length > 0 && done === required.length };
 }
 
 /** Le mode manuel suffit tant que la Page Meta n'est pas connectée. */

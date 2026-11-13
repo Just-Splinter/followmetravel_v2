@@ -226,6 +226,56 @@ Ordre de mise en production : 1) API (migration 006 au démarrage), 2) front
 (dashboard + `seo.php` + `.htaccess`). Avant l'API, `/go/*` redirige vers
 l'accueil (API en 404), sans erreur.
 
+### Vidéos marketing (`/v1/social/videos`, dashboard → Réseaux → éditeur de post)
+
+Diaporamas générés **dans le pod de l'API** (gratuit, sans service tiers) à
+partir des photos du catalogue : 1080×1920 (Reels / TikTok / Shorts),
+1080×1080 ou 1920×1080, 30 i/s, H.264 high yuv420p `+faststart`, 10 à 45 s,
+zoom lent, fondus enchaînés, textes FR ou AR (ouverture, une scène par photo,
+prix, dates, fin avec logo), musique facultative (AAC). Module
+`api/src/social/video/`, migration `007_social_video.sql` (table
+`social_videos`). Aucune variable d'environnement à ajouter.
+
+- **Image** : `ffmpeg` de Debian (`apt --no-install-recommends`) et les polices
+  Noto Sans + Noto Sans Arabic (`api/assets/fonts/`, licence OFL) ; les textes
+  sont rendus par sharp (librsvg + pango : mise en forme de l'arabe et sens
+  de lecture), pas par `drawtext`. `FONTCONFIG_FILE` est posé par le
+  Dockerfile ; cache fontconfig dans `/tmp`.
+- **Mémoire / disque** : un rendu à la fois (file en mémoire, 5 en attente au
+  plus → 429), coupé au bout de 5 min. Photos préparées par sharp, puis un
+  processus ffmpeg par scène (2 à 4 images ouvertes, fondu enchaîné inclus)
+  et assemblage sans réencodage : la mémoire ne dépend pas du nombre de
+  photos. Fichiers de travail dans `/tmp` (l'`emptyDir` de `api.yaml`, racine
+  en lecture seule ; ~50 Mo par rendu), supprimés après chaque rendu, même en
+  erreur. `MALLOC_ARENA_MAX=2` (Dockerfile) limite la fragmentation mémoire de
+  sharp. Pic mesuré en conteneur limité à 1 Go : **518 Mo** pour 45 s en
+  1080×1920, 10 photos 4K et musique (rendu seul, sans le reste de l'API) —
+  la limite `1Gi` suffit, ne pas la baisser. Le rendu prend du CPU (x264
+  `veryfast`, 2 fils) : prévoir 1 à 3 min selon la charge du nœud.
+- **Résultat** : MP4 + vignette JPEG dans MinIO (`video-<id>.mp4|jpg`, URL
+  publique `MEDIA_PUBLIC_URL`). Photos et musique lues dans MinIO (réseau
+  interne), uniquement si elles viennent du stockage du site.
+- **Redémarrage** : un rendu en cours ou en attente passe en « échec » (à
+  relancer depuis le dashboard), jamais relancé d'office.
+- **Publication** : un post peut porter **une** vidéo (jamais mêlée à des
+  images) → Instagram : Reel (`media_type=REELS`, attente du traitement
+  jusqu'à ~5 min, puis `media_publish`) ; Facebook : vidéo de Page
+  (`POST graph-video.facebook.com/{page}/videos` avec `file_url`). Meta
+  télécharge le MP4 depuis `MEDIA_PUBLIC_URL`. Mode manuel (TikTok, YouTube,
+  LinkedIn…) : le dashboard exporte le MP4. Aucune permission Meta en plus
+  (`instagram_content_publish`, `pages_manage_posts` suffisent).
+- **Musiques** : fichiers audio (MP3, M4A, AAC, WAV, 15 Mo au plus) envoyés
+  par `/v1/storage/files` (admin + agent) ; bibliothèque dans les réglages du
+  module (`PUT /v1/social/settings { music: [{ url, title, credit }] }`,
+  admin). L'équipe doit détenir les droits d'utilisation des pistes.
+
+Après déploiement, vérifier dans le pod :
+
+```powershell
+kubectl -n followmetravel exec deploy/api -- ffmpeg -hide_banner -version
+kubectl -n followmetravel top pod -l app=api    # pendant un rendu
+```
+
 ## Tâches planifiées (`cronjobs.yaml`, heure de Casablanca)
 
 | CronJob | Quand | Rôle |

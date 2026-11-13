@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, ImageOff, Megaphone, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Film, ImageOff, Megaphone, X } from "lucide-react";
 import { Badge, Card, Chips, Empty, ErrorNote, Loading, SearchField } from "../../components/ops/OpsUI";
 import {
   approveSocialPost,
@@ -27,7 +27,9 @@ import {
   approvalMessage,
   weekKeys,
 } from "../../services/socialFormat";
+import { isVideoUrl } from "../../services/socialVideo";
 import { Dialog, Help, NetworkDots, PostStatus, Unavailable } from "./SocialShared";
+import SocialVideos from "./SocialVideos";
 
 const ACTION_LABELS = {
   edit: "Modifier",
@@ -47,6 +49,14 @@ function Thumb({ src }) {
   const [broken, setBroken] = useState(false);
   if (!src || broken) {
     return <span className="soc-thumb empty" aria-hidden="true"><ImageOff size={16} /></span>;
+  }
+  if (isVideoUrl(src)) {
+    return (
+      <span className="soc-thumb-video">
+        <video className="soc-thumb" src={src} muted playsInline preload="metadata" aria-hidden="true" onError={() => setBroken(true)} />
+        <Film size={12} aria-hidden="true" />
+      </span>
+    );
   }
   return <img className="soc-thumb" src={src} alt="" loading="lazy" onError={() => setBroken(true)} />;
 }
@@ -69,7 +79,7 @@ function PostRow({ post, isAdmin, userId, busy, onAction }) {
             <NetworkDots networks={nets} />
             <span>{when}</span>
             {manual > 0 && <Badge cls="muted">Manuel{nets.length > 1 ? ` · ${manual}/${nets.length}` : ""}</Badge>}
-            {post.media.length > 1 && <span className="ops-muted">{post.media.length} images</span>}
+            {post.media.some((u) => isVideoUrl(u)) ? <span className="ops-muted">Vidéo</span> : post.media.length > 1 && <span className="ops-muted">{post.media.length} images</span>}
           </span>
           {failed && post.status === "failed" && (
             <span className="soc-post-error"><AlertTriangle size={13} aria-hidden="true" /> {networkOf(failed.network).label} : {failed.lastError}</span>
@@ -354,6 +364,8 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
         )}
         {view === "list" && shown.length > 0 && <div className="ops-pager"><span><b>{shown.length}</b> post(s) sur {posts.length}</span></div>}
       </Card>
+
+      <SocialVideos data={data} onOpenPost={onOpenPost} />
 
       {rejecting && (
         <Dialog

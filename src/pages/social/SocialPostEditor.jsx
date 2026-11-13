@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bookmark, Check as CheckIcon, Copy, Download, ExternalLink, Globe, Heart, Images, MessageCircle, Repeat2, Send, ThumbsUp, Trash2, Upload, X,
+  Bookmark, Check as CheckIcon, Copy, Download, ExternalLink, Film, Globe, Heart, Images, MessageCircle, Repeat2, Send, ThumbsUp, Trash2, Upload, X,
 } from "lucide-react";
-import { ErrorNote } from "../../components/ops/OpsUI";
+import { Badge, ErrorNote } from "../../components/ops/OpsUI";
 import { useTravelDataOptional } from "../../context/TravelDataContext";
 import { SITE_URL, packagePath, packageSeo } from "../../marketing/seo";
 import { destinationPath, isOmraDestination, isPublicPackage } from "../../marketing/destinations";
@@ -43,7 +43,9 @@ import {
   validatePost,
   withLink,
 } from "../../services/socialFormat";
+import { VIDEO_FORMATS, VIDEO_STATUS, formatSeconds, isActiveVideo, isVideoUrl } from "../../services/socialVideo";
 import { Dialog, Field, Help, NetworkDot, PostStatus } from "./SocialShared";
+import SocialVideoWizard from "./SocialVideoWizard";
 
 /** Lien court d'exemple (code de 7 caractères, comme l'API) : le définitif est créé à l'enregistrement. */
 const SHORT_PREVIEW = `${SITE_URL}/go/${SAMPLE_SHORT_URL.split("/go/")[1]}`;
@@ -61,20 +63,36 @@ const STATIC_PAGES = [
   { url: `${SITE_URL}/contact`, label: "Contact" },
 ];
 
-/** Pages du site proposées comme lien : fixes, destinations, fiches voyage publiées. */
+const isUrl = (v) => typeof v === "string" && /^https?:\/\//.test(v);
+
+/**
+ * Pages du site proposées comme lien (fixes, destinations, fiches voyage
+ * publiées) ; images du catalogue (stockage public) et images de chaque page
+ * (`byLink` : URL de la page → images), pour l'éditeur et l'assistant vidéo.
+ */
 function useLinkOptions() {
   const ctx = useTravelDataOptional();
   return useMemo(() => {
     const packages = (ctx?.packages || []).filter((p) => isPublicPackage(p));
     const dests = (ctx?.destinations || []).filter((d) => d?.name && d.status !== "draft" && !isOmraDestination(d));
+    const byLink = {};
+    for (const p of packages) byLink[`${SITE_URL}${packagePath(p.$id, p.title)}`] = packageSeo(p).images.filter(inMediaStore);
+    for (const d of dests) {
+      const own = [d.image, d.emoji].filter(isUrl).filter(inMediaStore);
+      const fromPackages = packages
+        .filter((p) => String(p.country || "").toLowerCase() === String(d.name).toLowerCase())
+        .flatMap((p) => byLink[`${SITE_URL}${packagePath(p.$id, p.title)}`] || []);
+      byLink[`${SITE_URL}${destinationPath(d.name)}`] = [...new Set([...own, ...fromPackages])].slice(0, 10);
+    }
+    const destImages = dests.flatMap((d) => [d.image, d.emoji].filter(isUrl).map((url) => ({ url, label: d.name })));
     return {
+      byLink,
       groups: [
         { label: "Pages", items: STATIC_PAGES },
         { label: "Destinations", items: dests.map((d) => ({ url: `${SITE_URL}${destinationPath(d.name)}`, label: d.name })).sort((a, b) => a.label.localeCompare(b.label, "fr")) },
         { label: "Fiches voyage", items: packages.map((p) => ({ url: `${SITE_URL}${packagePath(p.$id, p.title)}`, label: p.title || p.$id })).sort((a, b) => a.label.localeCompare(b.label, "fr")) },
       ].filter((g) => g.items.length),
-      images: packages
-        .flatMap((p) => packageSeo(p).images.map((url) => ({ url, label: p.title || "" })))
+      images: [...packages.flatMap((p) => packageSeo(p).images.map((url) => ({ url, label: p.title || "" }))), ...destImages]
         .filter((x, i, all) => inMediaStore(x.url) && all.findIndex((y) => y.url === x.url) === i),
       loading: !!ctx && !ctx.ready,
     };
@@ -83,12 +101,16 @@ function useLinkOptions() {
 
 /* ─── Aperçus par réseau ────────────────────────────────────────────────── */
 
+/** Vidéo de l'aperçu (muette, première image affichée). */
+const PreviewVideo = ({ src }) => <video src={src} muted playsInline preload="metadata" aria-label="Vidéo du post" />;
+
 function PreviewImage({ media, format, dark }) {
   const ratio = FORMATS[format]?.ratio || 1;
+  const video = media[0] && isVideoUrl(media[0]);
   return (
     <div className={`soc-pv-img ${dark ? "dark" : ""}`} style={{ aspectRatio: String(ratio) }}>
-      {media[0] ? <img src={media[0]} alt="" /> : <span>Aucune image</span>}
-      {media.length > 1 && <em>1/{media.length}</em>}
+      {video ? <PreviewVideo src={media[0]} /> : media[0] ? <img src={media[0]} alt="" /> : <span>Aucune image</span>}
+      {video ? <em><Film size={11} aria-hidden="true" /> Vidéo</em> : media.length > 1 && <em>1/{media.length}</em>}
     </div>
   );
 }
@@ -144,7 +166,7 @@ function NetworkPreview({ network, caption, media, format, linkUrl }) {
   return (
     <div className={`soc-pv soc-pv-video ${network}`}>
       <div className="soc-pv-video-frame" style={{ aspectRatio: String(FORMATS[format]?.ratio || 9 / 16) }}>
-        {media[0] ? <img src={media[0]} alt="" /> : null}
+        {media[0] ? isVideoUrl(media[0]) ? <PreviewVideo src={media[0]} /> : <img src={media[0]} alt="" /> : null}
         <div className="soc-pv-video-text">
           <b>@{HANDLE}</b>
           {yt ? <><strong>{yt.title || "Titre…"}</strong><span className="clamp">{yt.description}</span></> : <span className="clamp">{caption || "Légende…"}</span>}
@@ -194,7 +216,17 @@ function ManualTools({ post, form, onChanged }) {
       const r = await downloadImage(urls[i], `${(post.title || "visuel").replace(/[^\w-]+/g, "-").toLowerCase()}-${t.network}-${i + 1}`);
       if (r === "opened") opened = true;
     }
-    setMsg({ tone: "ok", text: urls.length ? (opened ? "Image(s) ouverte(s) dans un nouvel onglet : clic droit → Enregistrer l'image." : `${urls.length} image(s) téléchargée(s).`) : "Ce post n'a pas d'image." });
+    const video = urls.some((u) => isVideoUrl(u));
+    setMsg({
+      tone: "ok",
+      text: !urls.length
+        ? "Ce post n'a pas d'image."
+        : opened
+          ? `${video ? "Vidéo ouverte" : "Image(s) ouverte(s)"} dans un nouvel onglet : clic droit → Enregistrer ${video ? "la vidéo sous" : "l'image"}.`
+          : video
+            ? "Vidéo MP4 téléchargée."
+            : `${urls.length} image(s) téléchargée(s).`,
+    });
     setBusy(null);
   };
   const confirmMark = async () => {
@@ -231,7 +263,7 @@ function ManualTools({ post, form, onChanged }) {
             <PostStatus status={t.status} />
             {t.externalUrl && <a className="soc-ext" href={t.externalUrl} target="_blank" rel="noreferrer">Voir le post <ExternalLink size={12} aria-hidden="true" /></a>}
             <span className="soc-manual-btns">
-              <button type="button" className="res-btn small" onClick={() => download(t)} disabled={!!busy}><Download size={14} /> {busy === `${t.network}:dl` ? "…" : "Télécharger le visuel"}</button>
+              <button type="button" className="res-btn small" onClick={() => download(t)} disabled={!!busy}><Download size={14} /> {busy === `${t.network}:dl` ? "…" : post.media.some((u) => isVideoUrl(u)) ? "Télécharger la vidéo" : "Télécharger le visuel"}</button>
               <button type="button" className="res-btn small" onClick={() => copy(t)} disabled={!!busy}><Copy size={14} /> {busy === `${t.network}:copy` ? "…" : "Copier la légende"}</button>
               {canMarkPublished(post, t) && (
                 <button type="button" className="res-btn small primary" onClick={() => { setUrl(""); setMarking(t); }} disabled={!!busy}><CheckIcon size={14} /> Marquer comme publié</button>
@@ -270,20 +302,79 @@ function ManualTools({ post, form, onChanged }) {
 
 /* ─── Éditeur ───────────────────────────────────────────────────────────── */
 
-function initialForm(post, duplicate, settings) {
+function initialForm(post, duplicate, settings, preset) {
   const f = postToForm(post, { duplicate });
   if (!post) {
     const on = enabledNetworks(settings);
     const meta = on.filter((n) => n === "facebook" || n === "instagram");
     f.networks = meta.length ? meta : on.slice(0, 1);
   }
+  // Nouveau post à partir d'une vidéo de la liste « Vidéos ».
+  if (preset) {
+    if (preset.title && !f.title) f.title = preset.title;
+    if (preset.media?.length) f.media = [...preset.media];
+    if (preset.format) for (const n of f.networks) if (networkOf(n).formats.includes(preset.format)) f.formats[n] = preset.format;
+  }
   return f;
 }
 
-export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClose, onSaved }) {
+/** Bloc « Vidéo » : bouton « Créer une vidéo » et rendus déjà faits pour ce post. */
+function VideoBlock({ form, data, editable, ro, unavailable, onCreate, onUse }) {
+  const videosOff = unavailable || data.videosAvailable === false;
+  const mine = (data.videos || []).filter((v) => form.id && v.postId === form.id).slice(0, 4);
+  const current = form.media.find((u) => isVideoUrl(u));
+  if (!editable && !mine.length) return null;
+  return (
+    <Field
+      label="Vidéo"
+      help={
+        <>
+          Le serveur génère un diaporama vidéo (10 à 45 s) à partir de 2 à 10 photos : titre, photos avec léger zoom et fondus, prix, dates, puis le
+          logo et le lien du site. <b>Formats</b> : vertical 9:16 pour Instagram (Reels), TikTok et YouTube Shorts ; carré ou paysage pour Facebook et
+          LinkedIn. <b>Durée</b> : 15 à 30 s conseillées pour les Reels et TikTok. Un post contient soit une vidéo, soit des images.
+        </>
+      }
+    >
+      {videosOff ? (
+        <p className="soc-inline-msg warn">Disponible après la mise à jour de l'API : la création de vidéos sera proposée ici.</p>
+      ) : (
+        <>
+          {editable && (
+            <div className="soc-row">
+              <button type="button" className="res-btn small" onClick={onCreate} disabled={ro}><Film size={14} /> {current ? "Créer une autre vidéo" : "Créer une vidéo"}</button>
+              <span className="soc-hint">À partir des photos du post ou du catalogue, avec les textes de la page liée.</span>
+            </div>
+          )}
+          {mine.length > 0 && (
+            <ul className="soc-vlist compact" aria-label="Vidéos de ce post">
+              {mine.map((v) => (
+                <li key={v.id}>
+                  {v.thumbnailUrl ? <img src={v.thumbnailUrl} alt="" className="soc-vlist-thumb" /> : <span className="soc-vlist-thumb empty"><Film size={16} aria-hidden="true" /></span>}
+                  <span className="soc-vlist-text">
+                    <b>{VIDEO_FORMATS[v.format]?.label || "Vidéo"}{v.duration ? ` · ${formatSeconds(v.duration)}` : ""}</b>
+                    <Badge cls={VIDEO_STATUS[v.status]?.cls || "muted"}>
+                      {isActiveVideo(v) ? `${VIDEO_STATUS[v.status].label}${v.progress ? ` · ${v.progress} %` : ""}` : VIDEO_STATUS[v.status]?.label || v.status}
+                    </Badge>
+                  </span>
+                  {editable && v.status === "done" && v.videoUrl && (
+                    <button type="button" className="res-btn small" onClick={() => onUse(v)} disabled={ro || form.media.includes(v.videoUrl)}>
+                      {form.media.includes(v.videoUrl) ? "Dans le post" : "Utiliser"}
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </>
+      )}
+    </Field>
+  );
+}
+
+export default function SocialPostEditor({ post, duplicate, preset, openVideo, data, isAdmin, onClose, onSaved }) {
   const settings = data.settings;
   const accounts = useMemo(() => data.accounts || [], [data.accounts]);
-  const [form, setForm] = useState(() => initialForm(post, duplicate, settings));
+  const [form, setForm] = useState(() => initialForm(post, duplicate, settings, preset));
   const [active, setActive] = useState(() => form.networks[0] || "facebook");
   const [busy, setBusy] = useState(null);
   const [error, setError] = useState(null);
@@ -292,6 +383,7 @@ export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClo
   const [rejecting, setRejecting] = useState(false);
   const [reason, setReason] = useState("");
   const [types, setTypes] = useState({}); // type MIME des images envoyées depuis ce navigateur (url → type)
+  const [wizard, setWizard] = useState(() => !!openVideo && data.available !== false && data.videosAvailable !== false);
   const fileRef = useRef(null);
   const links = useLinkOptions();
   const unavailable = data.available === false;
@@ -306,10 +398,10 @@ export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClo
   const shown = networks.includes(active) ? active : networks[0];
 
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && !busy && !rejecting && onClose();
+    const onKey = (e) => e.key === "Escape" && !busy && !rejecting && !wizard && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, rejecting, onClose]);
+  }, [busy, rejecting, wizard, onClose]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const toggleNetwork = (n) =>
@@ -320,7 +412,21 @@ export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClo
     delete captions[n];
     return { ...f, captions };
   });
-  const toggleMedia = (url) => setForm((f) => ({ ...f, media: f.media.includes(url) ? f.media.filter((u) => u !== url) : [...f.media, url].slice(0, 10) }));
+  const toggleMedia = (url) => setForm((f) => ({ ...f, media: f.media.includes(url) ? f.media.filter((u) => u !== url) : [...f.media.filter((u) => !isVideoUrl(u)), url].slice(0, 10) }));
+  const videoUrl = form.media.find((u) => isVideoUrl(u, types));
+  /** « Utiliser dans le post » : la vidéo remplace les images ; format des réseaux aligné sur celui de la vidéo. */
+  const applyVideo = (v) => {
+    const hadImages = form.media.some((u) => !isVideoUrl(u, types));
+    setForm((f) => {
+      const formats = { ...f.formats };
+      if (v.format) for (const n of f.networks) if (networkOf(n).formats.includes(v.format)) formats[n] = v.format;
+      return { ...f, media: [v.videoUrl], formats };
+    });
+    setTypes((t) => ({ ...t, [v.videoUrl]: "video/mp4" }));
+    setWizard(false);
+    setPicker(false);
+    setNotice(`Vidéo ajoutée au post${hadImages ? " à la place des images" : ""}. Enregistrez le post pour la garder.`);
+  };
 
   const upload = async (files) => {
     const list = [...(files || [])].slice(0, 10 - form.media.length);
@@ -456,52 +562,72 @@ export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClo
             </div>
           </Field>
 
-          <Field
-            label={`Images (${form.media.length}/10)`}
-            help="Instagram ne publie qu'à partir d'une image JPEG accessible publiquement sur Internet : les images envoyées ici sont stockées sur le serveur de médias public du site, et Instagram vient les chercher au moment de la publication. Seules les images de ce stockage sont acceptées (envoyées ici ou choisies dans le catalogue). Plusieurs images = carrousel."
-            hint="De 0 à 10 images. Instagram : au moins 1 image, JPEG uniquement. Facebook : JPEG, PNG ou GIF. 1080 px de large conseillés."
-          >
-            {form.media.length > 0 && (
-              <ul className="soc-media">
-                {form.media.map((u, i) => (
-                  <li key={u}>
-                    <img src={u} alt={`Image ${i + 1}`} />
-                    {editable && (
-                      <button type="button" className="soc-media-rm" onClick={() => toggleMedia(u)} aria-label={`Retirer l'image ${i + 1}`} disabled={ro}><Trash2 size={13} /></button>
-                    )}
-                  </li>
-                ))}
-              </ul>
-            )}
-            {editable && (
-              <div className="soc-row">
-                <input ref={fileRef} type="file" accept={networks.includes("instagram") ? "image/jpeg" : "image/jpeg,image/png,image/gif"} multiple hidden onChange={(e) => upload(e.target.files)} />
-                <button type="button" className="res-btn small" onClick={() => fileRef.current?.click()} disabled={ro || form.media.length >= 10}>
-                  <Upload size={14} /> {busy === "upload" ? "Envoi…" : "Envoyer des images"}
-                </button>
-                <button type="button" className="res-btn small" onClick={() => setPicker((v) => !v)} aria-expanded={picker} disabled={ro}>
-                  <Images size={14} /> Choisir dans le catalogue
-                </button>
+          {videoUrl ? (
+            <Field
+              label="Vidéo du post"
+              help="La vidéo est publiée en Reel sur Instagram et comme vidéo de la Page sur Facebook ; pour les autres réseaux (mode manuel), téléchargez le MP4 et publiez-le depuis l'application. Un post contient soit une vidéo, soit des images."
+              hint={editable ? "Retirez la vidéo pour revenir à des images." : undefined}
+            >
+              <div className="soc-post-video">
+                <video src={videoUrl} controls playsInline preload="metadata" aria-label="Vidéo du post" />
+                {editable && (
+                  <div className="soc-row">
+                    <button type="button" className="res-btn small" onClick={() => toggleMedia(videoUrl)} disabled={ro}><Trash2 size={14} /> Retirer la vidéo</button>
+                  </div>
+                )}
               </div>
-            )}
-            {picker && editable && (
-              <div className="soc-picker">
-                {links.loading ? <p className="ops-muted">Chargement du catalogue…</p> : links.images.length ? (
-                  <ul>
-                    {links.images.slice(0, 60).map((img) => (
-                      <li key={img.url}>
-                        <button type="button" aria-pressed={form.media.includes(img.url)} onClick={() => toggleMedia(img.url)} title={img.label}>
-                          <img src={img.url} alt={img.label} loading="lazy" />
-                          {form.media.includes(img.url) && <span className="soc-picker-on"><CheckIcon size={14} /></span>}
-                        </button>
-                      </li>
-                    ))}
-                  </ul>
-                ) : <p className="ops-muted">Aucune image dans les packages publiés.</p>}
-              </div>
-            )}
-            {warnings.map((w) => <p key={w} className="soc-inline-msg warn">{w}</p>)}
-          </Field>
+              {warnings.map((w) => <p key={w} className="soc-inline-msg warn">{w}</p>)}
+            </Field>
+          ) : (
+            <Field
+              label={`Images (${form.media.length}/10)`}
+              help="Instagram ne publie qu'à partir d'une image JPEG accessible publiquement sur Internet : les images envoyées ici sont stockées sur le serveur de médias public du site, et Instagram vient les chercher au moment de la publication. Seules les images de ce stockage sont acceptées (envoyées ici ou choisies dans le catalogue). Plusieurs images = carrousel."
+              hint="De 0 à 10 images. Instagram : au moins 1 image, JPEG uniquement. Facebook : JPEG, PNG ou GIF. 1080 px de large conseillés."
+            >
+              {form.media.length > 0 && (
+                <ul className="soc-media">
+                  {form.media.map((u, i) => (
+                    <li key={u}>
+                      <img src={u} alt={`Image ${i + 1}`} />
+                      {editable && (
+                        <button type="button" className="soc-media-rm" onClick={() => toggleMedia(u)} aria-label={`Retirer l'image ${i + 1}`} disabled={ro}><Trash2 size={13} /></button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {editable && (
+                <div className="soc-row">
+                  <input ref={fileRef} type="file" accept={networks.includes("instagram") ? "image/jpeg" : "image/jpeg,image/png,image/gif"} multiple hidden onChange={(e) => upload(e.target.files)} />
+                  <button type="button" className="res-btn small" onClick={() => fileRef.current?.click()} disabled={ro || form.media.length >= 10}>
+                    <Upload size={14} /> {busy === "upload" ? "Envoi…" : "Envoyer des images"}
+                  </button>
+                  <button type="button" className="res-btn small" onClick={() => setPicker((v) => !v)} aria-expanded={picker} disabled={ro}>
+                    <Images size={14} /> Choisir dans le catalogue
+                  </button>
+                </div>
+              )}
+              {picker && editable && (
+                <div className="soc-picker">
+                  {links.loading ? <p className="ops-muted">Chargement du catalogue…</p> : links.images.length ? (
+                    <ul>
+                      {links.images.slice(0, 60).map((img) => (
+                        <li key={img.url}>
+                          <button type="button" aria-pressed={form.media.includes(img.url)} onClick={() => toggleMedia(img.url)} title={img.label}>
+                            <img src={img.url} alt={img.label} loading="lazy" />
+                            {form.media.includes(img.url) && <span className="soc-picker-on"><CheckIcon size={14} /></span>}
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  ) : <p className="ops-muted">Aucune image dans les packages publiés.</p>}
+                </div>
+              )}
+              {warnings.map((w) => <p key={w} className="soc-inline-msg warn">{w}</p>)}
+            </Field>
+          )}
+
+          <VideoBlock form={form} data={data} editable={editable} ro={ro} unavailable={unavailable} onCreate={() => setWizard(true)} onUse={applyVideo} />
 
           <Field
             label="Lien vers le site"
@@ -566,7 +692,11 @@ export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClo
                   {customized && editable && (
                     <button type="button" className="ops-link soc-reset" onClick={() => resetCaption(shown)} disabled={ro}>Reprendre la légende commune</button>
                   )}
-                  <Field label="Format de l'image" htmlFor="soc-format" help="Recadrage conseillé pour ce réseau. L'aperçu montre le rendu ; l'image publiée n'est pas modifiée.">
+                  <Field
+                    label={videoUrl ? "Format de la vidéo" : "Format de l'image"}
+                    htmlFor="soc-format"
+                    help={videoUrl ? "Format annoncé pour ce réseau ; la vidéo publiée garde le cadrage choisi à sa création (Reels, TikTok, Shorts : vertical 9:16)." : "Recadrage conseillé pour ce réseau. L'aperçu montre le rendu ; l'image publiée n'est pas modifiée."}
+                  >
                     <select id="soc-format" className="soc-input" value={fmt} onChange={(e) => setForm((f) => ({ ...f, formats: { ...f.formats, [shown]: e.target.value } }))} disabled={ro}>
                       {networkOf(shown).formats.map((k) => <option key={k} value={k}>{FORMATS[k].label}</option>)}
                     </select>
@@ -637,6 +767,18 @@ export default function SocialPostEditor({ post, duplicate, data, isAdmin, onClo
             </>
           )}
         </footer>
+
+        {wizard && (
+          <SocialVideoWizard
+            form={form}
+            postId={form.id}
+            links={links}
+            music={settings?.music || []}
+            isMediaUrl={inMediaStore}
+            onUse={applyVideo}
+            onClose={() => setWizard(false)}
+          />
+        )}
 
         {rejecting && (
           <Dialog

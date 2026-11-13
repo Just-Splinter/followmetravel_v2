@@ -30,7 +30,7 @@ export default function SocialSetup({ steps, accounts, available, onGo }) {
       /* simple confort */
     }
   };
-  const nextKey = steps.find((s) => s.state === "todo")?.key;
+  const nextKey = (steps.find((s) => s.state === "todo" && !s.optional) || steps.find((s) => s.state === "todo"))?.key;
   const manual = available && manualModeOnly(accounts);
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
 
@@ -82,6 +82,7 @@ export default function SocialSetup({ steps, accounts, available, onGo }) {
                       <b>{s.title}</b>
                       <Badge cls={st.cls}>{st.label}</Badge>
                       {s.manualOptional && manual && s.state !== "done" && <span className="soc-step-opt">facultatif en manuel</span>}
+                      {s.optional && <span className="soc-step-opt">facultatif</span>}
                     </div>
                     <p>{available && s.state === "blocked" && s.reason ? `${s.reason} ${s.text}` : s.text}</p>
                   </div>

@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { Client } from "minio";
 import { CONFIG, Config } from "../config";
-import { notFound } from "../common/errors";
+import { badRequest, notFound } from "../common/errors";
 
 /**
  * Fichiers dans MinIO (remplace le bucket Appwrite Storage). La clé de
@@ -39,6 +39,37 @@ export class StorageService implements OnModuleInit {
       "Cache-Control": "public, max-age=31536000, immutable",
       // Nom d'origine encodé : les en-têtes de métadonnées S3 doivent rester ASCII.
       "X-Amz-Meta-Original-Name": encodeURIComponent(file.originalname),
+    });
+  }
+
+  /**
+   * Fichier depuis MinIO (réseau interne, jamais par l'URL publique) :
+   * contenu et type, refusé au-delà de `maxBytes` (téléchargement interrompu).
+   */
+  async getBuffer(id: string, maxBytes: number): Promise<{ buffer: Buffer; contentType: string }> {
+    const stat = await this.stat(id);
+    if (stat.size > maxBytes) throw badRequest(`Fichier trop volumineux (${Math.round(maxBytes / 1048576)} Mo au plus) : ${id.slice(0, 40)}`);
+    const stream = await this.client.getObject(this.config.s3.bucket, id);
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of stream as AsyncIterable<Buffer>) {
+      size += chunk.length;
+      if (size > maxBytes) {
+        (stream as { destroy?: () => void }).destroy?.();
+        throw badRequest(`Fichier trop volumineux : ${id.slice(0, 40)}`);
+      }
+      chunks.push(chunk);
+    }
+    const meta = stat.metaData ?? {};
+    return { buffer: Buffer.concat(chunks), contentType: String(meta["content-type"] ?? meta["Content-Type"] ?? "") };
+  }
+
+  /** Envoi d'un fichier local (vidéo rendue) sans le charger en mémoire. */
+  async putFile(id: string, path: string, mimetype: string, originalname: string) {
+    await this.client.fPutObject(this.config.s3.bucket, id, path, {
+      "Content-Type": mimetype,
+      "Cache-Control": "public, max-age=31536000, immutable",
+      "X-Amz-Meta-Original-Name": encodeURIComponent(originalname),
     });
   }
 

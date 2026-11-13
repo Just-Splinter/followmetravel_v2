@@ -2,6 +2,7 @@
 // insertion du lien court, heure du Maroc ↔ UTC, créneaux du plan,
 // calendrier, actions permises, normalisation des réponses de l'API).
 // Testées dans socialFormat.test.js — aucun appel réseau ici.
+import { isVideoUrl } from "./socialVideo";
 
 export const TZ = "Africa/Casablanca";
 
@@ -434,7 +435,8 @@ export function networkMode(network, accounts) {
 
 /**
  * Avertissements sur les médias (règles de l'API : 10 images au plus,
- * Instagram : au moins une image, JPEG uniquement ; Facebook : JPEG, PNG ou GIF).
+ * Instagram : au moins une image ou une vidéo, images JPEG uniquement ;
+ * Facebook : JPEG, PNG ou GIF ; une seule vidéo par post, sans image).
  * `types` : type MIME connu des images envoyées depuis ce navigateur (url → type) ;
  * sinon l'extension de l'URL (les fichiers du stockage n'en ont souvent pas : l'API tranche).
  */
@@ -442,13 +444,17 @@ export function mediaWarnings(media, networks, types = {}) {
   const list = media || [];
   const nets = networks || [];
   const w = [];
+  const videos = list.filter((u) => isVideoUrl(u, types));
+  const images = list.filter((u) => !isVideoUrl(u, types));
   const typeOf = (u) => types[u] || (/\.jpe?g(\?|#|$)/i.test(u) ? "image/jpeg" : /\.png(\?|#|$)/i.test(u) ? "image/png" : /\.gif(\?|#|$)/i.test(u) ? "image/gif" : /\.(webp|avif|heic|svg)(\?|#|$)/i.test(u) ? "image/other" : "");
-  if (list.length > 10) w.push("10 images au maximum par post.");
+  if (images.length > 10) w.push("10 images au maximum par post.");
+  if (videos.length > 1) w.push("Une seule vidéo par post.");
+  if (videos.length && images.length) w.push("Un post contient soit une vidéo, soit des images : retirez les images ou la vidéo.");
   if (nets.includes("instagram")) {
-    if (!list.length) w.push("Instagram exige au moins une image.");
-    if (list.some((u) => typeOf(u) && typeOf(u) !== "image/jpeg")) w.push("Instagram n'accepte que le JPEG : une image est en PNG, GIF ou WebP, exportez-la en JPEG.");
+    if (!list.length) w.push("Instagram exige au moins une image ou une vidéo.");
+    if (images.some((u) => typeOf(u) && typeOf(u) !== "image/jpeg")) w.push("Instagram n'accepte que le JPEG : une image est en PNG, GIF ou WebP, exportez-la en JPEG.");
   }
-  if (nets.includes("facebook") && list.some((u) => typeOf(u) && !["image/jpeg", "image/png", "image/gif"].includes(typeOf(u)))) {
+  if (nets.includes("facebook") && images.some((u) => typeOf(u) && !["image/jpeg", "image/png", "image/gif"].includes(typeOf(u)))) {
     w.push("Facebook accepte les images JPEG, PNG ou GIF : une image est dans un autre format (WebP…).");
   }
   return w;
@@ -464,8 +470,12 @@ export function validatePost(form, { now = new Date(), submit = false } = {}) {
   if (String(form?.title || "").trim().length > 160) errors.push("Titre interne : 160 caractères au plus.");
   const nets = form?.networks || [];
   if (!nets.length) errors.push("Choisissez au moins un réseau.");
-  if ((form?.media || []).length > 10) errors.push("10 images au maximum par post.");
-  if (nets.includes("instagram") && !(form?.media || []).length) errors.push("Instagram exige au moins une image.");
+  const media = form?.media || [];
+  const videos = media.filter((u) => isVideoUrl(u));
+  if (media.length - videos.length > 10) errors.push("10 images au maximum par post.");
+  if (videos.length > 1) errors.push("Une seule vidéo par post.");
+  if (videos.length && media.length > videos.length) errors.push("Un post contient soit une vidéo, soit des images, pas les deux.");
+  if (nets.includes("instagram") && !media.length) errors.push("Instagram exige au moins une image ou une vidéo.");
   for (const n of nets) {
     const counters = captionCounters(withLink(captionFor(form, n), n, form?.linkUrl ? SAMPLE_SHORT_URL : ""), n);
     if (counters.some((c) => c.count > c.limit)) errors.push(`Légende ${networkOf(n).label} trop longue.`);
@@ -594,7 +604,17 @@ export function normalizeSettings(raw) {
     appDomain: s.appDomain || "",
     networks: Array.isArray(s.networks) ? s.networks : [],
     plans,
+    music: normalizeMusicList(s.music ?? s.musics ?? s.musicLibrary),
+    /** L'API en service gère la bibliothèque « Musiques » (clé présente dans les réglages). */
+    musicSupported: ["music", "musics", "musicLibrary"].some((k) => Array.isArray(s[k])),
   };
+}
+
+/** Bibliothèque « Musiques » (réglages du module) : [{ url, title, credit }]. */
+export function normalizeMusicList(raw) {
+  return (Array.isArray(raw) ? raw : [])
+    .map((m) => ({ url: String(m?.url || ""), title: String(m?.title || m?.name || "").trim(), credit: String(m?.credit || "").trim() }))
+    .filter((m) => /^https?:\/\//.test(m.url) && m.title);
 }
 
 /** Réseaux proposés dans l'éditeur : ceux activés dans le plan (l'API refuse les autres) ; tous si les réglages sont illisibles. */

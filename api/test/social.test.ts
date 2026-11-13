@@ -204,7 +204,7 @@ function setup() {
   const storage = {
     stat: vi.fn(async (id: string) => {
       if (id.startsWith("missing")) throw new Error("absent");
-      return { metaData: { "content-type": id.endsWith(".png") ? "image/png" : "image/jpeg" } };
+      return { metaData: { "content-type": id.endsWith(".png") ? "image/png" : id.endsWith(".mp4") ? "video/mp4" : "image/jpeg" } };
     }),
   };
   const graph = new MetaGraphClient();
@@ -594,7 +594,7 @@ describe("posts : création, liens courts, machine à états", () => {
     const env = setup();
     const post = await approved(env, { networks: ["instagram"] });
     const t = post.targets[0];
-    expect(await env.social.exportTarget(t.id)).toEqual({ network: "instagram", format: "portrait", caption: t.caption, mediaUrls: [IMG], link: t.shortUrl });
+    expect(await env.social.exportTarget(t.id)).toEqual({ network: "instagram", format: "portrait", caption: t.caption, mediaUrls: [IMG], mediaType: "images", videoUrl: null, link: t.shortUrl });
     await expect(env.social.markPublished(t.id, { externalUrl: "https://www.facebook.com/x" }, agent)).rejects.toMatchObject({ status: 400 });
     const done = await env.social.markPublished(t.id, { externalUrl: "https://www.instagram.com/p/ABC/" }, agent);
     expect(done.status).toBe("published");
@@ -895,6 +895,63 @@ describe("mesure", () => {
     expect(visitsSql).toMatch(/NOT IN \(SELECT key FROM staff\)/);
     expect(visitsSql).toMatch(/<> 'newsletter'/);
     await expect(env.social.stats("2026-11-14", "2026-11-01")).rejects.toMatchObject({ status: 400 });
+  });
+});
+
+/* ── Vidéos dans les posts ────────────────────────────────────────────── */
+
+describe("posts vidéo (module Vidéos)", () => {
+  const VIDEO = `${S3}/video-abc123.mp4`;
+  const THUMB = `${S3}/video-abc123.jpg`;
+  const rendered = (env: Env, over: Record<string, unknown> = {}) =>
+    env.db.t("social_videos").push({ id: "abc123", status: "done", video_url: VIDEO, thumbnail_url: THUMB, duration: 21.5, ...over });
+
+  it("une seule vidéo, jamais mêlée à des images, rendue par le module ; Reels 3 à 90 s", async () => {
+    const env = setup();
+    await expect(draft(env, { media: [VIDEO] })).rejects.toMatchObject({ response: { message: expect.stringContaining("Créer une vidéo") } });
+    rendered(env);
+    await expect(draft(env, { media: [VIDEO, IMG] })).rejects.toMatchObject({ response: { message: expect.stringContaining("une seule vidéo") } });
+    const post = await draft(env, { media: [VIDEO] });
+    expect(post).toMatchObject({ media: [VIDEO], mediaType: "video", videoThumbnailUrl: THUMB });
+    const list = await env.social.listPosts({});
+    expect(list.posts[0]).toMatchObject({ mediaType: "video", videoThumbnailUrl: THUMB });
+    const exp = await env.social.exportTarget(post.targets[0].id);
+    expect(exp).toMatchObject({ mediaType: "video", videoUrl: VIDEO, mediaUrls: [VIDEO] });
+
+    const env2 = setup();
+    rendered(env2, { duration: 120 });
+    await expect(draft(env2, { media: [VIDEO] })).rejects.toMatchObject({ response: { message: expect.stringContaining("Reels") } });
+    await expect(draft(env2, { networks: ["facebook"], media: [VIDEO] })).resolves.toBeTruthy();
+  });
+
+  it("planificateur : Reel Instagram et vidéo de Page Facebook, jamais l'envoi photo", async () => {
+    const env = setup();
+    await connectMeta(env);
+    rendered(env);
+    const fbVideo = vi.spyOn(env.graph, "publishFacebookVideo").mockResolvedValue({ id: "v1", url: "https://www.facebook.com/111/videos/v1" });
+    const reel = vi.spyOn(env.graph, "publishInstagramReel").mockResolvedValue({ id: "r1", url: "https://www.instagram.com/reel/R1/" });
+    const fbPhoto = vi.spyOn(env.graph, "publishFacebook");
+    const igPhoto = vi.spyOn(env.graph, "publishInstagram");
+    const post = await approved(env, { media: [VIDEO] });
+    env.advance(61 * MIN);
+    await env.publisher.tick();
+    expect(fbPhoto).not.toHaveBeenCalled();
+    expect(igPhoto).not.toHaveBeenCalled();
+    expect(fbVideo.mock.calls[0]).toEqual(["v23.0", "111", PAGE_TOKEN, { description: post.targets[0].caption, videoUrl: VIDEO }]);
+    expect(reel.mock.calls[0]).toEqual(["v23.0", "999", PAGE_TOKEN, { caption: post.targets[1].caption, videoUrl: VIDEO, thumbOffsetMs: 1500 }]);
+    expect((await env.social.getPost(post.id)).status).toBe("published");
+  });
+
+  it("bibliothèque « Musiques » : fichiers audio du stockage, titre obligatoire, renvoyée par les réglages", async () => {
+    const env = setup();
+    env.storage.stat.mockImplementation(async (id: string) => ({ metaData: { "content-type": id.endsWith(".mp3") ? "audio/mpeg" : "image/jpeg" } }));
+    await expect(env.social.saveSettings({ music: [{ url: "https://cdn.example/a.mp3", title: "A" }] }, admin)).rejects.toMatchObject({ status: 400 });
+    await expect(env.social.saveSettings({ music: [{ url: IMG, title: "Image" }] }, admin)).rejects.toMatchObject({ status: 400 });
+    await expect(env.social.saveSettings({ music: [{ url: `${S3}/a.mp3`, title: "" }] }, admin)).rejects.toMatchObject({ status: 400 });
+    const view = await env.social.saveSettings({ music: [{ url: `${S3}/a.mp3`, title: " Oud ", credit: "Composé par l'équipe" }] }, admin);
+    expect(view.music).toEqual([{ url: `${S3}/a.mp3`, title: "Oud", credit: "Composé par l'équipe" }]);
+    expect((await env.social.settingsView()).music).toHaveLength(1);
+    expect((await env.social.saveSettings({ music: [] }, admin)).music).toEqual([]);
   });
 });
 

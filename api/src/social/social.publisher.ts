@@ -2,7 +2,7 @@ import { BeforeApplicationShutdown, Injectable, Logger, OnApplicationBootstrap }
 import { AuditService } from "../audit/audit.service";
 import { DbService } from "../db/db.service";
 import { GraphError, MetaGraphClient, type PostMetrics } from "./meta.graph";
-import { DAY_MS, NETWORK_LABELS, retryDelay, scrub } from "./social.core";
+import { DAY_MS, NETWORK_LABELS, isVideoUrl, retryDelay, scrub } from "./social.core";
 import { SocialService, type AccountRow, type TargetRow } from "./social.service";
 import { insertSql, run, selectSql, updateSql } from "./social.sql";
 
@@ -13,6 +13,8 @@ export const TOKENS_EVERY_MS = DAY_MS;
 export const STALE_PUBLISHING_MS = 10 * 60_000;
 export const METRICS_WINDOW_MS = 30 * DAY_MS;
 const BATCH = 10;
+/** Couverture du Reel : image prise à 1,5 s (scène d'ouverture, titre affiché). */
+export const REEL_THUMB_OFFSET_MS = 1500;
 
 export const INTERRUPTED_MESSAGE =
   "Publication interrompue (redémarrage de l'API) : vérifiez sur le réseau si le post est en ligne, puis marquez-le publié ou relancez la validation.";
@@ -178,10 +180,16 @@ export class SocialPublisher implements OnApplicationBootstrap, BeforeApplicatio
       const token = this.social.tokenOf(account);
       const version = await this.social.graphVersion();
       const media = post.media ?? [];
+      // Une vidéo (MP4 du module Vidéos) : Reel Instagram / vidéo de Page Facebook.
+      const video = media.length === 1 && isVideoUrl(media[0]) ? media[0] : null;
       let result;
-      if (t.network === "facebook") {
+      if (t.network === "facebook" && video) {
+        result = await this.graph.publishFacebookVideo(version, account.external_id, token, { description: t.caption, videoUrl: video });
+      } else if (t.network === "facebook") {
         const { link } = await this.social.exportTarget(t.id);
         result = await this.graph.publishFacebook(version, account.external_id, token, { message: t.caption, imageUrls: media, link });
+      } else if (t.network === "instagram" && video) {
+        result = await this.graph.publishInstagramReel(version, account.external_id, token, { caption: t.caption, videoUrl: video, thumbOffsetMs: REEL_THUMB_OFFSET_MS });
       } else if (t.network === "instagram") {
         result = await this.graph.publishInstagram(version, account.external_id, token, { caption: t.caption, imageUrls: media });
       } else {

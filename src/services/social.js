@@ -41,6 +41,17 @@ export const exportTarget = (id) => request("GET", `${BASE}/targets/${enc(id)}/e
 // Mesure.
 export const getSocialStats = (query) => request("GET", `${BASE}/stats`, { query: clean(query) });
 
+// Vidéos marketing (diaporama rendu par l'API, un rendu à la fois).
+export const listSocialVideos = (query) => request("GET", `${BASE}/videos`, { query: clean(query) });
+export const getSocialVideo = (id) => request("GET", `${BASE}/videos/${enc(id)}`);
+/** → 202 { id } : le rendu est mis en file ; suivre GET /videos/:id. */
+export const createSocialVideo = (body) => request("POST", `${BASE}/videos`, { body });
+/** Textes et photos proposés depuis le catalogue réel pour la page liée (titre, prix, prochaines dates), en français ou en arabe. */
+export const prefillSocialVideo = (linkUrl, language = "fr") => request("POST", `${BASE}/videos/prefill`, { body: { linkUrl, language } });
+/** 404 « page non reconnue » du pré-remplissage (route présente) : à distinguer de l'API pas encore à jour. */
+export const isUnknownPage = (e) => e?.code === 404 && e?.type === "social_video_prefill_unknown";
+export const deleteSocialVideo = (id) => request("DELETE", `${BASE}/videos/${enc(id)}`);
+
 /** Message lisible d'une erreur d'API. */
 export function socialError(e, fallback = "Action impossible.") {
   if (isUnavailable(e)) return "Disponible après la mise à jour de l'API.";
@@ -74,16 +85,18 @@ export async function copyText(text) {
 }
 
 /**
- * Télécharge une image (visuel d'un post manuel). Le serveur de médias peut
- * refuser la lecture depuis une autre origine : l'image s'ouvre alors dans un
- * nouvel onglet (clic droit → Enregistrer l'image).
+ * Télécharge une image ou une vidéo (visuel d'un post manuel, MP4 rendu). Le
+ * serveur de médias peut refuser la lecture depuis une autre origine : le
+ * fichier s'ouvre alors dans un nouvel onglet (clic droit → Enregistrer).
  */
 export async function downloadImage(url, name = "visuel") {
   try {
     const res = await fetch(url, { mode: "cors" });
     if (!res.ok) throw new Error(String(res.status));
     const blob = await res.blob();
-    const ext = (blob.type.split("/")[1] || "jpg").replace("jpeg", "jpg");
+    const fromType = /^(image|video)\//.test(blob.type) ? blob.type.split("/")[1] : "";
+    const fromUrl = /\.(mp4|jpe?g|png|gif|webp)(\?|#|$)/i.exec(url)?.[1] || "";
+    const ext = (fromType || fromUrl || "jpg").toLowerCase().replace("jpeg", "jpg");
     const href = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = href;

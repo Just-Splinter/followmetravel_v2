@@ -14,8 +14,8 @@ import {
   AUTO_NETWORKS, CAPTION_LIMITS, DAY_MS, DEFAULT_FORMAT, DEFAULT_GRAPH_VERSION, DEFAULT_TIMEZONE, EXPIRES_SOON_MS, FORMATS,
   MAX_MEDIA, NETWORKS, NETWORK_LABELS, OAUTH_STATE_TTL_MS, SHORT_CODE_PATTERN, BOT_UA,
   aggregateStatus, campaignCode, canTransition, captionWithLink, checkExternalUrl, defaultPlans, deriveSocialKey, hashVisitor,
-  isGraphVersion, isMetaAppId, isNetwork, isPostStatus, isValidTimezone, mediaIdOf, normalizeLinkUrl, referrerOrigin, sanitizePlan,
-  scrub, shortCode, shortUrl, signState, verifyState, withUtm,
+  isGraphVersion, isMetaAppId, isNetwork, isPostStatus, isValidTimezone, isVideoUrl, mediaIdOf, normalizeLinkUrl, referrerOrigin, sanitizePlan,
+  scrub, shortCode, shortUrl, signState, verifyState, withUtm, REELS_MAX_S, REELS_MIN_S,
   type Format, type Network, type Plan, type PostAction, type PostStatus,
 } from "./social.core";
 import { deleteSql, insertSql, run, selectSql, updateSql, type Queryable } from "./social.sql";
@@ -92,6 +92,14 @@ interface MetaAppSetting {
   last4: string | null;
   version: string;
 }
+
+/** Piste de la bibliothèque « Musiques » des vidéos (social_settings.music). */
+export interface MusicTrack {
+  url: string;
+  title: string;
+  credit: string;
+}
+const MAX_TRACKS = 30;
 
 interface PendingPages {
   uid: string;
@@ -238,6 +246,8 @@ export class SocialService {
       metaAppSecretUnreadable: !!app.secretEnc && !secretReadable,
       graphVersion: app.version,
       plans,
+      /** Bibliothèque « Musiques » des vidéos (l'équipe doit avoir les droits d'utilisation). */
+      music: this.musicOf(map),
       timezone: isValidTimezone(map.get("timezone")) ? (map.get("timezone") as string) : DEFAULT_TIMEZONE,
       redirectUri: this.redirectUri,
       /** Domaine à déclarer dans l'application Meta (« Domaines de l'app »). */
@@ -320,6 +330,14 @@ export class SocialService {
         await this.putSetting("plans", next, by);
       }
     }
+    if (b.music !== undefined) {
+      const before = this.musicOf(map);
+      const next = await this.checkMusic(b.music);
+      if (JSON.stringify(next) !== JSON.stringify(before)) {
+        changes.music = [before.length, next.length];
+        await this.putSetting("music", next, by);
+      }
+    }
     if (b.timezone !== undefined) {
       if (!isValidTimezone(b.timezone)) throw badRequest("Fuseau horaire invalide (ex. Africa/Casablanca).");
       const before = isValidTimezone(map.get("timezone")) ? map.get("timezone") : DEFAULT_TIMEZONE;
@@ -339,6 +357,44 @@ export class SocialService {
       });
     }
     return this.settingsView();
+  }
+
+  /* ── Musiques (vidéos) ────────────────────────────────────────────── */
+
+  private musicOf(map: Map<string, any>): MusicTrack[] {
+    const raw = map.get("music");
+    if (!Array.isArray(raw)) return [];
+    return raw
+      .filter((t) => t && typeof t.url === "string" && mediaIdOf(t.url, this.config.s3.publicUrl))
+      .map((t) => ({ url: String(t.url), title: String(t.title ?? ""), credit: String(t.credit ?? "") }));
+  }
+
+  /** Liste saisie → pistes propres (fichiers audio du stockage du site), ou erreur 400. */
+  private async checkMusic(raw: unknown): Promise<MusicTrack[]> {
+    if (!Array.isArray(raw)) throw badRequest("music : liste [{ url, title, credit }] attendue.");
+    if (raw.length > MAX_TRACKS) throw badRequest(`Musiques : ${MAX_TRACKS} pistes au plus.`);
+    const out: MusicTrack[] = [];
+    for (const item of raw) {
+      const t = (item && typeof item === "object" ? item : {}) as Record<string, unknown>;
+      const url = String(t.url ?? "").trim();
+      const id = mediaIdOf(url, this.config.s3.publicUrl);
+      if (!id) throw badRequest("Musique : fichier audio téléversé dans le dashboard attendu.");
+      if (out.some((x) => x.url === url)) continue;
+      const title = String(t.title ?? "").replace(/\s+/g, " ").trim();
+      const credit = String(t.credit ?? "").replace(/\s+/g, " ").trim();
+      if (!title || title.length > 80) throw badRequest("Musique : titre obligatoire (80 caractères au plus).");
+      if (credit.length > 160) throw badRequest("Musique : crédit de 160 caractères au plus.");
+      let mime = "";
+      try {
+        const stat = await this.storage.stat(id);
+        mime = String(stat.metaData?.["content-type"] ?? stat.metaData?.["Content-Type"] ?? "");
+      } catch {
+        throw badRequest(`Musique introuvable dans le stockage : ${id.slice(0, 40)}`);
+      }
+      if (!/^audio\//.test(mime)) throw badRequest("Musique : fichier audio attendu (MP3, M4A, AAC ou WAV).");
+      out.push({ url, title, credit });
+    }
+    return out;
   }
 
   /* ── Comptes ──────────────────────────────────────────────────────── */
@@ -607,7 +663,15 @@ export class SocialService {
     return run<LinkRow>(this.db, selectSql("social_links", { post_id: postIds }));
   }
 
-  private postView(p: PostRow, all: TargetRow[], links: LinkRow[]) {
+  /** Vignettes des vidéos rendues (URL du MP4 → URL du JPEG). */
+  async videoThumbs(urls: string[]): Promise<Map<string, string>> {
+    const videos = [...new Set(urls.filter(isVideoUrl))];
+    if (!videos.length) return new Map();
+    const rows = await run<{ video_url: string; thumbnail_url: string | null }>(this.db, selectSql("social_videos", { video_url: videos }));
+    return new Map(rows.filter((r) => r.thumbnail_url).map((r) => [r.video_url, r.thumbnail_url as string]));
+  }
+
+  private postView(p: PostRow, all: TargetRow[], links: LinkRow[], thumbs: Map<string, string> = new Map()) {
     // Ordre fixe des réseaux (facebook, instagram, …), quel que soit l'ordre d'insertion.
     const targets = all.filter((t) => t.post_id === p.id).sort((a, b) => NETWORKS.indexOf(a.network) - NETWORKS.indexOf(b.network));
     return {
@@ -623,6 +687,9 @@ export class SocialService {
       source: p.source,
       linkUrl: p.link_url,
       media: p.media ?? [],
+      /** « video » : une vidéo MP4 (Reels / vidéo Facebook), « images », ou « none ». */
+      mediaType: mediaTypeOf(p.media),
+      videoThumbnailUrl: mediaTypeOf(p.media) === "video" ? (thumbs.get(p.media[0]) ?? null) : null,
       campaign: p.campaign,
       createdAt: iso(p.created_at),
       updatedAt: iso(p.updated_at),
@@ -652,8 +719,8 @@ export class SocialService {
 
   async getPost(id: string) {
     const post = await this.postRow(id);
-    const [targets, links] = await Promise.all([this.targetsOf([id]), this.linksOf([id])]);
-    return this.postView(post, targets, links);
+    const [targets, links, thumbs] = await Promise.all([this.targetsOf([id]), this.linksOf([id]), this.videoThumbs(post.media ?? [])]);
+    return this.postView(post, targets, links, thumbs);
   }
 
   /** GET /v1/social/posts?status=&from=&to=&network= (from/to : date ISO, sur scheduled_at). */
@@ -671,19 +738,24 @@ export class SocialService {
     if (filter.network && !isNetwork(filter.network)) throw badRequest("Réseau inconnu.");
     let posts = await run<PostRow>(this.db, selectSql("social_posts", where, { order: "created_at", desc: true, limit: MAX_POSTS_LIST }));
     const ids = posts.map((p) => p.id);
-    const [targets, links] = await Promise.all([this.targetsOf(ids), this.linksOf(ids)]);
+    const [targets, links, thumbs] = await Promise.all([this.targetsOf(ids), this.linksOf(ids), this.videoThumbs(posts.flatMap((p) => p.media ?? []))]);
     if (filter.network) posts = posts.filter((p) => targets.some((t) => t.post_id === p.id && t.network === filter.network));
-    return { total: posts.length, posts: posts.map((p) => this.postView(p, targets, links)) };
+    return { total: posts.length, posts: posts.map((p) => this.postView(p, targets, links, thumbs)) };
   }
 
   /* ── Posts : saisie ───────────────────────────────────────────────── */
 
-  /** Médias : URLs du stockage public, images existantes, formats acceptés par la publication directe. */
+  /**
+   * Médias : URLs du stockage public, images existantes, formats acceptés par
+   * la publication directe. Ou une seule vidéo MP4 rendue par le module
+   * Vidéos (jamais mêlée à des images ; Reels : 3 à 90 s).
+   */
   private async checkMedia(raw: unknown, networks: Network[]): Promise<string[]> {
     if (raw === undefined || raw === null) return [];
     if (!Array.isArray(raw)) throw badRequest("media : liste d'URLs attendue.");
     if (raw.length > MAX_MEDIA) throw badRequest(`${MAX_MEDIA} images au plus.`);
     const urls = [...new Set(raw.map((u) => String(u ?? "").trim()))];
+    if (urls.some(isVideoUrl) && urls.length > 1) throw badRequest("Vidéo : une seule vidéo par post, sans image (elle remplace les images).");
     for (const url of urls) {
       const id = mediaIdOf(url, this.config.s3.publicUrl);
       if (!id) throw badRequest("Média : seules les images téléversées dans le dashboard (stockage du site) sont acceptées.");
@@ -694,7 +766,16 @@ export class SocialService {
       } catch {
         throw badRequest(`Média introuvable dans le stockage : ${id.slice(0, 40)}`);
       }
-      if (!/^image\//.test(mime)) throw badRequest("Média : images uniquement.");
+      if (isVideoUrl(url)) {
+        const [video] = await run<{ duration: number | null }>(this.db, selectSql("social_videos", { video_url: url, status: "done" }));
+        if (mime !== "video/mp4" || !video) throw badRequest("Vidéo : seules les vidéos créées dans Réseaux (bouton « Créer une vidéo ») sont acceptées.");
+        const seconds = Number(video.duration);
+        if (networks.includes("instagram") && Number.isFinite(seconds) && (seconds < REELS_MIN_S || seconds > REELS_MAX_S)) {
+          throw badRequest(`Instagram (Reels) : vidéo de ${REELS_MIN_S} à ${REELS_MAX_S} secondes.`);
+        }
+        continue;
+      }
+      if (!/^image\//.test(mime)) throw badRequest("Média : images uniquement (ou une vidéo créée dans Réseaux).");
       for (const n of networks) {
         const re = AUTO_MIME[n];
         if (re && !re.test(mime)) {
@@ -702,7 +783,7 @@ export class SocialService {
         }
       }
     }
-    if (networks.includes("instagram") && !urls.length) throw badRequest("Instagram : au moins une image est obligatoire.");
+    if (networks.includes("instagram") && !urls.length) throw badRequest("Instagram : au moins une image (ou une vidéo) est obligatoire.");
     return urls;
   }
 
@@ -982,7 +1063,7 @@ export class SocialService {
       });
     if (!plan.length) throw conflict("Aucune déclinaison à valider.");
     for (const p of plan) {
-      if (p.mode === "auto" && p.t.network === "instagram" && !(post.media ?? []).length) throw badRequest("Instagram : au moins une image est obligatoire.");
+      if (p.mode === "auto" && p.t.network === "instagram" && !(post.media ?? []).length) throw badRequest("Instagram : au moins une image (ou une vidéo) est obligatoire.");
     }
     const statuses = targets.map((t) => plan.find((p) => p.t.id === t.id)?.status ?? t.status);
     const next = aggregateStatus(statuses, "approved");
@@ -1090,7 +1171,7 @@ export class SocialService {
     return this.getPost(post.id);
   }
 
-  /** GET /v1/social/targets/:id/export → { caption, mediaUrls, link }. */
+  /** GET /v1/social/targets/:id/export → { caption, mediaUrls, mediaType, videoUrl, link } (mode manuel : MP4 à télécharger). */
   async exportTarget(targetId: string) {
     const t = await this.targetRow(targetId);
     const post = await this.postRow(t.post_id);
@@ -1100,6 +1181,8 @@ export class SocialService {
       format: t.format,
       caption: t.caption,
       mediaUrls: post.media ?? [],
+      mediaType: mediaTypeOf(post.media),
+      videoUrl: mediaTypeOf(post.media) === "video" ? post.media[0] : null,
       link: link ? shortUrl(this.siteUrl, link.code) : null,
     };
   }
@@ -1204,6 +1287,7 @@ export class SocialService {
     const posts = ids.size ? await run<PostRow>(this.db, selectSql("social_posts", { id: [...ids] })) : [];
     const targets = await this.targetsOf([...ids]);
     const campaignToPost = new Map(posts.map((p) => [p.campaign, p.id]));
+    const thumbs = await this.videoThumbs(posts.map((p) => p.media?.[0]).filter((u): u is string => !!u));
 
     type Cell = { posts: number; clicks: number; visits: number; leads: number; reservations: number };
     const zero = (): Cell => ({ posts: 0, clicks: 0, visits: 0, leads: 0, reservations: 0 });
@@ -1266,7 +1350,7 @@ export class SocialService {
         id: p.id,
         title: p.title,
         status: p.status,
-        thumbnail: p.media?.[0] ?? null,
+        thumbnail: (p.media?.[0] && isVideoUrl(p.media[0]) ? thumbs.get(p.media[0]) : p.media?.[0]) ?? null,
         campaign: p.campaign,
         publishedAt: publishedAt.length ? new Date(Math.min(...publishedAt)).toISOString() : null,
         networks: ts.map((t) => t.network),
@@ -1318,6 +1402,12 @@ function addMetrics(acc: Metrics | null, m: Partial<Record<MetricKey, number | n
     out[k] = (out[k] ?? 0) + Number(v);
   }
   return out;
+}
+
+export function mediaTypeOf(media: string[] | null | undefined): "video" | "images" | "none" {
+  const list = media ?? [];
+  if (!list.length) return "none";
+  return list.length === 1 && isVideoUrl(list[0]) ? "video" : "images";
 }
 
 function parseDate(raw: string | undefined, name: string): Date | null {

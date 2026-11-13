@@ -17,6 +17,7 @@ describe("mise en route du module Réseaux", () => {
       "first-post": "todo",
       validate: "blocked",
       measure: "blocked",
+      "first-video": "blocked",
     });
     expect(steps.find((s) => s.key === "connect").reason).toBe("Enregistrez d'abord l'App ID et l'App Secret.");
     expect(setupProgress(steps)).toEqual({ done: 0, total: 9, finished: false });
@@ -64,6 +65,19 @@ describe("mise en route du module Réseaux", () => {
     expect(broken.find((x) => x.key === "meta-keys")).toMatchObject({ state: "todo", text: "L'App Secret enregistré est illisible (clé du serveur changée) : ressaisissez-le." });
     const fresh = socialSetupSteps({ settings: normalizeSettings({}), redirectCopied: true });
     expect(stateOf(fresh).redirect).toBe("done");
+  });
+
+  it("étape facultative « première vidéo » : hors avancement, selon les rendus", () => {
+    const base = { settings: normalizeSettings({}), accounts: [], posts: [] };
+    const off = socialSetupSteps(base).find((x) => x.key === "first-video");
+    expect(off).toMatchObject({ state: "blocked", optional: true, reason: "Disponible après la mise à jour de l'API." });
+    expect(socialSetupSteps({ ...base, videos: [] }).find((x) => x.key === "first-video").state).toBe("todo");
+    expect(socialSetupSteps({ ...base, videos: [{ status: "failed" }] }).find((x) => x.key === "first-video").state).toBe("todo");
+    const done = socialSetupSteps({ ...base, videos: [{ status: "done" }, { status: "done" }] }).find((x) => x.key === "first-video");
+    expect(done).toMatchObject({ state: "done", text: "2 vidéos générées à partir des photos du catalogue." });
+    const inPost = socialSetupSteps({ ...base, posts: [{ status: "draft", media: ["https://s3.example/b/v.mp4"], targets: [] }] });
+    expect(inPost.find((x) => x.key === "first-video").state).toBe("done");
+    expect(setupProgress(socialSetupSteps({ ...base, videos: [{ status: "done" }] })).total).toBe(9);
   });
 
   it("API absente : toutes les étapes sont bloquées avec la raison", () => {

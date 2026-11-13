@@ -187,7 +187,7 @@ describe("posts", () => {
     const now = new Date("2026-11-13T12:00:00Z");
     const ok = { title: "T", networks: ["facebook"], media: [], caption: "Texte", date: "2026-11-20", time: "10:00" };
     expect(validatePost(ok, { now, submit: true })).toEqual([]);
-    expect(validatePost({ ...ok, networks: ["instagram"] }, { now })).toContain("Instagram exige au moins une image.");
+    expect(validatePost({ ...ok, networks: ["instagram"] }, { now })).toContain("Instagram exige au moins une image ou une vidéo.");
     expect(validatePost({ ...ok, date: "2026-11-01" }, { now })).toContain("La date de programmation est passée.");
     expect(validatePost({ ...ok, networks: ["x"], caption: "a".repeat(300) }, { now })).toContain("Légende X trop longue.");
     expect(validatePost({ ...ok, networks: ["x"], caption: "a".repeat(240), linkUrl: "https://www.followmetravel.ma/" }, { now })).toContain("Légende X trop longue."); // lien compris
@@ -198,6 +198,18 @@ describe("posts", () => {
     expect(mediaWarnings(["https://s3.example/bucket/6ad49efe620ea6748928"], ["instagram", "facebook"])).toEqual([]);
     expect(mediaWarnings(["https://s3.example/b/x"], ["facebook"], { "https://s3.example/b/x": "image/webp" })).toEqual(["Facebook accepte les images JPEG, PNG ou GIF : une image est dans un autre format (WebP…)."]);
     expect(mediaWarnings(["https://s3.example/b/x"], ["facebook"], { "https://s3.example/b/x": "image/png" })).toEqual([]);
+  });
+  it("vidéo : une seule par post, sans image ; acceptée par Instagram", () => {
+    const v = "https://s3.example/b/video-1.mp4";
+    expect(mediaWarnings([v], ["instagram", "facebook"])).toEqual([]);
+    expect(mediaWarnings([v, "https://s3.example/b/a.jpg"], ["facebook"])).toEqual(["Un post contient soit une vidéo, soit des images : retirez les images ou la vidéo."]);
+    expect(mediaWarnings([v, "https://s3.example/b/v2.mp4"], [])).toEqual(["Une seule vidéo par post."]);
+    expect(mediaWarnings(["https://s3.example/b/x"], ["instagram"], { "https://s3.example/b/x": "video/mp4" })).toEqual([]);
+    const now = new Date("2026-11-13T12:00:00Z");
+    const ok = { title: "T", networks: ["instagram"], media: [v], caption: "Texte" };
+    expect(validatePost(ok, { now, submit: true })).toEqual([]);
+    expect(validatePost({ ...ok, media: [v, "https://s3.example/b/a.jpg"] }, { now })).toContain("Un post contient soit une vidéo, soit des images, pas les deux.");
+    expect(validatePost({ ...ok, media: [v, "https://s3.example/b/v2.mp4"] }, { now })).toContain("Une seule vidéo par post.");
   });
   it("filtre et regroupe par jour (heure du Maroc)", () => {
     const posts = [
@@ -234,6 +246,10 @@ describe("comptes, réglages et mesure", () => {
     expect(enabledNetworks(s)).toEqual(["facebook", "x"]);
     expect(s).toMatchObject({ appDomain: "api.example", metaAppSecretUnreadable: true });
     expect(enabledNetworks(normalizeSettings({}))).toEqual([]);
+    const m = normalizeSettings({ music: [{ url: "https://s3.example/b/ete.mp3", title: " Été ", credit: "Licence X" }, { url: "", title: "vide" }, { url: "https://s3.example/b/b.mp3" }] });
+    expect(m.music).toEqual([{ url: "https://s3.example/b/ete.mp3", title: "Été", credit: "Licence X" }]);
+    expect(m.musicSupported).toBe(true);
+    expect(normalizeSettings({}).musicSupported).toBe(false);
     expect(enabledNetworks(null)).toHaveLength(6);
     expect(oauthErrorText("no_pages")).toMatch(/Aucune Page/);
     expect(oauthErrorText("??")).toMatch(/échoué/);

@@ -297,6 +297,13 @@ export function mediaIdOf(url: unknown, mediaPublicUrl: string): string | null {
   return /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,199}$/.test(id) && !id.includes("..") ? id : null;
 }
 
+/** Média vidéo : MP4 rendu par le module Vidéos (une seule vidéo par post, jamais mêlée à des images). */
+export const isVideoUrl = (url: unknown): boolean => typeof url === "string" && /\.mp4$/i.test(url.split(/[?#]/)[0]);
+
+/** Reels : durée acceptée par Instagram (s). */
+export const REELS_MIN_S = 3;
+export const REELS_MAX_S = 90;
+
 /** URL d'un post publié à la main : https, sur un domaine du réseau. */
 export function checkExternalUrl(raw: unknown, network: Network): string | { error: string } {
   if (typeof raw !== "string" || !raw.trim()) return { error: "URL du post publié attendue." };

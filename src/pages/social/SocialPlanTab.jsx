@@ -4,6 +4,7 @@ import { Card, Check, Loading } from "../../components/ops/OpsUI";
 import { saveSocialSettings, socialError } from "../../services/social";
 import { DAYS, LANGUAGES, NETWORKS, NETWORK_KEYS, isTime, normalizePlan, normalizeSettings, offsetLabel, planCapacity } from "../../services/socialFormat";
 import { Field, Help, NetworkDot, Unavailable } from "./SocialShared";
+import SocialMusic from "./SocialMusic";
 
 function PlanCard({ network, plan, onChange, ro, locked }) {
   const set = (k, v) => onChange({ ...plan, [k]: v });
@@ -132,5 +133,10 @@ function PlanBody({ data, isAdmin }) {
 
 export default function SocialPlanTab(props) {
   if (props.data.status === "loading") return <Card><Loading /></Card>;
-  return <PlanBody key={JSON.stringify(props.data.settings?.plans || null)} {...props} />;
+  return (
+    <>
+      <PlanBody key={JSON.stringify(props.data.settings?.plans || null)} {...props} />
+      {props.data.status !== "unavailable" && <SocialMusic data={props.data} isAdmin={props.isAdmin} />}
+    </>
+  );
 }

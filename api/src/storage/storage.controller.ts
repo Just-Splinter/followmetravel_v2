@@ -11,6 +11,36 @@ const MAX_FILE_SIZE = 20 * 1024 * 1024;
 // Images du catalogue (packages, hôtels, hero slides) et PDF. Pas de SVG :
 // il peut embarquer du script, servi tel quel par MinIO.
 const ALLOWED_MIME = /^(image\/(jpeg|png|webp|gif|avif)|application\/pdf)$/;
+/**
+ * Pistes audio de la bibliothèque « Musiques » des vidéos (module Réseaux),
+ * 15 Mo au plus. Types renvoyés par les navigateurs (alias x-wav, x-m4a,
+ * mp3) ramenés au type standard.
+ */
+export const MAX_AUDIO_SIZE = 15 * 1024 * 1024;
+export const AUDIO_MIME: Record<string, string> = {
+  "audio/mpeg": "audio/mpeg",
+  "audio/mp3": "audio/mpeg",
+  "audio/mp4": "audio/mp4",
+  "audio/x-m4a": "audio/mp4",
+  "audio/m4a": "audio/mp4",
+  "audio/aac": "audio/aac",
+  "audio/x-aac": "audio/aac",
+  "audio/wav": "audio/wav",
+  "audio/x-wav": "audio/wav",
+  "audio/wave": "audio/wav",
+  "audio/vnd.wave": "audio/wav",
+};
+
+/** Type accepté (normalisé) ou message d'erreur. */
+export function checkUpload(mimetype: string, size: number): { mime: string } | { error: string; type: string } {
+  const audio = AUDIO_MIME[String(mimetype).toLowerCase()];
+  if (audio) {
+    if (size > MAX_AUDIO_SIZE) return { error: "Fichier audio trop volumineux (15 Mo au plus).", type: "storage_file_invalid_size" };
+    return { mime: audio };
+  }
+  if (!ALLOWED_MIME.test(mimetype)) return { error: `Type de fichier non autorisé : ${mimetype}`, type: "storage_file_type_unsupported" };
+  return { mime: mimetype };
+}
 
 // Uploads depuis le dashboard (éditeur de packages, hôtels, hero slides) :
 // admin et conseillers, comme l'édition du catalogue.
@@ -30,13 +60,12 @@ export class StorageController {
   async upload(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: Record<string, unknown>, @Req() req: Request) {
     requireEditor(req);
     if (!file) throw badRequest("Fichier manquant (champ `file`).", "storage_file_empty");
-    if (!ALLOWED_MIME.test(file.mimetype)) {
-      throw badRequest(`Type de fichier non autorisé : ${file.mimetype}`, "storage_file_type_unsupported");
-    }
+    const checked = checkUpload(file.mimetype, file.size);
+    if ("error" in checked) throw badRequest(checked.error, checked.type);
     const id = resolveId(body.fileId);
     if (!id) throw badRequest("fileId invalide.");
 
-    await this.storage.put(id, file);
+    await this.storage.put(id, { ...file, mimetype: checked.mime });
     const now = new Date().toISOString();
     return {
       $id: id,
@@ -45,7 +74,7 @@ export class StorageController {
       $updatedAt: now,
       $permissions: [],
       name: file.originalname,
-      mimeType: file.mimetype,
+      mimeType: checked.mime,
       sizeOriginal: file.size,
       chunksTotal: 1,
       chunksUploaded: 1,
