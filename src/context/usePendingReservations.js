@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import db, { Collections, Query } from "../services/database";
+import db, { Collections, DOCUMENTS_CHANGED, Query } from "../services/database";
 
 const REFRESH_MS = 60_000;
 
@@ -27,10 +27,16 @@ export function usePendingReservations() {
 
     poll();
     const id = setInterval(poll, REFRESH_MS);
+    // Réservation créée / modifiée / supprimée depuis le dashboard : recompte tout de suite.
+    const onChange = (e) => {
+      if (e.detail?.collectionId === Collections.RESERVATIONS) poll();
+    };
+    window.addEventListener(DOCUMENTS_CHANGED, onChange);
 
     return () => {
       alive = false;
       clearInterval(id);
+      window.removeEventListener(DOCUMENTS_CHANGED, onChange);
     };
   }, []);
 

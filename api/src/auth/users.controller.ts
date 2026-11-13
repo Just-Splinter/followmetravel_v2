@@ -97,7 +97,7 @@ export class UsersController {
       name: String(body.name ?? "").trim(),
       labels: cleanRoles(body.roles ?? []),
     });
-    await this.audit.record({ caller, collection: "users", documentId: user.id, action: "create", changes: { email, roles: user.labels } });
+    await this.audit.record({ caller, collection: "users", documentId: user.id, action: "create", changes: { email, roles: rolesOf(user.labels) } });
     return toMember(user);
   }
 
@@ -116,7 +116,7 @@ export class UsersController {
     if (body.name !== undefined) {
       params.push(String(body.name).trim());
       sets.push(`name = $${params.length}`);
-      changes.name = body.name;
+      changes.name = [user.name, String(body.name).trim()];
     }
     if (body.roles !== undefined) {
       const roles = cleanRoles(body.roles);
@@ -126,13 +126,14 @@ export class UsersController {
       const labels = [...user.labels.filter((l) => !ROLES.includes(l as never)), ...roles];
       params.push(labels);
       sets.push(`labels = $${params.length}`);
-      changes.roles = roles;
+      // Paire [avant, après], comme les modifications de documents.
+      changes.roles = [rolesOf(user.labels), roles];
     }
     if (body.status !== undefined) {
       if (id === caller.id && body.status === false) throw badRequest("Vous ne pouvez pas désactiver votre propre compte.");
       params.push(!!body.status);
       sets.push(`status = $${params.length}`);
-      changes.status = !!body.status;
+      changes.status = [user.status, !!body.status];
     }
     if (sets.length) {
       await this.db.query(`UPDATE users SET ${sets.join(", ")}, updated_at = now() WHERE id = $1`, params);

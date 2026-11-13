@@ -1,161 +1,176 @@
 import { useState, useEffect, useMemo, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { useReservation } from "../context/ReservationContext";
 import { useClients } from "../context/ClientsContext";
 import { mergeClients } from "../services/clients";
 import { DetailDrawer } from "./ReservationsManager";
-import { useInjectStyles as useInjectReservationStyles, STATUS_TRIGGER } from "../services/reservationShared";
+import { useInjectStyles as useInjectReservationStyles, useMediaQuery, WIDE_QUERY, STATUS_TRIGGER } from "../services/reservationShared";
 import { sendTriggerEmail } from "../services/emailSender";
 import AddClientModal from "./AddClientModal";
-import {
-  Search, X, Users, Wallet, TrendingUp, Eye, Plus,
-  Mail, Phone, Calendar, Package, CheckCircle, UserPlus,
-  Clock, CreditCard, XCircle, Flag,
-} from "lucide-react";
+import { Search, X, ArrowRight } from "lucide-react";
 
 const STATUS_MAP = {
-  pending: { label: "En attente", color: "#d97706", bg: "rgba(217,119,6,0.08)", icon: Clock },
-  confirmed: { label: "Confirmée", color: "#16a34a", bg: "rgba(22,163,74,0.08)", icon: CheckCircle },
-  paid: { label: "Payée", color: "#2563eb", bg: "rgba(37,99,235,0.08)", icon: CreditCard },
-  cancelled: { label: "Annulée", color: "#dc2626", bg: "rgba(220,38,38,0.08)", icon: XCircle },
-  completed: { label: "Terminée", color: "#7c3aed", bg: "rgba(124,58,237,0.08)", icon: Flag },
+  pending: { label: "En attente", className: "pending" },
+  confirmed: { label: "Confirmée", className: "confirmed" },
+  paid: { label: "Payée", className: "paid" },
+  cancelled: { label: "Annulée", className: "cancelled" },
+  completed: { label: "Terminée", className: "completed" },
 };
-const PROSPECT_BADGE = { label: "Prospect", color: "#64748b", bg: "rgba(100,116,139,0.1)", icon: UserPlus };
+const PROSPECT_BADGE = { label: "Prospect", className: "prospect" };
 
+// Styles propres à la page Clients (maquette v2). Les pastilles de statut
+// réutilisent .res-status (services/reservationShared.js).
 const CL_CSS = `
-.cl-root { min-height: 100vh; background: #f8fafc; font-family: 'Inter', system-ui, sans-serif; color: #1e293b; }
-.cl-container { max-width: 1320px; margin: 0 auto; padding: 28px 32px; }
-.cl-head { display: flex; align-items: flex-start; justify-content: space-between; gap: 16px; margin-bottom: 24px; }
-.cl-kpis { display: grid; grid-template-columns: repeat(3, 1fr); gap: 16px; margin-bottom: 24px; }
-.cl-kpi-card { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 20px; display: flex; align-items: center; gap: 14px; }
-.cl-kpi-icon { width: 46px; height: 46px; border-radius: 12px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: rgba(255,117,14,.1); color: #ff750e; }
-.cl-kpi-label { font-size: 11px; font-weight: 600; color: #94a3b8; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 4px; }
-.cl-kpi-value { font-size: 21px; font-weight: 800; color: #1e293b; line-height: 1; }
-.cl-search-wrap { max-width: 380px; margin-bottom: 18px; }
-.cl-search { display: flex; align-items: center; background: #fff; border: 1.5px solid #e2e8f0; border-radius: 10px; padding: 0 14px; transition: all .2s; }
-.cl-search:focus-within { border-color: #ff750e; box-shadow: 0 0 0 3px rgba(255,117,14,.1); }
-.cl-search input { border: none; background: transparent; font-size: 13px; color: #1e293b; outline: none; flex: 1; padding: 10px 8px; font-family: inherit; }
-.cl-table-wrap { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; overflow: hidden; box-shadow: 0 2px 12px rgba(0,0,0,.04); }
-.cl-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-.cl-table th { padding: 13px 16px; text-align: left; font-weight: 700; color: #64748b; font-size: 11px; letter-spacing: .05em; text-transform: uppercase; border-bottom: 1.5px solid #e2e8f0; background: #f8fafc; white-space: nowrap; }
-.cl-table td { padding: 14px 16px; border-bottom: 1px solid #f1f5f9; vertical-align: middle; }
-.cl-row { cursor: pointer; transition: background .15s; }
-.cl-row:hover { background: rgba(255,117,14,.03); }
-.cl-row:last-child td { border-bottom: none; }
-.cl-name { font-weight: 700; color: #1e293b; font-size: 13px; }
-.cl-sub { color: #94a3b8; font-size: 11.5px; display: flex; align-items: center; gap: 4px; margin-top: 2px; }
-.cl-count { font-size: 15px; font-weight: 800; color: #1e293b; text-align: center; display: block; }
-.cl-total { font-weight: 800; color: #ff750e; font-size: 13px; }
-.cl-badge { display: inline-flex; align-items: center; gap: 5px; padding: 4px 10px; border-radius: 20px; font-size: 11px; font-weight: 700; }
-.cl-empty { padding: 60px 20px; text-align: center; color: #94a3b8; }
-.cl-add-btn { display: inline-flex; align-items: center; gap: 7px; padding: 10px 18px; border-radius: 9px; cursor: pointer; font-family: inherit; font-size: 13px; font-weight: 700; border: none; background: linear-gradient(135deg,#ff750e,#ff750e); color: #fff; box-shadow: 0 2px 8px rgba(255,117,14,.25); white-space: nowrap; }
-.cl-add-btn:hover { transform: translateY(-1px); box-shadow: 0 6px 16px rgba(255,117,14,.35); }
+.cl-root { background: var(--adm-bg); font-family: var(--adm-font); color: var(--adm-text); }
+.cl-container { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px; }
+.cl-h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; color: var(--adm-ink); }
+.cl-sub { margin: 4px 0 0; font-size: 13.5px; color: var(--adm-text-2); }
 
-.cl-drawer-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.5); z-index: 1000; display: flex; justify-content: flex-end; }
-.cl-drawer { width: 100%; max-width: 520px; height: 100%; background: #fff; overflow-y: auto; box-shadow: -12px 0 40px rgba(0,0,0,.15); animation: clSlideIn .25s ease; }
+.cl-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px; }
+.cl-kpi { padding: 14px 16px; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: 12px; display: flex; flex-direction: column; gap: 2px; }
+.cl-kpi-label { font-size: 12.5px; color: var(--adm-text-2); }
+.cl-kpi-value { font-size: 22px; font-weight: 600; letter-spacing: -.02em; line-height: 1.3; color: var(--adm-ink); font-variant-numeric: tabular-nums; }
+.cl-kpi-hint { font-size: 12px; color: var(--adm-muted); }
+
+.cl-layout { display: flex; flex-wrap: wrap; gap: 16px; align-items: flex-start; }
+.cl-card { flex: 999 1 520px; min-width: 0; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: 12px; overflow: hidden; }
+.cl-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; padding: 12px 14px; border-bottom: 1px solid var(--adm-line); }
+.cl-search { display: flex; align-items: center; gap: 8px; height: 36px; flex: 1 1 260px; max-width: 380px; padding: 0 10px; border: 1px solid var(--adm-line); border-radius: 8px; background: var(--adm-surface); color: var(--adm-muted); }
+.cl-search:focus-within { border-color: var(--adm-line-strong); box-shadow: 0 0 0 3px rgba(24,24,27,.08); }
+.cl-search input { flex: 1 1 auto; min-width: 0; border: 0; outline: none; background: transparent; font: inherit; font-size: 13px; color: var(--adm-text); }
+.cl-search input::-webkit-search-cancel-button { display: none; }
+.cl-search button { display: flex; padding: 2px; border: 0; background: none; color: var(--adm-muted); cursor: pointer; border-radius: 4px; }
+.cl-search button:hover { color: var(--adm-ink); }
+.cl-sort { font-size: 12.5px; color: var(--adm-muted); }
+.cl-count { margin-left: auto; font-size: 12.5px; color: var(--adm-muted); }
+
+.cl-scroll { overflow-x: auto; }
+.cl-table { width: 100%; min-width: 680px; border-collapse: collapse; font-size: 13px; }
+.cl-table th { padding: 10px 8px; text-align: left; font-size: 12px; font-weight: 500; color: var(--adm-text-2); background: var(--adm-surface-2); border-bottom: 1px solid var(--adm-line); white-space: nowrap; }
+.cl-table td { padding: 11px 8px; border-bottom: 1px solid var(--adm-line-soft); vertical-align: middle; }
+.cl-table th:first-child, .cl-table td:first-child { padding-left: 14px; }
+.cl-table th:last-child, .cl-table td:last-child { padding-right: 14px; }
+.cl-table tbody tr:last-child td { border-bottom: 0; }
+.cl-table .num { text-align: right; font-variant-numeric: tabular-nums; }
+.cl-row { cursor: pointer; }
+.cl-row:hover td { background: var(--adm-surface-2); }
+.cl-row.is-selected td { background: #fffaf5; }
+.cl-row:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: -2px; }
+.cl-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.cl-avatar { width: 30px; height: 30px; flex-shrink: 0; border-radius: 999px; background: var(--adm-surface-3); color: var(--adm-text-2); display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 600; }
+.cl-name { font-weight: 500; color: var(--adm-ink); }
+.cl-contact { display: flex; flex-direction: column; line-height: 1.35; }
+.cl-contact span + span { font-size: 12px; color: var(--adm-muted); }
+.cl-total { font-weight: 500; color: var(--adm-ink); white-space: nowrap; }
+.cl-empty { padding: 48px 20px; text-align: center; font-size: 13px; color: var(--adm-muted); }
+.cl-empty button { margin-top: 8px; border: 0; background: none; padding: 0; font: inherit; font-weight: 500; color: var(--adm-brand-fg); cursor: pointer; text-decoration: underline; }
+body.adm .res-status.prospect { color: var(--adm-text-2); background: var(--adm-surface-3); }
+
+/* Fiche client (panneau à droite ≥ 1280px, tiroir en dessous) */
+.cl-sheet { display: flex; flex-direction: column; gap: 14px; }
+.cl-panel { flex: 1 1 320px; max-width: 380px; padding: 18px; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: 12px; position: sticky; top: 84px; max-height: calc(100vh - 104px); overflow-y: auto; }
+.cl-sheet-head { display: flex; align-items: flex-start; gap: 12px; }
+.cl-sheet-avatar { width: 44px; height: 44px; flex-shrink: 0; border-radius: 999px; background: #ffe4cc; color: var(--adm-brand-fg); display: flex; align-items: center; justify-content: center; font-size: 15px; font-weight: 600; }
+.cl-sheet-id { display: flex; flex-direction: column; line-height: 1.35; min-width: 0; flex: 1 1 auto; }
+.cl-sheet-id b { font-size: 16px; font-weight: 600; color: var(--adm-ink); }
+.cl-sheet-id a, .cl-sheet-id span { font-size: 12.5px; color: var(--adm-muted); text-decoration: none; overflow-wrap: anywhere; }
+.cl-sheet-id a:hover { color: var(--adm-ink); text-decoration: underline; }
+.cl-close { display: flex; padding: 6px; border: 0; border-radius: 7px; background: none; color: var(--adm-muted); cursor: pointer; }
+.cl-close:hover { background: var(--adm-surface-3); color: var(--adm-ink); }
+.cl-stats { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.cl-stat { padding: 10px 12px; border-radius: 10px; background: var(--adm-surface-2); border: 1px solid var(--adm-line-soft); }
+.cl-stat span { font-size: 12px; color: var(--adm-muted); }
+.cl-stat b { display: block; font-size: 18px; font-weight: 600; color: var(--adm-ink); font-variant-numeric: tabular-nums; }
+.cl-notes { padding: 10px 12px; border-radius: 10px; background: var(--adm-warning-bg); font-size: 13px; color: #78350f; white-space: pre-line; }
+.cl-h2 { margin: 4px 0 0; font-size: 13.5px; font-weight: 600; color: var(--adm-ink); }
+.cl-none { margin: 0; font-size: 13px; color: var(--adm-muted); }
+.cl-res { display: flex; flex-direction: column; gap: 3px; width: 100%; padding: 10px 12px; border: 1px solid var(--adm-line); border-radius: 10px; background: var(--adm-surface); text-align: left; font: inherit; color: var(--adm-text); cursor: pointer; }
+.cl-res:hover { border-color: var(--adm-line-strong); background: var(--adm-surface-2); }
+.cl-res:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 1px; }
+.cl-res-top, .cl-res-bottom { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.cl-res-top b { font-size: 13px; font-weight: 600; }
+.cl-res-meta { font-size: 12px; color: var(--adm-muted); }
+.cl-res-bottom { font-size: 12.5px; }
+.cl-res-bottom b { font-weight: 600; font-variant-numeric: tabular-nums; }
+.cl-res-bottom span { display: inline-flex; align-items: center; gap: 4px; color: var(--adm-brand-fg); font-weight: 500; }
+
+/* Sous la fenêtre de détail réservation (.res-drawer, z 40-50) qu’elle peut ouvrir. */
+.cl-drawer-backdrop { position: fixed; inset: 0; z-index: 35; display: flex; justify-content: flex-end; background: rgba(24,24,27,.45); }
+.cl-drawer { width: 100%; max-width: 440px; height: 100%; overflow-y: auto; padding: 20px; background: var(--adm-surface); box-shadow: -12px 0 40px rgba(24,24,27,.15); animation: clSlideIn .2s ease; }
 @keyframes clSlideIn { from { transform: translateX(100%); } to { transform: translateX(0); } }
-.cl-drawer-header { padding: 24px; border-bottom: 1px solid #e2e8f0; display: flex; align-items: flex-start; gap: 12px; }
-.cl-drawer-body { padding: 24px; }
-.cl-drawer-close { background: none; border: none; cursor: pointer; color: #94a3b8; padding: 6px; border-radius: 6px; }
-.cl-drawer-close:hover { background: #f1f5f9; color: #1e293b; }
-.cl-res-card { border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px 16px; margin-bottom: 10px; }
-.cl-res-card-top { display: flex; justify-content: space-between; align-items: flex-start; gap: 10px; margin-bottom: 6px; }
-.cl-res-ref { font-family: 'JetBrains Mono', monospace; font-size: 10.5px; color: #94a3b8; }
-.cl-res-view-btn { display: inline-flex; align-items: center; gap: 5px; margin-top: 10px; background: none; border: none; color: #ff750e; font-size: 12px; font-weight: 700; cursor: pointer; padding: 0; font-family: inherit; }
-.cl-res-view-btn:hover { text-decoration: underline; }
+.cl-toast { position: fixed; bottom: 24px; right: 24px; z-index: 1100; padding: 12px 18px; border-radius: 10px; background: var(--adm-primary); color: var(--adm-on-primary); font-size: 13px; font-weight: 500; box-shadow: 0 8px 24px rgba(24,24,27,.2); }
+
+@media (max-width: 640px) {
+  .cl-container { padding: 20px 16px 32px; }
+  .cl-kpis { grid-template-columns: 1fr 1fr; }
+  .cl-kpis > :last-child { grid-column: 1 / -1; }
+  .cl-search { max-width: none; }
+  .cl-count { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) { .cl-drawer { animation: none; } }
 `;
 
 function useInjectClientsStyles() {
   useEffect(() => {
-    if (document.getElementById("cl-global-styles")) return;
-    const el = document.createElement("style");
-    el.id = "cl-global-styles";
-    el.textContent = CL_CSS;
-    document.head.appendChild(el);
+    let el = document.getElementById("cl-global-styles");
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "cl-global-styles";
+      document.head.appendChild(el);
+    }
+    if (el.textContent !== CL_CSS) el.textContent = CL_CSS;
   }, []);
 }
 
 const fmt = (n) =>
   new Intl.NumberFormat("fr-MA", { style: "currency", currency: "MAD", maximumFractionDigits: 0 }).format(n || 0);
 
-function ClientDrawer({ client, onClose, onOpenReservation }) {
-  if (!client) return null;
+const initials = (name = "") =>
+  name.replace(/[[\]—]/g, " ").split(/\s+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
+function StatusPill({ st }) {
+  return <span className={`res-status ${st.className}`}>{st.className !== "prospect" && <i className="res-status-dot" aria-hidden="true" />}{st.label}</span>;
+}
+
+/** Contenu de la fiche client : panneau (≥ 1280px) ou tiroir. */
+function ClientSheet({ client, onClose, onOpenReservation }) {
   const isProspect = client.count === 0;
   return (
-    <div className="cl-drawer-backdrop" onClick={onClose}>
-      <div className="cl-drawer" onClick={(e) => e.stopPropagation()}>
-        <div className="cl-drawer-header">
-          <div style={{ flex: 1 }}>
-            <p style={{ margin: 0, fontWeight: 800, fontSize: 18, color: "#1e293b" }}>{client.userName}</p>
-            {client.userEmail && (
-              <p style={{ margin: "6px 0 0", fontSize: 12.5, color: "#64748b", display: "flex", alignItems: "center", gap: 6 }}>
-                <Mail size={13} /> {client.userEmail}
-              </p>
-            )}
-            {client.phone && (
-              <p style={{ margin: "4px 0 0", fontSize: 12.5, color: "#64748b", display: "flex", alignItems: "center", gap: 6 }}>
-                <Phone size={13} /> {client.phone}
-              </p>
-            )}
-          </div>
-          <button className="cl-drawer-close" onClick={onClose}><X size={18} /></button>
+    <div className="cl-sheet">
+      <div className="cl-sheet-head">
+        <span className="cl-sheet-avatar" aria-hidden="true">{initials(client.userName === "—" ? client.userEmail : client.userName)}</span>
+        <div className="cl-sheet-id">
+          <b>{client.userName}</b>
+          {client.userEmail && <a href={`mailto:${client.userEmail}`}>{client.userEmail}</a>}
+          {client.phone && <a href={`tel:${client.phone.replace(/\s+/g, "")}`}>{client.phone}</a>}
         </div>
-
-        <div className="cl-drawer-body">
-          {client.notes && (
-            <div style={{ background: "#fffbeb", border: "1px solid rgba(217,119,6,0.2)", borderRadius: 10, padding: 14, marginBottom: 20, fontSize: 12.5, color: "#92400e" }}>
-              {client.notes}
-            </div>
-          )}
-
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 12, marginBottom: 24 }}>
-            <div style={{ background: "#f8fafc", borderRadius: 10, padding: 14 }}>
-              <div style={{ fontSize: 10.5, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700, marginBottom: 4 }}>Réservations</div>
-              <div style={{ fontSize: 20, fontWeight: 800 }}>{client.count}</div>
-            </div>
-            <div style={{ background: "#f8fafc", borderRadius: 10, padding: 14 }}>
-              <div style={{ fontSize: 10.5, color: "#94a3b8", textTransform: "uppercase", fontWeight: 700, marginBottom: 4 }}>Total estimé</div>
-              <div style={{ fontSize: 20, fontWeight: 800, color: "#ff750e" }}>{fmt(client.totalEstimate)}</div>
-            </div>
-          </div>
-
-          <p style={{ fontSize: 11, fontWeight: 700, color: "#64748b", textTransform: "uppercase", letterSpacing: "0.04em", marginBottom: 12 }}>
-            Historique des réservations
-          </p>
-
-          {isProspect ? (
-            <p style={{ fontSize: 13, color: "#94a3b8" }}>Aucune réservation pour l'instant.</p>
-          ) : (
-            client.reservations.map((r) => {
-              const st = STATUS_MAP[r.status] || STATUS_MAP.pending;
-              const Icon = st.icon;
-              return (
-                <div key={r.$id} className="cl-res-card">
-                  <div className="cl-res-card-top">
-                    <div>
-                      <div style={{ fontWeight: 700, fontSize: 13.5, display: "flex", alignItems: "center", gap: 6 }}>
-                        <Package size={13} /> {r.packageTitle || "—"}
-                      </div>
-                      <div className="cl-res-ref">{r.ref}</div>
-                    </div>
-                    <span className="cl-badge" style={{ background: st.bg, color: st.color }}>
-                      <Icon size={11} /> {st.label}
-                    </span>
-                  </div>
-                  <div style={{ display: "flex", justifyContent: "space-between", fontSize: 12, color: "#64748b", marginTop: 8 }}>
-                    <span style={{ display: "flex", alignItems: "center", gap: 4 }}>
-                      <Calendar size={12} /> {r.dateFrom} → {r.dateTo} · {r.totalPax} pers.
-                    </span>
-                    <b style={{ color: "#1e293b" }}>{fmt(r.totalEstimate)}</b>
-                  </div>
-                  <button className="cl-res-view-btn" onClick={() => onOpenReservation(r)}>
-                    <Eye size={12} /> Voir le détail complet
-                  </button>
-                </div>
-              );
-            })
-          )}
-        </div>
+        <button type="button" className="cl-close" onClick={onClose} aria-label="Fermer la fiche"><X size={16} /></button>
       </div>
+
+      <div className="cl-stats">
+        <div className="cl-stat"><span>Réservations</span><b>{client.count}</b></div>
+        <div className="cl-stat"><span>Total estimé</span><b>{client.count ? fmt(client.totalEstimate) : "—"}</b></div>
+      </div>
+
+      {client.notes && <div className="cl-notes">Notes : {client.notes}</div>}
+
+      <h2 className="cl-h2">Historique des réservations</h2>
+      {isProspect ? (
+        <p className="cl-none">Aucune réservation pour l'instant.</p>
+      ) : (
+        client.reservations.map((r) => {
+          const st = STATUS_MAP[r.status] || STATUS_MAP.pending;
+          return (
+            <button key={r.$id} type="button" className="cl-res" onClick={() => onOpenReservation(r)}>
+              <span className="cl-res-top"><b>{r.packageTitle || "—"}</b><StatusPill st={st} /></span>
+              <span className="cl-res-meta">
+                <span className="res-mono">{r.ref}</span> · {r.dateFrom || "—"} → {r.dateTo || "—"} · {r.totalPax || 0} pers.
+              </span>
+              <span className="cl-res-bottom"><b>{fmt(r.totalEstimate)}</b><span>Voir le détail complet <ArrowRight size={13} /></span></span>
+            </button>
+          );
+        })
+      )}
     </div>
   );
 }
@@ -165,6 +180,8 @@ export default function ClientsManager() {
   useInjectReservationStyles(); // DetailDrawer below needs .res-* classes even if ReservationsManager never mounts
   const { reservations, setReservations, findAllReservations, updateReservation } = useReservation();
   const { clients: clientDocs, findAllClients, createClient } = useClients();
+  const isWide = useMediaQuery(WIDE_QUERY);
+  const [searchParams, setSearchParams] = useSearchParams();
   const [loading, setLoading] = useState(true);
   const [search, setSearch] = useState("");
   const [selectedKey, setSelectedKey] = useState(null);
@@ -181,6 +198,19 @@ export default function ClientsManager() {
     setLoading(true);
     Promise.all([findAllReservations(), findAllClients()]).finally(() => setLoading(false));
   }, [findAllReservations, findAllClients]);
+
+  // Liens entrants (palette ⌘K, bouton « Ajouter un client » de la barre du
+  // haut) : ?q=<texte> pré-remplit la recherche, ?new=1 ouvre l'ajout.
+  useEffect(() => {
+    const q = searchParams.get("q");
+    const wantsNew = searchParams.get("new") === "1";
+    if (q === null && !wantsNew) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- état dérivé d'un lien entrant, appliqué une fois */
+    if (q !== null) setSearch(q);
+    if (wantsNew) setAddOpen(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    setSearchParams((p) => { p.delete("q"); p.delete("new"); return p; }, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const clients = useMemo(() => mergeClients(clientDocs, reservations), [clientDocs, reservations]);
   const selected = useMemo(() => clients.find((c) => c.key === selectedKey) || null, [clients, selectedKey]);
@@ -200,10 +230,14 @@ export default function ClientsManager() {
     [filtered]
   );
 
+  // Panier moyen calculé sur les clients ayant au moins une réservation
+  // (les prospects feraient baisser la moyenne sans rien dire du panier).
+  const withBooking = clients.filter((c) => c.count > 0);
   const kpi = {
     total: clients.length,
+    prospects: clients.length - withBooking.length,
     ca: clients.reduce((s, c) => s + c.totalEstimate, 0),
-    avg: clients.length ? clients.reduce((s, c) => s + c.totalEstimate, 0) / clients.length : 0,
+    avg: withBooking.length ? withBooking.reduce((s, c) => s + c.totalEstimate, 0) / withBooking.length : 0,
   };
 
   const handleCreateClient = async (data) => {
@@ -243,96 +277,125 @@ export default function ClientsManager() {
     }
   };
 
+  // Échap ferme la fiche (sauf si une fenêtre est ouverte par-dessus).
+  useEffect(() => {
+    if (!selectedKey || viewRes || addOpen) return;
+    const onKey = (e) => e.key === "Escape" && setSelectedKey(null);
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [selectedKey, viewRes, addOpen]);
+
+  const toggleRow = (key) => setSelectedKey((k) => (k === key ? null : key));
+  const sheet = selected && (
+    <ClientSheet client={selected} onClose={() => setSelectedKey(null)} onOpenReservation={setViewRes} />
+  );
+
   return (
     <div className="cl-root">
       <div className="cl-container">
-        <div className="cl-head">
-          <div>
-            <h1 style={{ fontSize: 22, fontWeight: 800, margin: 0, color: "#1e293b" }}>Clients</h1>
-            <p style={{ fontSize: 13, color: "#94a3b8", margin: "4px 0 0" }}>
-              Clients ajoutés manuellement et clients issus d'une réservation — cliquez une ligne pour voir le détail.
-            </p>
-          </div>
-          <button className="cl-add-btn" onClick={() => setAddOpen(true)}>
-            <Plus size={16} /> Ajouter client
-          </button>
+        <div>
+          <h1 className="cl-h1">Clients</h1>
+          <p className="cl-sub">
+            Clients ajoutés manuellement et clients issus d'une réservation — cliquez une ligne pour voir le détail.
+          </p>
         </div>
 
-        <div className="cl-kpis">
-          <div className="cl-kpi-card">
-            <div className="cl-kpi-icon"><Users size={20} /></div>
-            <div><div className="cl-kpi-label">Clients</div><div className="cl-kpi-value">{kpi.total}</div></div>
-          </div>
-          <div className="cl-kpi-card">
-            <div className="cl-kpi-icon"><Wallet size={20} /></div>
-            <div><div className="cl-kpi-label">CA estimé (hors annulées)</div><div className="cl-kpi-value">{fmt(kpi.ca)}</div></div>
-          </div>
-          <div className="cl-kpi-card">
-            <div className="cl-kpi-icon"><TrendingUp size={20} /></div>
-            <div><div className="cl-kpi-label">Panier moyen / client</div><div className="cl-kpi-value">{fmt(kpi.avg)}</div></div>
-          </div>
-        </div>
+        <section className="cl-kpis" aria-label="Indicateurs">
+          <article className="cl-kpi">
+            <span className="cl-kpi-label">Clients</span>
+            <b className="cl-kpi-value">{loading ? "—" : kpi.total}</b>
+            <span className="cl-kpi-hint">dont {kpi.prospects} prospect{kpi.prospects > 1 ? "s" : ""}</span>
+          </article>
+          <article className="cl-kpi">
+            <span className="cl-kpi-label">CA estimé (hors annulées)</span>
+            <b className="cl-kpi-value">{loading ? "—" : fmt(kpi.ca)}</b>
+            <span className="cl-kpi-hint">toutes réservations</span>
+          </article>
+          <article className="cl-kpi">
+            <span className="cl-kpi-label">Panier moyen / client</span>
+            <b className="cl-kpi-value">{loading ? "—" : fmt(kpi.avg)}</b>
+            <span className="cl-kpi-hint">clients avec réservation</span>
+          </article>
+        </section>
 
-        <div className="cl-search-wrap">
-          <div className="cl-search">
-            <Search size={16} style={{ color: "#94a3b8" }} />
-            <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher un client (nom, email, téléphone)…" />
-            {search && (
-              <button onClick={() => setSearch("")} style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", display: "flex" }}>
-                <X size={14} />
-              </button>
-            )}
-          </div>
-        </div>
+        <div className="cl-layout">
+          <section className="cl-card" aria-label="Liste des clients">
+            <div className="cl-bar">
+              <label className="cl-search">
+                <Search size={15} strokeWidth={1.8} aria-hidden="true" />
+                <input type="search" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Chercher un client (nom, email, téléphone)…" aria-label="Chercher un client" />
+                {search && <button type="button" onClick={() => setSearch("")} aria-label="Effacer la recherche"><X size={14} /></button>}
+              </label>
+              <span className="cl-sort">Tri : dernière réservation</span>
+              {!loading && <span className="cl-count">{sorted.length} client{sorted.length > 1 ? "s" : ""}</span>}
+            </div>
 
-        <div className="cl-table-wrap">
-          {loading ? (
-            <div className="cl-empty">Chargement…</div>
-          ) : sorted.length === 0 ? (
-            <div className="cl-empty">Aucun client pour l'instant — ajoutez-en un ou attendez la première réservation.</div>
-          ) : (
-            <table className="cl-table">
-              <thead>
-                <tr>
-                  <th>Client</th>
-                  <th>Contact</th>
-                  <th style={{ textAlign: "center" }}>Réservations</th>
-                  <th>Total estimé</th>
-                  <th>Statut</th>
-                  <th style={{ width: 40 }}></th>
-                </tr>
-              </thead>
-              <tbody>
-                {sorted.map((c) => {
-                  const st = c.count === 0 ? PROSPECT_BADGE : (STATUS_MAP[c.lastReservation?.status] || STATUS_MAP.pending);
-                  const Icon = st.icon;
-                  return (
-                    <tr key={c.key} className="cl-row" onClick={() => setSelectedKey(c.key)}>
-                      <td>
-                        <div className="cl-name">{c.userName}</div>
-                      </td>
-                      <td>
-                        {c.userEmail && <div className="cl-sub"><Mail size={11} /> {c.userEmail}</div>}
-                        {c.phone && <div className="cl-sub"><Phone size={11} /> {c.phone}</div>}
-                      </td>
-                      <td><span className="cl-count">{c.count}</span></td>
-                      <td><span className="cl-total">{c.count ? fmt(c.totalEstimate) : "—"}</span></td>
-                      <td>
-                        <span className="cl-badge" style={{ background: st.bg, color: st.color }}>
-                          <Icon size={11} /> {st.label}
-                        </span>
-                      </td>
-                      <td><Eye size={15} style={{ color: "#94a3b8" }} /></td>
+            {loading ? (
+              <div className="cl-empty">Chargement…</div>
+            ) : sorted.length === 0 ? (
+              <div className="cl-empty">
+                {search ? (
+                  <>Aucun client ne correspond à « {search} ».<br /><button type="button" onClick={() => setSearch("")}>Effacer la recherche</button></>
+                ) : "Aucun client pour l'instant — ajoutez-en un ou attendez la première réservation."}
+              </div>
+            ) : (
+              <div className="cl-scroll">
+                <table className="cl-table">
+                  <thead>
+                    <tr>
+                      <th>Client</th>
+                      <th>Contact</th>
+                      <th className="num">Réservations</th>
+                      <th className="num">Total estimé</th>
+                      <th>Statut</th>
                     </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          )}
+                  </thead>
+                  <tbody>
+                    {sorted.map((c) => {
+                      const st = c.count === 0 ? PROSPECT_BADGE : (STATUS_MAP[c.lastReservation?.status] || STATUS_MAP.pending);
+                      const isSel = c.key === selectedKey;
+                      return (
+                        <tr
+                          key={c.key}
+                          className={`cl-row ${isSel ? "is-selected" : ""}`}
+                          onClick={() => toggleRow(c.key)}
+                          onKeyDown={(e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); toggleRow(c.key); } }}
+                          tabIndex={0}
+                          aria-selected={isSel}
+                        >
+                          <td>
+                            <span className="cl-who">
+                              <span className="cl-avatar" aria-hidden="true">{initials(c.userName === "—" ? c.userEmail : c.userName)}</span>
+                              <span className="cl-name">{c.userName}</span>
+                            </span>
+                          </td>
+                          <td>
+                            <span className="cl-contact">
+                              <span>{c.userEmail || "—"}</span>
+                              <span>{c.phone || "—"}</span>
+                            </span>
+                          </td>
+                          <td className="num">{c.count}</td>
+                          <td className="num"><span className="cl-total">{c.count ? fmt(c.totalEstimate) : "—"}</span></td>
+                          <td><StatusPill st={st} /></td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </section>
+
+          {isWide && sheet && <aside className="cl-panel" aria-label="Fiche client">{sheet}</aside>}
         </div>
       </div>
 
-      <ClientDrawer client={selected} onClose={() => setSelectedKey(null)} onOpenReservation={setViewRes} />
+      {!isWide && sheet && (
+        <div className="cl-drawer-backdrop" onClick={() => setSelectedKey(null)}>
+          <aside className="cl-drawer" aria-label="Fiche client" onClick={(e) => e.stopPropagation()}>{sheet}</aside>
+        </div>
+      )}
 
       <DetailDrawer
         open={!!viewRes}
@@ -345,15 +408,7 @@ export default function ClientsManager() {
 
       <AddClientModal open={addOpen} onClose={() => setAddOpen(false)} onCreate={handleCreateClient} notify={notify} />
 
-      {toast && (
-        <div style={{
-          position: "fixed", bottom: 24, right: 24, background: "#1e293b", color: "#fff",
-          padding: "12px 20px", borderRadius: 10, fontSize: 13, fontWeight: 600, zIndex: 1100,
-          boxShadow: "0 8px 24px rgba(0,0,0,.2)",
-        }}>
-          {toast}
-        </div>
-      )}
+      {toast && <div className="cl-toast" role="status">{toast}</div>}
     </div>
   );
 }

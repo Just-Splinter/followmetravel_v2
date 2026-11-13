@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Pencil, Trash2, X } from "lucide-react";
 import { useTravelData } from "../context/TravelDataContext";
 import {
   parseOmra,
@@ -9,13 +10,13 @@ import {
 
 /* ─── Field helpers (CMS look) ───────────────────────────────────────────── */
 const L = ({ children }) => (
-  <label style={{ display: "block", fontSize: 12, fontWeight: 600, color: "#475569", margin: "10px 0 4px" }}>
+  <label style={{ display: "block", fontSize: 12.5, fontWeight: 500, color: "var(--adm-text-2)", margin: "12px 0 5px" }}>
     {children}
   </label>
 );
 const inputStyle = {
-  width: "100%", padding: "9px 11px", border: "1px solid #e2e8f0",
-  borderRadius: 8, fontSize: 13.5, fontFamily: "inherit", background: "#fff",
+  width: "100%", minHeight: 36, padding: "7px 10px", border: "1px solid var(--adm-line)", boxSizing: "border-box",
+  borderRadius: 8, fontSize: 13, fontFamily: "inherit", background: "var(--adm-surface)", color: "var(--adm-ink)",
 };
 
 function OmraModal({ pkg, onSave, onClose }) {
@@ -47,8 +48,8 @@ function OmraModal({ pkg, onSave, onClose }) {
     <div className="em-modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="em-modal" style={{ maxWidth: 720, width: "100%", maxHeight: "90vh", overflow: "auto" }}>
         <div className="em-modal-head" style={{ display: "flex", justifyContent: "space-between", alignItems: "center", padding: "16px 20px 0" }}>
-          <b style={{ fontSize: 16 }}>{pkg ? "Modifier le forfait Omra" : "Nouveau forfait Omra"}</b>
-          <button className="cms-icon-btn" onClick={onClose}>✕</button>
+          <b className="cms-modal-title">{pkg ? "Modifier le forfait Omra" : "Nouveau forfait Omra"}</b>
+          <button className="cms-icon-btn" onClick={onClose} aria-label="Fermer"><X size={16} strokeWidth={1.8} /></button>
         </div>
         <div style={{ padding: 20 }}>
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: "0 14px" }}>
@@ -67,8 +68,8 @@ function OmraModal({ pkg, onSave, onClose }) {
             <div>
               <L>Statut</L>
               <select style={inputStyle} value={form.status || "published"} onChange={(e) => set("status", e.target.value)}>
-                <option value="published">published</option>
-                <option value="draft">draft</option>
+                <option value="published">Publié</option>
+                <option value="draft">Brouillon</option>
               </select>
             </div>
             <div>
@@ -95,7 +96,7 @@ function OmraModal({ pkg, onSave, onClose }) {
               <input style={inputStyle} placeholder="10/03" value={d.from} onChange={(e) => setDate(i, "from", e.target.value)} />
               <input style={inputStyle} placeholder="22/03" value={d.to} onChange={(e) => setDate(i, "to", e.target.value)} />
               <input style={inputStyle} placeholder="Libellé (ex. Ramadan)" value={d.label || ""} onChange={(e) => setDate(i, "label", e.target.value)} />
-              <button className="cms-icon-btn danger" onClick={() => set("dates", form.dates.filter((_, j) => j !== i))}>✕</button>
+              <button className="cms-icon-btn danger" onClick={() => set("dates", form.dates.filter((_, j) => j !== i))} aria-label="Retirer la date"><X size={14} strokeWidth={1.8} /></button>
             </div>
           ))}
           <button className="em-btn-secondary" style={{ marginTop: 2 }} onClick={() => set("dates", [...(form.dates || []), { from: "", to: "", label: "" }])}>
@@ -118,7 +119,7 @@ function OmraModal({ pkg, onSave, onClose }) {
           <L>Tarifs par personne (DH)</L>
           {(form.pricing || []).map((p, i) => (
             <div key={p.key || i} style={{ display: "grid", gridTemplateColumns: "1.4fr 1fr", gap: 8, marginBottom: 6, alignItems: "center" }}>
-              <span style={{ fontSize: 13 }}>{p.label} <span style={{ color: "#94a3b8" }}>({p.labelAr})</span></span>
+              <span style={{ fontSize: 13 }}>{p.label} <span style={{ color: "var(--adm-muted)" }}>({p.labelAr})</span></span>
               <input style={inputStyle} type="number" placeholder="0" value={p.price} onChange={(e) => setPrice(i, e.target.value)} />
             </div>
           ))}
@@ -134,11 +135,11 @@ function OmraModal({ pkg, onSave, onClose }) {
             onChange={(e) => set("includes", e.target.value.split("\n").map((s) => s.trim()).filter(Boolean))}
           />
 
-          {err && <p className="cms-status-bar error" style={{ marginTop: 12 }}>⚠ {err}</p>}
+          {err && <p className="cms-status-bar error" style={{ marginTop: 12 }}>{err}</p>}
           <div className="adm-modal-footer">
             <button className="em-btn-secondary" onClick={onClose}>Annuler</button>
             <button className="em-primary-btn" onClick={save} disabled={saving}>
-              {saving ? "⏳ Enregistrement…" : "Enregistrer"}
+              {saving ? "Enregistrement…" : "Enregistrer"}
             </button>
           </div>
         </div>
@@ -188,61 +189,55 @@ export default function OmraManager() {
   };
 
   return (
-    <div className="cms-table-card" style={{ padding: 20 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>Forfaits Omra (page /omra)</div>
-          <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 2 }}>
-            Stockés dans la collection <code>products</code> (kind: omra) — tarifs par personne selon l'occupation de la chambre.
-          </div>
+    <div className="cms-section">
+      <div className="cms-section-head">
+        <div className="cms-section-text">
+          <h2 className="cms-section-title">Forfaits Omra</h2>
+          <p className="cms-section-desc">
+            Affichés sur la page /omra. Stockés dans la collection <code>products</code> (kind: omra) — tarifs par personne selon l'occupation de la chambre.
+          </p>
         </div>
-        {list.length === 0 && (
-          <button className="em-btn-secondary" onClick={seedExample} disabled={seeding}>
-            {seeding ? "⏳…" : "⇪ Créer un exemple"}
-          </button>
-        )}
-        <button className="em-primary-btn" onClick={() => setEditing("new")}>+ Ajouter un forfait</button>
+        <div className="cms-section-actions">
+          {list.length === 0 && (
+            <button className="em-btn-secondary" onClick={seedExample} disabled={seeding}>
+              {seeding ? "Création…" : "Créer un exemple"}
+            </button>
+          )}
+          <button className="em-primary-btn" onClick={() => setEditing("new")}>Ajouter un forfait</button>
+        </div>
       </div>
 
-      {list.length === 0 ? (
-        <div className="em-empty">
-          <div className="em-empty-icon">🕋</div>
-          <p className="em-empty-title">Aucun forfait Omra — créez-en un ou partez de l'exemple.</p>
+      <section className="cms-card">
+        <div className="cms-card-head">
+          <h3 className="cms-card-title">Forfaits</h3>
+          <span className="cms-card-meta">{list.length} forfait{list.length > 1 ? "s" : ""}</span>
         </div>
-      ) : (
-        <div style={{ display: "grid", gap: 10 }}>
-          {list.map((o) => (
-            <div
-              key={o.$id}
-              style={{
-                display: "flex", alignItems: "center", gap: 14, padding: "12px 14px",
-                border: "1px solid #e2e8f0", borderRadius: 12, background: "#fff", flexWrap: "wrap",
-              }}
-            >
-              <div style={{ flex: 1, minWidth: 220 }}>
-                <div style={{ fontWeight: 600 }}>{o.title} <span style={{ color: "#94a3b8", fontWeight: 400 }}>· {o.year}</span></div>
-                <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 2 }}>
-                  {(o.dates || []).filter((d) => d.from).map((d) => `${d.from}→${d.to}`).join(" · ") || "Aucune date"}
-                  {" — "}
-                  {(o.pricing || []).filter((p) => Number(p.price) > 0).map((p) => `${p.label.split(" ").pop()}: ${p.price} DH`).join(" · ") || "Aucun tarif"}
+        {list.length === 0 ? (
+          <div className="cms-card-empty">Aucun forfait Omra — créez-en un ou partez de l'exemple.</div>
+        ) : (
+          <div className="cms-list">
+            {list.map((o) => (
+              <div key={o.$id} className="cms-list-row">
+                <div className="cms-list-main">
+                  <div className="cms-list-title">{o.title} <span className="muted">· {o.year}</span></div>
+                  <div className="cms-list-sub" style={{ whiteSpace: "normal" }}>
+                    {(o.dates || []).filter((d) => d.from).map((d) => `${d.from} → ${d.to}`).join(" · ") || "Aucune date"}
+                    {" — "}
+                    {(o.pricing || []).filter((p) => Number(p.price) > 0).map((p) => `${p.label.split(" ").pop()} : ${p.price} DH`).join(" · ") || "Aucun tarif"}
+                  </div>
+                </div>
+                <span className={`cms-pill ${o.status === "draft" ? "muted" : "ok"}`}>
+                  {o.status === "draft" ? "Brouillon" : "Publié"}
+                </span>
+                <div className="cms-actions">
+                  <button className="cms-icon-btn" onClick={() => setEditing(o)} title="Modifier" aria-label="Modifier"><Pencil size={14} strokeWidth={1.8} /></button>
+                  <button className="cms-icon-btn danger" onClick={() => setDeleting(o.$id)} title="Supprimer" aria-label="Supprimer"><Trash2 size={14} strokeWidth={1.8} /></button>
                 </div>
               </div>
-              <span
-                className="cms-badge"
-                style={o.status === "draft"
-                  ? { background: "rgba(255,117,14,0.1)", color: "#ff750e" }
-                  : { background: "#f0fdf4", color: "#15803d" }}
-              >
-                {o.status}
-              </span>
-              <div className="cms-actions">
-                <button className="cms-icon-btn" onClick={() => setEditing(o)}>✎</button>
-                <button className="cms-icon-btn danger" onClick={() => setDeleting(o.$id)}>✕</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </section>
 
       {editing !== null && (
         <OmraModal
@@ -255,12 +250,12 @@ export default function OmraManager() {
       {deleting && (
         <div className="em-modal-backdrop" style={{ alignItems: "center" }} onClick={(e) => e.target === e.currentTarget && setDeleting(null)}>
           <div className="em-confirm">
-            <div className="em-confirm-icon">🗑️</div>
+            <div className="em-confirm-icon"><Trash2 size={22} strokeWidth={1.8} /></div>
             <div className="em-confirm-title">Supprimer ce forfait Omra ?</div>
             <p className="em-confirm-text">Le forfait sera retiré de la page Omra. Les réservations existantes ne sont pas affectées.</p>
             <div className="em-confirm-actions">
               <button className="em-btn-secondary" onClick={() => setDeleting(null)}>Annuler</button>
-              <button className="em-btn-danger" onClick={remove}>✕ Supprimer</button>
+              <button className="em-btn-danger" onClick={remove}>Supprimer</button>
             </div>
           </div>
         </div>

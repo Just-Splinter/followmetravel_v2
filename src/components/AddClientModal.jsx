@@ -1,31 +1,11 @@
 import { useState, useEffect } from "react";
 import { X, Save } from "lucide-react";
 
-const inputStyle = {
-  width: "100%",
-  padding: "10px 12px",
-  border: "1.5px solid #e2e8f0",
-  borderRadius: 8,
-  fontSize: 13,
-  fontFamily: "inherit",
-  outline: "none",
-  background: "#fff",
-};
-
-const labelStyle = {
-  fontSize: 11,
-  fontWeight: 600,
-  color: "#64748b",
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
-  marginBottom: 6,
-  display: "block",
-};
-
 /**
  * A client that exists before any booking — a prospect noted down (phone
  * call, walk-in) rather than someone who came through a reservation. Kept
  * deliberately minimal: name/email/phone/notes, nothing booking-specific.
+ * Présentation : classes res-modal / res-input partagées (services/reservationShared.js).
  */
 export default function AddClientModal({ open, onClose, onCreate, notify }) {
   const [form, setForm] = useState({ name: "", email: "", phone: "", notes: "" });
@@ -38,6 +18,13 @@ export default function AddClientModal({ open, onClose, onCreate, notify }) {
       setError("");
     }
   }, [open]);
+
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e) => e.key === "Escape" && !saving && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [open, saving, onClose]);
 
   if (!open) return null;
 
@@ -68,73 +55,49 @@ export default function AddClientModal({ open, onClose, onCreate, notify }) {
   };
 
   return (
-    <div
-      style={{
-        position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", zIndex: 1000,
-        display: "flex", alignItems: "center", justifyContent: "center", padding: "20px",
-      }}
-      onClick={onClose}
-    >
-      <div
-        style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 440, boxShadow: "0 24px 80px rgba(0,0,0,0.25)" }}
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div style={{ display: "flex", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid #e2e8f0" }}>
-          <div style={{ flex: 1 }}>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: 16, color: "#1e293b" }}>Ajouter un client</p>
-            <p style={{ margin: "2px 0 0", fontSize: 12, color: "#94a3b8" }}>Prospect ou contact sans réservation pour l'instant</p>
+    <div className="res-modal-backdrop" style={{ zIndex: 1000 }} onClick={(e) => e.target === e.currentTarget && onClose()}>
+      <div className="res-modal" role="dialog" aria-modal="true" aria-labelledby="add-client-title" style={{ maxWidth: 480 }}>
+        <div className="res-modal-header">
+          <div>
+            <p id="add-client-title" className="res-modal-title" style={{ margin: 0 }}>Ajouter un client</p>
+            <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "var(--adm-muted)" }}>Prospect ou contact sans réservation pour l'instant</p>
           </div>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", padding: 6, borderRadius: 6, display: "flex" }}>
-            <X size={18} />
-          </button>
+          <button type="button" className="res-modal-close" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
         </div>
 
-        <form onSubmit={handleSubmit} style={{ padding: 24 }}>
-          <div style={{ marginBottom: 16 }}>
-            <label style={labelStyle}>Nom complet <span style={{ color: "#dc2626" }}>*</span></label>
-            <input style={inputStyle} value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Nom du client" autoFocus />
+        <form onSubmit={handleSubmit} className="res-modal-body">
+          <div className="res-field">
+            <label className="res-label" htmlFor="ac-name">Nom complet <span style={{ color: "var(--adm-danger)" }}>*</span></label>
+            <input id="ac-name" className="res-input" value={form.name} onChange={(e) => set("name", e.target.value)} placeholder="Nom du client" autoFocus />
           </div>
 
-          <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14, marginBottom: 16 }}>
-            <div>
-              <label style={labelStyle}>Email</label>
-              <input type="email" style={inputStyle} value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="client@example.com" />
+          <div className="res-field-row">
+            <div className="res-field">
+              <label className="res-label" htmlFor="ac-email">Email</label>
+              <input id="ac-email" type="email" className="res-input" value={form.email} onChange={(e) => set("email", e.target.value)} placeholder="client@example.com" />
             </div>
-            <div>
-              <label style={labelStyle}>Téléphone</label>
-              <input style={inputStyle} value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="06 12 34 56 78" />
+            <div className="res-field">
+              <label className="res-label" htmlFor="ac-phone">Téléphone</label>
+              <input id="ac-phone" className="res-input" value={form.phone} onChange={(e) => set("phone", e.target.value)} placeholder="06 12 34 56 78" />
             </div>
           </div>
 
-          <div style={{ marginBottom: 8 }}>
-            <label style={labelStyle}>Notes</label>
+          <div className="res-field" style={{ marginBottom: 0 }}>
+            <label className="res-label" htmlFor="ac-notes">Notes</label>
             <textarea
-              style={{ ...inputStyle, minHeight: 80, resize: "vertical" }}
+              id="ac-notes"
+              className="res-textarea"
               value={form.notes}
               onChange={(e) => set("notes", e.target.value)}
               placeholder="Ex: intéressé par un séjour à Dakhla en juillet, rappeler la semaine prochaine…"
             />
           </div>
 
-          {error && <p style={{ color: "#dc2626", fontSize: 12, marginTop: 8 }}>{error}</p>}
+          {error && <p role="alert" style={{ color: "var(--adm-danger-fg)", fontSize: 12.5, margin: "10px 0 0" }}>{error}</p>}
 
           <div className="adm-modal-footer">
-            <button
-              type="button"
-              onClick={onClose}
-              style={{ padding: "10px 18px", borderRadius: 8, border: "1.5px solid #e2e8f0", background: "#fff", color: "#64748b", fontWeight: 600, fontSize: 13, cursor: "pointer" }}
-            >
-              Annuler
-            </button>
-            <button
-              type="submit"
-              disabled={saving}
-              style={{
-                padding: "10px 18px", borderRadius: 8, border: "none", background: "#ff750e", color: "#fff",
-                fontWeight: 700, fontSize: 13, cursor: saving ? "not-allowed" : "pointer", opacity: saving ? 0.7 : 1,
-                display: "flex", alignItems: "center", gap: 6,
-              }}
-            >
+            <button type="button" className="res-btn ghost" onClick={onClose} disabled={saving}>Annuler</button>
+            <button type="submit" className="res-btn primary" disabled={saving}>
               {saving ? "Enregistrement…" : (<><Save size={14} /> Ajouter</>)}
             </button>
           </div>

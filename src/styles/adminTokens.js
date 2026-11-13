@@ -6,17 +6,19 @@
 export const ADM = {
   brand: "#ff750e",
   brandHover: "#ea6a08",
-  brandSoft: "#fff4eb",
-  ink: "#0f172a",
-  text: "#1e293b",
-  text2: "#475569",
-  muted: "#64748b",
-  subtle: "#94a3b8",
-  line: "#e2e8f0",
-  lineStrong: "#cbd5e1",
-  bg: "#f8fafc",
+  brandSoft: "#fff1e6",
+  brandFg: "#9a3412",
+  primary: "#18181b",
+  ink: "#18181b",
+  text: "#18181b",
+  text2: "#3f3f46",
+  muted: "#71717a",
+  subtle: "#a1a1aa",
+  line: "#e4e4e7",
+  lineStrong: "#d4d4d8",
+  bg: "#f7f7f8",
   surface: "#ffffff",
-  surface2: "#f1f5f9",
+  surface2: "#fafafa",
   success: "#16a34a",
   successBg: "#f0fdf4",
   warning: "#d97706",
@@ -34,4 +36,4 @@ export const ADM = {
 /** Palette des graphiques, dans l'ordre d'usage. */
 export const CHART = [ADM.brand, ADM.info, ADM.success, ADM.violet, ADM.cyan, ADM.warning];
 
-export const GRID = "#eef2f6";
+export const GRID = "#f4f4f5";

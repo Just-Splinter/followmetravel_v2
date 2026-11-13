@@ -65,11 +65,21 @@ Configuration : ConfigMap `api-config` (dans `api.yaml`) + Secret `api-env` (hor
 |---|---|
 | `DATABASE_URL` | `postgres://followmetravel:<POSTGRES_PASSWORD>@postgres.followmetravel.svc.cluster.local:5432/followmetravel` |
 | `SESSION_SECRET` | `openssl rand -hex 32` |
+| `SECRETS_ENCRYPTION_KEY` | facultatif, recommandé — `openssl rand -hex 32` : chiffre les clés saisies dans Paramètres → Intégrations (table `app_secrets`). Absente : clé dérivée de `SESSION_SECRET`, dont la rotation oblige alors à ressaisir ces clés. Ne plus la changer une fois posée |
 | `S3_ACCESS_KEY` / `S3_SECRET_KEY` | utilisateur MinIO `followmetravel-api` (politique limitée au bucket) |
 | `SMTP_URL` | `smtps://noreply%40followmetravel.ma:<mdp>@mail.followmetravel.ma:465` |
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | client OAuth Google (redirect : `<API_PUBLIC_URL>/v1/account/sessions/oauth2/callback/google`) |
 | `RECAPTCHA_SECRET` | clé secrète reCAPTCHA v3 (sans elle, `POST /v1/reservations` répond 500) |
 | `CRON_TOKEN` | `openssl rand -hex 32` — authentifie le CronJob `payment-reminders` |
+| `GOOGLE_PLACES_API_KEY` | clé Google Cloud (Places API « New » activée, clé restreinte à cette API) — avis Google de la page d'accueil. Absente : le site garde les témoignages du CMS |
+| `DEEPSEEK_API_KEY` | clé DeepSeek — traduction EN/AR des packages et agent IA de l'éditeur (`/v1/ai/translate`, `/v1/ai/package-agent`). Absente : ces fonctions répondent 503 et le dashboard les affiche indisponibles |
+| `OPENROUTER_API_KEY` | clé OpenRouter — import PDF → package (`/v1/ai/pdf-package`). Absente : bouton d'import grisé |
+
+`GOOGLE_PLACES_API_KEY`, `DEEPSEEK_API_KEY` et `OPENROUTER_API_KEY` peuvent désormais se gérer depuis le dashboard (**Paramètres → Intégrations**, admin uniquement) : clé chiffrée en base (AES-256-GCM), jamais réaffichée (4 derniers caractères seulement), testée par un appel gratuit au fournisseur, modification journalisée sans la valeur, prise en compte sans redémarrage (≤ 30 s sur les autres pods). La clé du dashboard passe avant celle de `api-env`, qui reste un repli (« Supprimer » dans le dashboard y revient). Une clé publiée par erreur se révoque chez le fournisseur.
+
+Ces clés ne vont **que** dans l'API (`api-env` ou dashboard) : jamais dans le build du front (tout `VITE_*` finit en clair dans le bundle public). Modèles optionnels (ConfigMap ou Secret) : `AI_TRANSLATE_MODEL`, `AI_AGENT_MODEL`, `AI_PDF_MODEL`, `AI_PDF_VISION_MODEL`, essayés avant la chaîne par défaut.
+
+Un import PDF peut durer plusieurs minutes (modèles gratuits, chaîne de repli ; l'API coupe à 280 s) : l'ingress de l'API doit laisser passer, sinon ingress-nginx répond 504 au bout de 60 s — annotations `nginx.ingress.kubernetes.io/proxy-read-timeout: "300"` et `proxy-send-timeout: "300"`.
 
 Modifier une valeur puis redémarrer l'API :
 
@@ -98,6 +108,49 @@ Smoke test (crée et supprime ses propres données ; deux comptes requis) :
 Tant que l'API est sur `oneiro-lego.com` (site différent du front), le cookie
 de session est `SameSite=None` : Safari et les navigateurs qui bloquent les
 cookies tiers ne garderont pas la connexion.
+
+## SEO dynamique (`/v1/seo`, site cPanel)
+
+Le SEO du site public (titres, descriptions, contenus indexables, sitemap) suit
+le catalogue en temps réel et se gère dans le dashboard (**Configuration → SEO**,
+admin et agent). Côté API : module `api/src/seo/`, migration `005_seo.sql`
+(tables `seo_overrides`, `seo_agent_runs`, `seo_proposals`, `seo_settings`,
+jamais exposées par `/v1/collections`).
+
+- Routes publiques (cache mémoire 5 min, invalidé à chaque écriture SEO) :
+  `GET /v1/seo/pages`, `/v1/seo/snapshot?path=…`, `/v1/seo/sitemap.xml`,
+  `/v1/seo/indexnow/<clé>.txt`.
+- ConfigMap `api-config` (facultatif) : `SITE_URL` (défaut
+  `https://www.followmetravel.ma`), `SEO_INDEXNOW=false` pour couper IndexNow.
+- Agent IA (`POST /v1/seo/agent/runs`) : ~150 requêtes d'autocomplétion Google
+  (sortie HTTP vers `suggestqueries.google.com` depuis le pod), puis un appel
+  DeepSeek (clé de Paramètres → Intégrations). Sans clé : recherche seule.
+  Une seule analyse à la fois, en mémoire : un redémarrage du pod la passe en
+  échec (« interrompue »). L'appel DeepSeek peut durer jusqu'à 4 min, mais la
+  route répond tout de suite (le dashboard interroge l'état) : pas de délai
+  d'ingress à prévoir.
+- IndexNow : à chaque surcharge enregistrée / proposition acceptée, l'URL est
+  envoyée à `api.indexnow.org` (5 s maximum, jamais bloquant, résultat visible
+  dans l'onglet Indexation). La clé est générée au premier besoin et servie par
+  le site à `/<clé>.txt` (publique par conception).
+
+Site cPanel : `public/seo.php` (copié dans `dist/` par Vite) et les règles de
+`public/.htaccess` envoient `/`, `/search`, `/omra`, `/contact`, `/voyages/*`,
+`/voyages-organises/*`, `/sitemap.xml` et `/<clé IndexNow>.txt` à l'API (cURL,
+3 s), avec un cache fichier de 5 min dans `~/seo-cache` (hors `public_html`,
+repli : dossier temporaire de PHP). API injoignable : dernier rendu en cache
+(24 h), sinon page pré-rendue au build, sinon `app.html`. L'URL de l'API est
+écrite au build dans `dist/seo-config.php` (depuis `VITE_API_URL`) : rebuilder
+le front si elle change. Un en-tête `X-Seo-Source` (api, cache, stale, static…)
+indique l'origine de chaque réponse.
+
+Ordre de mise en production : 1) API (la migration 005 s'applique au
+démarrage), 2) front (`npm run build`, puis envoi de `dist/` sur cPanel, y
+compris `seo.php`, `seo-config.php` et `.htaccess`). Vérifier ensuite :
+`curl -sI https://www.followmetravel.ma/voyages-organises/<slug>` (`X-Seo-Source: api`),
+`https://www.followmetravel.ma/sitemap.xml`, puis soumettre le sitemap dans la
+Search Console (propriété de domaine : enregistrement TXT dans la zone DNS cPanel).
+Vider le cache après un changement urgent : supprimer `~/seo-cache/*.json`.
 
 ## Tâches planifiées (`cronjobs.yaml`, heure de Casablanca)
 

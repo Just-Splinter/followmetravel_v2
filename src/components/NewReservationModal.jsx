@@ -27,9 +27,12 @@ const EMPTY = {
 
 const inputStyle = {
   width: "100%",
-  padding: "10px 12px",
-  border: "1.5px solid #e2e8f0",
+  padding: "8px 10px",
+  minHeight: 36,
+  boxSizing: "border-box",
+  border: "1px solid var(--adm-line)",
   borderRadius: 8,
+  color: "var(--adm-text)",
   fontSize: 13,
   fontFamily: "inherit",
   outline: "none",
@@ -37,11 +40,9 @@ const inputStyle = {
 };
 
 const labelStyle = {
-  fontSize: 11,
-  fontWeight: 600,
-  color: "#64748b",
-  textTransform: "uppercase",
-  letterSpacing: "0.04em",
+  fontSize: 12.5,
+  fontWeight: 500,
+  color: "var(--adm-text-2)",
   marginBottom: 6,
   display: "block",
 };
@@ -186,23 +187,24 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
   return (
     <div
       style={{
-        position: "fixed", inset: 0, background: "rgba(15,23,42,0.6)", zIndex: 1000,
+        position: "fixed", inset: 0, background: "rgba(24,24,27,0.45)", zIndex: 1000,
         display: "flex", alignItems: "flex-start", justifyContent: "center", padding: "32px 20px", overflowY: "auto",
       }}
       onClick={onClose}
     >
       <div
-        style={{ background: "#fff", borderRadius: 16, width: "100%", maxWidth: 560, boxShadow: "0 24px 80px rgba(0,0,0,0.25)" }}
+        style={{ background: "var(--adm-surface)", borderRadius: 12, border: "1px solid var(--adm-line)", width: "100%", maxWidth: 560, boxShadow: "var(--adm-shadow-lg)", fontFamily: "var(--adm-font)" }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div style={{ display: "flex", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid #e2e8f0" }}>
+        <div style={{ display: "flex", alignItems: "center", padding: "20px 24px", borderBottom: "1px solid var(--adm-line)" }}>
           <div style={{ flex: 1 }}>
-            <p style={{ margin: 0, fontWeight: 700, fontSize: 16, color: "#1e293b" }}>Nouvelle réservation</p>
-            <p style={{ margin: "2px 0 0", fontSize: 12, color: "#94a3b8" }}>Réservation créée manuellement (téléphone, agence…)</p>
+            <p style={{ margin: 0, fontWeight: 600, fontSize: 16, color: "var(--adm-ink)" }}>Nouvelle réservation</p>
+            <p style={{ margin: "2px 0 0", fontSize: 12.5, color: "var(--adm-muted)" }}>Réservation créée manuellement (téléphone, agence…)</p>
           </div>
           <button
             onClick={onClose}
-            style={{ background: "none", border: "none", cursor: "pointer", color: "#94a3b8", padding: 6, borderRadius: 6, display: "flex" }}
+            aria-label="Fermer"
+            style={{ background: "none", border: "none", cursor: "pointer", color: "var(--adm-muted)", padding: 6, borderRadius: 6, display: "flex" }}
           >
             <X size={18} />
           </button>
@@ -221,7 +223,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
                 <option key={p.$id} value={p.$id}>{p.title}</option>
               ))}
             </select>
-            {errors.packageId && <p style={{ color: "#dc2626", fontSize: 11, marginTop: 4 }}>{errors.packageId}</p>}
+            {errors.packageId && <p style={{ color: "var(--adm-danger-fg)", fontSize: 12, marginTop: 4 }}>{errors.packageId}</p>}
           </Field>
 
           <div style={{ display: "flex", gap: 6, marginBottom: 12 }}>
@@ -230,10 +232,10 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
               onClick={() => setClientMode("existing")}
               style={{
                 flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                padding: "8px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
-                border: clientMode === "existing" ? "1.5px solid #ff750e" : "1.5px solid #e2e8f0",
-                background: clientMode === "existing" ? "rgba(255,117,14,.08)" : "#fff",
-                color: clientMode === "existing" ? "#ff750e" : "#64748b",
+                padding: "0 12px", minHeight: 34, borderRadius: 8, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+                border: clientMode === "existing" ? "1px solid var(--adm-primary)" : "1px solid var(--adm-line)",
+                background: clientMode === "existing" ? "var(--adm-primary)" : "var(--adm-surface)",
+                color: clientMode === "existing" ? "var(--adm-on-primary)" : "var(--adm-text-2)",
               }}
             >
               <UserCheck size={14} /> Client existant
@@ -243,10 +245,10 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
               onClick={switchToNewClient}
               style={{
                 flex: 1, display: "flex", alignItems: "center", justifyContent: "center", gap: 6,
-                padding: "8px 12px", borderRadius: 8, fontSize: 12.5, fontWeight: 700, cursor: "pointer",
-                border: clientMode === "new" ? "1.5px solid #ff750e" : "1.5px solid #e2e8f0",
-                background: clientMode === "new" ? "rgba(255,117,14,.08)" : "#fff",
-                color: clientMode === "new" ? "#ff750e" : "#64748b",
+                padding: "0 12px", minHeight: 34, borderRadius: 8, fontSize: 13, fontWeight: 500, cursor: "pointer", fontFamily: "inherit",
+                border: clientMode === "new" ? "1px solid var(--adm-primary)" : "1px solid var(--adm-line)",
+                background: clientMode === "new" ? "var(--adm-primary)" : "var(--adm-surface)",
+                color: clientMode === "new" ? "var(--adm-on-primary)" : "var(--adm-text-2)",
               }}
             >
               <UserPlus size={14} /> Nouveau client
@@ -257,7 +259,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
             <div ref={pickerRef} style={{ position: "relative", marginBottom: 16 }}>
               <label style={labelStyle}>Rechercher un client</label>
               <div style={{ position: "relative" }}>
-                <Search size={14} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "#94a3b8" }} />
+                <Search size={14} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: "var(--adm-muted)" }} />
                 <input
                   style={{ ...inputStyle, paddingLeft: 34 }}
                   value={clientQuery}
@@ -272,11 +274,11 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
               {pickerOpen && (
                 <div style={{
                   position: "absolute", top: "100%", left: 0, right: 0, marginTop: 4, background: "#fff",
-                  border: "1.5px solid #e2e8f0", borderRadius: 10, boxShadow: "0 12px 32px rgba(0,0,0,.12)",
+                  border: "1px solid var(--adm-line)", borderRadius: 10, boxShadow: "0 12px 32px rgba(24,24,27,.12)",
                   maxHeight: 220, overflowY: "auto", zIndex: 10,
                 }}>
                   {clientMatches.length === 0 ? (
-                    <p style={{ padding: "12px 14px", fontSize: 12.5, color: "#94a3b8", margin: 0 }}>Aucun client trouvé.</p>
+                    <p style={{ padding: "12px 14px", fontSize: 12.5, color: "var(--adm-muted)", margin: 0 }}>Aucun client trouvé.</p>
                   ) : (
                     clientMatches.map((c) => (
                       <button
@@ -285,12 +287,12 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
                         onClick={() => pickClient(c)}
                         style={{
                           display: "block", width: "100%", textAlign: "left", padding: "10px 14px",
-                          border: "none", background: "transparent", cursor: "pointer", borderBottom: "1px solid #f1f5f9",
+                          border: "none", background: "transparent", cursor: "pointer", borderBottom: "1px solid var(--adm-line-soft)", fontFamily: "inherit",
                         }}
                         onMouseDown={(e) => e.preventDefault()}
                       >
-                        <div style={{ fontSize: 13, fontWeight: 700, color: "#1e293b" }}>{c.userName}</div>
-                        <div style={{ fontSize: 11.5, color: "#94a3b8" }}>
+                        <div style={{ fontSize: 13, fontWeight: 600, color: "var(--adm-ink)" }}>{c.userName}</div>
+                        <div style={{ fontSize: 12, color: "var(--adm-muted)" }}>
                           {[c.userEmail, c.phone].filter(Boolean).join(" · ") || "Aucun contact enregistré"}
                         </div>
                       </button>
@@ -298,7 +300,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
                   )}
                 </div>
               )}
-              {errors.userName && <p style={{ color: "#dc2626", fontSize: 11, marginTop: 4 }}>{errors.userName}</p>}
+              {errors.userName && <p style={{ color: "var(--adm-danger-fg)", fontSize: 12, marginTop: 4 }}>{errors.userName}</p>}
             </div>
           )}
 
@@ -307,7 +309,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
               <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
                 <Field label="Nom du client" required>
                   <input style={inputStyle} value={form.userName} onChange={(e) => set("userName", e.target.value)} placeholder="Nom complet" />
-                  {errors.userName && <p style={{ color: "#dc2626", fontSize: 11, marginTop: 4 }}>{errors.userName}</p>}
+                  {errors.userName && <p style={{ color: "var(--adm-danger-fg)", fontSize: 12, marginTop: 4 }}>{errors.userName}</p>}
                 </Field>
                 <Field label="Téléphone">
                   <input style={inputStyle} value={form.userPhone} onChange={(e) => set("userPhone", e.target.value)} placeholder="06 12 34 56 78" />
@@ -316,7 +318,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
 
               <Field label="Email">
                 <input type="email" style={inputStyle} value={form.userEmail} onChange={(e) => set("userEmail", e.target.value)} placeholder="client@example.com" />
-                <p style={{ fontSize: 11, color: "#94a3b8", marginTop: 4 }}>
+                <p style={{ fontSize: 12, color: "var(--adm-muted)", marginTop: 4 }}>
                   Sans email, aucune notification ne pourra être envoyée au client pour cette réservation.
                 </p>
               </Field>
@@ -326,7 +328,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             <Field label="Date de départ (JJ/MM)" required>
               <input style={inputStyle} value={form.dateFrom} onChange={(e) => set("dateFrom", e.target.value)} placeholder="15/06" />
-              {errors.dateFrom && <p style={{ color: "#dc2626", fontSize: 11, marginTop: 4 }}>{errors.dateFrom}</p>}
+              {errors.dateFrom && <p style={{ color: "var(--adm-danger-fg)", fontSize: 12, marginTop: 4 }}>{errors.dateFrom}</p>}
             </Field>
             <Field label="Date de retour (JJ/MM)">
               <input style={inputStyle} value={form.dateTo} onChange={(e) => set("dateTo", e.target.value)} placeholder="22/06" />
@@ -336,7 +338,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             <Field label="Voyageurs" required>
               <input type="number" min="1" style={inputStyle} value={form.totalPax} onChange={(e) => set("totalPax", e.target.value)} />
-              {errors.totalPax && <p style={{ color: "#dc2626", fontSize: 11, marginTop: 4 }}>{errors.totalPax}</p>}
+              {errors.totalPax && <p style={{ color: "var(--adm-danger-fg)", fontSize: 12, marginTop: 4 }}>{errors.totalPax}</p>}
             </Field>
             <Field label="Catégorie">
               <input style={inputStyle} value={form.category} onChange={(e) => set("category", e.target.value)} placeholder="Ex: 4 Étoiles" />
@@ -346,7 +348,7 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
           <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 }}>
             <Field label="Montant total (DH)" required>
               <input type="number" min="0" style={inputStyle} value={form.totalEstimate} onChange={(e) => set("totalEstimate", e.target.value)} placeholder="18500" />
-              {errors.totalEstimate && <p style={{ color: "#dc2626", fontSize: 11, marginTop: 4 }}>{errors.totalEstimate}</p>}
+              {errors.totalEstimate && <p style={{ color: "var(--adm-danger-fg)", fontSize: 12, marginTop: 4 }}>{errors.totalEstimate}</p>}
             </Field>
             <Field label="Statut">
               <select style={inputStyle} value={form.status} onChange={(e) => set("status", e.target.value)}>
@@ -356,22 +358,10 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
           </div>
 
           <div className="adm-modal-footer">
-            <button
-              type="button"
-              onClick={onClose}
-              style={{ padding: "10px 18px", borderRadius: 8, border: "1.5px solid #e2e8f0", background: "#fff", color: "#64748b", fontWeight: 600, fontSize: 13, cursor: "pointer" }}
-            >
+            <button type="button" className="res-btn ghost" onClick={onClose} disabled={saving}>
               Annuler
             </button>
-            <button
-              type="submit"
-              disabled={saving}
-              style={{
-                padding: "10px 18px", borderRadius: 8, border: "none", background: "#ff750e", color: "#fff",
-                fontWeight: 700, fontSize: 13, cursor: saving ? "not-allowed" : "pointer", opacity: saving ? 0.7 : 1,
-                display: "flex", alignItems: "center", gap: 6,
-              }}
-            >
+            <button type="submit" className="res-btn primary" disabled={saving}>
               {saving ? "Enregistrement…" : (<><Save size={14} /> Créer la réservation</>)}
             </button>
           </div>

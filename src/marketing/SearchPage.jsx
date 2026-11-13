@@ -13,6 +13,7 @@ import { resolvePlace } from "./geo";
 import { useClickOutside } from "../components/ClickOutSide";
 import { usePageMeta } from "./usePageMeta";
 import { breadcrumbJsonLd, packageHref } from "./seo";
+import { useSeoPage, withSeo } from "../services/seoPages";
 import { useEvents } from "../context/EventsContext";
 import "./marketing.css";
 
@@ -59,7 +60,8 @@ export default function SearchPage() {
   const [searchParams] = useSearchParams();
   const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
 
-  usePageMeta(t("search_meta_title"), t("search_meta_desc"), { path: "/search", jsonLd: SEARCH_LD });
+  const seoPage = useSeoPage("search");
+  usePageMeta(...withSeo(seoPage, t("search_meta_title"), t("search_meta_desc"), { path: "/search", jsonLd: SEARCH_LD }));
 
   /* items */
   const items = useMemo(

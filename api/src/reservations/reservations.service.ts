@@ -10,6 +10,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { EmailsService } from "../mail/emails.service";
 import type { UserRow } from "../auth/users";
+import type { Caller } from "../collections/policies";
 import { assertPassports } from "./passport";
 import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, type PackageData } from "./pricing";
 import { travelPeriod } from "./travel-dates";
@@ -60,6 +61,26 @@ export class ReservationsService {
     if (!captcha.success || (captcha.score ?? 0) < this.config.recaptcha.minScore) {
       throw new ApiError(403, "general_access_forbidden", "Captcha invalide");
     }
+  }
+
+  /**
+   * Première ouverture du dossier par l'équipe : jusque-là, la réservation
+   * est « nouvelle » dans le dashboard. Enregistrée une seule fois (le
+   * premier membre qui l'ouvre), sans toucher à updated_at.
+   */
+  async markOpened(id: string, caller: Caller): Promise<{ openedAt: string; openedBy: string | null; first: boolean }> {
+    const openedAt = new Date().toISOString();
+    const { rows } = await this.db.query<{ data: Record<string, unknown> }>(
+      `UPDATE documents SET data = data || jsonb_build_object('openedAt', $2::text, 'openedBy', $3::text)
+       WHERE collection = 'reservations' AND id = $1 AND NOT (data ? 'openedAt') RETURNING data`,
+      [id, openedAt, caller.id],
+    );
+    if (rows[0]) {
+      await this.audit.record({ caller, collection: "reservations", documentId: id, action: "update", message: "Dossier ouvert pour la première fois" });
+      return { openedAt, openedBy: caller.id, first: true };
+    }
+    const row = await this.docs.findRow("reservations", id);
+    return { openedAt: String(row.data.openedAt ?? ""), openedBy: (row.data.openedBy as string) ?? null, first: false };
   }
 
   async create(body: Record<string, any>, user: UserRow) {

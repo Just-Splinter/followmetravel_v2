@@ -4,6 +4,7 @@ import { useAuth } from "../context/AuthContext";
 import { useReservation } from "../context/ReservationContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
+import { travelersLabel } from "./travelersLabel";
 import { upcomingDepartures } from "./dates";
 import { roomTypesFor } from "../services/roomTypes";
 import db, { Collections } from "../services/database";
@@ -11,6 +12,7 @@ import { parseBookedSnapshot } from "../context/HotelsContext";
 import { getAvailability } from "../services/operations";
 import { CIVILITIES, passportExpiryIssue } from "../services/travelers";
 import { formuleMode } from "../services/formules";
+import { suggestRooms } from "../services/roomSuggest";
 import { useAgency } from "../services/useAgency";
 import { useNavigate } from "react-router-dom";
 import Header from "./Header";
@@ -18,6 +20,7 @@ import { Footer } from "./Sections";
 import { Arrow } from "./ui";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
+
 
 /* ─── Wizard ─────────────────────────────────────────────────────────────── */
 /* Page de réservation (route /reserver/:id ; sur place dans l'aperçu de l'éditeur).
@@ -95,7 +98,8 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
   const [dateIdx, setDateIdx] = useState(initialDateIdx);
   // Une seule configuration de chambres : pour l'hôtel choisi (séjour) ou
   // pour chaque étape du circuit (le même groupe passe par tous les hôtels).
-  const [rooms, setRooms] = useState({}); // {roomKey: qty}
+  // {roomKey: qty} — pré-rempli d'après le nombre de voyageurs choisi sur la fiche.
+  const [rooms, setRooms] = useState(() => (perPerson ? {} : suggestRooms(categories[catIdx], prefill?.adults, roomBlocked)));
   const [hotelIdx, setHotelIdx] = useState(0); // séjour : hôtel choisi parmi les alternatives
   const [pax, setPax] = useState(() => Math.max(1, Number(prefill?.adults) || 2)); // per-person mode
   const [supp, setSupp] = useState({}); // {key: nombre de voyageurs}
@@ -156,7 +160,12 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useEffect(() => { setRooms({}); setHotelIdx(0); }, [catIdx]);
+  // Autre formule : autres types de chambres, la sélection repart de la proposition.
+  const selectCategory = (i) => {
+    setCatIdx(i);
+    setHotelIdx(0);
+    setRooms(perPerson ? {} : suggestRooms(categories[i], prefill?.adults, roomBlocked));
+  };
 
   /* pricing — prix du type de chambre × voyageurs, sur l'hôtel choisi (séjour)
      ou sur chaque étape (circuit) ; voyageurs comptés une seule fois */
@@ -239,7 +248,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
     trackBookingStep({ targetId: pkg.$id, label: pkg.title || pkg.destination, step: "submit", data: { totalPax } });
     try {
       const selectedDate = dates[dateIdx];
-      const packageTitle = `${pkg.destination ?? ""}${pkg.destinationAccent ?? ""}` || pkg.title || "";
+      const packageTitle = pkg.title || `${pkg.destination ?? ""}${pkg.destinationAccent ?? ""}`;
       // TRUST BOUNDARY: totalEstimate below (`grandTotal`) is computed
       // entirely client-side from prices already visible in the page's own
       // HTML/JS — nothing stops a visitor from editing it in devtools before
@@ -332,14 +341,14 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
           <div className="mk-bk-recap-hotel">
             <span>{t("bk_circuit_short")}</span>
             <b>{fmt(baseTotal)}</b>
-            <em>{breakdown.map((h) => h.name).join(" → ")} · {breakdown[0].lines.map((l) => `${l.qty}× ${l.label}`).join(" · ")} — {totalPax} {t("bk_travelers")}</em>
+            <em>{breakdown.map((h) => h.name).join(" → ")} · {breakdown[0].lines.map((l) => `${l.qty}× ${l.label}`).join(" · ")} — {travelersLabel(t, totalPax)}</em>
           </div>
         ) : (
           breakdown.map((h) => (
             <div key={h.name} className="mk-bk-recap-hotel">
               <span>{h.name}</span>
               <b>{fmt(h.total)}</b>
-              <em>{h.lines.map((l) => `${l.qty}× ${l.label}`).join(" · ")} — {h.pax} {t("bk_travelers")}</em>
+              <em>{h.lines.map((l) => `${l.qty}× ${l.label}`).join(" · ")} — {travelersLabel(t, h.pax)}</em>
             </div>
           ))
         )}
@@ -354,7 +363,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
         <span>{t("bk_total")}</span>
         <b>{fmt(grandTotal)}</b>
       </div>
-      <p className="mk-bk-note">{totalPax} {t("bk_travelers")} · {t("sr_night_note")}</p>
+      <p className="mk-bk-note">{travelersLabel(t, totalPax)} · {t("sr_night_note")}</p>
     </aside>
   );
 
@@ -404,7 +413,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
               <h4>{t("bk_formule")}</h4>
               <div className="mk-bk-pills">
                 {categories.map((c, i) => (
-                  <button key={c.id ?? i} className={i === catIdx ? "is-active" : ""} onClick={() => setCatIdx(i)}>
+                  <button key={c.id ?? i} className={i === catIdx ? "is-active" : ""} onClick={() => selectCategory(i)}>
                     {c.label}
                     {c.basePrice && <em>{fmt(parsePrice(c.basePrice))}</em>}
                   </button>
@@ -549,7 +558,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
                     <div key={s.key} className={`mk-bk-supp ${q ? "is-active" : ""}`}>
                       <div>
                         <b>{s.label}</b>
-                        <span>+{fmt(s.pricePerPax)} {t("bk_per_pax")}{q ? ` · ${q} ${t("bk_travelers")}` : ""}</span>
+                        <span>+{fmt(s.pricePerPax)} {t("bk_per_pax")}{q ? ` · ${travelersLabel(t, q)}` : ""}</span>
                       </div>
                       <div className="mk-bk-stepper">
                         <button aria-label="−" disabled={!q} onClick={() => setSupp((p) => ({ ...p, [s.key]: Math.max(0, q - 1) }))}>−</button>
@@ -565,7 +574,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
 
           {!canContinue && <p className="mk-bk-muted">{t(perPerson ? "bk_hint_pp" : "bk_hint")}</p>}
           <button className="mk-btn mk-bk-next" disabled={!canContinue} onClick={() => { setStep(2); trackBookingStep({ targetId: pkg.$id, label: pkg.title || pkg.destination, step: "travelers", data: { totalPax, departure: selected?.from } }); }}>
-            {t("bk_continue")} — {totalPax} {t("bk_travelers")}
+            {t("bk_continue")} — {travelersLabel(t, totalPax)}
           </button>
         </div>
         {recap}

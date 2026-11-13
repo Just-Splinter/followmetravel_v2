@@ -2,6 +2,8 @@ import { Controller, Get, MiddlewareConsumer, Module, NestModule } from "@nestjs
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AgencyService } from "./agency/agency";
+import { AiController } from "./ai/ai.controller";
+import { AiService } from "./ai/ai.service";
 import { AnalyticsController } from "./analytics/analytics.controller";
 import { AnalyticsService } from "./analytics/analytics.service";
 import { AuditController } from "./audit/audit.controller";
@@ -25,7 +27,14 @@ import { InboxController } from "./mail/inbox.controller";
 import { InboxService } from "./mail/inbox.service";
 import { MailerService } from "./mail/mailer.service";
 import { ReservationsController } from "./reservations/reservations.controller";
+import { GoogleReviewsService } from "./reviews/google-reviews.service";
+import { ReviewsController } from "./reviews/reviews.controller";
 import { ReservationsService } from "./reservations/reservations.service";
+import { SeoAgentService } from "./seo/seo.agent";
+import { SeoController } from "./seo/seo.controller";
+import { SeoService } from "./seo/seo.service";
+import { IntegrationsController } from "./secrets/integrations.controller";
+import { SecretsService } from "./secrets/secrets.service";
 import { StorageController } from "./storage/storage.controller";
 import { StorageService } from "./storage/storage.service";
 
@@ -60,6 +69,10 @@ class HealthController {
     LeadsController,
     AnalyticsController,
     InboxController,
+    ReviewsController,
+    AiController,
+    IntegrationsController,
+    SeoController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -78,6 +91,11 @@ class HealthController {
     FinanceService,
     PlanningExportService,
     AnalyticsService,
+    SecretsService,
+    GoogleReviewsService,
+    AiService,
+    SeoService,
+    SeoAgentService,
   ],
 })
 export class AppModule implements NestModule {

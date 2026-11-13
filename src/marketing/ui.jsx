@@ -62,6 +62,58 @@ export function SectionHead({ eyebrow, title, intro, aside }) {
 }
 
 /* ─── Arrow glyph ─────────────────────────────────────────────────────────── */
+/**
+ * Rail horizontal de cartes. Défilement au doigt / trackpad avec aimantation,
+ * sans barre de défilement ni défilement vertical propre (la molette fait
+ * défiler la page). Sur ordinateur, flèches précédent / suivant, affichées
+ * seulement s'il reste des cartes à voir de ce côté.
+ */
+export function Rail({ as: Tag = "ul", className = "", children }) {
+  const { t } = useLocale();
+  const ref = useRef(null);
+  const [edges, setEdges] = useState({ prev: false, next: false });
+
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const max = el.scrollWidth - el.clientWidth;
+      const pos = Math.abs(el.scrollLeft); // négatif en RTL
+      const prev = pos > 4;
+      const next = pos < max - 4;
+      setEdges((e) => (e.prev === prev && e.next === next ? e : { prev, next }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => {
+      el.removeEventListener("scroll", update);
+      ro.disconnect();
+    };
+  }, []);
+
+  const go = (dir) => {
+    const el = ref.current;
+    if (!el) return;
+    const rtl = getComputedStyle(el).direction === "rtl";
+    const smooth = !window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollBy({ left: dir * (rtl ? -1 : 1) * el.clientWidth * 0.9, behavior: smooth ? "smooth" : "auto" });
+  };
+
+  return (
+    <div className="mk-railbox">
+      <Tag ref={ref} className={`mk-rail ${className}`.trim()}>{children}</Tag>
+      <button type="button" className="mk-railbtn is-prev" hidden={!edges.prev} onClick={() => go(-1)} aria-label={t("rail_prev")}>
+        <Arrow size={16} />
+      </button>
+      <button type="button" className="mk-railbtn is-next" hidden={!edges.next} onClick={() => go(1)} aria-label={t("rail_next")}>
+        <Arrow size={16} />
+      </button>
+    </div>
+  );
+}
+
 export function Arrow({ size = 15 }) {
   return (
     <svg width={size} height={size} viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -157,6 +209,8 @@ export function CountUp({ to, decimals = 0, duration = 1600 }) {
   const ref = useRef(null);
   const [val, setVal] = useState(FLAT_CAPTURE ? to : 0);
   const started = useRef(false);
+  // Animation finie : la valeur suit `to` (ex. note Google arrivée après coup).
+  const [done, setDone] = useState(false);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
@@ -171,6 +225,7 @@ export function CountUp({ to, decimals = 0, duration = 1600 }) {
           const eased = 1 - Math.pow(1 - p, 3);
           setVal(to * eased);
           if (p < 1) requestAnimationFrame(tick);
+          else setDone(true);
         };
         requestAnimationFrame(tick);
         io.disconnect();
@@ -180,5 +235,5 @@ export function CountUp({ to, decimals = 0, duration = 1600 }) {
     io.observe(el);
     return () => io.disconnect();
   }, [to, duration]);
-  return <span ref={ref}>{val.toFixed(decimals)}</span>;
+  return <span ref={ref}>{(done ? to : val).toFixed(decimals)}</span>;
 }

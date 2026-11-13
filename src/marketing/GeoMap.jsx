@@ -17,7 +17,7 @@ export default function GeoMap({ height = 260, className = "", ...props }) {
       fallback={
         <div
           className={className}
-          style={{ height, background: "var(--paper-2, #efe9dd)" }}
+          style={{ height, background: "var(--paper-2, #f5f5f4)" }}
           aria-hidden="true"
         />
       }

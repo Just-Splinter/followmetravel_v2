@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDetailModal } from "../../services/detailModal";
-import { AlertTriangle, CalendarDays, ChevronDown, ChevronRight, FileDown, Plane, TrendingUp, Users, Wallet } from "lucide-react";
+import { CalendarDays, ChevronRight, FileSpreadsheet } from "lucide-react";
 import db, { Collections, Query } from "../../services/database";
 import { downloadPlanningExcel, getPlanning } from "../../services/operations";
 import { travelersStatus } from "../../services/travelers";
-import { dateFr, money } from "../../services/opsFormat";
-import { Badge, Empty, ErrorNote, FillBar, Kpis, Loading, Page, StatusBadge } from "../../components/ops/OpsUI";
+import { dateShort, money } from "../../services/opsFormat";
+import { Badge, Card, Check, Empty, ErrorNote, FillBar, Kpis, Loading, Page, StatusBadge } from "../../components/ops/OpsUI";
 
 const iso = (d) => d.toISOString().slice(0, 10);
 const PERIODS = [
@@ -13,6 +13,7 @@ const PERIODS = [
   { key: "6m", label: "6 mois", days: 183 },
   { key: "12m", label: "12 mois", days: 366 },
 ];
+const COLS = 9;
 
 /** Réservations d'un départ (ids fournis par le planning). */
 async function loadReservations(ids) {
@@ -46,41 +47,43 @@ function DepartureDetail({ dep }) {
     }
   };
 
-  if (!reservations) return <div style={{ padding: 16 }}><span className="res-spinner" /></div>;
+  if (!reservations) return <div className="ops-subcard" style={{ padding: 14 }}><span className="res-spinner" /></div>;
   const incomplete = reservations.filter((r) => !travelersStatus(r).complete).length;
 
   return (
-    <div style={{ padding: "12px 16px 18px", background: "#f8fafc" }}>
-      <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 10, flexWrap: "wrap" }}>
-        <strong style={{ fontSize: 13 }}>{reservations.length} dossier(s)</strong>
-        {incomplete > 0 && <Badge cls="warn"><AlertTriangle size={11} /> {incomplete} dossier(s) avec voyageurs ou passeports incomplets</Badge>}
-        <span style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-          <button className="res-btn ghost small" disabled={!reservations.length || exporting} onClick={exportExcel} title="Voyageurs, passeports, rooming list et paiements du départ">
-            <FileDown size={13} /> {exporting ? "Export…" : "Planning Excel"}
-          </button>
+    <div className="ops-subcard">
+      <div className="ops-subcard-head">
+        <span>
+          <b style={{ fontWeight: 600 }}>{reservations.length} dossier(s)</b>
+          {incomplete > 0 && <span style={{ color: "var(--adm-warning-fg)" }}> · {incomplete} dossier(s) avec voyageurs ou passeports incomplets</span>}
         </span>
+        <button className="res-btn small" disabled={!reservations.length || exporting} onClick={exportExcel} title="Voyageurs, passeports, rooming list et paiements du départ">
+          {exporting ? "Export…" : "Planning Excel"}
+        </button>
       </div>
       {reservations.length === 0 ? (
-        <p className="ops-muted">Aucune réservation sur ce départ pour l'instant.</p>
+        <p className="ops-muted" style={{ padding: "10px 12px", margin: 0 }}>Aucune réservation sur ce départ pour l'instant.</p>
       ) : (
-        <table className="res-table">
-          <thead><tr><th>Dossier</th><th>Client</th><th>Voyageurs</th><th>Statut</th><th>Total</th><th>Passeports</th></tr></thead>
-          <tbody>
-            {reservations.map((r) => {
-              const t = travelersStatus(r);
-              return (
-                <tr key={r.$id} className="res-row is-clickable" onClick={() => openReservation(r.$id)}>
-                  <td><button className="adm-link" onClick={(e) => { e.stopPropagation(); openReservation(r.$id); }}>{r.ref}</button></td>
-                  <td><button className="adm-link" onClick={(e) => { e.stopPropagation(); openClient({ email: r.userEmail, name: r.userName }); }}>{r.userName || r.userEmail}</button></td>
-                  <td>{r.totalPax}</td>
-                  <td><StatusBadge status={r.status} /></td>
-                  <td>{money(r.totalEstimate)}</td>
-                  <td>{t.complete ? <Badge cls="ok">Complets</Badge> : <Badge cls="warn">{t.missing ? `${t.missing} à saisir` : `${t.issues.length} à vérifier`}</Badge>}</td>
-                </tr>
-              );
-            })}
-          </tbody>
-        </table>
+        <div className="ops-scroll">
+          <table className="ops-table" style={{ minWidth: 640 }}>
+            <thead><tr><th>Dossier</th><th>Client</th><th className="num">Voyageurs</th><th>Statut</th><th className="num">Total</th><th>Passeports</th></tr></thead>
+            <tbody>
+              {reservations.map((r) => {
+                const t = travelersStatus(r);
+                return (
+                  <tr key={r.$id} className="is-clickable" onClick={() => openReservation(r.$id)}>
+                    <td><button className="adm-link ops-mono" onClick={(e) => { e.stopPropagation(); openReservation(r.$id); }}>{r.ref}</button></td>
+                    <td><button className="adm-link" style={{ fontWeight: 400 }} onClick={(e) => { e.stopPropagation(); openClient({ email: r.userEmail, name: r.userName }); }}>{r.userName || r.userEmail}</button></td>
+                    <td className="num">{r.totalPax}</td>
+                    <td><StatusBadge status={r.status} /></td>
+                    <td className="num">{money(r.totalEstimate)}</td>
+                    <td>{t.complete ? <Badge cls="ok">Complets</Badge> : <Badge cls="warn">{t.missing ? `${t.missing} à saisir` : `${t.issues.length} à vérifier`}</Badge>}</td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
       )}
     </div>
   );
@@ -129,24 +132,29 @@ export default function PlanningPage() {
   );
   const today = iso(new Date());
   const totals = rows.reduce(
-    (t, d) => ({ pax: t.pax + d.pax, revenue: t.revenue + d.revenue, remaining: t.remaining + d.remaining, overdue: t.overdue + d.overdue, margin: t.margin + d.margin }),
-    { pax: 0, revenue: 0, remaining: 0, overdue: 0, margin: 0 },
+    (t, d) => ({
+      pax: t.pax + d.pax, revenue: t.revenue + d.revenue, remaining: t.remaining + d.remaining, overdue: t.overdue + d.overdue, margin: t.margin + d.margin,
+      capacity: t.capacity + (d.capacity || 0), unlimited: t.unlimited + (d.capacity ? 0 : 1),
+    }),
+    { pax: 0, revenue: 0, remaining: 0, overdue: 0, margin: 0, capacity: 0, unlimited: 0 },
   );
+  const periodLabel = PERIODS.find((p) => p.key === period).label;
+  const marginPct = totals.revenue ? (totals.margin / totals.revenue) * 100 : null;
 
   return (
     <Page
       title="Planning des départs"
-      subtitle="Remplissage, encaissements et marge par date de départ. Les places et suppléments se règlent dans l'éditeur de package (onglet Dates)."
+      subtitle="Remplissage, encaissements et marge par date de départ — dépliez un départ pour voir ses dossiers."
       actions={
         <>
-          <div className="res-filters">
+          <div className="ops-seg" role="group" aria-label="Période">
             {PERIODS.map((p) => (
-              <button key={p.key} className={`res-pill ${period === p.key ? "active" : ""}`} onClick={() => setPeriod(p.key)}>{p.label}</button>
+              <button key={p.key} type="button" aria-pressed={period === p.key} onClick={() => setPeriod(p.key)}>{p.label}</button>
             ))}
           </div>
-          <button className={`res-pill ${hideEmpty ? "active" : ""}`} onClick={() => setHideEmpty((v) => !v)}>Avec réservations</button>
-          <button className="res-btn primary small" disabled={exporting} onClick={exportAll} title="Tous les dossiers de la période : voyageurs, passeports, hébergement, paiements">
-            <FileDown size={13} /> {exporting ? "Export…" : "Planning Asfari Voyage (Excel)"}
+          <Check checked={hideEmpty} onChange={setHideEmpty}>Avec réservations</Check>
+          <button className="res-btn" disabled={exporting} onClick={exportAll} title="Tous les dossiers de la période : voyageurs, passeports, hébergement, paiements">
+            <FileSpreadsheet size={14} strokeWidth={1.8} color="var(--adm-success-fg)" /> {exporting ? "Export…" : "Planning Asfari Voyage (Excel)"}
           </button>
         </>
       }
@@ -154,64 +162,87 @@ export default function PlanningPage() {
       <ErrorNote error={error} />
       <Kpis
         items={[
-          { label: "Départs", value: rows.length, icon: Plane, color: "#2563eb", bg: "rgba(37,99,235,.1)" },
-          { label: "Voyageurs vendus", value: totals.pax, icon: Users, color: "#7c3aed", bg: "rgba(124,58,237,.1)" },
-          { label: "Chiffre d'affaires", value: money(totals.revenue), icon: TrendingUp },
-          { label: "Reste à encaisser", value: money(totals.remaining), icon: Wallet, color: totals.overdue ? "#dc2626" : "#16a34a", bg: totals.overdue ? "rgba(220,38,38,.1)" : "rgba(22,163,74,.1)", sub: totals.overdue ? `dont ${money(totals.overdue)} en retard` : "" },
-          { label: "Marge", value: money(totals.margin), icon: TrendingUp, color: "#0891b2", bg: "rgba(15,118,110,.1)" },
+          { label: "Départs", value: data ? rows.length : "—", hint: `sur ${periodLabel}` },
+          {
+            label: "Voyageurs vendus",
+            value: data ? totals.pax : "—",
+            hint: !rows.length ? "" : totals.unlimited ? `${totals.unlimited} départ(s) sans limite de places` : `sur ${totals.capacity} places`,
+          },
+          { label: "Chiffre d'affaires", value: money(totals.revenue), hint: "hors annulées" },
+          { label: "Reste à encaisser", value: money(totals.remaining), hint: totals.overdue ? `dont ${money(totals.overdue)} en retard` : "rien en retard", hintTone: totals.overdue ? "danger" : "" },
+          { label: "Marge", value: money(totals.margin), hint: marginPct === null ? "" : `${marginPct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % du CA`, hintTone: totals.margin < 0 ? "danger" : "ok" },
         ]}
       />
-      <div className="res-table-wrap">
+      <Card flush label="Départs">
         {!data ? (
           <Loading />
         ) : rows.length === 0 ? (
           <Empty icon={CalendarDays} title="Aucun départ sur la période">Ajoutez des dates de départ dans l'éditeur de package.</Empty>
         ) : (
-          <div className="res-table-scroll">
-            <table className="res-table">
+          <div className="ops-scroll">
+            <table className="ops-table" style={{ minWidth: 1000 }}>
               <thead>
-                <tr><th /><th>Départ</th><th>Voyage</th><th>Remplissage</th><th>Dossiers</th><th>CA</th><th>Encaissé</th><th>Reste</th><th>Marge</th></tr>
+                <tr>
+                  <th style={{ width: 24 }} aria-label="Déplier" />
+                  <th>Départ</th><th>Voyage</th><th style={{ width: 200 }}>Remplissage</th>
+                  <th className="num">Dossiers</th><th className="num">CA</th><th className="num">Encaissé</th><th className="num">Reste</th><th className="num">Marge</th>
+                </tr>
               </thead>
               <tbody>
                 {rows.map((d) => {
                   const isOpen = open === d.key;
                   const past = d.start < today;
+                  const toggle = () => setOpen(isOpen ? null : d.key);
                   return [
-                    <tr key={d.key} className="res-row" style={{ cursor: "pointer", opacity: past ? 0.6 : 1 }} onClick={() => setOpen(isOpen ? null : d.key)}>
-                      <td>{isOpen ? <ChevronDown size={15} /> : <ChevronRight size={15} />}</td>
+                    <tr key={d.key} className={`is-clickable ${isOpen ? "is-open" : past ? "is-past" : ""}`} onClick={toggle}>
                       <td>
-                        <strong>{dateFr(d.start, { weekday: "short", day: "2-digit", month: "short", year: "numeric" })}</strong>
-                        <div className="ops-muted">→ {dateFr(d.end)}</div>
+                        <button type="button" className="ops-chevron" aria-label={isOpen ? "Replier" : "Déplier"} aria-expanded={isOpen} onClick={(e) => { e.stopPropagation(); toggle(); }}>
+                          <ChevronRight size={14} strokeWidth={2} />
+                        </button>
                       </td>
-                      <td>
-                        <div className="res-pkg-title">
-                          {d.packageId ? (
-                            <button className="adm-link" onClick={(e) => { e.stopPropagation(); openPackage(d.packageId); }}>{d.packageTitle}</button>
-                          ) : d.packageTitle}
-                        </div>
-                        <div style={{ display: "flex", gap: 4, flexWrap: "wrap", marginTop: 4 }}>
-                          {d.guaranteed && <Badge cls="ok">Départ garanti</Badge>}
-                          {d.closed && <Badge cls="danger">Fermé / complet</Badge>}
-                          {d.packageStatus === "draft" && <Badge cls="muted">Brouillon</Badge>}
-                          {d.supplement !== 0 && <Badge cls="info">{d.supplement > 0 ? "+" : ""}{money(d.supplement)} / pers.</Badge>}
+                      <td className="nowrap">
+                        <div className="ops-2l">
+                          <b className="ops-strong" style={{ fontVariantNumeric: "tabular-nums" }} title={d.start}>{dateShort(d.start)}</b>
+                          <span className="s">→ {dateShort(d.end)}</span>
                         </div>
                       </td>
-                      <td style={{ minWidth: 150 }}>
-                        <div style={{ fontWeight: 700, fontSize: 13 }}>{d.pax}{d.capacity ? ` / ${d.capacity}` : ""} <span className="ops-muted">voyageurs</span></div>
-                        {d.capacity ? <FillBar value={d.pax} max={d.capacity} /> : <span className="ops-muted">places illimitées</span>}
-                      </td>
-                      <td>{d.dossiers}</td>
-                      <td>{money(d.revenue)}</td>
-                      <td>{money(d.paid)}</td>
                       <td>
-                        {money(d.remaining)}
-                        {d.overdue > 0 && <div><Badge cls="danger">{money(d.overdue)} en retard</Badge></div>}
+                        <div className="ops-2l" style={{ gap: 4 }}>
+                          <span style={{ fontWeight: 500, color: "var(--adm-ink)" }}>
+                            {d.packageId ? (
+                              <button className="adm-link" style={{ fontWeight: 500 }} onClick={(e) => { e.stopPropagation(); openPackage(d.packageId); }}>{d.packageTitle}</button>
+                            ) : d.packageTitle}
+                          </span>
+                          {(d.guaranteed || d.closed || d.packageStatus === "draft" || d.supplement !== 0) && (
+                            <span className="ops-tags">
+                              {d.guaranteed && <Badge cls="ok">Départ garanti</Badge>}
+                              {d.closed && <Badge cls="muted">Fermé / complet</Badge>}
+                              {d.packageStatus === "draft" && <Badge cls="muted">Brouillon</Badge>}
+                              {d.supplement !== 0 && <Badge cls="info">{d.supplement > 0 ? "+" : ""}{money(d.supplement)} / pers.</Badge>}
+                            </span>
+                          )}
+                        </div>
                       </td>
-                      <td style={{ color: d.margin < 0 ? "#dc2626" : "#0891b2", fontWeight: 700 }}>{money(d.margin)}</td>
+                      <td>
+                        <div className="ops-fill">
+                          <span className="ops-fill-n">{d.pax}{d.capacity ? ` / ${d.capacity}` : ""}{!d.capacity && <span className="ops-muted"> · places illimitées</span>}</span>
+                          {d.capacity ? <FillBar value={d.pax} max={d.capacity} /> : null}
+                        </div>
+                      </td>
+                      <td className="num">{d.dossiers}</td>
+                      <td className="num">{money(d.revenue)}</td>
+                      <td className="num">{money(d.paid)}</td>
+                      <td className="num">
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                          <span>{money(d.remaining)}</span>
+                          {d.overdue > 0 && <Badge cls="danger">{money(d.overdue)} en retard</Badge>}
+                        </div>
+                      </td>
+                      <td className="num" style={{ fontWeight: 500, color: d.margin < 0 ? "var(--adm-danger-fg)" : "var(--adm-success-fg)" }}>{money(d.margin)}</td>
                     </tr>,
                     isOpen && (
                       <tr key={`${d.key}-detail`}>
-                        <td colSpan={9} style={{ padding: 0 }}><DepartureDetail dep={d} /></td>
+                        <td colSpan={COLS} className="ops-sub-wrap"><DepartureDetail dep={d} /></td>
                       </tr>
                     ),
                   ];
@@ -220,7 +251,7 @@ export default function PlanningPage() {
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </Page>
   );
 }

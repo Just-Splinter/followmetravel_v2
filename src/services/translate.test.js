@@ -1,5 +1,38 @@
-import { describe, it, expect } from "vitest";
-import { extractTranslatable, localizeData } from "./translate";
+import { afterEach, describe, it, expect, vi } from "vitest";
+import { extractTranslatable, localizeData, withTranslations } from "./translate";
+import { API_URL } from "./api";
+
+describe("withTranslations", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("asks the API (cookie session, no LLM key) and stores en/ar in data.i18n", async () => {
+    const fetch = vi.fn(async () => new Response(JSON.stringify({ en: { destination: "Rome EN" }, ar: { destination: "روما" }, model: "m" })));
+    vi.stubGlobal("fetch", fetch);
+    const data = { destination: "Rome", basePrice: 1000 };
+    const next = await withTranslations(data);
+
+    expect(next).toMatchObject({ destination: "Rome", basePrice: 1000, i18n: { en: { destination: "Rome EN" }, ar: { destination: "روما" } } });
+    expect(fetch).toHaveBeenCalledTimes(1);
+    const [url, init] = fetch.mock.calls[0];
+    expect(String(url)).toBe(`${API_URL}/v1/ai/translate`);
+    expect(init).toMatchObject({ method: "POST", credentials: "include" });
+    expect(init.headers.Authorization).toBeUndefined();
+    expect(JSON.parse(init.body)).toEqual({ source: { destination: "Rome" } });
+  });
+
+  it("skips the call when nothing is translatable", async () => {
+    const fetch = vi.fn();
+    vi.stubGlobal("fetch", fetch);
+    const data = { basePrice: 1000 };
+    expect(await withTranslations(data)).toBe(data);
+    expect(fetch).not.toHaveBeenCalled();
+  });
+
+  it("surfaces the API's 503 message when translation is not configured", async () => {
+    vi.stubGlobal("fetch", vi.fn(async () => new Response(JSON.stringify({ message: "Traduction automatique indisponible : DEEPSEEK_API_KEY n'est pas configurée dans l'API.", code: 503, type: "ai_unavailable" }), { status: 503 })));
+    await expect(withTranslations({ destination: "Rome" })).rejects.toMatchObject({ code: 503, message: expect.stringContaining("DEEPSEEK_API_KEY") });
+  });
+});
 
 describe("localizeData", () => {
   const data = {

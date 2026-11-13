@@ -24,6 +24,7 @@ import MarketingContactPage from "../marketing/ContactPage.jsx";
 import SearchPage from "../marketing/SearchPage.jsx";
 import OmraPage from "../marketing/OmraPage.jsx";
 import PackagePage from "../marketing/PackagePage.jsx";
+import DestinationPage from "../marketing/DestinationPage.jsx";
 import BookingPage from "../marketing/BookingPage.jsx";
 import OmraBookingPage from "../marketing/OmraBookingPage.jsx";
 import ProfilePage from "../marketing/ProfilePage.jsx";
@@ -55,12 +56,13 @@ const PipelinePage       = lazy(() => import("../pages/ops/PipelinePage.jsx"));
 const FollowupsPage      = lazy(() => import("../pages/ops/FollowupsPage.jsx"));
 const TeamPage           = lazy(() => import("../pages/ops/TeamPage.jsx"));
 const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
+const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
 
 const EXCLUDED_ROUTES = [
   "/dashboard",
   "/login",
   "/packages/view",
-  "/voyages", // la fiche voyage envoie son propre événement (trackPackageView)
+  "/voyages/", // la fiche voyage envoie son propre événement (trackPackageView) ; /voyages-organises/* est suivi
   "/auth",
 ];
 
@@ -234,6 +236,8 @@ export default function Starter() {
               <Route path="/omra" element={<OmraPage />} />
               <Route path="/omra/reserver/:id" element={<OmraBookingPage />} />
               <Route path="/search" element={<SearchPage />} />
+              {/* Page destination (SEO) : voyages organisés d'une destination du CMS. */}
+              <Route path="/voyages-organises/:slug" element={<DestinationPage />} />
               <Route path="/profil" element={<ProfilePage />} />
               <Route path="/legal/:slug" element={<LegalPage />} />
               <Route path="*" element={<NotFoundPage />} />
@@ -272,6 +276,7 @@ export default function Starter() {
               <Route path="relances" element={<FollowupsPage />} />
               <Route path="equipe" element={<RoleRoute roles={["admin"]}><TeamPage /></RoleRoute>} />
               <Route path="journal" element={<RoleRoute roles={["admin"]}><AuditPage /></RoleRoute>} />
+              <Route path="seo" element={<RoleRoute roles={["admin", "agent"]}><SeoPage /></RoleRoute>} />
               <Route
                 path="reservations"
                 element={

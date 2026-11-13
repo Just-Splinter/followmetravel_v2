@@ -1,10 +1,13 @@
 import { useEffect, useMemo, useState } from "react";
 import { useDetailModal } from "../../services/detailModal";
-import { CheckCircle, MailWarning, Send, ShoppingCart, UserX } from "lucide-react";
+import { Link } from "react-router-dom";
+import { useAuth } from "../../context/AuthContext";
+import { canEditCatalog, hasRole } from "../../services/roles";
+import { Check as CheckIcon, Mail, Send, ShoppingCart } from "lucide-react";
 import db, { Collections, Query } from "../../services/database";
 import { lookupUsers, sendAbandonFollowup } from "../../services/operations";
 import { dateFr } from "../../services/opsFormat";
-import { Badge, Empty, ErrorNote, Kpis, Loading, Page } from "../../components/ops/OpsUI";
+import { Badge, Card, Chips, Empty, ErrorNote, Kpis, Loading, Page } from "../../components/ops/OpsUI";
 
 const DAYS = 30;
 
@@ -15,12 +18,14 @@ const DAYS = 30;
  */
 export default function FollowupsPage() {
   const { openPackage, openClient } = useDetailModal();
+  const { user } = useAuth();
   const [events, setEvents] = useState(null);
   const [users, setUsers] = useState({});
   const [bookings, setBookings] = useState([]);
   const [error, setError] = useState(null);
   const [sent, setSent] = useState({});
   const [sending, setSending] = useState(null);
+  const [filter, setFilter] = useState("all");
 
   useEffect(() => {
     const since = new Date(Date.now() - DAYS * 864e5).toISOString();
@@ -60,6 +65,10 @@ export default function FollowupsPage() {
 
   const identified = rows.filter((r) => r.user);
   const recovered = rows.filter((r) => r.booked).length;
+  // « À relancer » : client identifié, sans réservation ensuite, pas encore relancé depuis cette page.
+  const toFollow = identified.filter((r) => !r.booked && sent[r.who + r.targetId] !== "ok");
+  const visible = filter === "identified" ? identified : filter === "todo" ? toFollow : rows;
+  const pct = rows.length ? Math.round((recovered / rows.length) * 1000) / 10 : 0;
 
   const relaunch = async (r) => {
     setSending(r.who + r.targetId);
@@ -76,51 +85,76 @@ export default function FollowupsPage() {
   return (
     <Page
       title="Relances — réservations non finalisées"
-      subtitle={`Visiteurs qui ont ouvert le formulaire de réservation sans l'envoyer, sur les ${DAYS} derniers jours. Template : Paramètres → Notifications → « Réservation non finalisée ».`}
+      subtitle={`Visiteurs qui ont ouvert le formulaire de réservation sans l'envoyer, sur les ${DAYS} derniers jours.`}
+      actions={canEditCatalog(user) && (
+        // Admin : le contenu du template (Mail Manager) ; conseiller : le choix du template (Paramètres).
+        <Link to={hasRole(user, "admin") ? "/dashboard/mail?trigger=booking_abandoned" : "/dashboard/settings?rubrique=notifications"} className="res-btn">
+          <Mail size={14} aria-hidden="true" /> Template « Réservation non finalisée »
+        </Link>
+      )}
     >
       <ErrorNote error={error} />
       <Kpis
         items={[
-          { label: "Abandons", value: rows.length, icon: ShoppingCart, color: "#d97706", bg: "rgba(217,119,6,.1)" },
-          { label: "Clients identifiés", value: identified.length, icon: MailWarning, sub: "relançables par email" },
-          { label: "Anonymes", value: rows.length - identified.length, icon: UserX, color: "#64748b", bg: "#f1f5f9" },
-          { label: "Ont réservé ensuite", value: recovered, icon: CheckCircle, color: "#16a34a", bg: "rgba(22,163,74,.1)" },
+          { label: "Abandons", value: events ? rows.length : "—", hint: `${DAYS} derniers jours` },
+          { label: "Clients identifiés", value: events ? identified.length : "—", hint: "relançables par email" },
+          { label: "Anonymes", value: events ? rows.length - identified.length : "—", hint: "non connectés" },
+          { label: "Ont réservé ensuite", value: events ? recovered : "—", hint: rows.length ? `${pct.toLocaleString("fr-FR")} % des abandons` : "" },
         ]}
       />
-      <div className="res-table-wrap">
+      <Card flush label="Réservations non finalisées">
+        <div className="ops-card-bar">
+          <Chips
+            value={filter}
+            onChange={setFilter}
+            options={[
+              { key: "all", label: "Tous", count: events ? rows.length : undefined },
+              { key: "identified", label: "Identifiés", count: events ? identified.length : undefined },
+              { key: "todo", label: "À relancer", count: events ? toFollow.length : undefined },
+            ]}
+          />
+        </div>
         {!events ? (
           <Loading />
-        ) : rows.length === 0 ? (
-          <Empty icon={ShoppingCart} title="Aucune réservation abandonnée sur la période" />
+        ) : visible.length === 0 ? (
+          <Empty icon={ShoppingCart} title={rows.length ? "Aucune ligne avec ce filtre" : "Aucune réservation abandonnée sur la période"} />
         ) : (
-          <div className="res-table-scroll">
-            <table className="res-table">
-              <thead><tr><th>Date</th><th>Visiteur</th><th>Voyage</th><th>Tentatives</th><th>Suite</th><th /></tr></thead>
+          <div className="ops-scroll">
+            <table className="ops-table" style={{ minWidth: 820 }}>
+              <thead><tr><th>Date</th><th>Visiteur</th><th>Voyage</th><th className="num">Tentatives</th><th>Suite</th><th aria-label="Actions" /></tr></thead>
               <tbody>
-                {rows.map((r) => {
+                {visible.map((r) => {
                   const k = r.who + r.targetId;
                   return (
-                    <tr key={k} className="res-row">
-                      <td>{dateFr(r.createdAt, { day: "2-digit", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
+                    <tr key={k}>
+                      <td className="nowrap" style={{ color: "var(--adm-text-2)", fontVariantNumeric: "tabular-nums" }}>{dateFr(r.createdAt, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" })}</td>
                       <td>
                         {r.user ? (
-                          <><button className="adm-link res-client-name" onClick={() => openClient({ email: r.user.email, name: r.user.name })}>{r.user.name || r.user.email}</button><div className="res-client-email">{r.user.email}</div></>
+                          <div className="ops-2l">
+                            <button className="adm-link mid" onClick={() => openClient({ email: r.user.email, name: r.user.name })}>{r.user.name || r.user.email}</button>
+                            <span className="s">{r.user.email}</span>
+                          </div>
                         ) : (
-                          <span className="ops-muted">Visiteur anonyme · {r.device || "?"}</span>
+                          <div className="ops-2l">
+                            <span style={{ color: "var(--adm-text-2)" }}>Visiteur anonyme</span>
+                            <span className="s">{r.device || "appareil inconnu"}</span>
+                          </div>
                         )}
                       </td>
                       <td>
-                        {r.targetId ? <button className="adm-link" onClick={() => openPackage(r.targetId)}>{r.label || r.targetId}</button> : r.label}
+                        {r.targetId ? <button className="adm-link plain" style={{ textDecoration: "underline", textUnderlineOffset: 2 }} onClick={() => openPackage(r.targetId)}>{r.label || r.targetId}</button> : r.label}
                       </td>
-                      <td>{r.count}</td>
-                      <td>{r.booked ? <Badge cls="ok">A réservé</Badge> : <Badge cls="warn">Pas de réservation</Badge>}</td>
+                      <td className="num">{r.count}</td>
+                      <td>{r.booked ? <Badge cls="ok">A réservé</Badge> : <Badge cls="muted">Pas de réservation</Badge>}</td>
                       <td style={{ textAlign: "right" }}>
                         {r.user && !r.booked && (
-                          sent[k] === "ok" ? <Badge cls="ok">Relancé ✓</Badge> : (
-                            <>
-                              {sent[k] && <div className="ops-muted" style={{ color: "#dc2626", maxWidth: 260 }}>{sent[k]}</div>}
-                              <button className="res-btn ghost small" disabled={sending === k} onClick={() => relaunch(r)}><Send size={13} /> Relancer</button>
-                            </>
+                          sent[k] === "ok" ? (
+                            <span className="ops-ok-text" style={{ fontSize: 12.5, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}>Relancé <CheckIcon size={13} strokeWidth={2} /></span>
+                          ) : (
+                            <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                              {sent[k] && <span className="ops-danger-text" style={{ fontSize: 12, maxWidth: 260 }}>{sent[k]}</span>}
+                              <button className="res-btn small" disabled={sending === k} onClick={() => relaunch(r)}><Send size={13} strokeWidth={1.8} /> Relancer</button>
+                            </div>
                           )
                         )}
                       </td>
@@ -131,7 +165,7 @@ export default function FollowupsPage() {
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </Page>
   );
 }

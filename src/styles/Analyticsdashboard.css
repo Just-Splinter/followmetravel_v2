@@ -42,7 +42,7 @@
 .em-root {
   min-height: 100vh;
   background: var(--adm-bg);
-  font-family: 'Inter', system-ui, sans-serif;
+  font-family: var(--adm-font);
   color: var(--adm-text);
 }
 

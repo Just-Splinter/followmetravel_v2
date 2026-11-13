@@ -85,11 +85,6 @@ export default function Header({ light = false }) {
                   <span className="mk-pf-badge" aria-label={`${unread} ${t("pf_tab_inbox")}`}>{unread}</span>
                 )}
               </button>
-              {user && user.labels?.includes("admin") && (
-                <button className="mk-btn mk-hide-mobile"  onClick={()=> navigate('/dashboard/home')} style={{ fontSize: 13.5, fontWeight: 500 }}>
-                  Administration
-                </button>
-              )}
 
               <button
                 className={`mk-burger ${open ? "is-open" : ""}`}

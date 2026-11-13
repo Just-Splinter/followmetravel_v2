@@ -7,6 +7,7 @@ import { useFavorites } from "../context/FavoritesContext";
 import { useTravelData } from "../context/TravelDataContext";
 import { localizeData } from "../services/translate";
 import { useLocale } from "./i18n";
+import { travelersLabel } from "./travelersLabel";
 import Header from "./Header";
 import { Footer, NewsletterToggle } from "./Sections";
 import { FavoriteButton, Arrow } from "./ui";
@@ -64,7 +65,7 @@ function ReservationCard({ r, t, nf, dateFmt, onCancel, onUpdated }) {
           <div className="mk-pf-card-meta">
             {r.ref && <span className="mk-pf-ref">{r.ref}</span>}
             <span>{r.dateFrom} → {r.dateTo}</span>
-            <span>{r.totalPax} {t("bk_travelers")}</span>
+            <span>{travelersLabel(t, r.totalPax)}</span>
             {r.$createdAt && <span>{t("pf_booked_on")} {dateFmt.format(new Date(r.$createdAt))}</span>}
           </div>
         </div>

@@ -46,12 +46,13 @@ function setJsonLd(data) {
  *
  * `title` est complété par « — Follow Me Travel » s'il ne contient pas déjà la marque.
  * Options : `path` (canonique, défaut : chemin courant sans paramètres),
- * `image`, `jsonLd` (objet ou tableau), `noindex`.
+ * `image`, `jsonLd` (objet ou tableau), `noindex`, `exactTitle` (titre complet
+ * fourni par l'API SEO, posé tel quel).
  */
-export function usePageMeta(title, description, { path, image, jsonLd, noindex = false } = {}) {
+export function usePageMeta(title, description, { path, image, jsonLd, noindex = false, exactTitle = false } = {}) {
   const ld = jsonLd ? JSON.stringify(jsonLd) : "";
   useEffect(() => {
-    const full = title ? (title.includes(SITE_NAME) ? title : `${title} — ${SITE_NAME}`) : DEFAULT_TITLE;
+    const full = title ? (exactTitle || title.includes(SITE_NAME) ? title : `${title} — ${SITE_NAME}`) : DEFAULT_TITLE;
     const desc = description || DEFAULT_DESCRIPTION;
     const url = absoluteUrl(path || window.location.pathname);
     const img = absoluteUrl(image || DEFAULT_IMAGE);
@@ -69,5 +70,5 @@ export function usePageMeta(title, description, { path, image, jsonLd, noindex =
     setJsonLd(ld ? JSON.parse(ld) : null);
     // Pas de nettoyage : la page suivante pose ses propres balises (un retour
     // aux valeurs par défaut au démontage les ferait clignoter entre deux routes).
-  }, [title, description, path, image, ld, noindex]);
+  }, [title, description, path, image, ld, noindex, exactTitle]);
 }

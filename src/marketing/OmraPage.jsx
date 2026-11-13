@@ -9,6 +9,7 @@ import { Footer } from "./Sections";
 import { Reveal, Arrow } from "./ui";
 import { usePageMeta } from "./usePageMeta";
 import { breadcrumbJsonLd } from "./seo";
+import { useSeoPage, withSeo } from "../services/seoPages";
 import "./marketing.css";
 import "./omra.css";
 
@@ -163,11 +164,12 @@ export default function OmraPage() {
   const { trackReserve } = useEvents();
 
   const metaYear = omraYear(omraFromPackages(packages));
-  usePageMeta(t("om_meta_title").replace("{year}", metaYear), t("om_meta_desc").replace("{year}", metaYear), {
+  const seoPage = useSeoPage("omra");
+  usePageMeta(...withSeo(seoPage, t("om_meta_title").replace("{year}", metaYear), t("om_meta_desc").replace("{year}", metaYear), {
     path: "/omra",
     image: "/omra/hero-makkah.jpg",
     jsonLd: OMRA_LD,
-  });
+  }));
 
   const openBooking = (o) => {
     trackReserve({ targetId: o.$id ?? o.id, label: o.title, page: "/omra" });

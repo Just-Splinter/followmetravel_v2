@@ -2,61 +2,22 @@
 // 1. extractPdfText(): text-only client-side extraction via pdfjs-dist
 //    (images ignored; Arabic and varied layouts supported — items are kept
 //    in content-stream order, which is pdf.js's best guess at reading order).
-// 2. analyzePdfText(): ONE LLM call (OpenRouter, cheap qwen/deepseek chain,
-//    same house pattern as translate.js) mapping the raw text to the exact
-//    two-step package schema: step-1 doc attrs + step-2 editor data blob.
+// 2. analyzePdf(): ONE LLM analysis made by the API (POST /v1/ai/pdf-package
+//    — OpenRouter key, prompt and cheap-first model chain live there, never
+//    in the front) mapping the content to the exact two-step package schema:
+//    step-1 doc attrs + step-2 editor data blob.
 // 3. diffTaxonomy() / buildPackageData(): compare LLM values against the
 //    predefined taxonomy (case/accent-insensitive) and assemble the final
 //    editor blob with ids and editor defaults.
+//
+// The API client is imported lazily so this module still loads under plain
+// `node` (pdfIngest.test.js, scripts/) where import.meta.env does not exist.
 
-// Each variable read explicitly: Vite inlines only `import.meta.env.X`
-// accesses. Referencing `import.meta.env` as a whole inlined the ENTIRE env
-// object (every VITE_*/OPENROUTER_* value, DeepSeek key included) into the
-// public bundle. The try keeps `node --test` working (no import.meta.env).
-function readEnv() {
-  try {
-    return {
-      OPENROUTER_API_KEY: import.meta.env.OPENROUTER_API_KEY,
-      VITE_PDF_INGEST_MODEL: import.meta.env.VITE_PDF_INGEST_MODEL,
-      VITE_PDF_INGEST_VISION_MODEL: import.meta.env.VITE_PDF_INGEST_VISION_MODEL,
-    };
-  } catch {
-    return {};
-  }
+/** Resolves to true when the API has PDF import configured (OPENROUTER_API_KEY). */
+export async function pdfIngestConfigured() {
+  const { aiStatus } = await import("./ai.js");
+  return !!(await aiStatus()).pdfImport;
 }
-const env = readEnv();
-
-const API_KEY = env.OPENROUTER_API_KEY;
-const API_URL = "https://openrouter.ai/api/v1/chat/completions";
-
-// Cheap-first model chains; unavailable ids (unknown model, no credits,
-// upstream rate-limit) fall through to the next one. Free-tier fallbacks
-// keep the feature working on a zero-balance OpenRouter account.
-const TEXT_MODELS = [
-  env.VITE_PDF_INGEST_MODEL,
-  "qwen/qwen-2.5-72b-instruct",
-  "deepseek/deepseek-chat-v3-0324",
-  "z-ai/glm-5.2:free",
-  "nvidia/nemotron-3-super-120b-a12b:free",
-  "google/gemma-4-31b-it:free",
-  "dots-studio/dots-3-note-preview:free",
-  "nvidia/nemotron-3-nano-30b-a3b:free",
-  "poolside/laguna-s-2.1:free",
-].filter(Boolean);
-
-// Used when the PDF has no text layer (pure scan): pages are rasterized
-// client-side and sent as images to a vision-capable model — still ONE call.
-const VISION_MODELS = [
-  env.VITE_PDF_INGEST_VISION_MODEL,
-  "qwen/qwen2.5-vl-72b-instruct",
-  "google/gemma-4-31b-it:free",
-  "dots-studio/dots-3-note-preview:free",
-  "google/gemma-4-26b-a4b-it:free",
-  "nvidia/nemotron-nano-12b-v2-vl:free", // degrades beyond ~3 pages — last resort
-].filter(Boolean);
-
-/** True when a key is configured — the import UI can hide itself otherwise. */
-export const pdfIngestConfigured = () => !!API_KEY;
 
 /* ── 1. Text extraction (pdfjs) ─────────────────────────────────────────── */
 
@@ -181,232 +142,21 @@ export async function extractPdfContent(file) {
   return { text, images };
 }
 
-/* ── 2. The single LLM call ─────────────────────────────────────────────── */
-
-const SYSTEM_PROMPT = `You convert the content of a travel-package PDF (brochure) into ONE JSON object for a travel agency back-office. The content is either raw extracted text (with page markers "--- Page N ---") or page images of a scanned brochure — read ALL visible text in the images. The source may be in French, Arabic or English. Map EVERY detail present in the text to its exact field. NEVER invent data: anything absent from the text is null (strings/numbers) or [] (arrays). Output French copy when the source is French; translate Arabic/English marketing copy to French (keep proper nouns — hotels, cities, airlines — unchanged).
-
-Reply with ONLY this JSON object (no markdown, no commentary):
-
-{
-  "basic": {
-    "title": string,            // short package title in French, e.g. "Séjour à Istanbul 8J/7N"
-    "country": string|null,     // destination country, FRENCH name (e.g. "Turquie", "Émirats Arabes Unis", "Maroc")
-    "continent": string|null,   // exactly one of: "Europe","Asie","Afrique","Amériques","Océanie"
-    "destinations": string[],   // visited cities/destinations, French spelling (e.g. ["Istanbul","Bursa"])
-    "tours": string[],          // named multi-city tour circuits ONLY if the PDF presents one; usually []
-    "adventures": string[],     // adventure activity themes (e.g. "Quad","Montgolfière") ONLY if central to the offer; usually []
-    "basePrice": number|null    // lowest per-person price in the document (digits only)
-  },
-  "data": {
-    "destination": string,          // main destination display name, UPPERCASE (e.g. "ISTANBUL")
-    "destinationAccent": string,    // optional last syllable(s) highlighted in another color, else ""
-    "subtitleItalic": string|null,  // short subtitle if any (e.g. "Summer Holiday")
-    "tagline": string|null,         // one-line marketing tagline / description
-    "durationLabel": string|null,   // duration badge, e.g. "08 Jours / 07 Nuits" (keep the PDF's wording)
-    "periodLabel": string|null,     // travel period label, e.g. "MAI – JUIN 2026"
-    "basePrice": number|null,       // same as basic.basePrice
-    "currency": string,             // "DH" unless the PDF clearly uses another currency
-    "sections": [                   // every bullet-list block: what's included, options, not included, formalities…
-      { "title": string, "icon": string /*one emoji*/, "badge": string /*e.g. "Pack : 800 DH / pers." or ""*/,
-        "items": [ { "icon": string /*one emoji*/, "text": string } ] }
-    ],
-    "itineraryTitle": string|null,  // heading of the day-by-day program if any
-    "days": [                       // day-by-day itinerary; [] when the PDF has none
-      { "num": string /*"01","02"…*/, "title": string /*e.g. "Casablanca → Istanbul"*/,
-        "badge": string /*"Incluse","Optionnelle" or ""*/, "theme": string /*short theme, else ""*/,
-        "activities": [ { "label": string, "optional": boolean } ] }
-    ],
-    "hotelCategories": [            // one entry per hotel formula / price table (e.g. "4 Étoiles", "5 Étoiles"); [] if none
-      { "label": string, "basePrice": string /*digits, "" if unknown*/,
-        "tableHeaders": ["Hôtel","Ville","Nuits","★", ...roomTypeColumns /*e.g. "Triple","Double","Single","Enfant"*/],
-        "hotels": [ { "name": string, "city": string, "stars": number /*1-5*/, "nights": number,
-                      "cols": string[] /*per-person price per room column, digits as strings, aligned with roomTypeColumns; "0" if missing*/ } ],
-        "note": string /*footnote under the table, else ""*/ }
-    ],
-    "departureDates": [ { "from": "DD/MM", "to": "DD/MM" } ],  // every departure window; year-less day/month
-    "suppliments": [                // paid per-person options/supplements with a price (excursion packs, single supplement…)
-      { "key": string /*short-slug*/, "label": string, "icon": string /*one emoji*/, "pricePerPax": number }
-    ],
-    "phone1": string|null, "phone2": string|null,   // contact phone numbers found in the PDF
-    "website": string|null                          // website found in the PDF
-  }
-}
-
-Rules:
-- Prices: numbers without separators ("7 690 DH" → 7690). Hotel table cols stay strings ("7690").
-- Dates like "30 Mai" or "٣٠ مايو" → "30/05". A date range "30/05 - 06/06" is one departureDates entry.
-- If the same info could fit sections and suppliments (priced option), put it in BOTH the option section and suppliments.
-- hotelCategories: if the PDF has one hotel table without formulas, output a single category labelled by hotel class (e.g. "Hôtels 4★") or "Formule unique". Row nights: total nights at that hotel (from the duration if per-hotel nights are absent).
-- Do not output ids, images, galleries, colors or any field not listed above.`;
-
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-/** Pull the JSON object out of a model reply (fences / stray prose tolerated). */
-function parseModelJson(text) {
-  const stripped = text
-    .replace(/^\s*```(json)?\s*/i, "")
-    .replace(/\s*```\s*$/, "")
-    .trim();
-  try {
-    return JSON.parse(stripped);
-  } catch {
-    const start = stripped.indexOf("{");
-    const end = stripped.lastIndexOf("}");
-    if (start === -1 || end <= start) throw new Error("Réponse du modèle non-JSON");
-    return JSON.parse(stripped.slice(start, end + 1));
-  }
-}
-
-// Hard client-side deadline per model call. Free-tier models legitimately
-// take minutes, but a stalled response (headers received, body never ends)
-// would otherwise hang `res.json()` forever with no error surface at all.
-const CALL_TIMEOUT_MS = 240_000;
-
-async function callModel(model, { text, images }, key) {
-  const vision = images?.length > 0;
-  const userContent = vision
-    ? [
-        {
-          type: "text",
-          text:
-            "Voici les pages du PDF sous forme d'images (brochure scannée)." +
-            (text?.trim() ? `\n\nTexte partiel extrait :\n${text}` : ""),
-        },
-        ...images.map((url) => ({ type: "image_url", image_url: { url } })),
-      ]
-    : text;
-  let res;
-  try {
-    res = await fetch(API_URL, {
-      // aborts the request AND a stalled body stream — json() below rejects
-      signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${key}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
-      model,
-      temperature: 0,
-      // large hotel tables produce long outputs, and free vision models may
-      // spend thousands of reasoning tokens before the JSON — avoid truncation
-      max_tokens: vision ? 32000 : 12000,
-      // several free vision providers reject response_format — rely on the
-      // tolerant JSON parse for those instead
-      ...(vision ? {} : { response_format: { type: "json_object" } }),
-      messages: [
-        { role: "system", content: SYSTEM_PROMPT },
-        { role: "user", content: userContent },
-      ],
-      }),
-    });
-  } catch (e) {
-    const timedOut = e?.name === "TimeoutError" || e?.name === "AbortError";
-    const err = new Error(
-      timedOut
-        ? `Délai dépassé (${Math.round(CALL_TIMEOUT_MS / 1000)}s) pour ${model}`
-        : `Erreur réseau : ${e?.message || e}`
-    );
-    err.nextModel = true;
-    throw err;
-  }
-  let body;
-  try {
-    body = await res.json();
-  } catch (e) {
-    // stalled/garbled body (incl. timeout abort mid-stream) — next model
-    const err = new Error(
-      e?.name === "TimeoutError" || e?.name === "AbortError"
-        ? `Réponse interrompue après ${Math.round(CALL_TIMEOUT_MS / 1000)}s (${model})`
-        : `Réponse illisible de ${model}`
-    );
-    err.nextModel = true;
-    throw err;
-  }
-  const inner = body?.error?.code; // OpenRouter tunnels provider status here (200 + error body)
-  if (!res.ok || inner) {
-    const status = res.status !== 200 ? res.status : Number(inner) || 500;
-    const msg = body?.error?.message || `HTTP ${status}`;
-    const err = new Error(msg);
-    // Try the next model on: unknown model (400/404), no credits (402),
-    // gated model (403), timeout (408), upstream rate-limit (429), and any
-    // provider outage (5xx, incl. OpenRouter's generic "Provider returned
-    // error"). Only true terminal errors (bad key…) stop the chain.
-    err.nextModel =
-      status >= 500 ||
-      [400, 402, 403, 404, 408, 429].includes(status) ||
-      /model|not found|invalid|rate.?limit|provider/i.test(msg);
-    err.retryAfter = status === 429 || status >= 500 ? 5000 : 0;
-    err.status = status;
-    throw err;
-  }
-  const reply = body.choices?.[0]?.message?.content || "";
-  if (!reply.trim()) {
-    const err = new Error(`Réponse vide de ${model}`);
-    err.nextModel = true;
-    err.retryAfter = 1000;
-    throw err;
-  }
-  let parsed;
-  try {
-    parsed = parseModelJson(reply);
-  } catch (e) {
-    // Truncated/garbled output — worth one retry, then the next model.
-    const err = new Error(`JSON invalide du modèle : ${e.message}`);
-    err.nextModel = true;
-    err.retryAfter = 1000;
-    throw err;
-  }
-  if (!parsed.basic || !parsed.data) {
-    const err = new Error("Réponse du modèle incomplète (basic/data manquant)");
-    err.nextModel = true;
-    err.retryAfter = 1000;
-    throw err;
-  }
-  parsed._model = model;
-  return parsed;
-}
+/* ── 2. The single LLM analysis (made by the API) ───────────────────────── */
 
 /**
- * ONE LLM call: PDF content → { basic, data } following the schema above.
- * `content` is { text, images? } from extractPdfContent(). Unavailable
- * models (unknown id, credits, rate-limit) fall through the chain, with one
- * short-delay retry for upstream 429s on free models.
+ * PDF content → { basic, data, _model } following the package schema (see
+ * api/src/ai/prompts.ts). `content` is { text, images? } from
+ * extractPdfContent(). Model fallbacks and retries happen in the API; errors
+ * are ApiErrors with a readable French message (503: not configured).
+ * `request` is injectable for tests.
  */
-export async function analyzePdf(content, { apiKey, models } = {}) {
-  const key = apiKey || API_KEY;
-  if (!key) {
-    throw new Error(
-      "OPENROUTER_API_KEY manquant dans .env (exposé au client via vite envPrefix)."
-    );
-  }
-  const payload = typeof content === "string" ? { text: content } : content;
-  const chain = models || (payload.images?.length ? VISION_MODELS : TEXT_MODELS);
-  let lastErr = null;
-  for (const model of chain) {
-    for (let attempt = 0; attempt < 2; attempt++) {
-      try {
-        console.log(`[pdfIngest] ${model} — tentative ${attempt + 1}…`);
-        const result = await callModel(model, payload, key);
-        console.log(`[pdfIngest] ${model} — OK`);
-        return result;
-      } catch (e) {
-        lastErr = e;
-        console.warn(`[pdfIngest] ${model} — échec : ${e?.message || e}`);
-        if (e.retryAfter && attempt === 0) {
-          await sleep(e.retryAfter);
-          continue;
-        }
-        break;
-      }
-    }
-    if (!lastErr?.nextModel) break; // real failure — don't spam other models
-  }
-  throw new Error(
-    lastErr?.nextModel
-      ? `Analyse IA impossible — tous les modèles ont échoué. Dernière erreur : ${lastErr.message}`
-      : `Analyse IA échouée : ${lastErr?.message || "erreur inconnue"}`
-  );
+export async function analyzePdf(content, { request } = {}) {
+  const payload = typeof content === "string" ? { text: content } : content || {};
+  const send = request || (await import("./api.js")).request;
+  return send("POST", "/v1/ai/pdf-package", {
+    body: { text: payload.text || "", images: payload.images || [] },
+  });
 }
 
 /** Backwards-compatible alias (text-only path). */

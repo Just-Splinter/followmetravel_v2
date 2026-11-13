@@ -25,9 +25,10 @@ export default defineConfig({
   define: {
     'import.meta.env.VITE_BUILD_ID': JSON.stringify(BUILD_ID),
   },
-  // expose OPENROUTER_API_KEY from .env to the client (dashboard translation
-  // calls run in-browser) alongside the standard VITE_ variables
-  envPrefix: ['VITE_', 'OPENROUTER_'],
+  // Only VITE_ variables reach the client bundle, and they are PUBLIC (URLs,
+  // ids). LLM keys (DeepSeek, OpenRouter) live in the API (api/.env, Secret
+  // api-env) — the dashboard calls /v1/ai/*.
+  envPrefix: ['VITE_'],
   test: {
     environment: 'node',
     globals: false,

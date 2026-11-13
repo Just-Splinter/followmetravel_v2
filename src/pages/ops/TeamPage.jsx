@@ -1,15 +1,18 @@
 import { useCallback, useEffect, useState } from "react";
-import { KeyRound, Plus, Shield, UserCog, Users, X } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { KeyRound, MoreHorizontal, UserCog, Users, X } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { ROLE_LABELS, createUser, deleteUser, listUsers, updateUser } from "../../services/operations";
 import { STAFF_ROLES } from "../../services/roles";
-import { dateFr } from "../../services/opsFormat";
-import { Badge, Empty, ErrorNote, Loading, Page } from "../../components/ops/OpsUI";
+import { dateFr, initials } from "../../services/opsFormat";
+import { Badge, Card, Chips, Empty, ErrorNote, Loading, Page, SearchField } from "../../components/ops/OpsUI";
 
+// Ce que chaque rôle ouvre dans le back-office (menus de adminNav.js, droits
+// de roles.js — l'API revérifie tout côté serveur).
 const ROLE_HINTS = {
-  admin: "Tout : utilisateurs, réglages, templates, suppressions, journal",
-  agent: "Catalogue (packages, hôtels, CMS), réservations, clients",
-  accounting: "Réservations, paiements, échéancier, factures, clients",
+  admin: "Tout, y compris l'équipe et les accès, le Mail Manager, le journal d'activité et les suppressions.",
+  agent: "Réservations, clients, planning, pipeline et relances ; catalogue (packages, hôtels) et paramètres du site. Pas l'équipe ni le journal.",
+  accounting: "Réservations, paiements, échéancier et relances de paiement, factures, clients. Pas le catalogue ni les paramètres.",
 };
 
 const randomPassword = () => `Fmt-${Array.from(crypto.getRandomValues(new Uint8Array(6)), (b) => b.toString(16).padStart(2, "0")).join("")}`;
@@ -45,8 +48,8 @@ function MemberModal({ member, onClose, onSaved }) {
     <div className="res-modal-backdrop" onClick={onClose}>
       <div className="res-modal" style={{ width: 520 }} onClick={(e) => e.stopPropagation()}>
         <div className="res-modal-header">
-          <div className="res-modal-title"><UserCog size={18} />{creating ? "Nouveau membre de l'équipe" : `Modifier ${member.name || member.email}`}</div>
-          <button className="res-modal-close" onClick={onClose}><X size={16} /></button>
+          <div className="res-modal-title"><UserCog size={18} />{creating ? "Inviter un membre" : `Modifier ${member.name || member.email}`}</div>
+          <button className="res-modal-close" onClick={onClose} aria-label="Fermer"><X size={16} /></button>
         </div>
         <div className="res-modal-body">
           <ErrorNote error={error} />
@@ -68,7 +71,7 @@ function MemberModal({ member, onClose, onSaved }) {
           {form.roles.length === 0 && <div className="ops-alert warn">Sans rôle, le compte est un compte client (pas d'accès au dashboard).</div>}
         </div>
         <div className="res-modal-actions">
-          <button className="res-btn ghost" onClick={onClose}>Annuler</button>
+          <button className="res-btn" onClick={onClose}>Annuler</button>
           <button className="res-btn primary" disabled={saving || !form.email} onClick={save}>{creating ? "Créer le compte" : "Enregistrer"}</button>
         </div>
       </div>
@@ -76,14 +79,62 @@ function MemberModal({ member, onClose, onSaved }) {
   );
 }
 
+/** Menu « … » d'un membre, en position fixe pour ne pas être rogné par le défilement du tableau. */
+function RowMenu({ items }) {
+  const [pos, setPos] = useState(null);
+  useEffect(() => {
+    if (!pos) return undefined;
+    const close = () => setPos(null);
+    const onKey = (e) => e.key === "Escape" && close();
+    window.addEventListener("mousedown", close);
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("resize", close);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("mousedown", close);
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("resize", close);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [pos]);
+  const open = (e) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    setPos(pos ? null : { top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) });
+  };
+  return (
+    <span className="ops-menu-wrap">
+      <button type="button" className="ops-icon-btn" aria-label="Plus d'actions" aria-haspopup="menu" aria-expanded={!!pos} onMouseDown={(e) => e.stopPropagation()} onClick={open}>
+        <MoreHorizontal size={16} />
+      </button>
+      {pos && (
+        <div className="ops-menu" role="menu" style={{ position: "fixed", top: pos.top, right: pos.right, left: "auto" }} onMouseDown={(e) => e.stopPropagation()}>
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" className={it.danger ? "danger" : ""} onClick={() => { setPos(null); it.onClick(); }}>{it.label}</button>
+          ))}
+        </div>
+      )}
+    </span>
+  );
+}
+
 export default function TeamPage() {
   const { user } = useAuth();
+  const [searchParams, setSearchParams] = useSearchParams();
   const [all, setAll] = useState(false);
   const [q, setQ] = useState("");
   const [data, setData] = useState(null);
+  const [staff, setStaff] = useState(null);
   const [error, setError] = useState(null);
   const [editing, setEditing] = useState(undefined); // undefined : fermé, null : création
   const [notice, setNotice] = useState(null);
+
+  // « Inviter un membre » de la barre du haut : /dashboard/equipe?new=1 ouvre le formulaire.
+  useEffect(() => {
+    if (searchParams.get("new") !== "1") return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- lien entrant, appliqué une fois puis retiré de l'URL
+    setEditing(null);
+    setSearchParams((p) => { p.delete("new"); return p; }, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const load = useCallback(() => {
     listUsers({ all, q }).then((d) => {
@@ -96,6 +147,16 @@ export default function TeamPage() {
     return () => clearTimeout(t);
   }, [load, q]);
 
+  // Équipe complète (sans recherche) pour les compteurs des cartes de rôles.
+  const loadStaff = useCallback(() => {
+    listUsers().then((d) => setStaff(d.users)).catch(() => setStaff([]));
+  }, []);
+  useEffect(loadStaff, [loadStaff]);
+  const reload = () => {
+    load();
+    loadStaff();
+  };
+
   // Suppression définitive : confirmation explicite (les dossiers assignés deviennent non assignés).
   const remove = async (m) => {
     const message = `Supprimer définitivement le compte ${m.email} ?\n\nSes dossiers assignés redeviendront non assignés. L'historique est conservé. Pour une simple suspension, utilisez « Désactiver ».`;
@@ -103,7 +164,7 @@ export default function TeamPage() {
     try {
       const r = await deleteUser(m.$id);
       setNotice(`Compte ${m.email} supprimé${r.unassigned ? ` — ${r.unassigned} dossier(s) à réassigner` : ""}.`);
-      load();
+      reload();
     } catch (e) {
       setError(e);
     }
@@ -112,70 +173,102 @@ export default function TeamPage() {
   const toggleStatus = async (m) => {
     try {
       await updateUser(m.$id, { status: !m.status });
-      load();
+      reload();
     } catch (e) {
       setError(e);
     }
   };
 
+  const users = data?.users || [];
+  const inactive = users.filter((m) => !m.status).length;
+
   return (
-    <Page
-      title="Équipe & accès"
-      subtitle="Comptes du dashboard et leurs rôles. Un compte désactivé est déconnecté immédiatement."
-      actions={<button className="res-btn primary" onClick={() => setEditing(null)}><Plus size={15} /> Ajouter un membre</button>}
-    >
+    <Page title="Équipe & accès" subtitle="Les personnes qui ont accès au back-office et ce qu'elles peuvent faire. Un compte désactivé est déconnecté immédiatement.">
       <ErrorNote error={error} />
       {notice && (
-        <div className="ops-alert info"><KeyRound size={16} /><div>{notice}</div><button className="res-icon-btn" style={{ marginLeft: "auto" }} onClick={() => setNotice(null)}><X size={14} /></button></div>
+        <div className="ops-alert info">
+          <KeyRound size={16} />
+          <div style={{ flex: 1 }}>{notice}</div>
+          <button className="ops-icon-btn" style={{ width: 24, height: 24 }} onClick={() => setNotice(null)} aria-label="Fermer"><X size={14} /></button>
+        </div>
       )}
-      <div className="res-toolbar">
-        <div className="res-search-wrap">
-          <div className="res-search"><input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Chercher un nom ou un email…" /></div>
+      <section className="ops-roles" aria-label="Rôles">
+        {STAFF_ROLES.map((r) => (
+          <article key={r} className="ops-role">
+            <span className="ops-role-top">
+              <b>{ROLE_LABELS[r]}</b>
+              <span>{staff ? staff.filter((m) => m.roles.includes(r)).length : "–"} membre(s)</span>
+            </span>
+            <p>{ROLE_HINTS[r]}</p>
+          </article>
+        ))}
+      </section>
+      <Card flush label="Membres">
+        <div className="ops-card-bar">
+          <SearchField small value={q} onChange={setQ} placeholder="Chercher un nom ou un email…" style={{ flex: "1 1 240px", maxWidth: 320 }} />
+          <Chips
+            value={all ? "all" : "team"}
+            onChange={(k) => setAll(k === "all")}
+            options={[
+              { key: "team", label: "Équipe" },
+              { key: "all", label: "Tous les comptes (clients compris)" },
+            ]}
+          />
+          {data && (
+            <span className="ops-card-note">
+              {users.length} compte(s){inactive ? ` · ${inactive} désactivé(s)` : ""}
+            </span>
+          )}
         </div>
-        <div className="res-filters">
-          <button className={`res-pill ${!all ? "active" : ""}`} onClick={() => setAll(false)}>Équipe</button>
-          <button className={`res-pill ${all ? "active" : ""}`} onClick={() => setAll(true)}>Tous les comptes (clients compris)</button>
-        </div>
-      </div>
-      <div className="res-table-wrap">
         {!data ? (
           <Loading />
-        ) : data.users.length === 0 ? (
+        ) : users.length === 0 ? (
           <Empty icon={Users} title="Aucun compte" />
         ) : (
-          <div className="res-table-scroll">
-            <table className="res-table">
-              <thead><tr><th>Compte</th><th>Rôles</th><th>Connexion</th><th>Dernier accès</th><th>Statut</th><th /></tr></thead>
+          <div className="ops-scroll">
+            <table className="ops-table" style={{ minWidth: 820 }}>
+              <thead><tr><th>Membre</th><th>Rôle</th><th>Connexion</th><th>Dernier accès</th><th>Statut</th><th aria-label="Actions" /></tr></thead>
               <tbody>
-                {data.users.map((m) => (
-                  <tr key={m.$id} className="res-row">
-                    <td><div className="res-client-name">{m.name || "—"}{m.$id === user?.$id && <Badge cls="info">vous</Badge>}</div><div className="res-client-email">{m.email}</div></td>
-                    <td>
-                      <div style={{ display: "flex", gap: 4, flexWrap: "wrap" }}>
-                        {m.roles.length ? m.roles.map((r) => <Badge key={r} cls={r === "admin" ? "danger" : "info"}><Shield size={10} /> {ROLE_LABELS[r]}</Badge>) : <Badge cls="muted">Client</Badge>}
-                      </div>
-                    </td>
-                    <td className="ops-muted">{[m.hasPassword && "Mot de passe", m.google && "Google"].filter(Boolean).join(" + ") || "—"}</td>
-                    <td className="ops-muted">{m.accessedAt ? dateFr(m.accessedAt, { day: "2-digit", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "jamais"}</td>
-                    <td>{m.status ? <Badge cls="ok">Actif</Badge> : <Badge cls="danger">Désactivé</Badge>}</td>
-                    <td>
-                      <div className="res-actions">
-                        <button className="res-btn ghost small" onClick={() => setEditing(m)}>Modifier</button>
-                        {m.$id !== user?.$id && (
-                          <>
-                            <button className="res-btn ghost small" onClick={() => toggleStatus(m)}>{m.status ? "Désactiver" : "Réactiver"}</button>
-                            <button className="res-btn ghost small danger" onClick={() => remove(m)}>Supprimer</button>
-                          </>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
+                {users.map((m) => {
+                  const me = m.$id === user?.$id;
+                  return (
+                    <tr key={m.$id}>
+                      <td>
+                        <span className="ops-member">
+                          <span className={`ops-avatar ${me ? "me" : ""}`} aria-hidden="true">{initials(m.name, m.email)}</span>
+                          <span className="ops-2l">
+                            <b style={{ fontWeight: 500, color: "var(--adm-ink)" }}>{m.name || "—"}{me && <span className="ops-muted" style={{ fontWeight: 400 }}> (vous)</span>}</b>
+                            <span className="s">{m.email}</span>
+                          </span>
+                        </span>
+                      </td>
+                      <td>
+                        <span className="ops-tags">
+                          {m.roles.length ? m.roles.map((r) => <Badge key={r} cls={r === "admin" ? "info" : "muted"}>{ROLE_LABELS[r] || r}</Badge>) : <Badge cls="muted">Client</Badge>}
+                        </span>
+                      </td>
+                      <td style={{ color: "var(--adm-text-2)" }}>{[m.hasPassword && "Email + mot de passe", m.google && "Google"].filter(Boolean).join(" · ") || "—"}</td>
+                      <td style={{ color: "var(--adm-text-2)" }} className="nowrap">{m.accessedAt ? dateFr(m.accessedAt, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "jamais"}</td>
+                      <td>{m.status ? <Badge cls="ok">Actif</Badge> : <Badge cls="danger">Désactivé</Badge>}</td>
+                      <td style={{ textAlign: "right", width: 44 }}>
+                        <RowMenu
+                          items={[
+                            { label: "Modifier", onClick: () => setEditing(m) },
+                            ...(me ? [] : [
+                              { label: m.status ? "Désactiver" : "Réactiver", onClick: () => toggleStatus(m) },
+                              { label: "Supprimer", danger: true, onClick: () => remove(m) },
+                            ]),
+                          ]}
+                        />
+                      </td>
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </Card>
       {editing !== undefined && (
         <MemberModal
           member={editing}
@@ -183,7 +276,7 @@ export default function TeamPage() {
           onSaved={(saved, password) => {
             setEditing(undefined);
             if (password) setNotice(`Identifiants de ${saved.email} : mot de passe « ${password} » — à transmettre de façon sécurisée, il ne sera plus affiché.`);
-            load();
+            reload();
           }}
         />
       )}

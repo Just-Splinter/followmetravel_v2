@@ -1,4 +1,4 @@
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Modal } from "../components/UI";
 import { usePackages } from "../context/PackagesContext";
 import { useTravelData } from "../context/TravelDataContext";
@@ -35,78 +35,15 @@ const COUNTRY_OPTIONS = [
 const CONTINENTS = ["Europe", "Asie", "Afrique", "Amériques", "Océanie"];
 
 
-const defaultPackage = {
-  id: 1,
-  agency1: "Asfari Voyage", agency1Sub: "Agence de voyage et tourisme",
-  agency2: "Follow Me Travel", agency2Sub: "www.followmetravel.ma",
-  durationLabel: "Séjour de luxe · 08 Jours / 07 Nuits",
-  destination: "ISTAN", destinationAccent: "BUL",
-  subtitleItalic: "Summer Holiday",
-  tagline: "L'expérience signature de la Turquie",
-  periodLabel: "MAI – JUIN 2026",
-  basePrice: "7690", currency: "DH", priceFromLabel: "À partir de",
-  heroBg: null,
-  gallery: [],
-
-  // ── Dynamic sections (replaces includes/options) ──
-  sections: [
-    {
-      id: 1,
-      title: "Offre comprend",
-      icon: "🧳",
-      items: [
-        { id: 1, icon: "✈️", text: "Billet A/R avec Royal Air Maroc" },
-        { id: 2, icon: "🛏️", text: "Logement 08J/07N en petit déjeuner" },
-        { id: 3, icon: "🚗", text: "Transfert Aéroport – Hôtel – Aéroport" },
-        { id: 4, icon: "🏔️", text: "Excursions Shila Agva" },
-        { id: 5, icon: "🌲", text: "Excursions Sapanca" },
-        { id: 6, icon: "🎧", text: "Assistance durant le voyage" },
-      ],
-    },
-    {
-      id: 2,
-      title: "En option",
-      icon: "⭐",
-      badge: "Pack Excursions : 800 DH / pers.",
-      items: [
-        { id: 1, icon: "🚢", text: "Îles des Princes – Büyükada avec déjeuner" },
-        { id: 2, icon: "🚌", text: "Excursion Bursa" },
-        { id: 3, icon: "🛍️", text: "City Tour & Shopping Day" },
-      ],
-    },
-  ],
-
-  tabs: [
-    { id: "itinerary", label: "Itinéraire" },
-    { id: "gallery", label: "Galerie" },
-    { id: "hotels", label: "Hôtels & Tarifs" },
-    { id: "dates", label: "Dates" },
-  ],
-  itineraryTitle: "Istanbul & Bursa",
-  days: [
-    { id: 1, num: "01", title: "Casablanca → Istanbul", badge: "", theme: "Arrivée & Installation", image: null, activities: [{ id: 1, label: "Vol de Casablanca", optional: false }, { id: 2, label: "Accueil à l'aéroport", optional: false }, { id: 3, label: "Transfert hôtel", optional: false }] },
-    { id: 2, num: "02", title: "Sapanca & Maşukiye", badge: "Incluse", theme: "Nature & Expériences", image: null, activities: [{ id: 1, label: "Lac Sapanca", optional: false }, { id: 2, label: "Cascades Maşukiye", optional: false }, { id: 3, label: "Quad / Tyrolienne", optional: true }] },
-    { id: 3, num: "03", title: "Îles des Princes", badge: "Optionnelle", theme: "Évasion & Calme", image: null, activities: [{ id: 1, label: "Croisière Büyükada", optional: true }, { id: 2, label: "Maisons historiques", optional: false }] },
-    { id: 4, num: "04", title: "Bursa", badge: "Optionnelle", theme: "Histoire & Montagne", image: null, activities: [{ id: 1, label: "Traversée du Bosphore", optional: false }, { id: 2, label: "Téléphérique Uludağ", optional: true }] },
-    { id: 5, num: "05", title: "Istanbul Libre", badge: "", theme: "Exploration à votre rythme", image: null, activities: [{ id: 1, label: "Shopping centres", optional: false }, { id: 2, label: "Visites culturelles", optional: false }] },
-    { id: 6, num: "06", title: "Bosphore by Night", badge: "Optionnelle", theme: "Dîner & Spectacle", image: null, activities: [{ id: 1, label: "Croisière dîner", optional: true }, { id: 2, label: "Vue nocturne", optional: false }] },
-    { id: 7, num: "07", title: "Journée libre", badge: "", theme: "Détente & Plaisir", image: null, activities: [{ id: 1, label: "Shopping libre", optional: false }] },
-    { id: 8, num: "08", title: "Istanbul → Casablanca", badge: "", theme: "Fin du séjour", image: null, activities: [{ id: 1, label: "Transfert aéroport", optional: false }, { id: 2, label: "Vol retour", optional: false }] },
-  ],
-  // Empty on purpose — the old shape here (a flat "hotels" list of real-
-  // looking Istanbul hotels/prices) shipped as placeholder content on every
-  // new package, and stuck around silently on any package whose admin never
-  // opened the Hôtels & Formules tab. hotelCategories is the shape the
-  // current package editor actually reads/writes (see HotelsEditor in
-  // PackageeditorPage.jsx) — one entry per formule, added from the editor.
-  hotelCategories: [],
-  departureDates: [
-    { id: 1, from: "30/05", to: "06/06" }, { id: 2, from: "03/06", to: "10/06" },
-    { id: 3, from: "06/06", to: "13/06" }, { id: 4, from: "10/06", to: "17/06" },
-    { id: 5, from: "14/06", to: "21/06" }, { id: 6, from: "17/06", to: "24/06" },
-  ],
-  ctaLabel: "Réserver maintenant", phone1: "0664 586 425", phone2: "0608 800 854", website: "www.followmetravel.ma",
-};
+// Modèle neutre d'un nouveau package : la structure que lit l'éditeur, sans
+// contenu (sections, jours, hôtels, dates vides). Une fabrique — chaque
+// création part d'un objet neuf, aucun objet partagé n'est muté.
+const newPackageData = ({ title, basePrice }) => ({
+  ...buildPackageData({}, { title }),
+  destination: title,
+  destinationAccent: "",
+  basePrice,
+});
 
 const EMPTY_FORM = {
   title: "",
@@ -118,7 +55,6 @@ const EMPTY_FORM = {
   tours: "",
   adventures: "",
   basePrice: "",
-  data: JSON.stringify(defaultPackage)
 };
 
 // ── PDF import (Track 1b) ─────────────────────────────────────────────
@@ -131,18 +67,24 @@ const IMPORT_STAGES = [
 function PdfImportSection({ importer }) {
   const inputRef = useRef(null);
   const { state, startImport, approveItem, applyImport, reset } = importer;
+  // null while the API status loads; false when the API has no OpenRouter key
+  const [available, setAvailable] = useState(null);
+  useEffect(() => {
+    let alive = true;
+    pdfIngestConfigured().then((ok) => alive && setAvailable(ok));
+    return () => { alive = false; };
+  }, []);
 
-  // No key at build time (e.g. the Appwrite Sites build has no
-  // OPENROUTER_API_KEY env var): show a disabled, self-explanatory button
-  // instead of silently hiding the feature.
-  if (!pdfIngestConfigured()) {
+  // The analysis runs in the API: without its OPENROUTER_API_KEY, show a
+  // disabled, self-explanatory button instead of silently hiding the feature.
+  if (available === false) {
     return (
       <div style={SI.wrap}>
         <button style={{ ...SI.importBtn, opacity: 0.55, cursor: "not-allowed" }} disabled>
           <i className="ti ti-file-type-pdf" style={{ fontSize: 16 }} />
           Importer depuis un PDF
           <span style={SI.importHint}>
-            Indisponible — ajoutez OPENROUTER_API_KEY aux variables d'environnement du site, puis redéployez
+            Indisponible — ajoutez OPENROUTER_API_KEY à la configuration de l'API (Secret api-env), puis redémarrez-la
           </span>
         </button>
       </div>
@@ -402,9 +344,6 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
     if (!validate()) return;
     setSaving(true);
     try {
-      defaultPackage.destination = form.title.trim();
-      defaultPackage.destinationAccent = "";
-      defaultPackage.basePrice = parseFloat(form.basePrice) || 0;
       // PDF import: same creation path, only the data blob is prefilled
       const dataBlob = importedData
         ? {
@@ -412,7 +351,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
             destination: importedData.destination || form.title.trim().toUpperCase(),
             basePrice: parseFloat(form.basePrice) || importedData.basePrice || 0,
           }
-        : defaultPackage;
+        : newPackageData({ title: form.title.trim(), basePrice: parseFloat(form.basePrice) || 0 });
       const payload = {
         title: form.title.trim(),
         category: form.category,

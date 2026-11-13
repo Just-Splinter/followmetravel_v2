@@ -1,6 +1,7 @@
 import { useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLocale } from "./i18n";
+import { travelersLabel } from "./travelersLabel";
 import { useClickOutside } from "../components/ClickOutSide";
 import { useEvents } from "../context/EventsContext";
 import RangeCalendar from "./RangeCalendar";
@@ -168,7 +169,7 @@ export default function HeroSearch({ destinations, heroSlides }) {
           {I.users}
           <span className="mk-hsearch-fb-main">
             <em>{t("hs_guests")} · {roomsList.length} {roomsList.length > 1 ? t("hs_rooms_pl") : t("hs_room").toLowerCase()}</em>
-            <b>{totalPax} {t("bk_travelers")}</b>
+            <b>{travelersLabel(t, totalPax)}</b>
           </span>
           {I.chev}
         </button>

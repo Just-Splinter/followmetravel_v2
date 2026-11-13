@@ -7,16 +7,15 @@ import {
 } from "recharts";
 import db, { Collections, Query } from "../services/database";
 import {
-  LayoutDashboard, Briefcase, TrendingUp, MousePointer, Package,
-  ClipboardList, Users, Activity, Eye, Search, Heart, CreditCard,
-  Calendar, X, ArrowUp, ArrowDown, ArrowLeft, ArrowRight,
-  Clock, Hourglass, FileText, Route, RefreshCw, Database,
-  AlertCircle, ChevronLeft, ChevronRight, Play, Pause,
-  Smartphone, Tablet, Monitor, Loader2, BarChart3, Zap,
-  Target, Flame, Sparkles
+  MousePointer, Package, Activity, Eye, Search, Heart, CreditCard,
+  Calendar, X, ArrowUp, ArrowDown, ArrowLeft,
+  Clock, Hourglass, FileText, RefreshCw, Database,
+  AlertCircle, ChevronLeft, ChevronRight, Pause,
+  Smartphone, Tablet, Monitor, Loader2,
 } from "lucide-react";
 import "../styles/Analyticsdashboard.css";
 import BusinessOverview from "./analytics/BusinessOverview";
+import TodayTodo from "./analytics/TodayTodo";
 import { ADM, GRID } from "../styles/adminTokens";
 
 // ─── Design Tokens ──────────────────────────────────────────────────────────
@@ -49,14 +48,19 @@ const RANGES = [
   { key: "90d", label: "90 jours", days: 90 },
 ];
 
+// Tous les événements de la période, par pages de 5000 (plafond de l'API) :
+// une seule page tronquait les périodes de 30 et 90 jours à 5000 événements.
+const loadPeriodEvents = (since) =>
+  db.listAll(Collections.EVENTS, [Query.greaterThanEqual("createdAt", since), Query.orderDesc("createdAt")], 5000);
+
 const NAV = [
-  { key: "business", label: "Vue business", icon: Briefcase },
-  { key: "overview", label: "Activité du site", icon: LayoutDashboard },
-  { key: "traffic", label: "Trafic", icon: BarChart3 },
-  { key: "conversion", label: "Conversion", icon: TrendingUp },
-  { key: "content", label: "Contenu", icon: Package },
-  { key: "events", label: "Événements", icon: ClipboardList },
-  { key: "sessions", label: "Sessions", icon: Users },
+  { key: "business", label: "Vue business" },
+  { key: "overview", label: "Activité du site" },
+  { key: "traffic", label: "Trafic" },
+  { key: "conversion", label: "Conversion" },
+  { key: "content", label: "Contenu" },
+  { key: "events", label: "Événements" },
+  { key: "sessions", label: "Sessions" },
 ];
 
 const BADGE = {
@@ -69,6 +73,8 @@ const BADGE = {
   abandon: { bg: "#fef2f2", text: "#b91c1c" },
   reserve: { bg: "#f0fdf4", text: "#15803d" },
 };
+
+const NEUTRAL_BADGE = { bg: ADM.surface2, text: ADM.text2 };
 
 const EVENT_ICON = {
   page_view: Eye,
@@ -83,8 +89,6 @@ const EVENT_ICON = {
 
 // ─── Global CSS ─────────────────────────────────────────────────────────────
 const ANALYTICS_CSS = `
-@import url('https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500&display=swap');
-
 * { box-sizing: border-box; }
 
 @keyframes anFadeIn {
@@ -92,19 +96,8 @@ const ANALYTICS_CSS = `
   to { opacity: 1; }
 }
 
-@keyframes anSlideUp {
-  from { opacity: 0; transform: translateY(20px); }
-  to { opacity: 1; transform: translateY(0); }
-}
-
-@keyframes anSlideInLeft {
-  from { opacity: 0; transform: translateX(-20px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes anScaleIn {
-  from { opacity: 0; transform: scale(0.95); }
-  to { opacity: 1; transform: scale(1); }
+@keyframes anSpin {
+  to { transform: rotate(360deg); }
 }
 
 @keyframes anShimmer {
@@ -112,730 +105,544 @@ const ANALYTICS_CSS = `
   100% { background-position: 200% 0; }
 }
 
-@keyframes anSpin {
-  to { transform: rotate(360deg); }
-}
-
-@keyframes anPulse {
-  0%, 100% { opacity: 1; }
-  50% { opacity: 0.6; }
-}
-
-@keyframes anRowFadeIn {
-  from { opacity: 0; transform: translateX(-10px); }
-  to { opacity: 1; transform: translateX(0); }
-}
-
-@keyframes anGrowBar {
-  from { width: 0; }
-}
-
-/* ─── Layout ─── */
+/* ─── Page ─── */
 .an-root {
-  display: flex;
-  min-height: 100vh;
-  font-family: 'Inter', system-ui, sans-serif;
-  background: #f8fafc;
-  color: #1e293b;
+  min-height: 100%;
+  font-family: var(--adm-font);
+  background: var(--adm-bg);
+  color: var(--adm-text);
 }
 
-/* ─── Sidebar ─── */
-.an-sidebar {
-  width: 240px;
-  flex-shrink: 0;
-  background: #fff;
-  border-right: 1px solid #e2e8f0;
-  padding: 24px 16px;
-  display: contents;
+.an-page {
+  padding: 24px 28px 40px;
+  display: flex;
   flex-direction: column;
-  gap: 4px;
-  position: sticky;
-  top: 0;
-  height: 100vh;
-  overflow-y: auto;
-  animation: anSlideInLeft 0.4s ease;
-}
-
-.an-sidebar::-webkit-scrollbar { width: 4px; }
-.an-sidebar::-webkit-scrollbar-track { background: transparent; }
-.an-sidebar::-webkit-scrollbar-thumb { background: #e2e8f0; border-radius: 2px; }
-
-.an-sidebar-brand {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 0 12px;
-  margin-bottom: 20px;
-}
-
-.an-sidebar-brand-icon {
-  width: 36px;
-  height: 36px;
-  border-radius: 10px;
-  background: linear-gradient(135deg, #ff750e, #ea6a08);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: #fff;
-  box-shadow: 0 4px 12px rgba(127, 119, 221, 0.3);
-}
-
-.an-sidebar-brand-text {
-  font-size: 15px;
-  font-weight: 700;
-  color: #1e293b;
-}
-
-.an-sidebar-brand-sub {
-  font-size: 11px;
-  color: #94a3b8;
-  margin-top: 1px;
-}
-
-.an-nav-item {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 10px 12px;
-  border-radius: 10px;
-  font-size: 13px;
-  border: none;
-  cursor: pointer;
-  text-align: left;
-  width: 100%;
-  background: transparent;
-  color: #64748b;
-  font-weight: 500;
-  font-family: inherit;
-  transition: all 0.2s cubic-bezier(0.22, 1, 0.36, 1);
-}
-
-.an-nav-item:hover {
-  background: #f1f5f9;
-  color: #1e293b;
-}
-
-.an-nav-item.active {
-  background: linear-gradient(135deg, rgba(127, 119, 221, 0.1), rgba(127, 119, 221, 0.05));
-  color: #ea6a08;
-  font-weight: 600;
-  box-shadow: inset 3px 0 0 #ff750e;
-}
-
-.an-nav-item .an-nav-icon {
-  flex-shrink: 0;
-  transition: transform 0.2s;
-}
-
-.an-nav-item:hover .an-nav-icon {
-  transform: scale(1.1);
-}
-
-.an-sidebar-footer {
-  margin-top: auto;
-  padding-top: 16px;
-  border-top: 1px solid #e2e8f0;
-}
-
-.an-range-pills {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-  padding: 0 4px;
-  margin-bottom: 10px;
-}
-
-.an-range-pill {
-  padding: 5px 10px;
-  font-size: 11px;
-  border-radius: 7px;
-  cursor: pointer;
-  border: 1.5px solid #e2e8f0;
-  background: #fff;
-  color: #64748b;
-  font-weight: 500;
-  font-family: inherit;
-  transition: all 0.2s;
-}
-
-.an-range-pill:hover {
-  border-color: #ff750e;
-  color: #ff750e;
-}
-
-.an-range-pill.active {
-  border-color: #ff750e;
-  background: #fff4eb;
-  color: #ea6a08;
-  font-weight: 600;
-}
-
-.an-refresh-btn {
-  width: 100px;
-  padding: 8px 0;
-  font-size: 12px;
-  border-radius: 8px;
-  cursor: pointer;
-  border: 1px solid #e2e8f0;
-  background: #fff;
-  color: #64748b;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  font-family: inherit;
-  font-weight: 500;
-  transition: all 0.2s;
-}
-
-.an-refresh-btn:hover {
-  border-color: #ff750e;
-  color: #ff750e;
-  background: #fff4eb;
-}
-
-.an-refresh-btn.loading svg {
-  animation: anSpin 1s linear infinite;
-}
-
-/* ─── Main ─── */
-.an-main {
-  flex: 1;
-  padding: 28px 32px;
+  gap: 20px;
   min-width: 0;
-  overflow-x: hidden;
-  animation: anFadeIn 0.5s ease;
 }
 
-.an-header {
+/* En-tête : titre + sous-titre à gauche, période et actualisation à droite */
+.an-head {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  margin-bottom: 24px;
   flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
   gap: 12px;
-  animation: anSlideUp 0.4s ease;
 }
 
-.an-header-title {
+.an-title {
   margin: 0;
-  font-size: 22px;
-  font-weight: 700;
-  color: #1e293b;
+  font-size: 24px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  color: var(--adm-ink);
+  line-height: 1.25;
+}
+
+.an-sub {
+  margin: 4px 0 0;
+  font-size: 13.5px;
+  color: var(--adm-text-2);
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 6px;
+  flex-wrap: wrap;
 }
 
-.an-header-title .an-header-icon {
-  color: #ff750e;
-}
+.an-sub svg { animation: anSpin 1s linear infinite; color: var(--adm-muted); }
 
-.an-header-subtitle {
-  margin: 4px 0 0;
-  font-size: 13px;
-  color: #64748b;
-}
-
-.an-header-loading {
-  font-size: 13px;
-  color: #64748b;
+.an-head-actions {
   display: flex;
   align-items: center;
   gap: 8px;
+  flex-wrap: wrap;
 }
 
-.an-header-loading svg {
-  animation: anSpin 1s linear infinite;
-  color: #ff750e;
+/* Sélecteur de période : groupe segmenté, actif en encre */
+.an-seg {
+  display: flex;
+  gap: 2px;
+  padding: 3px;
+  border: 1px solid var(--adm-line);
+  border-radius: 9px;
+  background: var(--adm-surface);
 }
 
-/* ─── Error ─── */
-.an-error {
-  padding: 14px 18px;
-  border-radius: 10px;
+.an-seg button {
+  height: 28px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 500;
+  cursor: pointer;
+  background: transparent;
+  color: var(--adm-text-2);
+  white-space: nowrap;
+  transition: background 0.15s, color 0.15s;
+}
+
+.an-seg button:hover { background: var(--adm-surface-3); color: var(--adm-ink); }
+
+.an-seg button[aria-pressed="true"] {
+  background: var(--adm-primary);
+  color: var(--adm-on-primary);
+}
+
+.an-seg button:focus-visible,
+.an-btn:focus-visible,
+.an-tab:focus-visible {
+  outline: 2px solid var(--adm-brand);
+  outline-offset: 2px;
+}
+
+/* Bouton secondaire */
+.an-btn {
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  font: inherit;
   font-size: 13px;
-  background: #fef2f2;
-  color: #dc2626;
-  margin-bottom: 20px;
+  font-weight: 500;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+  white-space: nowrap;
+  transition: background 0.15s, border-color 0.15s;
+}
+
+.an-btn:hover:not(:disabled) { background: var(--adm-surface-2); border-color: var(--adm-line-strong); }
+.an-btn:disabled { opacity: 0.6; cursor: default; }
+.an-btn.loading svg { animation: anSpin 1s linear infinite; }
+
+/* Onglets soulignés (sections de la page, détail de session) */
+.an-tabs {
+  display: flex;
+  gap: 22px;
+  border-bottom: 1px solid var(--adm-line);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+
+.an-tabs::-webkit-scrollbar { display: none; }
+
+.an-tab {
+  padding: 10px 0;
+  margin-bottom: -1px;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  background: transparent;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--adm-muted);
+  cursor: pointer;
+  white-space: nowrap;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: color 0.15s;
+}
+
+.an-tab:hover { color: var(--adm-ink); }
+
+.an-tab.active {
+  color: var(--adm-ink);
+  font-weight: 600;
+  border-bottom-color: var(--adm-brand);
+}
+
+.an-stack {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+/* ─── Erreur / chargement ─── */
+.an-error {
+  padding: 12px 14px;
+  border-radius: var(--adm-radius);
+  font-size: 13px;
+  background: var(--adm-danger-bg);
+  color: var(--adm-danger-fg);
+  border: 1px solid var(--adm-danger-line);
   display: flex;
   align-items: center;
   gap: 10px;
-  border: 1px solid #fecaca;
-  animation: anSlideUp 0.3s ease;
 }
 
-/* ─── KPI Cards ─── */
+.an-loading {
+  padding: 48px;
+  text-align: center;
+  color: var(--adm-muted);
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+}
+
+.an-loading svg,
+.an-header-loading svg { animation: anSpin 1s linear infinite; }
+
+.an-header-loading {
+  font-size: 12.5px;
+  color: var(--adm-muted);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.an-spinner {
+  display: inline-block;
+  width: 14px;
+  height: 14px;
+  border: 2px solid var(--adm-line);
+  border-top-color: var(--adm-ink);
+  border-radius: 50%;
+  vertical-align: -2px;
+  animation: anSpin 0.8s linear infinite;
+}
+
+.an-skeleton {
+  height: 12px;
+  border-radius: 6px;
+  background: linear-gradient(90deg, var(--adm-surface-3) 25%, var(--adm-surface-2) 50%, var(--adm-surface-3) 75%);
+  background-size: 200% 100%;
+  animation: anShimmer 1.4s infinite;
+}
+
+/* ─── KPI ─── */
 .an-kpi-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
-  gap: 14px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 170px), 1fr));
+  gap: 12px;
 }
 
 .an-kpi-card {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 18px 20px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  padding: 16px;
   display: flex;
   flex-direction: column;
-  gap: 12px;
-  transition: all 0.3s cubic-bezier(0.22, 1, 0.36, 1);
-  position: relative;
-  overflow: hidden;
-  animation: anSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-}
-
-.an-kpi-card::before {
-  content: '';
-  position: absolute;
-  top: 0;
-  left: 0;
-  right: 0;
-  height: 3px;
-  background: var(--kpi-color);
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform 0.3s ease;
-}
-
-.an-kpi-card:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 12px 30px rgba(0, 0, 0, 0.08);
-  border-color: var(--kpi-color);
-}
-
-.an-kpi-card:hover::before {
-  transform: scaleX(1);
-}
-
-.an-kpi-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-}
-
-.an-kpi-icon {
-  width: 40px;
-  height: 40px;
-  border-radius: 10px;
-  background: var(--kpi-bg);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--kpi-color);
-  flex-shrink: 0;
-  transition: transform 0.3s;
-}
-
-.an-kpi-card:hover .an-kpi-icon {
-  transform: scale(1.1) rotate(-5deg);
-}
-
-.an-kpi-delta {
-  font-size: 11px;
-  font-weight: 600;
-  border-radius: 20px;
-  padding: 3px 9px;
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-}
-
-.an-kpi-delta.positive {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.an-kpi-delta.negative {
-  background: #fef2f2;
-  color: #b91c1c;
-}
-
-.an-kpi-value {
-  font-size: 28px;
-  font-weight: 700;
-  color: #1e293b;
-  line-height: 1.1;
-  font-family: 'Inter', sans-serif;
+  gap: 6px;
+  min-width: 0;
 }
 
 .an-kpi-label {
+  font-size: 12.5px;
+  color: var(--adm-text-2);
+}
+
+.an-kpi-value {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  color: var(--adm-ink);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
+}
+
+.an-kpi-hint {
   font-size: 12px;
-  color: #64748b;
-  margin-top: 2px;
-  font-weight: 500;
+  color: var(--adm-muted);
 }
 
-/* ─── Card ─── */
+/* ─── Cartes ─── */
 .an-card {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
-  padding: 20px 22px;
-  animation: anSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1) backwards;
-  transition: all 0.3s;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
+  padding: 18px;
+  min-width: 0;
 }
 
-.an-card:hover {
-  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.04);
-}
+body.adm .an-root .an-card { box-shadow: none; }
 
 .an-card-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
-  gap: 16px;
-  margin-bottom: 20px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 300px), 1fr));
+  gap: 12px;
 }
 
-.an-section-head {
-  margin-bottom: 16px;
-}
+.an-section-head { margin-bottom: 14px; }
 
 .an-section-title {
+  margin: 0;
   font-size: 14px;
   font-weight: 600;
-  color: #1e293b;
-  display: flex;
-  align-items: center;
-  gap: 8px;
+  color: var(--adm-ink);
 }
 
 .an-section-sub {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--adm-muted);
+  margin-top: 2px;
 }
 
-/* ─── Rank List ─── */
+/* ─── Classements ─── */
 .an-rank-list {
   display: flex;
   flex-direction: column;
   gap: 12px;
 }
 
-.an-rank-item {
-  animation: anSlideUp 0.4s ease backwards;
-}
-
 .an-rank-header {
   display: flex;
   justify-content: space-between;
-  margin-bottom: 5px;
   align-items: center;
+  gap: 10px;
+  margin-bottom: 5px;
 }
 
 .an-rank-label {
-  font-size: 12px;
-  color: #1e293b;
+  font-size: 13px;
+  color: var(--adm-text);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
-  max-width: 75%;
+  min-width: 0;
   display: flex;
   align-items: center;
-  gap: 6px;
-  font-weight: 500;
+  gap: 8px;
 }
 
 .an-rank-num {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 18px;
-  height: 18px;
-  border-radius: 5px;
-  background: #f1f5f9;
-  color: #64748b;
-  font-size: 10px;
-  font-weight: 700;
+  font-family: var(--adm-mono);
+  font-size: 11.5px;
+  color: var(--adm-muted);
   flex-shrink: 0;
+  min-width: 14px;
 }
 
 .an-rank-value {
-  font-size: 12px;
+  font-size: 13px;
   font-weight: 600;
-  color: var(--rank-color);
+  color: var(--adm-ink);
+  font-variant-numeric: tabular-nums;
   flex-shrink: 0;
 }
 
 .an-rank-bar {
-  height: 5px;
-  background: #f1f5f9;
-  border-radius: 3px;
+  height: 6px;
+  background: var(--adm-surface-3);
+  border-radius: 999px;
   overflow: hidden;
 }
 
 .an-rank-bar-fill {
   height: 100%;
-  border-radius: 3px;
-  background: var(--rank-color);
-  animation: anGrowBar 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-  transition: width 0.5s ease;
+  border-radius: 999px;
+  background: var(--adm-brand);
+  transition: width 0.4s ease;
 }
 
-.an-rank-empty {
-  font-size: 12px;
-  color: #94a3b8;
-  padding: 12px 0;
+.an-rank-empty,
+.an-heatmap-empty {
+  font-size: 13px;
+  color: var(--adm-muted);
+  padding: 8px 0;
 }
 
-/* ─── Funnel ─── */
+/* ─── Tunnel ─── */
 .an-funnel {
   display: flex;
   flex-direction: column;
-  gap: 0;
+  gap: 14px;
 }
 
 .an-funnel-step {
-  animation: anSlideUp 0.4s ease backwards;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
 }
 
-.an-funnel-drop {
+.an-funnel-row {
   display: flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 0 5px 14px;
-  font-size: 11px;
-  color: #7c3aed;
-  font-weight: 500;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--adm-text);
+}
+
+.an-funnel-row b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
 }
 
 .an-funnel-bar {
-  border-radius: 10px;
-  padding: 12px 16px;
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  width: var(--funnel-width);
-  min-width: 60%;
-  transition: all 0.4s cubic-bezier(0.22, 1, 0.36, 1);
-  animation: anGrowBar 0.8s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.08);
+  display: block;
+  height: 8px;
+  border-radius: 999px;
+  background: var(--adm-surface-3);
+  overflow: hidden;
 }
 
-.an-funnel-bar:hover {
-  transform: translateX(4px);
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
-}
-
-.an-funnel-label {
-  font-size: 13px;
-  color: #fff;
-  font-weight: 500;
-}
-
-.an-funnel-value {
-  font-size: 16px;
-  color: #fff;
-  font-weight: 700;
-  margin-left: 12px;
+.an-funnel-bar span {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--adm-brand);
 }
 
 .an-funnel-percent {
-  font-size: 11px;
-  color: #64748b;
-  text-align: right;
-  margin-top: 3px;
-  padding-right: 4px;
+  font-size: 12px;
+  color: var(--adm-muted);
 }
 
 /* ─── Heatmap ─── */
-.an-heatmap-wrap {
-  overflow-x: auto;
-}
+.an-heatmap-wrap { overflow-x: auto; }
 
 .an-heatmap {
   border-collapse: separate;
   border-spacing: 3px;
-  font-size: 11px;
+  font-size: 12px;
   width: 100%;
 }
 
 .an-heatmap th {
   padding: 4px 8px;
-  font-weight: 600;
-  color: #64748b;
+  font-weight: 500;
+  color: var(--adm-text-2);
   text-align: center;
-  font-size: 10px;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
+  font-size: 12px;
 }
 
-.an-heatmap th:first-child {
-  text-align: left;
-}
+.an-heatmap th:first-child { text-align: left; }
 
 .an-heatmap td {
   padding: 6px 10px;
   border-radius: 6px;
   text-align: center;
-  font-weight: 500;
+  font-variant-numeric: tabular-nums;
   cursor: default;
-  transition: transform 0.2s;
-}
-
-.an-heatmap td:hover {
-  transform: scale(1.05);
 }
 
 .an-heatmap td:first-child {
-  font-size: 12px;
-  font-weight: 600;
-  color: #1e293b;
+  font-weight: 500;
+  color: var(--adm-ink);
   white-space: nowrap;
   text-align: left;
+  background: transparent !important;
 }
 
-.an-heatmap-empty {
-  font-size: 12px;
-  color: #94a3b8;
-  padding: 12px 0;
-}
-
-/* ─── Filters bar ─── */
+/* ─── Filtres ─── */
 .an-filters-bar {
   display: flex;
-  gap: 10px;
+  gap: 8px;
   flex-wrap: wrap;
-  padding: 12px 14px;
-  background: #fff;
-  border-radius: 12px;
-  border: 1px solid #e2e8f0;
-  margin-bottom: 16px;
-  animation: anSlideUp 0.4s ease;
+  align-items: center;
 }
 
 .an-search-wrap {
   position: relative;
-  flex: 1 1 220px;
-  min-width: 200px;
+  flex: 1 1 240px;
+  max-width: 420px;
 }
 
 .an-search-icon {
   position: absolute;
-  left: 12px;
+  left: 10px;
   top: 50%;
   transform: translateY(-50%);
-  color: #94a3b8;
+  color: var(--adm-muted);
   pointer-events: none;
 }
 
 .an-search-input {
   width: 100%;
-  padding: 9px 12px 9px 38px;
+  height: 36px;
+  padding: 0 12px 0 34px;
   font-size: 13px;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 9px;
-  background: #fff;
-  color: #1e293b;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+  color: var(--adm-text);
   outline: none;
   font-family: inherit;
-  transition: all 0.2s;
 }
 
-.an-search-input:focus {
-  border-color: #ff750e;
-  box-shadow: 0 0 0 3px rgba(127, 119, 221, 0.1);
+.an-search-input:focus,
+.an-select:focus {
+  border-color: var(--adm-line-strong);
+  box-shadow: 0 0 0 3px rgba(24, 24, 27, 0.08);
 }
 
 .an-select {
+  height: 36px;
   font-size: 13px;
-  padding: 9px 34px 9px 12px;
-  border: 1.5px solid #e2e8f0;
-  border-radius: 9px;
-  background: #fff;
-  color: #1e293b;
+  padding: 0 32px 0 12px;
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius);
+  background: var(--adm-surface);
+  color: var(--adm-text);
   outline: none;
   cursor: pointer;
   font-family: inherit;
   appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2364748b' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' viewBox='0 0 12 8'%3E%3Cpath d='M1 1l5 5 5-5' stroke='%2371717a' stroke-width='1.5' fill='none' stroke-linecap='round'/%3E%3C/svg%3E");
   background-repeat: no-repeat;
   background-position: right 12px center;
-  transition: all 0.2s;
-  min-width: 130px;
-}
-
-.an-select:focus {
-  border-color: #ff750e;
-  box-shadow: 0 0 0 3px rgba(127, 119, 221, 0.1);
+  min-width: 140px;
 }
 
 .an-reset-btn {
-  font-size: 12px;
-  padding: 0 14px;
-  border-radius: 9px;
+  height: 36px;
+  font-size: 13px;
+  padding: 0 12px;
+  border-radius: var(--adm-radius);
   cursor: pointer;
-  border: 1.5px solid #e2e8f0;
-  background: #fff;
-  color: #64748b;
-  display: flex;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+  color: var(--adm-text-2);
+  display: inline-flex;
   align-items: center;
   gap: 6px;
   font-family: inherit;
   font-weight: 500;
-  transition: all 0.2s;
 }
 
-.an-reset-btn:hover {
-  border-color: #dc2626;
-  color: #dc2626;
-  background: #fef2f2;
-}
+.an-reset-btn:hover { background: var(--adm-surface-2); color: var(--adm-ink); }
 
-/* ─── Table ─── */
+/* ─── Tableaux ─── */
 .an-table-wrap {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 14px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
   overflow: hidden;
-  animation: anSlideUp 0.5s cubic-bezier(0.22, 1, 0.36, 1);
 }
 
-.an-table-scroll {
-  overflow-x: auto;
-}
+.an-table-scroll { overflow-x: auto; }
 
 .an-table {
   width: 100%;
+  min-width: 760px;
   border-collapse: collapse;
   font-size: 13px;
   table-layout: fixed;
 }
 
-.an-table thead tr {
-  background: #f8fafc;
-}
-
 .an-table th {
-  padding: 12px 14px;
+  padding: 10px 14px;
   text-align: left;
-  font-weight: 600;
-  font-size: 11px;
-  color: #64748b;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-  border-bottom: 1px solid #e2e8f0;
+  font-weight: 500;
+  font-size: 12px;
+  color: var(--adm-text-2);
+  background: var(--adm-surface-2);
+  border-bottom: 1px solid var(--adm-line);
   user-select: none;
   white-space: nowrap;
 }
 
-.an-table th.sortable {
-  cursor: pointer;
-  transition: all 0.2s;
-}
-
-.an-table th.sortable:hover {
-  background: #f1f5f9;
-  color: #ff750e;
-}
-
-.an-table th.sorted {
-  color: #ff750e;
-  background: rgba(127, 119, 221, 0.05);
-}
+.an-table th.sortable { cursor: pointer; }
+.an-table th.sortable:hover,
+.an-table th.sorted { color: var(--adm-ink); background: var(--adm-surface-3); }
 
 .an-th-content {
   display: flex;
@@ -843,104 +650,90 @@ const ANALYTICS_CSS = `
   gap: 5px;
 }
 
-.an-sort-icon {
-  opacity: 0.5;
-  transition: all 0.2s;
-}
-
-.an-table th.sortable:hover .an-sort-icon,
-.an-table th.sorted .an-sort-icon {
-  opacity: 1;
-  color: #ff750e;
-}
+.an-sort-icon { opacity: 0.5; }
+.an-table th.sorted .an-sort-icon { opacity: 1; }
 
 .an-table td {
-  padding: 11px 14px;
-  border-bottom: 1px solid #f1f5f9;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--adm-line-soft);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+  color: var(--adm-text);
 }
 
-.an-row {
-  transition: background 0.15s;
-  animation: anRowFadeIn 0.3s ease backwards;
-}
+.an-table tbody tr:last-child td { border-bottom: 0; }
+.an-row:hover td { background: var(--adm-surface-2); }
 
-.an-row:hover {
-  background: rgba(127, 119, 221, 0.04);
-}
-
-.an-row-even {
-  background: #f8fafc;
-}
-
-.an-cell-muted {
-  color: #64748b;
-}
-
-.an-cell-primary {
-  color: #1e293b;
-  font-weight: 500;
-}
+.an-cell-muted { color: var(--adm-muted) !important; }
+.an-cell-primary { color: var(--adm-ink); font-weight: 500; }
+.an-cell-mono { font-family: var(--adm-mono); font-size: 12px; }
 
 .an-badge {
-  font-size: 10px;
-  padding: 2px 8px;
-  border-radius: 5px;
-  font-weight: 600;
+  font-size: 11.5px;
+  height: 20px;
+  padding: 0 7px;
+  border-radius: 6px;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 4px;
 }
 
 .an-device-badge {
-  font-size: 10px;
-  padding: 3px 8px;
-  border-radius: 5px;
-  background: #f1f5f9;
-  color: #64748b;
-  border: 1px solid #e2e8f0;
+  font-size: 12px;
+  height: 22px;
+  padding: 0 7px;
+  border-radius: 6px;
+  background: var(--adm-surface-3);
+  color: var(--adm-text-2);
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  font-weight: 500;
+  gap: 5px;
 }
 
 .an-session-btn {
-  font-size: 11px;
-  padding: 4px 10px;
+  height: 26px;
+  font-size: 12px;
+  padding: 0 8px;
   border-radius: 6px;
   cursor: pointer;
-  background: #fff4eb;
-  color: #ea6a08;
-  border: 1px solid rgba(127, 119, 221, 0.2);
-  font-weight: 600;
+  background: var(--adm-surface);
+  color: var(--adm-ink);
+  border: 1px solid var(--adm-line);
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 5px;
   font-family: inherit;
-  transition: all 0.2s;
 }
 
-.an-session-btn:hover {
-  background: #ff750e;
-  color: #fff;
-  transform: translateY(-1px);
-  box-shadow: 0 4px 12px rgba(127, 119, 221, 0.3);
+.an-session-btn.mono { font-family: var(--adm-mono); font-size: 11.5px; }
+.an-session-btn:hover { background: var(--adm-surface-2); border-color: var(--adm-line-strong); }
+
+.an-flag {
+  width: 22px;
+  height: 22px;
+  border-radius: 6px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--adm-success-bg);
+  color: var(--adm-success-fg);
 }
 
 .an-table-empty {
-  padding: 48px 16px;
+  padding: 48px 16px !important;
   text-align: center;
-  color: #94a3b8;
+  color: var(--adm-muted) !important;
   font-size: 13px;
+  white-space: normal !important;
 }
 
 .an-table-empty-icon {
   display: block;
   margin: 0 auto 10px;
-  color: #cbd5e1;
+  color: var(--adm-subtle);
 }
 
 /* ─── Pagination ─── */
@@ -948,16 +741,15 @@ const ANALYTICS_CSS = `
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 12px 18px;
-  border-top: 1px solid #e2e8f0;
-  background: #f8fafc;
+  padding: 10px 14px;
+  border-top: 1px solid var(--adm-line);
   flex-wrap: wrap;
   gap: 10px;
 }
 
 .an-pagination-info {
-  font-size: 12px;
-  color: #64748b;
+  font-size: 12.5px;
+  color: var(--adm-muted);
 }
 
 .an-pagination-nav {
@@ -966,115 +758,103 @@ const ANALYTICS_CSS = `
 }
 
 .an-page-btn {
-  min-width: 32px;
-  height: 32px;
+  min-width: 30px;
+  height: 30px;
   border-radius: 7px;
-  font-size: 12px;
+  font-size: 12.5px;
   cursor: pointer;
-  border: 1.5px solid #e2e8f0;
-  background: #fff;
-  color: #64748b;
-  font-weight: 600;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+  color: var(--adm-text-2);
+  font-weight: 500;
   display: flex;
   align-items: center;
   justify-content: center;
   padding: 0 8px;
   font-family: inherit;
-  transition: all 0.2s;
 }
 
-.an-page-btn:hover:not(:disabled) {
-  border-color: #ff750e;
-  color: #ff750e;
-  background: #fff4eb;
-}
+.an-page-btn:hover:not(:disabled) { background: var(--adm-surface-2); color: var(--adm-ink); border-color: var(--adm-line-strong); }
 
 .an-page-btn.active {
-  background: #ff750e;
-  border-color: #ff750e;
-  color: #fff;
-  box-shadow: 0 2px 8px rgba(127, 119, 221, 0.3);
+  background: var(--adm-primary);
+  border-color: var(--adm-primary);
+  color: var(--adm-on-primary);
 }
 
-.an-page-btn:disabled {
-  opacity: 0.4;
-  cursor: not-allowed;
-}
+.an-page-btn:disabled { opacity: 0.4; cursor: not-allowed; }
 
-/* ─── Session Stats Bar ─── */
+/* ─── Sessions ─── */
 .an-session-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  gap: 10px;
-  margin-bottom: 16px;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 12px;
 }
 
 .an-session-stat {
-  background: #fff;
-  border: 1px solid #e2e8f0;
-  border-radius: 11px;
+  background: var(--adm-surface);
+  border: 1px solid var(--adm-line);
+  border-radius: var(--adm-radius-lg);
   padding: 14px 16px;
-  animation: anSlideUp 0.4s ease backwards;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.an-session-stat-label {
+  font-size: 12.5px;
+  color: var(--adm-text-2);
 }
 
 .an-session-stat-value {
   font-size: 20px;
-  font-weight: 700;
-  color: #1e293b;
-  line-height: 1;
+  font-weight: 600;
+  color: var(--adm-ink);
+  line-height: 1.3;
+  font-variant-numeric: tabular-nums;
 }
 
-.an-session-stat-label {
-  font-size: 11px;
-  color: #64748b;
-  margin-top: 4px;
-  font-weight: 500;
-}
-
-/* ─── Session Detail ─── */
 .an-session-header {
   display: flex;
   align-items: center;
   gap: 14px;
-  margin-bottom: 20px;
   flex-wrap: wrap;
-  animation: anSlideUp 0.4s ease;
 }
 
 .an-back-btn {
-  display: flex;
+  height: 32px;
+  display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 8px 14px;
-  border-radius: 9px;
+  padding: 0 12px;
+  border-radius: var(--adm-radius);
   font-size: 13px;
-  border: 1.5px solid #e2e8f0;
-  background: #fff;
-  color: #64748b;
+  border: 1px solid var(--adm-line);
+  background: var(--adm-surface);
+  color: var(--adm-ink);
   cursor: pointer;
   font-family: inherit;
   font-weight: 500;
-  transition: all 0.2s;
 }
 
-.an-back-btn:hover {
-  border-color: #ff750e;
-  color: #ff750e;
-  background: #fff4eb;
+.an-back-btn:hover { background: var(--adm-surface-2); border-color: var(--adm-line-strong); }
+
+.an-session-name {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--adm-ink);
 }
 
 .an-session-id {
-  font-size: 14px;
-  font-weight: 600;
-  color: #1e293b;
-  font-family: 'JetBrains Mono', monospace;
-  color: #ea6a08;
+  font-family: var(--adm-mono);
+  font-weight: 500;
+  color: var(--adm-ink);
 }
 
 .an-session-time {
-  font-size: 12px;
-  color: #64748b;
-  margin-top: 3px;
+  font-size: 12.5px;
+  color: var(--adm-muted);
+  margin-top: 2px;
 }
 
 .an-session-badges {
@@ -1084,64 +864,16 @@ const ANALYTICS_CSS = `
 }
 
 .an-session-badge {
-  font-size: 11px;
-  padding: 4px 10px;
+  font-size: 12px;
+  height: 24px;
+  padding: 0 8px;
   border-radius: 6px;
-  font-weight: 600;
+  font-weight: 500;
   display: inline-flex;
   align-items: center;
   gap: 5px;
-}
-
-.an-session-badge.payment {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-.an-session-badge.reserve {
-  background: #f0fdf4;
-  color: #15803d;
-}
-
-/* ─── Tabs ─── */
-.an-tabs {
-  display: flex;
-  gap: 4px;
-  border-bottom: 1.5px solid #e2e8f0;
-  padding-bottom: 0;
-  margin-bottom: 20px;
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-
-.an-tabs::-webkit-scrollbar { display: none; }
-
-.an-tab {
-  padding: 10px 16px;
-  font-size: 13px;
-  cursor: pointer;
-  border: none;
-  background: transparent;
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: #64748b;
-  font-weight: 500;
-  border-bottom: 2.5px solid transparent;
-  margin-bottom: -1.5px;
-  font-family: inherit;
-  transition: all 0.2s;
-  white-space: nowrap;
-}
-
-.an-tab:hover {
-  color: #1e293b;
-}
-
-.an-tab.active {
-  color: #ea6a08;
-  font-weight: 600;
-  border-bottom-color: #ff750e;
+  background: var(--adm-success-bg);
+  color: var(--adm-success-fg);
 }
 
 /* ─── Timeline ─── */
@@ -1150,43 +882,33 @@ const ANALYTICS_CSS = `
   flex-direction: column;
 }
 
-.an-timeline-item {
-  display: flex;
-  gap: 0;
-  animation: anSlideUp 0.4s ease backwards;
-}
+.an-timeline-item { display: flex; }
 
 .an-timeline-rail {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 36px;
+  width: 32px;
   flex-shrink: 0;
 }
 
 .an-timeline-dot {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
   flex-shrink: 0;
   z-index: 1;
-  border: 2px solid;
-  transition: transform 0.2s;
-}
-
-.an-timeline-item:hover .an-timeline-dot {
-  transform: scale(1.15);
+  border: 1px solid;
 }
 
 .an-timeline-line {
-  width: 2px;
+  width: 1px;
   flex: 1;
-  background: #e2e8f0;
-  min-height: 24px;
+  background: var(--adm-line);
+  min-height: 20px;
 }
 
 .an-timeline-content {
@@ -1201,113 +923,95 @@ const ANALYTICS_CSS = `
   align-items: center;
   gap: 8px;
   flex-wrap: wrap;
-  padding-top: 4px;
+  padding-top: 3px;
 }
 
-.an-timeline-category {
-  font-size: 11px;
-  color: #64748b;
-}
-
+.an-timeline-category,
 .an-timeline-action {
-  font-size: 11px;
-  color: #64748b;
+  font-size: 12px;
+  color: var(--adm-muted);
 }
 
 .an-timeline-time {
-  font-size: 11px;
-  color: #64748b;
+  font-size: 11.5px;
+  color: var(--adm-muted);
   margin-left: auto;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
 }
 
 .an-timeline-detail {
   font-size: 13px;
-  color: #1e293b;
+  color: var(--adm-ink);
   margin: 4px 0;
   font-weight: 500;
+  overflow-wrap: anywhere;
 }
 
 .an-timeline-page {
-  color: #64748b;
-  margin-left: 8px;
+  color: var(--adm-muted);
+  margin-left: 6px;
   font-weight: 400;
 }
 
 .an-timeline-gap {
-  font-size: 11px;
-  color: #94a3b8;
-  padding: 3px 0 6px;
+  font-size: 12px;
+  color: var(--adm-subtle);
+  padding: 2px 0 6px;
   display: flex;
   align-items: center;
   gap: 5px;
-  font-style: italic;
 }
 
-/* ─── Path ─── */
+/* ─── Parcours ─── */
 .an-path-step {
   display: flex;
   align-items: stretch;
-  gap: 14px;
-  animation: anSlideUp 0.4s ease backwards;
+  gap: 12px;
 }
 
 .an-path-spine {
   display: flex;
   flex-direction: column;
   align-items: center;
-  width: 32px;
+  width: 28px;
   flex-shrink: 0;
 }
 
 .an-path-num {
-  width: 30px;
-  height: 30px;
+  width: 26px;
+  height: 26px;
   border-radius: 50%;
-  background: #fff4eb;
-  color: #ea6a08;
+  background: var(--adm-brand-soft);
+  color: var(--adm-brand-fg);
   display: flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
-  font-weight: 700;
+  font-size: 12px;
+  font-weight: 600;
+  font-family: var(--adm-mono);
   flex-shrink: 0;
   z-index: 1;
-  transition: all 0.2s;
-}
-
-.an-path-step:hover .an-path-num {
-  background: #ff750e;
-  color: #fff;
-  transform: scale(1.1);
 }
 
 .an-path-line {
-  width: 2px;
+  width: 1px;
   flex: 1;
-  background: #e2e8f0;
-  min-height: 24px;
+  background: var(--adm-line);
+  min-height: 20px;
 }
 
 .an-path-content {
   flex: 1;
-  padding-bottom: 14px;
+  padding-bottom: 12px;
   min-width: 0;
 }
 
 .an-path-card {
-  background: #f8fafc;
-  border: 1px solid #e2e8f0;
-  border-radius: 11px;
-  padding: 12px 16px;
+  background: var(--adm-surface-2);
+  border: 1px solid var(--adm-line);
+  border-radius: 10px;
+  padding: 10px 14px;
   margin-bottom: 8px;
-  transition: all 0.2s;
-}
-
-.an-path-card:hover {
-  border-color: #ff750e;
-  background: #fff;
-  box-shadow: 0 4px 12px rgba(127, 119, 221, 0.08);
 }
 
 .an-path-card-header {
@@ -1324,20 +1028,19 @@ const ANALYTICS_CSS = `
   gap: 8px;
   font-size: 13px;
   font-weight: 600;
-  color: #1e293b;
+  color: var(--adm-ink);
+  overflow-wrap: anywhere;
 }
 
 .an-path-meta {
   display: flex;
   gap: 10px;
-  font-size: 11px;
-  color: #64748b;
+  font-size: 12px;
+  color: var(--adm-muted);
 }
 
-.an-path-meta-long {
-  color: #16a34a;
-  font-weight: 600;
-}
+.an-path-meta span { display: inline-flex; align-items: center; gap: 3px; }
+.an-path-meta-long { color: var(--adm-success-fg); font-weight: 600; }
 
 .an-path-actions {
   padding-left: 12px;
@@ -1351,8 +1054,8 @@ const ANALYTICS_CSS = `
   display: flex;
   align-items: center;
   gap: 8px;
-  font-size: 11px;
-  color: #64748b;
+  font-size: 12px;
+  color: var(--adm-muted);
 }
 
 .an-path-action-icon {
@@ -1365,257 +1068,115 @@ const ANALYTICS_CSS = `
   flex-shrink: 0;
 }
 
-.an-path-action-label {
-  color: #1e293b;
-  font-weight: 500;
-}
+.an-path-action-label { color: var(--adm-ink); font-weight: 500; }
 
 .an-path-action-time {
   margin-left: auto;
   flex-shrink: 0;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
 }
 
 .an-path-arrow {
   display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 3px 0 3px 12px;
-  font-size: 11px;
-  color: #94a3b8;
+  padding: 2px 0 2px 12px;
+  color: var(--adm-subtle);
 }
 
 /* ─── Replay ─── */
 .an-replay {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
   font-size: 12px;
 }
 
 .an-replay-row {
   display: flex;
   align-items: baseline;
-  gap: 0;
   padding: 7px 18px;
-  border-bottom: 1px solid #f1f5f9;
-  transition: background 0.15s;
-  animation: anRowFadeIn 0.3s ease backwards;
+  border-bottom: 1px solid var(--adm-line-soft);
 }
 
-.an-replay-row:hover {
-  background: rgba(127, 119, 221, 0.04);
-}
-
-.an-replay-row:nth-child(even) {
-  background: #f8fafc;
-}
+.an-replay-row:hover { background: var(--adm-surface-2); }
 
 .an-replay-elapsed {
-  width: 60px;
+  width: 64px;
   flex-shrink: 0;
-  color: #94a3b8;
-  font-size: 11px;
-  padding-top: 1px;
+  color: var(--adm-subtle);
+  font-size: 11.5px;
 }
 
 .an-replay-time {
-  width: 70px;
+  width: 72px;
   flex-shrink: 0;
-  color: #64748b;
-  font-size: 11px;
-  padding-top: 1px;
+  color: var(--adm-muted);
+  font-size: 11.5px;
 }
 
 .an-replay-badge {
-  width: 90px;
+  width: 96px;
   flex-shrink: 0;
 }
 
 .an-replay-detail {
   flex: 1;
-  color: #1e293b;
+  color: var(--adm-ink);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.an-replay-page {
-  color: #94a3b8;
-}
-
-/* ─── Loading ─── */
-.an-loading {
-  padding: 48px;
-  text-align: center;
-  color: #64748b;
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.an-loading svg {
-  animation: anSpin 1s linear infinite;
-  color: #ff750e;
-}
-
-/* ─── Skeleton ─── */
-.an-skeleton {
-  height: 12px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, #e2e8f0 25%, #f1f5f9 50%, #e2e8f0 75%);
-  background-size: 200% 100%;
-  animation: anShimmer 1.4s infinite;
-}
+.an-replay-page { color: var(--adm-subtle); }
 
 /* ─── Responsive ─── */
-@media (max-width: 1024px) {
-  .an-sidebar {
-    width: 200px;
-  }
-  
-  .an-main {
-    padding: 20px 20px;
-  }
-  
-  .an-kpi-grid {
-    grid-template-columns: repeat(auto-fit, minmax(140px, 1fr));
-  }
-}
-
 @media (max-width: 768px) {
-  .an-root {
-    flex-direction: column;
+  .an-page {
+    padding: 16px 16px 32px;
+    gap: 16px;
   }
-  
-  .an-sidebar {
-    width: 100%;
-    height: auto;
-    position: static;
-    flex-direction: row;
-    padding: 12px;
-    overflow-x: auto;
-    border-right: none;
-    border-bottom: 1px solid #e2e8f0;
-    gap: 4px;
-  }
-  
-  .an-sidebar-brand {
-    display: none;
-  }
-  
-  .an-sidebar-footer {
-    display: none;
-  }
-  
-  .an-nav-item {
-    white-space: nowrap;
-    padding: 8px 12px;
-    font-size: 12px;
-  }
-  
-  .an-main {
-    padding: 16px;
-  }
-  
-  .an-header-title {
-    font-size: 18px;
-  }
-  
-  .an-kpi-grid {
-    grid-template-columns: repeat(2, 1fr);
-  }
-  
-  .an-card-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .an-filters-bar {
-    flex-direction: column;
-  }
-  
-  .an-search-wrap {
-    width: 100%;
-  }
-  
-  .an-select {
-    width: 100%;
-  }
-  
-  .an-session-header {
-    flex-direction: column;
-    align-items: flex-start;
-  }
-  
-  .an-session-badges {
-    margin-left: 0;
-    margin-top: 8px;
-  }
-  
-  .an-pagination {
-    flex-direction: column;
-    align-items: stretch;
-  }
-  
-  .an-pagination-nav {
-    justify-content: center;
-  }
+
+  .an-title { font-size: 21px; }
+
+  .an-head-actions { width: 100%; }
+
+  .an-seg { flex: 1 1 auto; overflow-x: auto; }
+  .an-seg button { flex: 1 0 auto; }
+
+  .an-tabs { gap: 18px; }
+
+  .an-kpi-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+
+  .an-search-wrap { max-width: none; flex-basis: 100%; }
+  .an-select { flex: 1 1 140px; }
+
+  .an-session-badges { margin-left: 0; }
+
+  .an-pagination { flex-direction: column; align-items: stretch; }
+  .an-pagination-nav { justify-content: center; }
 }
 
-@media (max-width: 480px) {
-  .an-kpi-grid {
-    grid-template-columns: 1fr;
-  }
-  
-  .an-kpi-value {
-    font-size: 24px;
-  }
-  
-  .an-card {
-    padding: 16px;
-  }
-  
-  .an-table th, .an-table td {
-    padding: 9px 10px;
-    font-size: 11px;
-  }
+@media (max-width: 420px) {
+  .an-card { padding: 16px; }
+  .an-kpi-value { font-size: 20px; }
 }
 
-/* ─── Reduced Motion ─── */
 @media (prefers-reduced-motion: reduce) {
-  .an-kpi-card,
-  .an-card,
-  .an-row,
-  .an-timeline-item,
-  .an-path-step,
-  .an-replay-row,
-  .an-rank-item,
-  .an-funnel-step {
-    animation: none !important;
-  }
-  
-  .an-kpi-card::before,
-  .an-rank-bar-fill,
-  .an-funnel-bar {
-    animation: none !important;
-  }
-  
-  .an-nav-item,
-  .an-page-btn,
-  .an-session-btn,
-  .an-range-pill {
-    transition: none !important;
-  }
+  .an-skeleton,
+  .an-spinner,
+  .an-loading svg,
+  .an-btn.loading svg { animation: none !important; }
 }
 `;
 
 function useInjectStyles() {
   useEffect(() => {
-    if (document.getElementById("an-global-styles")) return;
-    const el = document.createElement("style");
-    el.id = "an-global-styles";
+    // Mis à jour s'il existe déjà (rechargement à chaud, nouvelle version).
+    let el = document.getElementById("an-global-styles");
+    if (!el) {
+      el = document.createElement("style");
+      el.id = "an-global-styles";
+      document.head.appendChild(el);
+    }
     el.textContent = ANALYTICS_CSS;
-    document.head.appendChild(el);
   }, []);
 }
 
@@ -1682,15 +1243,15 @@ const ChartTip = ({ active, payload, label }) => {
   if (!active || !payload?.length) return null;
   return (
     <div style={{
-      background: "#fff",
-      border: "1px solid #e2e8f0",
-      borderRadius: 9, padding: "10px 14px", fontSize: 12,
-      boxShadow: "0 4px 16px rgba(0, 0, 0, 0.08)",
-      fontFamily: "'Inter', sans-serif",
+      background: ADM.surface,
+      border: `1px solid ${ADM.line}`,
+      borderRadius: 8, padding: "8px 12px", fontSize: 12,
+      boxShadow: "0 4px 12px rgba(24, 24, 27, 0.08)",
+      fontFamily: "Geist, system-ui, sans-serif",
     }}>
-      <div style={{ color: "#64748b", marginBottom: 5, fontWeight: 500 }}>{label}</div>
+      <div style={{ color: ADM.muted, marginBottom: 4, fontWeight: 500 }}>{label}</div>
       {payload.map((p, i) => (
-        <div key={i} style={{ color: p.color ?? T.purple, fontWeight: 600 }}>
+        <div key={i} style={{ color: ADM.ink, fontWeight: 600 }}>
           {nf(p.value)} {p.name}
         </div>
       ))}
@@ -1698,64 +1259,35 @@ const ChartTip = ({ active, payload, label }) => {
   );
 };
 
-function SectionHead({ title, sub, icon: Icon }) {
+function SectionHead({ title, sub }) {
   return (
     <div className="an-section-head">
-      <div className="an-section-title">
-        {Icon && <Icon size={15} style={{ color: "#ff750e" }} />}
-        {title}
-      </div>
+      <h2 className="an-section-title">{title}</h2>
       {sub && <div className="an-section-sub">{sub}</div>}
     </div>
   );
 }
 
-function KpiCard({ icon: Icon, label, value, delta, color, dimColor, delay = 0 }) {
-  const positive = delta >= 0;
+// Carte indicateur : libellé, valeur, aide — sans icône ni couleur propre.
+function KpiCard({ label, value, hint }) {
   return (
-    <div
-      className="an-kpi-card"
-      style={{
-        "--kpi-color": color,
-        "--kpi-bg": dimColor,
-        animationDelay: `${delay * 0.05}s`,
-      }}
-    >
-      <div className="an-kpi-header">
-        <div className="an-kpi-icon">
-          <Icon size={18} />
-        </div>
-        {delta != null && (
-          <span className={`an-kpi-delta ${positive ? "positive" : "negative"}`}>
-            {positive ? <ArrowUp size={10} /> : <ArrowDown size={10} />}
-            {positive ? "+" : ""}{delta}%
-          </span>
-        )}
-      </div>
-      <div>
-        <div className="an-kpi-value">{value}</div>
-        <div className="an-kpi-label">{label}</div>
-      </div>
+    <div className="an-kpi-card">
+      <span className="an-kpi-label">{label}</span>
+      <span className="an-kpi-value">{value}</span>
+      {hint && <span className="an-kpi-hint">{hint}</span>}
     </div>
   );
 }
 
-function RankList({ items, color }) {
+function RankList({ items }) {
   if (!items.length) return <div className="an-rank-empty">Aucune donnée</div>;
   const max = items[0].value;
   return (
     <div className="an-rank-list">
       {items.map((item, i) => (
-        <div
-          key={item.label}
-          className="an-rank-item"
-          style={{
-            "--rank-color": color,
-            animationDelay: `${i * 0.05}s`,
-          }}
-        >
+        <div key={item.label} className="an-rank-item">
           <div className="an-rank-header">
-            <span className="an-rank-label">
+            <span className="an-rank-label" title={item.label}>
               <span className="an-rank-num">{i + 1}</span>
               {item.label}
             </span>
@@ -1775,34 +1307,25 @@ function RankList({ items, color }) {
 
 function Funnel({ steps }) {
   const total = steps[0]?.value || 1;
-  const colors = [T.purple, T.blue, T.amber, T.teal];
   return (
     <div className="an-funnel">
       {steps.map((s, i) => {
-        const w = Math.max(30, Math.round((s.value / total) * 100));
         const prev = steps[i - 1]?.value;
-        const drop = prev ? Math.round(((prev - s.value) / prev) * 100) : null;
+        const kept = prev ? Math.round((s.value / prev) * 100) : null;
         return (
-          <div key={s.label} className="an-funnel-step" style={{ animationDelay: `${i * 0.1}s` }}>
-            {drop != null && (
-              <div className="an-funnel-drop">
-                <ArrowDown size={12} />
-                {drop}% abandons
-              </div>
-            )}
-            <div
-              className="an-funnel-bar"
-              style={{
-                background: colors[i],
-                "--funnel-width": `${w}%`,
-              }}
-            >
-              <span className="an-funnel-label">{s.label}</span>
-              <span className="an-funnel-value">{nf(s.value)}</span>
+          <div key={s.label} className="an-funnel-step">
+            <div className="an-funnel-row">
+              <span>{s.label}</span>
+              <b>{nf(s.value)}</b>
             </div>
-            <div className="an-funnel-percent">
-              {pct(s.value, total)} du total
-            </div>
+            <span className="an-funnel-bar">
+              <span style={{ width: `${Math.max(2, Math.round((s.value / total) * 100))}%` }} />
+            </span>
+            <span className="an-funnel-percent">
+              {i === 0
+                ? "point de départ"
+                : `${pct(s.value, total)} du total${kept !== null ? ` · ${kept} % de l'étape précédente` : ""}`}
+            </span>
           </div>
         );
       })}
@@ -1827,7 +1350,7 @@ function Heatmap({ events }) {
       <table className="an-heatmap">
         <thead>
           <tr>
-            <th>catégorie</th>
+            <th>Catégorie</th>
             {types.map((t) => (
               <th key={t}>{t}</th>
             ))}
@@ -1839,14 +1362,14 @@ function Heatmap({ events }) {
               <td>{cat}</td>
               {types.map((evt) => {
                 const v = matrix[cat][evt] || 0;
-                const alpha = v === 0 ? 0 : 0.1 + (v / maxV) * 0.85;
-                const bg = v === 0 ? "#f1f5f9" : `rgba(127,119,221,${alpha.toFixed(2)})`;
-                const tc = alpha > 0.5 ? "#fff" : "#1e293b";
+                // Intensité en orange de marque, texte toujours en encre (lisible).
+                const alpha = v === 0 ? 0 : 0.08 + (v / maxV) * 0.62;
+                const bg = v === 0 ? ADM.surface2 : `rgba(255, 117, 14, ${alpha.toFixed(2)})`;
                 return (
                   <td
                     key={evt}
-                    title={`${cat} / ${evt}: ${v}`}
-                    style={{ background: bg, color: tc }}
+                    title={`${cat} / ${evt} : ${v}`}
+                    style={{ background: bg, color: v === 0 ? ADM.subtle : ADM.ink }}
                   >
                     {v > 0 ? nf(v) : "·"}
                   </td>
@@ -1934,7 +1457,7 @@ function EventLog({ rangeIdx, filterEvent, filterDevice, search, onSessionClick 
   return (
     <div>
       <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 12 }}>
-        <SectionHead title="Journal des événements" sub={`${nf(total)} entrées`} icon={Activity} />
+        <SectionHead title="Journal des événements" sub={`${nf(total)} entrées`} />
         {loading && (
           <span className="an-header-loading">
             <Loader2 size={13} /> chargement…
@@ -1970,12 +1493,11 @@ function EventLog({ rangeIdx, filterEvent, filterDevice, search, onSessionClick 
                   </td>
                 </tr>
               ) : rows.map((row, i) => {
-                const b = BADGE[row.event] ?? { bg: "#f1f5f9", text: "#64748b" };
+                const b = BADGE[row.event] ?? NEUTRAL_BADGE;
                 return (
                   <tr
                     key={row.$id ?? i}
-                    className={`an-row ${i % 2 === 1 ? "an-row-even" : ""}`}
-                    style={{ animationDelay: `${Math.min(i * 0.02, 0.3)}s` }}
+                    className="an-row"
                   >
                     <td className="an-cell-muted">{fmtDateTime(row.createdAt)}</td>
                     <td>
@@ -1997,8 +1519,7 @@ function EventLog({ rangeIdx, filterEvent, filterDevice, search, onSessionClick 
                     </td>
                     <td>
                       {row.sessionId ? (
-                        <button className="an-session-btn" onClick={() => onSessionClick(row.sessionId)}>
-                          <ArrowRight size={10} />
+                        <button className="an-session-btn mono" onClick={() => onSessionClick(row.sessionId)}>
                           {row.sessionId.slice(0, 8)}…
                         </button>
                       ) : "—"}
@@ -2045,11 +1566,7 @@ function SessionList({ rangeIdx, onSessionClick }) {
   useEffect(() => {
     setLoading(true);
     const since = rangeStart(RANGES[rangeIdx].days);
-    db.list(Collections.EVENTS, [
-      Query.greaterThanEqual("createdAt", since),
-      Query.orderDesc("createdAt"),
-      Query.limit(5000),
-    ]).then((res) => {
+    loadPeriodEvents(since).then((res) => {
       const docs = res.documents ?? res;
       const map = {};
       docs.forEach((e) => {
@@ -2122,14 +1639,14 @@ function SessionList({ rangeIdx, onSessionClick }) {
 
       <div className="an-session-stats">
         {[
-          { label: "Sessions", value: nf(filtered.length), color: "#ff750e" },
-          { label: "Connectés", value: nf(new Set(sessions.filter(s => s.userId).map(s => s.userId)).size), color: "#2563eb" },
-          { label: "Moy. events/session", value: filtered.length ? nf(filtered.reduce((a, s) => a + s.events.length, 0) / filtered.length) : "—", color: "#16a34a" },
-          { label: "Moy. durée", value: filtered.length ? fmtDuration(filtered.reduce((a, s) => a + durationMs(s.events), 0) / filtered.length) : "—", color: "#d97706" },
-        ].map((s, i) => (
-          <div key={s.label} className="an-session-stat" style={{ animationDelay: `${i * 0.05}s` }}>
-            <div className="an-session-stat-value" style={{ color: s.color }}>{s.value}</div>
+          { label: "Sessions", value: nf(filtered.length) },
+          { label: "Connectés", value: nf(new Set(sessions.filter(s => s.userId).map(s => s.userId)).size) },
+          { label: "Moy. événements / session", value: filtered.length ? nf(filtered.reduce((a, s) => a + s.events.length, 0) / filtered.length) : "—" },
+          { label: "Durée moyenne", value: filtered.length ? fmtDuration(filtered.reduce((a, s) => a + durationMs(s.events), 0) / filtered.length) : "—" },
+        ].map((s) => (
+          <div key={s.label} className="an-session-stat">
             <div className="an-session-stat-label">{s.label}</div>
+            <div className="an-session-stat-value">{s.value}</div>
           </div>
         ))}
       </div>
@@ -2145,7 +1662,7 @@ function SessionList({ rangeIdx, onSessionClick }) {
               <table className="an-table">
                 <thead>
                   <tr>
-                    {["Session", "Début", "Durée", "Events", "Pages", "Appareil", "Utilisateur", ""].map((h) => (
+                    {["Session", "Début", "Durée", "Événements", "Pages", "Appareil", "Utilisateur", ""].map((h) => (
                       <th key={h}>{h}</th>
                     ))}
                   </tr>
@@ -2155,7 +1672,7 @@ function SessionList({ rangeIdx, onSessionClick }) {
                     <tr>
                       <td colSpan={8} className="an-table-empty">Aucune session trouvée</td>
                     </tr>
-                  ) : paginated.map((s, i) => {
+                  ) : paginated.map((s) => {
                     const dur = durationMs(s.events);
                     const pages = [...new Set(s.events.map((e) => e.page).filter(Boolean))];
                     const hasPayment = s.events.some((e) => e.event === "payment");
@@ -2163,10 +1680,9 @@ function SessionList({ rangeIdx, onSessionClick }) {
                     return (
                       <tr
                         key={s.sessionId}
-                        className={`an-row ${i % 2 === 1 ? "an-row-even" : ""}`}
-                        style={{ animationDelay: `${Math.min(i * 0.03, 0.3)}s` }}
+                        className="an-row"
                       >
-                        <td style={{ fontFamily: "'JetBrains Mono', monospace", fontSize: 11, color: "#ea6a08", fontWeight: 600 }}>
+                        <td className="an-cell-mono" style={{ color: ADM.ink, fontWeight: 500 }}>
                           {s.sessionId.slice(0, 12)}…
                         </td>
                         <td className="an-cell-muted" style={{ whiteSpace: "nowrap" }}>
@@ -2182,7 +1698,7 @@ function SessionList({ rangeIdx, onSessionClick }) {
                           <span title={pages.join(", ")} style={{ display: "flex", gap: 4, alignItems: "center" }}>
                             {pages.length} page{pages.length !== 1 ? "s" : ""}
                             {pages.length > 0 && (
-                              <span style={{ fontSize: 10, color: "#94a3b8", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>
+                              <span style={{ fontSize: 12, color: ADM.subtle, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", maxWidth: 120 }}>
                                 · {pages[0]}
                               </span>
                             )}
@@ -2194,23 +1710,23 @@ function SessionList({ rangeIdx, onSessionClick }) {
                             {s.device ?? "—"}
                           </span>
                         </td>
-                        <td style={{ fontSize: 11 }}>
+                        <td style={{ fontSize: 12 }}>
                           {s.userId ? (
-                            <span style={{ color: "#1d4ed8", fontFamily: "'JetBrains Mono', monospace", fontWeight: 500 }}>
+                            <span className="an-cell-mono" style={{ color: ADM.ink }}>
                               {s.userId.slice(0, 8)}…
                             </span>
-                          ) : <span style={{ opacity: 0.5 }}>anonyme</span>}
+                          ) : <span style={{ color: ADM.muted }}>anonyme</span>}
                         </td>
                         <td>
                           <div style={{ display: "flex", gap: 5, alignItems: "center" }}>
                             {hasPayment && (
-                              <span title="Paiement complété" className="an-session-badge payment" style={{ padding: "2px 7px", fontSize: 10 }}>
-                                💳
+                              <span title="Demande envoyée" aria-label="Demande envoyée" className="an-flag">
+                                <CreditCard size={12} />
                               </span>
                             )}
                             {hasReserve && (
-                              <span title="Réservation" className="an-session-badge reserve" style={{ padding: "2px 7px", fontSize: 10 }}>
-                                📅
+                              <span title="Réservation ouverte" aria-label="Réservation ouverte" className="an-flag">
+                                <Calendar size={12} />
                               </span>
                             )}
                             <button className="an-session-btn" onClick={() => onSessionClick(s.sessionId)}>
@@ -2298,9 +1814,9 @@ function SessionDetail({ sessionId, onBack }) {
   }), [events]);
 
   const TABS = [
-    { key: "timeline", label: "Timeline", icon: Activity },
-    { key: "path", label: "Parcours", icon: Route },
-    { key: "replay", label: "Replay", icon: Play },
+    { key: "timeline", label: "Chronologie" },
+    { key: "path", label: "Parcours" },
+    { key: "replay", label: "Replay" },
   ];
 
   if (loading) {
@@ -2311,11 +1827,9 @@ function SessionDetail({ sessionId, onBack }) {
     );
   }
 
-  const DeviceIcon = () => {
-    if (kpi.device === "mobile") return <Smartphone size={14} />;
-    if (kpi.device === "tablet") return <Tablet size={14} />;
-    return <Monitor size={14} />;
-  };
+  const deviceIcon = kpi.device === "mobile" ? <Smartphone size={14} />
+    : kpi.device === "tablet" ? <Tablet size={14} />
+    : <Monitor size={14} />;
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
@@ -2325,7 +1839,7 @@ function SessionDetail({ sessionId, onBack }) {
           Retour
         </button>
         <div>
-          <div style={{ fontSize: 14, fontWeight: 600, color: "#1e293b" }}>
+          <div className="an-session-name">
             Session <span className="an-session-id">{sessionId.slice(0, 16)}…</span>
           </div>
           <div className="an-session-time">
@@ -2349,53 +1863,42 @@ function SessionDetail({ sessionId, onBack }) {
 
       <div className="an-session-stats">
         {[
-          { label: "Durée", value: fmtDuration(kpi.duration), icon: Clock, color: "#ff750e", bg: "#fff4eb" },
-          { label: "Événements", value: nf(kpi.total), icon: ClipboardList, color: "#2563eb", bg: "#eff6ff" },
-          { label: "Pages", value: nf(kpi.pages), icon: Eye, color: "#16a34a", bg: "#f0fdf4" },
-          { label: "Clics", value: nf(kpi.clicks), icon: MousePointer, color: "#7c3aed", bg: "#f5f3ff" },
-          { label: "Recherches", value: nf(kpi.searches), icon: Search, color: "#d97706", bg: "#fffbeb" },
-          { label: "Appareil", value: kpi.device, icon: DeviceIcon, color: "#64748b", bg: "#f1f5f9" },
-        ].map((k, i) => {
-          const Icon = k.icon;
-          return (
-            <div key={k.label} className="an-session-stat" style={{ animationDelay: `${i * 0.05}s` }}>
-              <div style={{
-                width: 32, height: 32, borderRadius: 8, background: k.bg,
-                display: "flex", alignItems: "center", justifyContent: "center",
-                color: k.color, marginBottom: 8,
-              }}>
-                <Icon size={15} />
-              </div>
-              <div className="an-session-stat-value" style={{ color: k.color }}>{k.value}</div>
-              <div className="an-session-stat-label">{k.label}</div>
-            </div>
-          );
-        })}
+          { label: "Durée", value: fmtDuration(kpi.duration) },
+          { label: "Événements", value: nf(kpi.total) },
+          { label: "Pages", value: nf(kpi.pages) },
+          { label: "Clics", value: nf(kpi.clicks) },
+          { label: "Recherches", value: nf(kpi.searches) },
+          { label: "Appareil", value: <span style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>{deviceIcon}{kpi.device}</span> },
+        ].map((k) => (
+          <div key={k.label} className="an-session-stat">
+            <div className="an-session-stat-label">{k.label}</div>
+            <div className="an-session-stat-value">{k.value}</div>
+          </div>
+        ))}
       </div>
 
-      <div className="an-tabs">
-        {TABS.map((tab) => {
-          const Icon = tab.icon;
-          return (
-            <button
-              key={tab.key}
-              className={`an-tab ${activeTab === tab.key ? "active" : ""}`}
-              onClick={() => setActiveTab(tab.key)}
-            >
-              <Icon size={14} />
-              {tab.label}
-            </button>
-          );
-        })}
+      <div className="an-tabs" role="tablist" aria-label="Vues de la session">
+        {TABS.map((tab) => (
+          <button
+            key={tab.key}
+            type="button"
+            role="tab"
+            aria-selected={activeTab === tab.key}
+            className={`an-tab ${activeTab === tab.key ? "active" : ""}`}
+            onClick={() => setActiveTab(tab.key)}
+          >
+            {tab.label}
+          </button>
+        ))}
       </div>
 
       {/* TIMELINE TAB */}
       {activeTab === "timeline" && (
-        <div className="an-card" style={{ animation: "anFadeIn 0.3s ease" }}>
-          <SectionHead title="Timeline des événements" sub={`${sorted.length} événements dans l'ordre chronologique`} icon={Activity} />
+        <div className="an-card">
+          <SectionHead title="Chronologie des événements" sub={`${sorted.length} événements dans l'ordre chronologique`} />
           <div className="an-timeline">
             {sorted.map((e, i) => {
-              const b = BADGE[e.event] ?? { bg: "#f1f5f9", text: "#64748b" };
+              const b = BADGE[e.event] ?? NEUTRAL_BADGE;
               const Icon = EVENT_ICON[e.event] ?? Activity;
               const isLast = i === sorted.length - 1;
               const next = sorted[i + 1];
@@ -2405,7 +1908,6 @@ function SessionDetail({ sessionId, onBack }) {
                 <div
                   key={e.$id ?? i}
                   className="an-timeline-item"
-                  style={{ animationDelay: `${Math.min(i * 0.03, 0.5)}s` }}
                 >
                   <div className="an-timeline-rail">
                     <div
@@ -2452,8 +1954,8 @@ function SessionDetail({ sessionId, onBack }) {
 
       {/* PATH TAB */}
       {activeTab === "path" && (
-        <div className="an-card" style={{ animation: "anFadeIn 0.3s ease" }}>
-          <SectionHead title="Parcours de navigation" sub="Pages visitées dans l'ordre, avec durée et actions" icon={Route} />
+        <div className="an-card">
+          <SectionHead title="Parcours de navigation" sub="Pages visitées dans l'ordre, avec durée et actions" />
           {pagePath.length === 0 ? (
             <div className="an-rank-empty">Aucune page_view enregistrée dans cette session.</div>
           ) : (
@@ -2464,7 +1966,6 @@ function SessionDetail({ sessionId, onBack }) {
                   <div
                     key={i}
                     className="an-path-step"
-                    style={{ animationDelay: `${i * 0.05}s` }}
                   >
                     <div className="an-path-spine">
                       <div className="an-path-num">{i + 1}</div>
@@ -2475,14 +1976,14 @@ function SessionDetail({ sessionId, onBack }) {
                       <div className="an-path-card">
                         <div className="an-path-card-header">
                           <div className="an-path-page">
-                            <FileText size={14} style={{ color: "#ff750e" }} />
+                            <FileText size={14} style={{ color: ADM.muted }} />
                             {step.page}
                           </div>
                           <div className="an-path-meta">
-                            <span><Clock size={11} style={{ marginRight: 3 }} />{fmtTime(step.at)}</span>
+                            <span><Clock size={12} />{fmtTime(step.at)}</span>
                             {step.dur !== null && (
                               <span className={step.dur > 60000 ? "an-path-meta-long" : ""}>
-                                <Hourglass size={11} style={{ marginRight: 3 }} />
+                                <Hourglass size={12} />
                                 {fmtDuration(step.dur)}
                               </span>
                             )}
@@ -2493,14 +1994,14 @@ function SessionDetail({ sessionId, onBack }) {
                       {step.actions.length > 0 && (
                         <div className="an-path-actions">
                           {step.actions.map((a, j) => {
-                            const b = BADGE[a.event] ?? { bg: "#f1f5f9", text: "#64748b" };
+                            const b = BADGE[a.event] ?? NEUTRAL_BADGE;
                             const Icon = EVENT_ICON[a.event] ?? Activity;
                             return (
                               <div key={j} className="an-path-action">
                                 <div className="an-path-action-icon" style={{ background: b.bg }}>
                                   <Icon size={10} style={{ color: b.text }} />
                                 </div>
-                                <span className="an-badge" style={{ background: b.bg, color: b.text, fontSize: 10, padding: "1px 7px" }}>
+                                <span className="an-badge" style={{ background: b.bg, color: b.text }}>
                                   {a.event}
                                 </span>
                                 {a.label && <span className="an-path-action-label">{a.label}</span>}
@@ -2513,7 +2014,7 @@ function SessionDetail({ sessionId, onBack }) {
 
                       {!isLast && (
                         <div className="an-path-arrow">
-                          <ArrowDown size={12} style={{ color: "#94a3b8" }} />
+                          <ArrowDown size={12} />
                         </div>
                       )}
                     </div>
@@ -2527,13 +2028,13 @@ function SessionDetail({ sessionId, onBack }) {
 
       {/* REPLAY TAB */}
       {activeTab === "replay" && (
-        <div className="an-card" style={{ padding: 0, overflow: "hidden", animation: "anFadeIn 0.3s ease" }}>
-          <div style={{ padding: "16px 20px 12px", borderBottom: "1px solid #e2e8f0" }}>
-            <SectionHead title="Replay textuel" sub={`Chaque action horodatée · ${sorted.length} événements`} icon={Play} />
+        <div className="an-card" style={{ padding: 0, overflow: "hidden" }}>
+          <div style={{ padding: "16px 18px 2px", borderBottom: `1px solid ${ADM.line}` }}>
+            <SectionHead title="Replay textuel" sub={`Chaque action horodatée · ${sorted.length} événements`} />
           </div>
           <div className="an-replay">
             {sorted.map((e, i) => {
-              const b = BADGE[e.event] ?? { bg: "#f1f5f9", text: "#64748b" };
+              const b = BADGE[e.event] ?? NEUTRAL_BADGE;
               const isFirst = i === 0;
               const dt = isFirst ? 0 : new Date(e.createdAt) - new Date(sorted[0].createdAt);
               const elapsed = `+${fmtDuration(dt)}`;
@@ -2541,12 +2042,11 @@ function SessionDetail({ sessionId, onBack }) {
                 <div
                   key={e.$id ?? i}
                   className="an-replay-row"
-                  style={{ animationDelay: `${Math.min(i * 0.02, 0.4)}s` }}
                 >
                   <span className="an-replay-elapsed">{isFirst ? "00:00" : elapsed}</span>
                   <span className="an-replay-time">{fmtTime(e.createdAt)}</span>
                   <span className="an-replay-badge">
-                    <span className="an-badge" style={{ background: b.bg, color: b.text, fontSize: 10 }}>
+                    <span className="an-badge" style={{ background: b.bg, color: b.text }}>
                       {e.event}
                     </span>
                   </span>
@@ -2581,17 +2081,15 @@ export default function AnalyticsDashboard() {
   const [filterDev, setFilterDev] = useState("all");
   const [activeSession, setActiveSession] = useState(null);
   const [refreshing, setRefreshing] = useState(false);
+  // Incrémenté par « Actualiser » : recharge aussi la vue business et les listes.
+  const [reloadKey, setReloadKey] = useState(0);
 
   const loadStats = useCallback(async () => {
     setLoading(true); setError(null);
     try {
       const since = rangeStart(RANGES[rangeIdx].days);
-      const res = await db.list(Collections.EVENTS, [
-        Query.greaterThanEqual("createdAt", since),
-        Query.orderDesc("createdAt"),
-        Query.limit(5000),
-      ]);
-      setEvents(res.documents ?? res);
+      const res = await loadPeriodEvents(since);
+      setEvents(res.documents);
     } catch {
       setError("Impossible de charger les données analytics.");
     } finally {
@@ -2603,6 +2101,7 @@ export default function AnalyticsDashboard() {
 
   const handleRefresh = async () => {
     setRefreshing(true);
+    setReloadKey((k) => k + 1);
     await loadStats();
     setRefreshing(false);
   };
@@ -2660,81 +2159,70 @@ export default function AnalyticsDashboard() {
 
   const isLoaded = !loading && !error;
 
-  const currentNav = NAV.find((n) => n.key === section);
-  const CurrentIcon = currentNav?.icon || LayoutDashboard;
+  // Sur mobile, la barre d'onglets défile : garder l'onglet actif visible.
+  useEffect(() => {
+    document.querySelector(".an-tabs .an-tab.active")?.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }, [section]);
+
+  // Sous-titre : période (comparaison pour la vue business), volume brut.
+  const range = RANGES[rangeIdx];
+  const periodText = range.days === 0 ? "Aujourd'hui" : `${range.days} derniers jours`;
+  const compareText = section === "business" && !activeSession
+    ? (range.days === 0 ? ", comparé à hier" : `, comparés aux ${range.days} jours précédents`)
+    : "";
+
+  const chartAxis = { fontSize: 11, fill: ADM.muted };
 
   return (
     <div className="an-root">
-
-
-      {/* Main */}
-      <main className="an-main">
-        {/* Sidebar */}
-        <aside className="an-sidebar">
-          <div className="an-sidebar-brand">
-            <div className="an-sidebar-brand-icon">
-              <Sparkles size={18} />
-            </div>
-            <div>
-              <div className="an-sidebar-brand-text">Analytics</div>
-              <div className="an-sidebar-brand-sub">Tableau de bord</div>
-            </div>
+      <div className="an-page">
+        <header className="an-head">
+          <div>
+            <h1 className="an-title">Tableau de bord</h1>
+            <p className="an-sub">
+              {periodText}{compareText}
+              {isLoaded && <> · {nf(events.length)} événements · {nf(kpi.visitors)} sessions</>}
+              {loading && <span className="an-header-loading"> · <Loader2 size={13} /> chargement…</span>}
+            </p>
           </div>
-          <div className="em-categories">
-            {NAV.map((item) => {
-              const Icon = item.icon;
-              return <button
-                key={item.key}
-                className={`em-category-tab ${section === item.key ? "active" : ""}`}
-                onClick={() => { setSection(item.key); if (item.key !== "sessions") setActiveSession(null); }}
-              >
-                <Icon size={16} className="an-nav-icon" />
-                {item.label}
-              </button>
-            })}
-          </div>
-          <div className="an-sidebar-footer">
-            <div className="an-range-pills">
+          <div className="an-head-actions">
+            <div className="an-seg" role="group" aria-label="Période">
               {RANGES.map((r, i) => (
                 <button
                   key={r.key}
-                  className={`an-range-pill ${rangeIdx === i ? "active" : ""}`}
+                  type="button"
+                  aria-pressed={rangeIdx === i}
                   onClick={() => setRangeIdx(i)}
                 >
                   {r.label}
                 </button>
               ))}
-              <button
-                className={`an-refresh-btn ${refreshing ? "loading" : ""}`}
-                onClick={handleRefresh}
-                disabled={refreshing}
-              >
-                <RefreshCw size={13} />
-                Actualiser
-              </button>
             </div>
+            <button
+              type="button"
+              className={`an-btn ${refreshing ? "loading" : ""}`}
+              onClick={handleRefresh}
+              disabled={refreshing}
+            >
+              <RefreshCw size={14} />
+              Actualiser
+            </button>
           </div>
-        </aside>
-        <div className="an-header">
-          <div>
-            <h2 className="an-header-title">
-              <CurrentIcon size={22} className="an-header-icon" />
-              {activeSession
-                ? <><span style={{ color: "#64748b", fontWeight: 500 }}>Sessions · </span>Détail</>
-                : currentNav?.label
-              }
-            </h2>
-            {isLoaded && !activeSession && (
-              <p className="an-header-subtitle">
-                {nf(events.length)} événements · {nf(kpi.visitors)} sessions · {RANGES[rangeIdx].label}
-              </p>
-            )}
-          </div>
-          {loading && (
-            <span className="an-header-loading">
-              <Loader2 size={14} /> Chargement…
-            </span>
-          )}
+        </header>
+
+        <div className="an-tabs" role="tablist" aria-label="Sections d'analyse">
+          {NAV.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              role="tab"
+              aria-selected={section === item.key}
+              className={`an-tab ${section === item.key ? "active" : ""}`}
+              onClick={() => { setSection(item.key); if (item.key !== "sessions") setActiveSession(null); }}
+            >
+              {item.label}
+            </button>
+          ))}
         </div>
 
         {error && (
@@ -2744,39 +2232,36 @@ export default function AnalyticsDashboard() {
           </div>
         )}
 
-        {/* OVERVIEW */}
         {/* BUSINESS — agrégats serveur, indépendants du chargement des événements bruts */}
         {section === "business" && !activeSession && (
-          <BusinessOverview days={RANGES[rangeIdx].days} rangeLabel={RANGES[rangeIdx].label} />
+          <>
+            <TodayTodo reloadKey={reloadKey} />
+            <BusinessOverview days={range.days} reloadKey={reloadKey} />
+          </>
         )}
 
+        {/* ACTIVITÉ DU SITE */}
         {section === "overview" && isLoaded && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="an-stack">
             <div className="an-kpi-grid">
-              <KpiCard icon={Users} label="Sessions" value={nf(kpi.visitors)} color={T.purple} dimColor={T.purpleDim} delay={0} />
-              <KpiCard icon={Zap} label="Connectés" value={nf(kpi.users)} color={T.blue} dimColor={T.blueDim} delay={1} />
-              <KpiCard icon={Eye} label="Pages vues" value={nf(kpi.pageViews)} color={T.teal} dimColor={T.tealDim} delay={2} />
-              <KpiCard icon={Search} label="Recherches" value={nf(kpi.searches)} color={T.amber} dimColor={T.amberDim} delay={3} />
-              <KpiCard icon={MousePointer} label="Clics" value={nf(kpi.clicks)} color={T.coral} dimColor={T.coralDim} delay={4} />
-              <KpiCard icon={Target} label="Ouvertures → demandes" value={kpi.convRate + "%"} color={T.purple} dimColor={T.purpleDim} delay={5} />
+              <KpiCard label="Sessions" value={nf(kpi.visitors)} hint="Visites distinctes" />
+              <KpiCard label="Connectés" value={nf(kpi.users)} hint="Clients identifiés" />
+              <KpiCard label="Pages vues" value={nf(kpi.pageViews)} />
+              <KpiCard label="Recherches" value={nf(kpi.searches)} />
+              <KpiCard label="Clics" value={nf(kpi.clicks)} />
+              <KpiCard label="Ouvertures → demandes" value={kpi.convRate + " %"} hint="Réservations ouvertes puis envoyées" />
             </div>
 
             <div className="an-card">
-              <SectionHead title="Activité" sub="Événements dans le temps" icon={Activity} />
+              <SectionHead title="Activité" sub="Événements dans le temps" />
               <div style={{ height: 220 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={timeData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="grad" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={T.purple} stopOpacity={0.2} />
-                        <stop offset="95%" stopColor={T.purple} stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke={T.grid} />
-                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: T.gray }} tickLine={false} axisLine={false} />
-                    <YAxis tick={{ fontSize: 10, fill: T.gray }} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <CartesianGrid stroke={T.grid} vertical={false} />
+                    <XAxis dataKey="label" tick={chartAxis} tickLine={false} axisLine={false} minTickGap={12} />
+                    <YAxis tick={chartAxis} tickLine={false} axisLine={false} allowDecimals={false} />
                     <Tooltip content={<ChartTip />} />
-                    <Area type="monotone" dataKey="value" name="événements" stroke={T.purple} strokeWidth={2} fill="url(#grad)" dot={false} activeDot={{ r: 5, fill: T.purple }} />
+                    <Area type="monotone" dataKey="value" name="événements" stroke={ADM.brand} strokeWidth={2} fill={ADM.brand} fillOpacity={0.08} dot={false} activeDot={{ r: 4, fill: ADM.brand }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -2784,43 +2269,37 @@ export default function AnalyticsDashboard() {
 
             <div className="an-card-grid">
               <div className="an-card">
-                <SectionHead title="Pages populaires" icon={Eye} />
-                <RankList items={topPages} color={T.purple} />
+                <SectionHead title="Pages populaires" />
+                <RankList items={topPages} />
               </div>
               <div className="an-card">
-                <SectionHead title="Boutons cliqués" icon={MousePointer} />
-                <RankList items={topClicks} color={T.coral} />
+                <SectionHead title="Boutons cliqués" />
+                <RankList items={topClicks} />
               </div>
             </div>
           </div>
         )}
 
-        {/* TRAFFIC */}
+        {/* TRAFIC */}
         {section === "traffic" && isLoaded && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="an-stack">
             <div className="an-kpi-grid">
-              <KpiCard icon={Users} label="Sessions" value={nf(kpi.visitors)} color={T.purple} dimColor={T.purpleDim} delay={0} />
-              <KpiCard icon={Eye} label="Pages vues" value={nf(kpi.pageViews)} color={T.teal} dimColor={T.tealDim} delay={1} />
-              <KpiCard icon={Search} label="Recherches" value={nf(kpi.searches)} color={T.amber} dimColor={T.amberDim} delay={2} />
-              <KpiCard icon={Heart} label="Favoris" value={nf(kpi.favorites)} color={T.coral} dimColor={T.coralDim} delay={3} />
+              <KpiCard label="Sessions" value={nf(kpi.visitors)} hint="Visites distinctes" />
+              <KpiCard label="Pages vues" value={nf(kpi.pageViews)} />
+              <KpiCard label="Recherches" value={nf(kpi.searches)} />
+              <KpiCard label="Favoris" value={nf(kpi.favorites)} />
             </div>
 
             <div className="an-card">
-              <SectionHead title="Évolution du trafic" icon={TrendingUp} />
+              <SectionHead title="Évolution du trafic" sub="Événements dans le temps" />
               <div style={{ height: 240 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <AreaChart data={timeData} margin={{ top: 4, right: 4, left: -24, bottom: 0 }}>
-                    <defs>
-                      <linearGradient id="gradTeal" x1="0" y1="0" x2="0" y2="1">
-                        <stop offset="5%" stopColor={T.teal} stopOpacity={0.2} />
-                        <stop offset="95%" stopColor={T.teal} stopOpacity={0} />
-                      </linearGradient>
-                    </defs>
-                    <CartesianGrid strokeDasharray="3 3" stroke={T.grid} />
-                    <XAxis dataKey="label" tick={{ fontSize: 10, fill: T.gray }} tickLine={false} axisLine={false} />
-                    <YAxis tick={{ fontSize: 10, fill: T.gray }} tickLine={false} axisLine={false} allowDecimals={false} />
+                    <CartesianGrid stroke={T.grid} vertical={false} />
+                    <XAxis dataKey="label" tick={chartAxis} tickLine={false} axisLine={false} minTickGap={12} />
+                    <YAxis tick={chartAxis} tickLine={false} axisLine={false} allowDecimals={false} />
                     <Tooltip content={<ChartTip />} />
-                    <Area type="monotone" dataKey="value" name="événements" stroke={T.teal} strokeWidth={2} fill="url(#gradTeal)" dot={false} activeDot={{ r: 5, fill: T.teal }} />
+                    <Area type="monotone" dataKey="value" name="événements" stroke={ADM.brand} strokeWidth={2} fill={ADM.brand} fillOpacity={0.08} dot={false} activeDot={{ r: 4, fill: ADM.brand }} />
                   </AreaChart>
                 </ResponsiveContainer>
               </div>
@@ -2828,25 +2307,25 @@ export default function AnalyticsDashboard() {
 
             <div className="an-card-grid">
               <div className="an-card">
-                <SectionHead title="Appareils" icon={Monitor} />
+                <SectionHead title="Appareils" sub="Événements par appareil" />
                 <div style={{ height: 180 }}>
                   <ResponsiveContainer width="100%" height="100%">
                     <BarChart data={deviceData} layout="vertical" margin={{ top: 0, right: 8, left: 0, bottom: 0 }}>
-                      <XAxis type="number" tick={{ fontSize: 10, fill: T.gray }} tickLine={false} axisLine={false} allowDecimals={false} />
-                      <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: T.gray }} tickLine={false} axisLine={false} width={62} />
-                      <Tooltip content={<ChartTip />} />
-                      <Bar dataKey="value" name="sessions" fill={T.teal} radius={[0, 6, 6, 0]} />
+                      <XAxis type="number" tick={chartAxis} tickLine={false} axisLine={false} allowDecimals={false} />
+                      <YAxis type="category" dataKey="label" tick={{ fontSize: 12, fill: ADM.text2 }} tickLine={false} axisLine={false} width={62} />
+                      <Tooltip content={<ChartTip />} cursor={{ fill: ADM.surface2 }} />
+                      <Bar dataKey="value" name="événements" fill={ADM.text2} radius={[0, 4, 4, 0]} barSize={14} />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
               </div>
               <div className="an-card">
-                <SectionHead title="Recherches fréquentes" icon={Search} />
-                <RankList items={topSearches} color={T.amber} />
+                <SectionHead title="Recherches fréquentes" />
+                <RankList items={topSearches} />
               </div>
               <div className="an-card">
-                <SectionHead title="Pages populaires" icon={Eye} />
-                <RankList items={topPages} color={T.purple} />
+                <SectionHead title="Pages populaires" />
+                <RankList items={topPages} />
               </div>
             </div>
           </div>
@@ -2854,57 +2333,57 @@ export default function AnalyticsDashboard() {
 
         {/* CONVERSION */}
         {section === "conversion" && isLoaded && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="an-stack">
             <div className="an-kpi-grid">
-              <KpiCard icon={Calendar} label="Réservations" value={nf(kpi.reserves)} color={T.purple} dimColor={T.purpleDim} delay={0} />
-              <KpiCard icon={CreditCard} label="Demandes envoyées" value={nf(kpi.payments)} color={T.teal} dimColor={T.tealDim} delay={1} />
-              <KpiCard icon={TrendingUp} label="Ouvertures → demandes" value={kpi.convRate + "%"} color={T.blue} dimColor={T.blueDim} delay={2} />
-              <KpiCard icon={X} label="Abandons" value={nf(kpi.abandons)} color={T.coral} dimColor={T.coralDim} delay={3} />
+              <KpiCard label="Réservations ouvertes" value={nf(kpi.reserves)} />
+              <KpiCard label="Demandes envoyées" value={nf(kpi.payments)} />
+              <KpiCard label="Ouvertures → demandes" value={kpi.convRate + " %"} />
+              <KpiCard label="Abandons" value={nf(kpi.abandons)} />
             </div>
 
             <div className="an-card-grid">
               <div className="an-card">
-                <SectionHead title="Tunnel de conversion" sub="De la visite au paiement" icon={Flame} />
+                <SectionHead title="Tunnel de conversion" sub="De la visite à la demande envoyée" />
                 <Funnel steps={funnelSteps} />
               </div>
               <div className="an-card">
-                <SectionHead title="Heatmap des actions" sub="Volume par catégorie × type" icon={Activity} />
+                <SectionHead title="Carte des actions" sub="Volume par catégorie × type d'événement" />
                 <Heatmap events={events} />
               </div>
             </div>
           </div>
         )}
 
-        {/* CONTENT */}
+        {/* CONTENU */}
         {section === "content" && isLoaded && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
+          <div className="an-stack">
             <div className="an-kpi-grid">
-              <KpiCard icon={Package} label="Packages vus" value={nf(kpi.pkgViews)} color={T.blue} dimColor={T.blueDim} delay={0} />
-              <KpiCard icon={Heart} label="Favoris" value={nf(kpi.favorites)} color={T.coral} dimColor={T.coralDim} delay={1} />
-              <KpiCard icon={Search} label="Recherches" value={nf(kpi.searches)} color={T.amber} dimColor={T.amberDim} delay={2} />
-              <KpiCard icon={MousePointer} label="Clics CTA" value={nf(kpi.clicks)} color={T.purple} dimColor={T.purpleDim} delay={3} />
+              <KpiCard label="Packages vus" value={nf(kpi.pkgViews)} />
+              <KpiCard label="Favoris" value={nf(kpi.favorites)} />
+              <KpiCard label="Recherches" value={nf(kpi.searches)} />
+              <KpiCard label="Clics CTA" value={nf(kpi.clicks)} />
             </div>
 
             <div className="an-card-grid">
               <div className="an-card">
-                <SectionHead title="Packages les plus vus" icon={Package} />
-                <RankList items={topPkgs} color={T.blue} />
+                <SectionHead title="Packages les plus vus" />
+                <RankList items={topPkgs} />
               </div>
               <div className="an-card">
-                <SectionHead title="Recherches les plus fréquentes" icon={Search} />
-                <RankList items={topSearches} color={T.amber} />
+                <SectionHead title="Recherches les plus fréquentes" />
+                <RankList items={topSearches} />
               </div>
               <div className="an-card">
-                <SectionHead title="Boutons les plus cliqués" icon={MousePointer} />
-                <RankList items={topClicks} color={T.coral} />
+                <SectionHead title="Boutons les plus cliqués" />
+                <RankList items={topClicks} />
               </div>
             </div>
           </div>
         )}
 
-        {/* EVENTS LOG */}
+        {/* JOURNAL DES ÉVÉNEMENTS */}
         {section === "events" && (
-          <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
+          <div className="an-stack">
             <div className="an-filters-bar">
               <div className="an-search-wrap">
                 <Search size={15} className="an-search-icon" />
@@ -2913,13 +2392,14 @@ export default function AnalyticsDashboard() {
                   value={search}
                   onChange={(e) => setSearch(e.target.value)}
                   placeholder="Rechercher dans le label…"
+                  aria-label="Rechercher dans le label"
                   className="an-search-input"
                 />
               </div>
-              <select value={filterEvent} onChange={(e) => setFilterEvent(e.target.value)} className="an-select">
+              <select value={filterEvent} onChange={(e) => setFilterEvent(e.target.value)} className="an-select" aria-label="Type d'événement">
                 {eventTypes.map((t) => <option key={t} value={t}>{t === "all" ? "Tous les types" : t}</option>)}
               </select>
-              <select value={filterDev} onChange={(e) => setFilterDev(e.target.value)} className="an-select">
+              <select value={filterDev} onChange={(e) => setFilterDev(e.target.value)} className="an-select" aria-label="Appareil">
                 <option value="all">Tous appareils</option>
                 <option value="desktop">Desktop</option>
                 <option value="mobile">Mobile</option>
@@ -2927,6 +2407,7 @@ export default function AnalyticsDashboard() {
               </select>
               {(search || filterEvent !== "all" || filterDev !== "all") && (
                 <button
+                  type="button"
                   className="an-reset-btn"
                   onClick={() => { setSearch(""); setFilterEvent("all"); setFilterDev("all"); }}
                 >
@@ -2935,6 +2416,7 @@ export default function AnalyticsDashboard() {
               )}
             </div>
             <EventLog
+              key={reloadKey}
               rangeIdx={rangeIdx}
               filterEvent={filterEvent}
               filterDevice={filterDev}
@@ -2948,9 +2430,9 @@ export default function AnalyticsDashboard() {
         {section === "sessions" && (
           activeSession
             ? <SessionDetail sessionId={activeSession} onBack={closeSession} />
-            : <SessionList rangeIdx={rangeIdx} onSessionClick={openSession} />
+            : <SessionList key={reloadKey} rangeIdx={rangeIdx} onSessionClick={openSession} />
         )}
-      </main>
+      </div>
     </div>
   );
 }

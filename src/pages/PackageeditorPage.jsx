@@ -1,4 +1,5 @@
-import { useState, useCallback, useEffect, useRef } from "react";
+import { useState, useCallback, useEffect, useRef, createContext, useContext } from "react";
+import { createPortal } from "react-dom";
 import { AIAgentPanel } from "../components/AIAgent";
 import { usePackages } from "../context/PackagesContext";
 import MarketingPackagePreview from "../marketing/PackagePreview";
@@ -9,46 +10,19 @@ import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
 import { normLabel, roomTypesFor } from "../services/roomTypes";
 import { useHotels } from "../context/HotelsContext";
+import { packagePath } from "../marketing/seo";
 import { toast } from "react-toastify";
 import {
   Save, Check, X, Plus, Upload,
   Eye, Image as ImageIcon,
-  Calendar, Hotel, List, Tag, Settings, Palette
+  Calendar, Hotel, List, Tag, Settings,
+  ChevronLeft, ChevronUp, ChevronDown, ExternalLink, Maximize2, Trash2,
 } from "lucide-react";
 
 import '../styles/PackageeditorPage.css'
 import { FORMULE_MODES, formuleMode, formuleNights } from "../services/formules";
 
-// ─── Palettes ─────────────────────────────────────────────────────
-const PALETTES = [
-  { id: "orange", label: "Orange Solaire", swatch: "#ff750e", theme: { gold: "#ff750e", goldLight: "#fff4eb", dark: "#5E3B14", cream: "#FFF9F2", textDark: "#5A3712", textMuted: "#A06B35", navy: "#D97706", borderGold: "rgba(245,158,66,.22)" } },
-  { id: "apricot", label: "Abricot", swatch: "#FFB36B", theme: { gold: "#FFB36B", goldLight: "#FFE3C2", dark: "#744116", cream: "#FFF8F0", textDark: "#6B3D14", textMuted: "#AE7C52", navy: "#F08C36", borderGold: "rgba(255,179,107,.25)" } },
-  { id: "peach", label: "Pêche", swatch: "#FFBC99", theme: { gold: "#FFBC99", goldLight: "#FFE5D6", dark: "#734229", cream: "#FFF9F6", textDark: "#68361E", textMuted: "#A8755B", navy: "#F28B65", borderGold: "rgba(255,188,153,.24)" } },
-  { id: "sand", label: "Sable", swatch: "#E8C98B", theme: { gold: "#E8C98B", goldLight: "#F9E9C8", dark: "#725C2C", cream: "#FFFDF8", textDark: "#5D491F", textMuted: "#A18A5B", navy: "#D4AF37", borderGold: "rgba(232,201,139,.25)" } },
-  { id: "coral", label: "Corail", swatch: "#FF8E72", theme: { gold: "#FF8E72", goldLight: "#FFD2C5", dark: "#743528", cream: "#FFF7F5", textDark: "#67291D", textMuted: "#A96C5D", navy: "#F9735B", borderGold: "rgba(255,142,114,.25)" } },
-  { id: "champagne", label: "Champagne", swatch: "#EACD9C", theme: { gold: "#EACD9C", goldLight: "#FAF1DD", dark: "#655232", cream: "#FFFDF9", textDark: "#55431F", textMuted: "#9E8B66", navy: "#D9B66A", borderGold: "rgba(234,205,156,.24)" } },
-  { id: "sky", label: "Bleu Ciel", swatch: "#8CCFFF", theme: { gold: "#8CCFFF", goldLight: "#DDF3FF", dark: "#28506C", cream: "#F8FCFF", textDark: "#20435D", textMuted: "#6F93A8", navy: "#4EA5E9", borderGold: "rgba(140,207,255,.24)" } },
-  { id: "mint", label: "Menthe", swatch: "#8FE0C0", theme: { gold: "#8FE0C0", goldLight: "#DDF9EF", dark: "#295A4A", cream: "#F8FFFC", textDark: "#204A3C", textMuted: "#6A9A8A", navy: "#49BE96", borderGold: "rgba(143,224,192,.24)" } },
-  { id: "lavender", label: "Lavande", swatch: "#C5B3FF", theme: { gold: "#C5B3FF", goldLight: "#EEE8FF", dark: "#51407A", cream: "#FCFBFF", textDark: "#463767", textMuted: "#8A7CA7", navy: "#9B84F5", borderGold: "rgba(197,179,255,.24)" } },
-  { id: "custom", label: "Personnalisé", swatch: null, theme: null },
-];
-
-const FONT_FAMILIES_DISPLAY = [
-  { label: "Georgia (défaut)", value: "Georgia, serif" },
-  { label: "Playfair Display", value: "'Playfair Display', Georgia, serif" },
-  { label: "Cormorant Garamond", value: "'Cormorant Garamond', Georgia, serif" },
-  { label: "Merriweather", value: "Merriweather, Georgia, serif" },
-  { label: "Lora", value: "Lora, Georgia, serif" },
-];
-
-const FONT_FAMILIES_BODY = [
-  { label: "Nunito Sans (défaut)", value: "'Nunito Sans', 'Segoe UI', sans-serif" },
-  { label: "DM Sans", value: "'DM Sans', sans-serif" },
-  { label: "Inter", value: "Inter, sans-serif" },
-  { label: "Poppins", value: "Poppins, sans-serif" },
-  { label: "Raleway", value: "Raleway, sans-serif" },
-];
-
+// Thème de la fiche : conservé tel quel à l'enregistrement (plus éditable ici).
 const DEFAULT_CUSTOM_THEME = {
   gold: "#C8A45A", goldLight: "#E8C97A", dark: "#1a1209",
   cream: "#FDF8EE", textDark: "#2a1f0a", textMuted: "#7a6a50",
@@ -64,13 +38,6 @@ const DEFAULT_CUSTOM_THEME = {
 let _uid = 2000;
 const uid = () => ++_uid;
 
-
-function hexToRgb(hex) {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return `rgba(${r},${g},${b},0.27)`;
-}
 
 // ─── Shared UI Components ─────────────────────────────────────────
 function ImageUploadZone({ value, onChange, label, height = 100 }) {
@@ -115,8 +82,8 @@ function ImageUploadZone({ value, onChange, label, height = 100 }) {
       >
         {!value && !uploading && (
           <div className="ed-upload-placeholder">
-            <div className="ed-upload-placeholder-icon">🖼️</div>
-            <div className="ed-upload-placeholder-text">Upload image</div>
+            <ImageIcon size={20} strokeWidth={1.6} className="ed-upload-placeholder-icon" />
+            <div className="ed-upload-placeholder-text">Choisir une image</div>
           </div>
         )}
         {value && !uploading && (
@@ -135,7 +102,7 @@ function ImageUploadZone({ value, onChange, label, height = 100 }) {
       </div>
       {value && !uploading && (
         <button className="ed-upload-remove" onClick={() => onChange(null)}>
-          ✕ Supprimer l'image
+          <X size={13} /> Supprimer l'image
         </button>
       )}
     </div>
@@ -159,7 +126,7 @@ function Field({ label, value, onChange, type = "text", placeholder }) {
 
 function AddBtn({ label, onClick, icon }) {
   return (
-    <button onClick={onClick} className="ed-add-btn">
+    <button type="button" onClick={onClick} className="ed-add-btn">
       {icon || <Plus size={14} />} {label}
     </button>
   );
@@ -167,32 +134,29 @@ function AddBtn({ label, onClick, icon }) {
 
 function RemoveBtn({ onClick }) {
   return (
-    <button onClick={onClick} className="ed-remove-btn" aria-label="Supprimer">
-      <X size={14} />
+    <button type="button" onClick={onClick} className="ed-remove-btn" aria-label="Supprimer" title="Supprimer">
+      <Trash2 size={14} strokeWidth={1.8} />
     </button>
   );
 }
 
-function Accordion({ title, icon, children, defaultOpen = false }) {
-  const [open, setOpen] = useState(defaultOpen);
+// Rubrique de l'éditeur : chaque éditeur garde son <Accordion title=…>, mais
+// seule la rubrique choisie dans la colonne de gauche est affichée (les autres
+// restent montées pour conserver leur état local : élément ouvert, upload…).
+const RubriqueContext = createContext(null);
+
+function Accordion({ title, children }) {
+  const active = useContext(RubriqueContext);
+  if (active !== null && active !== title) return null;
   return (
-    <div className={`ed-accordion ${open ? "open" : ""}`}>
-      <button className="ed-accordion-header" onClick={() => setOpen(o => !o)}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8 }}>
-          {icon} {title}
-        </span>
-        <span className="ed-accordion-chevron">▶</span>
-      </button>
-      {open && <div className="ed-accordion-body">{children}</div>}
-    </div>
+    <section className="ed-rubrique" aria-label={title}>
+      <h2 className="ed-rubrique-title">{title}</h2>
+      {children}
+    </section>
   );
 }
 
-// ─── Palette Sidebar ──────────────────────────────────────────────
-const PALETTE_SIDEBAR_MIN = 64;
-const PALETTE_SIDEBAR_MAX = 240;
-const PALETTE_SIDEBAR_WIDTH_KEY = "ed-palette-sidebar-width";
-
+// ─── Resize handle ────────────────────────────────────────────────
 /**
  * Vertical drag handle that resizes an element's width.
  * `dir` flips which way the width grows: 1 for a handle on the right edge
@@ -228,187 +192,6 @@ function ResizeHandle({ width, setWidth, min, max, className, dir = 1, label }) 
       aria-orientation="vertical"
       aria-label={label}
     />
-  );
-}
-
-function PaletteSidebar({ pkg, update, onClose }) {
-  const [customOpen, setCustomOpen] = useState(false);
-  // Fixed width, not user-resizable (the resize handle lives on the editor
-  // form panel instead) — still read from storage so an old resized value
-  // from before that change keeps rendering the same width.
-  const [width] = useState(() => {
-    const stored = Number(localStorage.getItem(PALETTE_SIDEBAR_WIDTH_KEY));
-    return stored >= PALETTE_SIDEBAR_MIN && stored <= PALETTE_SIDEBAR_MAX
-      ? stored
-      : PALETTE_SIDEBAR_MIN;
-  });
-  const currentId = pkg.paletteId || "orange";
-
-  const handlePaletteSelect = (p) => {
-    update("paletteId", p.id);
-    if (p.id === "custom") {
-      setCustomOpen(true);
-    } else {
-      setCustomOpen(false);
-    }
-  };
-
-  const updateCustom = (key, val) => {
-    const updated = { ...(pkg.customTheme || DEFAULT_CUSTOM_THEME), [key]: val };
-    if (key === "gold") {
-      updated.borderGold = hexToRgb(val);
-    }
-    update("customTheme", updated);
-  };
-
-  const ct = { ...DEFAULT_CUSTOM_THEME, ...(pkg.customTheme || {}) };
-
-  return (
-    <div className="ed-palette-sidebar" style={{ "--ed-palette-width": `${width}px` }}>
-      <div className="ed-palette-close" onClick={onClose} title="Masquer les couleurs">
-        <X size={24} color="white" />
-      </div>
-
-      <div className="ed-palette-list">
-        {PALETTES.filter(p => p.id !== "custom").map(p => (
-          <button
-            key={p.id}
-            title={p.label}
-            onClick={() => handlePaletteSelect(p)}
-            className={`ed-palette-swatch ${currentId === p.id ? "active" : ""}`}
-            style={{ background: p.swatch, color: p.swatch }}
-          />
-        ))}
-
-        <button
-          title={currentId === "custom" ? (customOpen ? "Fermer" : "Ouvrir") : "Personnalisé"}
-          onClick={() => {
-            if (currentId === "custom") {
-              setCustomOpen(o => !o);
-            } else {
-              handlePaletteSelect(PALETTES.find(p => p.id === "custom"));
-            }
-          }}
-          className={`ed-palette-swatch ${currentId === "custom" ? "active ed-palette-swatch-custom" : "ed-palette-swatch-custom"}`}
-          style={currentId === "custom" ? { background: ct.gold, color: ct.dark } : {}}
-        >
-          {currentId === "custom" && (
-            <span style={{ fontSize: 10, fontWeight: 700 }}>
-              {customOpen ? "✕" : "✎"}
-            </span>
-          )}
-        </button>
-      </div>
-
-      {currentId === "custom" && customOpen && (
-        <div className="ed-palette-flyout">
-          <div className="ed-palette-flyout-header">
-            <div className="ed-palette-flyout-title">Couleurs personnalisées</div>
-            <button className="ed-palette-flyout-close" onClick={() => setCustomOpen(false)}>
-              <X size={14} />
-            </button>
-          </div>
-
-          {[
-            { key: "gold", label: "Couleur principale (or)" },
-            { key: "goldLight", label: "Couleur claire" },
-            { key: "dark", label: "Fond sombre" },
-            { key: "cream", label: "Fond clair (crème)" },
-            { key: "textDark", label: "Texte principal" },
-            { key: "textMuted", label: "Texte secondaire" },
-            { key: "navy", label: "Accent foncé" },
-          ].map(({ key, label }) => (
-            <div key={key} className="ed-color-row">
-              <input
-                type="color"
-                value={ct[key] || "#000000"}
-                onChange={e => updateCustom(key, e.target.value)}
-                className="ed-color-input"
-              />
-              <span className="ed-color-label">{label}</span>
-            </div>
-          ))}
-
-          <div className="ed-typography-section">
-            <div className="ed-typography-title">Typographie</div>
-
-            <div className="ed-field">
-              <label className="ed-field-label">Police titres</label>
-              <select
-                value={ct.fontDisplay || DEFAULT_CUSTOM_THEME.fontDisplay}
-                onChange={e => updateCustom("fontDisplay", e.target.value)}
-                className="ed-select"
-              >
-                {FONT_FAMILIES_DISPLAY.map(f => (
-                  <option key={f.value} value={f.value}>{f.label}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="ed-field">
-              <label className="ed-field-label">Police corps</label>
-              <select
-                value={ct.fontBody || DEFAULT_CUSTOM_THEME.fontBody}
-                onChange={e => updateCustom("fontBody", e.target.value)}
-                className="ed-select"
-              >
-                {FONT_FAMILIES_BODY.map(f => (
-                  <option key={f.value} value={f.value}>{f.label}</option>
-                ))}
-              </select>
-            </div>
-
-            <div className="ed-font-sizes">
-              {[
-                { key: "fontSizeBase", label: "Corps" },
-                { key: "fontSizeTitle", label: "Titre" },
-                { key: "fontSizeHero", label: "Hero" },
-              ].map(({ key, label }) => (
-                <div key={key} className="ed-font-size-item">
-                  <label className="ed-font-size-label">{label}</label>
-                  <div className="ed-font-size-input-wrap">
-                    <input
-                      type="number"
-                      min={8}
-                      max={80}
-                      value={ct[key] || DEFAULT_CUSTOM_THEME[key]}
-                      onChange={e => updateCustom(key, Number(e.target.value))}
-                      className="ed-font-size-input"
-                    />
-                    <span className="ed-font-size-unit">px</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="ed-preview-card">
-            <div className="ed-preview-label">Aperçu rapide</div>
-            <div
-              className="ed-preview-box"
-              style={{
-                fontFamily: ct.fontBody || DEFAULT_CUSTOM_THEME.fontBody,
-                fontSize: ct.fontSizeBase || DEFAULT_CUSTOM_THEME.fontSizeBase,
-              }}
-            >
-              <div style={{ background: ct.navy, padding: "8px 12px", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                <span style={{ fontSize: (ct.fontSizeTitle || 12) + 1, color: ct.goldLight, fontWeight: 700, letterSpacing: 1, fontFamily: ct.fontDisplay || DEFAULT_CUSTOM_THEME.fontDisplay }}>DEST</span>
-                <span style={{ fontSize: 9, color: "rgba(255,255,255,0.5)" }}>Agence</span>
-              </div>
-              <div style={{ background: ct.cream, padding: "10px 12px" }}>
-                <div style={{ fontSize: ct.fontSizeTitle || 12, color: ct.textDark, marginBottom: 4, fontFamily: ct.fontDisplay || DEFAULT_CUSTOM_THEME.fontDisplay }}>Titre du package</div>
-                <div style={{ fontSize: (ct.fontSizeBase || 14) - 2, color: ct.textMuted }}>Description courte</div>
-                <div style={{ display: "inline-block", marginTop: 8, background: ct.gold, borderRadius: 4, padding: "4px 10px", fontSize: 9, color: ct.dark, fontWeight: 700 }}>
-                  Réserver
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      )}
-
-      
-    </div>
   );
 }
 
@@ -599,15 +382,15 @@ function SectionsEditor({ pkg, update }) {
               className="ed-section-move-btn"
               onClick={e => { e.stopPropagation(); moveSection(section.id, -1); }}
               disabled={idx === 0}
-            >
-              ▲
+             aria-label="Monter">
+              <ChevronUp size={14} />
             </button>
             <button
               className="ed-section-move-btn"
               onClick={e => { e.stopPropagation(); moveSection(section.id, 1); }}
               disabled={idx === sections.length - 1}
-            >
-              ▼
+             aria-label="Descendre">
+              <ChevronDown size={14} />
             </button>
             <RemoveBtn onClick={e => { e.stopPropagation(); removeSection(section.id); }} />
           </div>
@@ -683,8 +466,8 @@ function SupplimentsCard({ pkg, update }) {
             <span className="ed-section-icon">{s.icon}</span>
             <span className="ed-section-title">{s.label}</span>
             <span className="ed-section-count">{s.pricePerPax} DH/pax</span>
-            <button className="ed-section-move-btn" onClick={e => { e.stopPropagation(); moveSup(s.id, -1); }}>▲</button>
-            <button className="ed-section-move-btn" onClick={e => { e.stopPropagation(); moveSup(s.id, 1); }}>▼</button>
+            <button className="ed-section-move-btn" onClick={e => { e.stopPropagation(); moveSup(s.id, -1); }} aria-label="Monter"><ChevronUp size={14} /></button>
+            <button className="ed-section-move-btn" onClick={e => { e.stopPropagation(); moveSup(s.id, 1); }} aria-label="Descendre"><ChevronDown size={14} /></button>
             <RemoveBtn onClick={e => { e.stopPropagation(); removeSup(s.id); }} />
           </div>
           {openId === s.id && (
@@ -809,7 +592,7 @@ function DayItem({ day, isOpen, onToggle, onUpdate, onRemove, onUpdateActivity, 
                 className={`ed-day-image-box ${uploading ? "uploading" : ""}`}
                 style={{ backgroundImage: currentImage ? `url(${currentImage})` : "none" }}
               >
-                {!currentImage && !uploading && <span style={{ fontSize: 22 }}>🌅</span>}
+                {!currentImage && !uploading && <ImageIcon size={20} strokeWidth={1.6} />}
                 {uploading && (
                   <div className="ed-day-image-progress">
                     <div>{progress}%</div>
@@ -825,7 +608,7 @@ function DayItem({ day, isOpen, onToggle, onUpdate, onRemove, onUpdateActivity, 
                 </button>
                 {currentImage && !uploading && (
                   <button onClick={() => onUpdate("image", null)} className="ed-day-image-remove">
-                    ✕ Supprimer
+                    Supprimer
                   </button>
                 )}
               </div>
@@ -1076,14 +859,21 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
           </div>
 
           <div className="ed-section-items-label">Hôtels (ville / nuits)</div>
+          <div className="ed-hotel-table">
+          {hotels.length > 0 && (
+            <div className="ed-hotel-row is-head" style={{ "--ed-cols": headers.slice(priceColStart).length }} aria-hidden="true">
+              <span>Hôtel</span><span>Ville</span><span>Nuits</span><span>★</span>
+              {headers.slice(priceColStart).map((h, i) => <span key={i} className="is-num">{h}</span>)}
+              <span /><span /><span />
+            </div>
+          )}
           {hotels.map((hotel, idx) => (
             <div key={hotel.id}>
-              <div className="ed-hotel-row" style={{ flexWrap: "wrap" }}>
+              <div className="ed-hotel-row" style={{ "--ed-cols": hotel.cols.length }}>
                 <HotelPicker
                   value={hotel.name}
                   linked={!!hotel.hotelId}
                   onSelect={(picked) => applyHotelPick(hotel.id, picked)}
-                  theme="dark"
                   inputClassName="ed-hotel-name-input"
                   style={{ flex: 2, minWidth: 100 }}
                 />
@@ -1120,8 +910,8 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
                     className="ed-hotel-col-input"
                   />
                 ))}
-                <button className="ed-section-move-btn" onClick={() => moveHotel(hotel.id, -1)} disabled={idx === 0}>▲</button>
-                <button className="ed-section-move-btn" onClick={() => moveHotel(hotel.id, 1)} disabled={idx === hotels.length - 1}>▼</button>
+                <button className="ed-section-move-btn" onClick={() => moveHotel(hotel.id, -1)} disabled={idx === 0} aria-label="Monter"><ChevronUp size={14} /></button>
+                <button className="ed-section-move-btn" onClick={() => moveHotel(hotel.id, 1)} disabled={idx === hotels.length - 1} aria-label="Descendre"><ChevronDown size={14} /></button>
                 <RemoveBtn onClick={() => removeHotel(hotel.id)} />
               </div>
 
@@ -1140,6 +930,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
               )}
             </div>
           ))}
+          </div>
           <AddBtn label="Ajouter un hôtel" onClick={addHotel} />
 
           <Field label="Note bas de tableau" value={category.note || ""} onChange={v => onUpdate("note", v)} />
@@ -1198,12 +989,13 @@ function HotelsEditor({ pkg, packageId, update }) {
         Créez une formule par catégorie d'hôtel (4★, 5★...). Chaque formule a son propre prix, ses hôtels (avec ville et nombre de nuits) et ses colonnes de tarifs.
       </div>
       {categories.map((cat, idx) => (
-        <div key={cat.id} style={{ position: "relative" }}>
-          {idx > 0 && (
-            <button className="ed-section-move-btn" style={{ position: "absolute", top: -8, right: 30, zIndex: 1 }} onClick={() => moveCategory(cat.id, -1)}>▲</button>
-          )}
-          {idx < categories.length - 1 && (
-            <button className="ed-section-move-btn" style={{ position: "absolute", top: -8, right: 8, zIndex: 1 }} onClick={() => moveCategory(cat.id, 1)}>▼</button>
+        <div key={cat.id} className="ed-formule">
+          {categories.length > 1 && (
+            <div className="ed-formule-tools">
+              <span>Formule {idx + 1} sur {categories.length}</span>
+              <button type="button" className="ed-section-move-btn" disabled={idx === 0} onClick={() => moveCategory(cat.id, -1)} aria-label="Monter la formule"><ChevronUp size={14} /></button>
+              <button type="button" className="ed-section-move-btn" disabled={idx === categories.length - 1} onClick={() => moveCategory(cat.id, 1)} aria-label="Descendre la formule"><ChevronDown size={14} /></button>
+            </div>
           )}
           <HotelCategoryItem
             category={cat}
@@ -1380,57 +1172,74 @@ function DatesEditor({ pkg, update }) {
         Par date : supplément (ou réduction, négatif) par voyageur, nombre de
         places vendables (vide = illimité), départ garanti, fermeture des ventes.
       </div>
-      {dates.map(d => {
-        const from = parseDDMM(d.from);
-        const to = parseDDMM(d.to);
-        const incomplete = !from || !to;
-        const reversed = from && to &&
-          (to.month < from.month || (to.month === from.month && to.day < from.day));
+      <div className="ed-dates">
+        {dates.length > 0 && (
+          <div className="ed-dates-head" aria-hidden="true">
+            <span>Période</span>
+            <span>Supplément / pers. (DH)</span>
+            <span>Places</span>
+            <span>Départ garanti</span>
+            <span>Ventes fermées</span>
+            <span />
+          </div>
+        )}
+        {dates.map(d => {
+          const from = parseDDMM(d.from);
+          const to = parseDDMM(d.to);
+          const incomplete = !from || !to;
+          const reversed = from && to &&
+            (to.month < from.month || (to.month === from.month && to.day < from.day));
 
-        return (
-          <div key={d.id}>
-            <div className={`ed-date-row ${incomplete ? "invalid" : ""}`}>
-              <PeriodPicker
-                from={d.from}
-                to={d.to}
-                onPick={(from, to) => updateDateFields(d.id, { from, to })}
-              />
-              <RemoveBtn onClick={() => removeDate(d.id)} />
-            </div>
-            <div className="ed-date-options">
-              <label>
-                Supplément / pers. (DH)
+          return (
+            <div key={d.id} className={`ed-dates-row ${incomplete ? "invalid" : ""}`}>
+              <div className="ed-dates-cell ed-dates-period">
+                <span className="ed-dates-label">Période</span>
+                <PeriodPicker
+                  from={d.from}
+                  to={d.to}
+                  onPick={(from, to) => updateDateFields(d.id, { from, to })}
+                />
+              </div>
+              <label className="ed-dates-cell">
+                <span className="ed-dates-label">Supplément / pers. (DH)</span>
                 <input className="ed-input" type="number" step="50" value={d.supplement ?? ""} placeholder="0"
+                  aria-label="Supplément par personne (DH)"
                   onChange={(e) => updateDateFields(d.id, { supplement: e.target.value === "" ? undefined : Number(e.target.value) })} />
               </label>
-              <label>
-                Places
+              <label className="ed-dates-cell">
+                <span className="ed-dates-label">Places</span>
                 <input className="ed-input" type="number" min="0" value={d.capacity ?? ""} placeholder="illimité"
+                  aria-label="Places"
                   onChange={(e) => updateDateFields(d.id, { capacity: e.target.value === "" ? undefined : Number(e.target.value) })} />
               </label>
-              <label className="ed-date-check">
-                <input type="checkbox" checked={!!d.guaranteed} onChange={(e) => updateDateFields(d.id, { guaranteed: e.target.checked })} />
-                Départ garanti
+              <label className="ed-dates-cell ed-switch-cell">
+                <input type="checkbox" className="ed-switch" checked={!!d.guaranteed} onChange={(e) => updateDateFields(d.id, { guaranteed: e.target.checked })} />
+                <span className="ed-dates-label">Départ garanti</span>
               </label>
-              <label className="ed-date-check">
-                <input type="checkbox" checked={!!d.closed} onChange={(e) => updateDateFields(d.id, { closed: e.target.checked })} />
-                Ventes fermées
+              <label className="ed-dates-cell ed-switch-cell">
+                <input type="checkbox" className="ed-switch" checked={!!d.closed} onChange={(e) => updateDateFields(d.id, { closed: e.target.checked })} />
+                <span className="ed-dates-label">Ventes fermées</span>
               </label>
+              <div className="ed-dates-cell ed-dates-remove">
+                <RemoveBtn onClick={() => removeDate(d.id)} />
+              </div>
+              {incomplete && (
+                <div className="ed-date-warning error">
+                  Date incomplète — n'apparaîtra pas sur le site tant qu'elle n'est pas complète.
+                </div>
+              )}
+              {!incomplete && reversed && (
+                <div className="ed-date-warning info">
+                  La fin précède le début : la période chevauche le changement d'année.
+                </div>
+              )}
             </div>
-            {incomplete && (
-              <div className="ed-date-warning error">
-                Date incomplète — n'apparaîtra pas sur le site tant qu'elle n'est pas complète.
-              </div>
-            )}
-            {!incomplete && reversed && (
-              <div className="ed-date-warning info">
-                La fin précède le début : la période chevauche le changement d'année.
-              </div>
-            )}
-          </div>
-        );
-      })}
-      <AddBtn label="Ajouter une date" onClick={addDate} />
+          );
+        })}
+        <div className="ed-dates-foot">
+          <AddBtn label="Ajouter une période" onClick={addDate} />
+        </div>
+      </div>
     </Accordion>
   );
 }
@@ -1494,26 +1303,152 @@ function TabsEditor({ pkg, update }) {
   );
 }
 
-// ─── Gallery Section ────────────────────────────────────────────────
-const EDITOR_PANEL_MIN = 320;
-const EDITOR_PANEL_MAX = 720;
-const EDITOR_PANEL_WIDTH_KEY = "ed-editor-panel-width";
-const EDITOR_PANEL_DEFAULT = 440;
+// ─── Rubriques (colonne de gauche) ─────────────────────────────────
+// `id` = titre passé à <Accordion> par chaque éditeur ; `state` donne
+// l'indicateur de la colonne : ok (renseigné), warn (à compléter pour que la
+// fiche soit vendable), empty (facultatif et vide).
+const RUBRIQUES = [
+  { id: "En-tête & Hero", state: (d) => (d.heroBg && (d.destination || d.tagline) ? "ok" : "warn") },
+  { id: "Galerie d'images", state: (d) => (d.gallery?.length ? "ok" : "empty") },
+  { id: "Sections", state: (d) => (d.sections?.length ? "ok" : "empty") },
+  { id: "Itinéraire", state: (d) => (d.days?.length ? "ok" : "warn") },
+  { id: "Hôtels & Formules", state: (d) => ((d.hotelCategories || []).some((c) => c.hotels?.length) ? "ok" : "warn") },
+  { id: "Suppléments", state: (d) => (d.suppliments?.length ? "ok" : "empty") },
+  {
+    id: "Dates de départ",
+    state: (d) => {
+      const dates = d.departureDates || [];
+      if (!dates.length) return "warn";
+      return dates.every((x) => parseDDMM(x.from) && parseDDMM(x.to)) ? "ok" : "warn";
+    },
+  },
+  { id: "Conditions d'annulation", state: (d) => (Array.isArray(d.cancellationPolicy) && d.cancellationPolicy.length ? "ok" : "empty") },
+  { id: "Onglets & Footer", state: (d) => (d.tabs?.length ? "ok" : "empty") },
+];
+const STATE_LABEL = { ok: "Renseigné", warn: "À compléter", empty: "Vide (facultatif)" };
+
+function StateMark({ state }) {
+  return (
+    <span className={`ed-state is-${state}`} title={STATE_LABEL[state]} aria-label={STATE_LABEL[state]}>
+      {state === "ok" ? <Check size={11} strokeWidth={2.4} /> : state === "warn" ? "!" : null}
+    </span>
+  );
+}
+
+const PKG_STATUS = {
+  active: { label: "Actif", tone: "ok" },
+  published: { label: "Publié", tone: "ok" },
+  draft: { label: "Brouillon", tone: "muted" },
+  archived: { label: "Archivé", tone: "danger" },
+};
+
+// « il y a 3 min », « il y a 2 h », « le 19 oct. »
+function relativeTime(ts, now) {
+  if (!Number.isFinite(ts)) return null;
+  const s = Math.max(0, Math.round((now - ts) / 1000));
+  if (s < 45) return "à l'instant";
+  const m = Math.round(s / 60);
+  if (m < 60) return `il y a ${m} min`;
+  const h = Math.round(m / 60);
+  if (h < 24) return `il y a ${h} h`;
+  return `le ${new Date(ts).toLocaleDateString("fr-FR", { day: "numeric", month: "short" })}`;
+}
+
+// ─── Aperçu dans une iframe ────────────────────────────────────────
+// Le site public est mobile-first (media queries sur la largeur d'écran) :
+// pour voir la vraie mise en page mobile ou bureau dans une colonne étroite,
+// la fiche est rendue (portail React, mêmes contextes) dans une iframe de la
+// largeur voulue, réduite à l'échelle de la colonne. Les feuilles de style de
+// l'application y sont recopiées.
+const FRAME_SRC = '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"></head><body><div id="ed-frame-root"></div></body></html>';
+const FRAME_BASE_CSS = "html,body{margin:0;background:#fff}.mk-rv{opacity:1!important;transform:none!important}";
+const isSheet = (n) => n && (n.nodeName === "STYLE" || (n.nodeName === "LINK" && /stylesheet/i.test(n.rel || "")));
+
+function FramePreview({ width, children }) {
+  const boxRef = useRef(null);
+  const [frameDoc, setFrameDoc] = useState(null);
+  const [box, setBox] = useState({ w: 0, h: 0 });
+
+  useEffect(() => {
+    const el = boxRef.current;
+    if (!el) return;
+    const ro = new ResizeObserver(([entry]) => setBox({ w: entry.contentRect.width, h: entry.contentRect.height }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
+  // Recopie des styles (et suivi des styles injectés plus tard par Vite).
+  useEffect(() => {
+    if (!frameDoc) return;
+    const head = frameDoc.head;
+    const sync = () => {
+      head.querySelectorAll("[data-ed-copy]").forEach((n) => n.remove());
+      document.querySelectorAll('style, link[rel="stylesheet"]').forEach((n) => {
+        const copy = n.cloneNode(true);
+        copy.setAttribute("data-ed-copy", "");
+        head.appendChild(copy);
+      });
+      const base = frameDoc.createElement("style");
+      base.setAttribute("data-ed-copy", "");
+      base.textContent = FRAME_BASE_CSS;
+      head.appendChild(base);
+    };
+    sync();
+    const mo = new MutationObserver((records) => {
+      const relevant = records.some((r) =>
+        isSheet(r.target) || isSheet(r.target.parentNode) ||
+        [...r.addedNodes, ...r.removedNodes].some(isSheet)
+      );
+      if (relevant) sync();
+    });
+    mo.observe(document.head, { childList: true, subtree: true, characterData: true });
+    return () => mo.disconnect();
+  }, [frameDoc]);
+
+  const scale = box.w ? Math.min(1, box.w / width) : 1;
+  const offset = Math.max(0, (box.w - width * scale) / 2);
+  const mount = frameDoc?.getElementById("ed-frame-root");
+
+  return (
+    <div ref={boxRef} className="ed-frame-box">
+      <iframe
+        title="Aperçu de la fiche"
+        className="ed-frame"
+        srcDoc={FRAME_SRC}
+        onLoad={(e) => setFrameDoc(e.currentTarget.contentDocument)}
+        style={{
+          width,
+          height: box.h ? box.h / scale : "100%",
+          transform: `translateX(${offset}px) scale(${scale})`,
+        }}
+      />
+      {mount && createPortal(children, mount)}
+    </div>
+  );
+}
+
+const PREVIEW_PANEL_MIN = 340;
+const PREVIEW_PANEL_MAX = 900;
+const PREVIEW_PANEL_WIDTH_KEY = "ed-preview-panel-width";
+const PREVIEW_PANEL_DEFAULT = 440;
+const PREVIEW_WIDTHS = { mobile: 390, desktop: 1280 };
 
 // ─── Main Component ───────────────────────────────────────────────
 export default function PackageEditorPage({ pkg, onSave, onClose }) {
 
   const { updatePackage } = usePackages();
-  const [editorWidth, setEditorWidth] = useState(() => {
-    const stored = Number(localStorage.getItem(EDITOR_PANEL_WIDTH_KEY));
-    return stored >= EDITOR_PANEL_MIN && stored <= EDITOR_PANEL_MAX
-      ? stored
-      : EDITOR_PANEL_DEFAULT;
+  const [previewWidth, setPreviewWidth] = useState(() => {
+    try {
+      const stored = Number(localStorage.getItem(PREVIEW_PANEL_WIDTH_KEY));
+      return stored >= PREVIEW_PANEL_MIN && stored <= PREVIEW_PANEL_MAX ? stored : PREVIEW_PANEL_DEFAULT;
+    } catch {
+      return PREVIEW_PANEL_DEFAULT;
+    }
   });
 
   useEffect(() => {
-    localStorage.setItem(EDITOR_PANEL_WIDTH_KEY, String(editorWidth));
-  }, [editorWidth]);
+    try { localStorage.setItem(PREVIEW_PANEL_WIDTH_KEY, String(previewWidth)); } catch { /* stockage indisponible */ }
+  }, [previewWidth]);
 
   const [packages, setPackages] = useState(() => pkg ? [{
     ...pkg.data,
@@ -1523,38 +1458,57 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
   }] : []);
   const [selectedId] = useState(1);
   const [previewMode, setPreviewMode] = useState(false);
-  const [paletteOpen, setPaletteOpen] = useState(false);
+  const [previewDevice, setPreviewDevice] = useState("mobile");
   const [chatMode] = useState(false);
   const [saveState, setSaveState] = useState("idle");
+  const [rubrique, setRubrique] = useState(RUBRIQUES[0].id);
+  // Suivi « modifié / sauvegardé » pour la barre du haut.
+  const [version, setVersion] = useState(0);
+  const [savedVersion, setSavedVersion] = useState(0);
+  const [savedAt, setSavedAt] = useState(() => Date.parse(pkg?.$updatedAt || pkg?.updated_at || ""));
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
   const selected = packages.find(p => p.id === selectedId);
 
   const update = useCallback((field, val) => {
     setPackages(prev => prev.map(p => p.id === selectedId ? { ...p, [field]: val } : p));
+    setVersion((v) => v + 1);
   }, [selectedId]);
 
   if (pkg == undefined) return <></>;
 
+  const dirty = version !== savedVersion;
+  const status = PKG_STATUS[pkg.status] || PKG_STATUS.draft;
+  const savedLabel = relativeTime(savedAt, now);
+
   const handleSave = async () => {
     setSaveState("saving");
+    const savingVersion = version;
     try {
       const result = await updatePackage(pkg.$id, {
         //...pkg,
         data: JSON.stringify(selected),
       });
       setSaveState("success");
+      setSavedVersion(savingVersion);
+      setSavedAt(Date.now());
+      setNow(Date.now());
       toast.success("Package sauvegardé avec succès !");
       onSave && onSave(result);
-      // refresh EN/AR content translations in the background (one LLM call)
-      if (translationConfigured()) {
-        withTranslations(selected)
-          .then((next) => {
-            if (next === selected) return;
-            return updatePackage(pkg.$id, { data: JSON.stringify(next) }).then(() =>
-              toast.success("Traductions EN/AR mises à jour")
-            );
-          })
-          .catch((e) => toast.warn("Traductions non générées : " + (e?.message || e)));
-      }
+      // refresh EN/AR content translations in the background (one LLM call,
+      // made by the API) — skipped silently when the API has no translation key
+      translationConfigured()
+        .then((ok) => (ok ? withTranslations(selected) : selected))
+        .then((next) => {
+          if (next === selected) return;
+          return updatePackage(pkg.$id, { data: JSON.stringify(next) }).then(() =>
+            toast.success("Traductions EN/AR mises à jour")
+          );
+        })
+        .catch((e) => toast.warn("Traductions non générées : " + (e?.message || e)));
     } catch (error) {
       console.error(error);
       setSaveState("error");
@@ -1564,105 +1518,135 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
     }
   };
 
+  const handleBack = () => {
+    if (dirty && !window.confirm("Des modifications ne sont pas sauvegardées. Quitter l'éditeur quand même ?")) return;
+    onClose && onClose();
+  };
+
+  const openSite = () => {
+    window.open(`${window.location.origin}${packagePath(pkg.$id, pkg.title)}`, "_blank", "noopener");
+  };
+
+  const preview = selected && <MarketingPackagePreview data={selected} doc={pkg} />;
+
   return (
     <div className="ed-root">
-      {/* Palette de couleurs masquée par défaut ; « Couleurs » l'affiche. */}
-      {!previewMode && selected && paletteOpen && (
-        <PaletteSidebar pkg={selected} update={update} onClose={() => setPaletteOpen(false)} />
-      )}
+      {/* ── Barre de l'éditeur ── */}
+      <header className="ed-bar">
+        <button type="button" className="ed-back" onClick={handleBack} aria-label="Retour aux packages" title="Retour aux packages">
+          <ChevronLeft size={17} strokeWidth={1.8} />
+        </button>
+        <div className="ed-bar-title">
+          <span>Packages</span>
+          <b title={pkg.title}>{pkg.title || "Package"}</b>
+        </div>
+        <span className={`ed-pill is-${status.tone}`}>{status.label}</span>
+        <span className="ed-bar-spacer" />
+        <span className={`ed-save-state ${dirty ? "is-dirty" : ""}`} aria-live="polite">
+          {dirty
+            ? "Modifications non sauvegardées"
+            : savedLabel && <><Check size={14} strokeWidth={2} /> Sauvegardé {savedLabel}</>}
+        </span>
+        <button type="button" className="ed-btn ed-only-sm" onClick={() => setPreviewMode(true)} title="Aperçu">
+          <Eye size={15} strokeWidth={1.8} /> <span>Aperçu</span>
+        </button>
+        <button type="button" className="ed-btn ed-hide-sm" onClick={openSite} title="Ouvrir la fiche publiée dans un nouvel onglet">
+          <ExternalLink size={15} strokeWidth={1.8} /> <span>Voir sur le site</span>
+        </button>
+        <button
+          type="button"
+          disabled={saveState === "saving"}
+          onClick={handleSave}
+          className={`ed-btn primary ed-save-btn ${saveState}`}
+        >
+          {saveState === "saving" && (<><span className="ed-save-spinner" /> Enregistrement…</>)}
+          {saveState === "success" && (<><Check size={15} /> Sauvegardé</>)}
+          {saveState === "error" && (<><X size={15} /> Échec</>)}
+          {saveState === "idle" && (<><Save size={15} strokeWidth={1.8} className="ed-only-sm" /> <span className="ed-save-label">Sauvegarder</span></>)}
+        </button>
+      </header>
 
-      <div className={`ed-preview-panel ${previewMode ? "fullscreen" : ""}`}>
-        {previewMode && (
-          <div className="ed-preview-fullscreen-bar">
-            <span className="ed-preview-fullscreen-label">Aperçu plein écran</span>
-            <button className="ed-preview-fullscreen-back" onClick={() => setPreviewMode(false)}>
-              ← Retour
-            </button>
+      <div className="ed-body">
+        {/* ── Rubriques ── */}
+        <nav className="ed-nav" aria-label="Rubriques de la fiche">
+          {selected && RUBRIQUES.map((r) => {
+            const state = r.state(selected);
+            return (
+              <button
+                key={r.id}
+                type="button"
+                className={`ed-nav-item ${rubrique === r.id ? "is-active" : ""}`}
+                aria-current={rubrique === r.id ? "true" : undefined}
+                onClick={() => setRubrique(r.id)}
+              >
+                <StateMark state={state} />
+                <span>{r.id}</span>
+              </button>
+            );
+          })}
+        </nav>
+
+        {/* ── Formulaire de la rubrique ── */}
+        <main className="ed-main">
+          <div className="ed-main-inner">
+            {selected && (
+              <RubriqueContext.Provider value={rubrique}>
+                <HeroEditor pkg={selected} update={update} />
+                <GalleryEditor pkg={selected} update={update} />
+                <SectionsEditor pkg={selected} update={update} />
+                <DaysEditor pkg={selected} update={update} />
+                <HotelsEditor pkg={selected} packageId={pkg.$id} update={update} />
+                <SupplimentsCard pkg={selected} update={update} />
+                <DatesEditor pkg={selected} update={update} />
+                <CancellationEditor pkg={selected} update={update} />
+                <TabsEditor pkg={selected} update={update} />
+              </RubriqueContext.Provider>
+            )}
           </div>
-        )}
+        </main>
+
+        {/* ── Aperçu ── */}
         {!previewMode && (
-          <div className="ed-preview-toolbar">
-            <span className="ed-preview-toolbar-label">Aperçu</span>
-            <div className="ed-preview-toolbar-actions">
-              <button className={`ed-toolbar-btn ${paletteOpen ? "active" : ""}`} onClick={() => setPaletteOpen((v) => !v)} title="Couleurs de la fiche">
-                <Palette size={13} />
-                Couleurs
-              </button>
-              <button className="ed-fullscreen-btn" onClick={() => setPreviewMode(true)}>
-                <Eye size={13} />
-                Plein écran
-              </button>
-              <button className="ed-toolbar-btn ed-toolbar-close" onClick={onClose} title="Fermer l'éditeur" aria-label="Fermer l'éditeur">
-                <X size={15} />
+          <aside className="ed-preview" style={{ "--ed-preview-width": `${previewWidth}px` }}>
+            <ResizeHandle
+              width={previewWidth}
+              setWidth={setPreviewWidth}
+              min={PREVIEW_PANEL_MIN}
+              max={PREVIEW_PANEL_MAX}
+              className="ed-preview-resize"
+              dir={-1}
+              label="Redimensionner l'aperçu"
+            />
+            <div className="ed-preview-head">
+              <b>Aperçu</b>
+              <div className="ed-seg" role="group" aria-label="Format de l'aperçu">
+                {[["mobile", "Mobile"], ["desktop", "Bureau"]].map(([id, label]) => (
+                  <button key={id} type="button" aria-pressed={previewDevice === id} className={previewDevice === id ? "is-on" : ""} onClick={() => setPreviewDevice(id)}>
+                    {label}
+                  </button>
+                ))}
+              </div>
+              <button type="button" className="ed-icon-btn" onClick={() => setPreviewMode(true)} aria-label="Aperçu plein écran" title="Aperçu plein écran">
+                <Maximize2 size={15} strokeWidth={1.8} />
               </button>
             </div>
-          </div>
+            <div className={`ed-preview-stage is-${previewDevice}`}>
+              <FramePreview width={PREVIEW_WIDTHS[previewDevice]}>{preview}</FramePreview>
+            </div>
+          </aside>
         )}
-        <div className="ed-preview-container">
-          {selected && <MarketingPackagePreview data={selected} doc={pkg} />}
-        </div>
       </div>
 
-      {!previewMode && (
-        <div className="ed-editor-panel" style={{ "--ed-editor-width": `${editorWidth}px` }}>
-          <ResizeHandle
-            width={editorWidth}
-            setWidth={setEditorWidth}
-            min={EDITOR_PANEL_MIN}
-            max={EDITOR_PANEL_MAX}
-            className="ed-editor-resize-handle"
-            dir={-1}
-            label="Redimensionner l'éditeur"
-          />
-          <div className="ed-editor-header">
-            <span className="ed-editor-title">
-              <Settings size={13} />
-              Éditeur
-            </span>
-            <button
-              disabled={saveState === "saving"}
-              onClick={handleSave}
-              className={`ed-save-btn ${saveState}`}
-            >
-              {saveState === "saving" && (
-                <>
-                  <div className="ed-save-spinner" />
-                  Enregistrement...
-                </>
-              )}
-              {saveState === "success" && (
-                <>
-                  <Check size={14} />
-                  Sauvegardé
-                </>
-              )}
-              {saveState === "error" && (
-                <>
-                  <X size={14} />
-                  Échec
-                </>
-              )}
-              {saveState === "idle" && (
-                <>
-                  <Save size={14} />
-                  Sauvegarder
-                </>
-              )}
+      {/* Aperçu plein écran : la fiche rendue à la taille réelle de l'écran. */}
+      {previewMode && (
+        <div className="ed-preview-panel fullscreen">
+          <div className="ed-preview-fullscreen-bar">
+            <span className="ed-preview-fullscreen-label">Aperçu plein écran</span>
+            <button type="button" className="ed-btn" onClick={() => setPreviewMode(false)}>
+              <ChevronLeft size={15} strokeWidth={1.8} /> Retour à l'éditeur
             </button>
           </div>
-          {selected && (
-            <>
-              <HeroEditor pkg={selected} update={update} />
-              <GalleryEditor pkg={selected} update={update} />
-              <SectionsEditor pkg={selected} update={update} />
-              <DaysEditor pkg={selected} update={update} />
-              <HotelsEditor pkg={selected} packageId={pkg.$id} update={update} />
-              <SupplimentsCard pkg={selected} update={update} />
-              <DatesEditor pkg={selected} update={update} />
-              <CancellationEditor pkg={selected} update={update} />
-              <TabsEditor pkg={selected} update={update} />
-            </>
-          )}
+          <div className="ed-preview-container">{preview}</div>
         </div>
       )}
 

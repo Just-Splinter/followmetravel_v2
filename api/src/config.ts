@@ -43,11 +43,41 @@ export interface Config {
     publicUrl: string;
   };
   google: { clientId: string; clientSecret: string };
+  /** Avis Google (Places API) de la page d'accueil. Sans clé : désactivés. */
+  googlePlaces: { apiKey: string; placeId: string; query: string; cid: string };
+  /**
+   * Fonctions IA du dashboard (routes /v1/ai). Clés vides : la fonction
+   * concernée répond 503 et le dashboard l'affiche indisponible. Modèles
+   * optionnels : essayés avant la chaîne par défaut.
+   * Les clés (ici et googlePlaces.apiKey) ne sont qu'un repli : la clé saisie
+   * dans le dashboard passe avant (SecretsService, Paramètres → Intégrations).
+   */
+  ai: {
+    /** Traduction EN/AR et agent de l'éditeur. */
+    deepseekApiKey: string;
+    /** Import PDF → package. */
+    openrouterApiKey: string;
+    translateModel: string;
+    agentModel: string;
+    pdfModel: string;
+    pdfVisionModel: string;
+  };
+  /**
+   * Chiffrement des clés saisies dans le dashboard (table app_secrets).
+   * Vide : clé dérivée de SESSION_SECRET (changer SESSION_SECRET oblige
+   * alors à ressaisir les clés).
+   */
+  secrets: { encryptionKey: string };
   /** redirectTo : phase de test — tous les emails partent vers cette adresse. */
   smtp: { url: string; from: string; redirectTo: string };
   recaptcha: { secret: string; disabled: boolean; minScore: number };
   /** Jeton du CronJob de relances (en-tête X-Cron-Token). Vide : déclenchement manuel seulement. */
   cronToken: string;
+  /**
+   * SEO dynamique (routes /v1/seo) : URL publique du site (canoniques,
+   * sitemap, IndexNow) et envoi IndexNow à chaque modification SEO.
+   */
+  seo: { siteUrl: string; indexNow: boolean };
 }
 
 export function loadConfig(): Config {
@@ -78,6 +108,21 @@ export function loadConfig(): Config {
       clientId: optional("GOOGLE_CLIENT_ID"),
       clientSecret: optional("GOOGLE_CLIENT_SECRET"),
     },
+    googlePlaces: {
+      apiKey: optional("GOOGLE_PLACES_API_KEY"),
+      placeId: optional("GOOGLE_PLACE_ID"),
+      query: optional("GOOGLE_PLACE_QUERY", "Follow Me Travel Casablanca"),
+      cid: optional("GOOGLE_PLACE_CID"),
+    },
+    ai: {
+      deepseekApiKey: optional("DEEPSEEK_API_KEY"),
+      openrouterApiKey: optional("OPENROUTER_API_KEY"),
+      translateModel: optional("AI_TRANSLATE_MODEL"),
+      agentModel: optional("AI_AGENT_MODEL"),
+      pdfModel: optional("AI_PDF_MODEL"),
+      pdfVisionModel: optional("AI_PDF_VISION_MODEL"),
+    },
+    secrets: { encryptionKey: optional("SECRETS_ENCRYPTION_KEY").trim() },
     smtp: {
       // ex. smtps://noreply%40followmetravel.ma:motdepasse@mail.followmetravel.ma:465
       url: optional("SMTP_URL"),
@@ -90,6 +135,10 @@ export function loadConfig(): Config {
       minScore: Number(optional("RECAPTCHA_MIN_SCORE", "0.5")),
     },
     cronToken: optional("CRON_TOKEN"),
+    seo: {
+      siteUrl: optional("SITE_URL", "https://www.followmetravel.ma").replace(/\/$/, ""),
+      indexNow: optional("SEO_INDEXNOW", "true") !== "false",
+    },
   };
 }
 

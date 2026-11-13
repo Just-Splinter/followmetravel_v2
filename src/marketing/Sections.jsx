@@ -5,9 +5,11 @@ import { useTravelDataOptional } from "../context/TravelDataContext";
 import { useUnreadMessages } from "../services/inboxUnread";
 import db, { Collections } from "../services/database";
 import { useLocale } from "./i18n";
-import { Reveal, Lines, Button, Arrow } from "./ui";
+import { Reveal, Lines, Button, Arrow, Rail } from "./ui";
 import { agencyStats, isFilled } from "../services/agency";
 import { useAgency } from "../services/useAgency";
+import { useGoogleReviews } from "../services/googleReviews";
+import { destinationPagePath, useSeoPages } from "../services/seoPages";
 import { getNewsletter, setNewsletter, submitLead } from "../services/operations";
 import { useEvents } from "../context/EventsContext";
 
@@ -48,21 +50,55 @@ export function Values() {
 }
 
 /* ─── Testimonials ────────────────────────────────────────────────────────── */
-// Uniquement les témoignages saisis dans le CMS : pas d'avis inventé.
+const LOCALE_TAG = { fr: "fr-FR", en: "en-GB", ar: "ar-MA" };
+
+function Stars({ value }) {
+  const n = Math.max(0, Math.min(5, Math.round(Number(value) || 0)));
+  return (
+    <span className="mk-stars" role="img" aria-label={`${n}/5`}>
+      {"★".repeat(n)}<span className="mk-stars-off">{"★".repeat(5 - n)}</span>
+    </span>
+  );
+}
+
+// Avis Google (API, mis à jour automatiquement) s'il y en a ; sinon les
+// témoignages saisis dans le CMS. Jamais d'avis inventé.
 export function Testimonials({ testimonials, agency }) {
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const stats = agencyStats(agency);
+  const google = useGoogleReviews();
+  const live = google?.enabled ? google : null;
 
   const items = useMemo(() => {
-    const fromCms = (testimonials || []).map((x) => ({
+    if (live?.reviews?.length) {
+      const fmt = new Intl.DateTimeFormat(LOCALE_TAG[locale] || "fr-FR", { month: "long", year: "numeric" });
+      return live.reviews.map((r) => ({
+        key: r.id,
+        text: r.text,
+        lang: r.lang,
+        name: r.author,
+        nameUrl: r.authorUrl,
+        photo: r.photo,
+        rating: r.rating,
+        city: r.time ? fmt.format(new Date(r.time)) : r.relative,
+        google: true,
+      }));
+    }
+    return (testimonials || []).map((x, i) => ({
+      key: x.$id || i,
       text: x.text,
       name: x.name,
       city: x.role || "",
     })).filter((x) => x.text);
-    return fromCms;
-  }, [testimonials]);
+  }, [live, testimonials, locale]);
 
-  if (!items.length) return null;
+  // Attente de la réponse (courte, en cache) pour ne pas afficher les
+  // témoignages du CMS puis les remplacer.
+  if (google === null || !items.length) return null;
+
+  const rating = live?.rating || stats.rating;
+  const count = live?.count || stats.reviews;
+  const reviewsUrl = live?.url || stats.reviewsUrl;
 
   return (
     <section className="mk-section" id="testimonials">
@@ -72,28 +108,50 @@ export function Testimonials({ testimonials, agency }) {
             <Reveal as="span" className="mk-eyebrow">{t("test_eyebrow")}</Reveal>
             <Reveal as="h2" delay={80} className="mk-h2"><Lines text={t("test_title")} /></Reveal>
           </div>
-          {stats.rating > 0 && stats.reviewsUrl && (
-            <Reveal delay={160}>
-              <a className="mk-alink" href={stats.reviewsUrl} target="_blank" rel="noreferrer">
-                ★ {stats.rating.toLocaleString()}/5 — {t("test_google")}
+          {rating > 0 && reviewsUrl && (
+            <Reveal delay={160} className="mk-test-links">
+              <a className="mk-alink" href={reviewsUrl} target="_blank" rel="noreferrer">
+                ★ {rating.toLocaleString(LOCALE_TAG[locale] || "fr-FR")}/5{count ? ` · ${count} ${t("stats_reviews")}` : ""} — {t("test_google")}
                 <Arrow size={14} />
               </a>
+              {live?.writeUrl && (
+                <a className="mk-alink mk-alink--muted" href={live.writeUrl} target="_blank" rel="noreferrer">
+                  {t("test_write")}
+                </a>
+              )}
             </Reveal>
           )}
         </div>
         {/* Rail de cartes : tous les avis du CMS, défilement horizontal */}
-        <ul className="mk-rail mk-quotes">
+        <Rail className="mk-quotes">
           {items.map((q, i) => (
-            <Reveal as="li" key={i} delay={i * 60}>
-              <figure className="mk-quote-card">
-                <blockquote className="mk-quote">« {q.text} »</blockquote>
-                <figcaption className="mk-quote-who">
-                  {q.name}{q.city ? ` — ${q.city}` : ""}
-                </figcaption>
-              </figure>
+            <Reveal as="li" key={q.key} delay={i * 60}>
+              {q.google ? (
+                <figure className="mk-quote-card mk-gcard">
+                  <Stars value={q.rating} />
+                  <blockquote className="mk-gcard-text" lang={q.lang || undefined}>{q.text}</blockquote>
+                  <figcaption className="mk-gcard-who">
+                    {q.photo
+                      ? <img src={q.photo} alt="" width="36" height="36" loading="lazy" referrerPolicy="no-referrer" />
+                      : <span className="mk-gcard-initial" aria-hidden="true">{(q.name || "?")[0]}</span>}
+                    <span className="mk-gcard-name">
+                      {q.nameUrl ? <a href={q.nameUrl} target="_blank" rel="noreferrer">{q.name}</a> : q.name}
+                      <small>{q.city}</small>
+                    </span>
+                    <span className="mk-gcard-src">{t("test_on_google")}</span>
+                  </figcaption>
+                </figure>
+              ) : (
+                <figure className="mk-quote-card">
+                  <blockquote className="mk-quote">« {q.text} »</blockquote>
+                  <figcaption className="mk-quote-who">
+                    {q.name}{q.city ? ` — ${q.city}` : ""}
+                  </figcaption>
+                </figure>
+              )}
             </Reveal>
           ))}
-        </ul>
+        </Rail>
       </div>
     </section>
   );
@@ -230,8 +288,10 @@ export function Footer() {
 /* ─── Destinations du footer : celles du CMS (publiées), filtrant la recherche ──
    Déjà chargées sur les pages du site (TravelDataProvider) ; ailleurs (fiche
    voyage, réservation), lues directement — la collection est publique. */
+// Liens du pied de page : la page destination quand l'API SEO la publie, sinon la recherche filtrée.
 function useFooterDestinations() {
   const ctx = useTravelDataOptional();
+  const seo = useSeoPages();
   const [own, setOwn] = useState(null);
   const fromCtx = ctx?.destinations;
   useEffect(() => {
@@ -247,8 +307,8 @@ function useFooterDestinations() {
       (fromCtx || own || [])
         .filter((d) => d.status !== "draft" && d.name)
         .slice(0, 8)
-        .map((d) => ({ id: d.$id, name: d.name, to: `/search?dest=${encodeURIComponent(d.$id)}` })),
-    [fromCtx, own]
+        .map((d) => ({ id: d.$id, name: d.name, to: destinationPagePath(seo, d.$id) || `/search?dest=${encodeURIComponent(d.$id)}` })),
+    [fromCtx, own, seo]
   );
 }
 

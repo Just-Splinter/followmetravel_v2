@@ -5,7 +5,7 @@
 // export, DetailDrawer) with plain-value exports (useInjectStyles,
 // STATUS_TRIGGER) in one file breaks React Fast Refresh for that file.
 
-import { useEffect } from 'react';
+import { useEffect, useSyncExternalStore } from 'react';
 
 const RES_CSS = `
 * { box-sizing: border-box; }
@@ -20,7 +20,7 @@ const RES_CSS = `
 @keyframes resRowFadeIn { from { opacity: 0; transform: translateX(-8px); }  to { opacity: 1; transform: translateX(0); } }
 @keyframes resPulse     { 0%,100% { opacity: 1; } 50% { opacity: .6; } }
 
-.res-root      { min-height: 100vh; background: var(--adm-bg); font-family: 'Inter', system-ui, sans-serif; color: var(--adm-text); }
+.res-root      { min-height: 100vh; background: var(--adm-bg); font-family: var(--adm-font); color: var(--adm-text); }
 .res-container { max-width: 1440px; margin: 0 auto; padding: 28px 32px; }
 
 /* ── KPIs ── */
@@ -69,9 +69,8 @@ const RES_CSS = `
 .res-table th.sortable:hover .res-sort-icon,
 .res-table th.sorted .res-sort-icon { opacity: 1; color: var(--adm-brand); }
 .res-table td { padding: 14px 16px; border-bottom: 1px solid var(--adm-surface-2); vertical-align: middle; }
-.res-row { transition: all .2s ease; animation: resRowFadeIn .3s ease backwards; }
-.res-row:hover { background: rgba(255,117,14,.03); }
-.res-row:hover td { border-bottom-color: rgba(255,117,14,.15); }
+.res-row { transition: background .15s ease; }
+.res-row:hover { background: var(--adm-surface-2); }
 
 /* ── Cells ── */
 .res-pkg-title  { font-weight: 700; color: var(--adm-text); font-size: 13px; margin-bottom: 3px; display: flex; align-items: center; gap: 6px; }
@@ -129,7 +128,7 @@ const RES_CSS = `
 
 /* ── Modal ── */
 .res-modal-backdrop { position: fixed; inset: 0; background: rgba(15,23,42,.55); backdrop-filter: blur(6px); z-index: 100; display: flex; align-items: center; justify-content: center; padding: 20px; animation: resFadeIn .2s ease; }
-.res-modal          { background: #fff; border: 1px solid var(--adm-line); border-radius: 16px; width: 100%; max-width: 440px; box-shadow: 0 24px 80px rgba(0,0,0,.2); animation: resScaleIn .25s cubic-bezier(.22,1,.36,1); overflow: hidden; }
+.res-modal          { background: #fff; border: 1px solid var(--adm-line); border-radius: 16px; width: 100%; max-width: 440px; box-shadow: 0 24px 80px rgba(0,0,0,.2); animation: resScaleIn .25s cubic-bezier(.22,1,.36,1); max-height: calc(100vh - 40px); overflow-y: auto; }
 .res-modal-header   { display: flex; align-items: center; justify-content: space-between; padding: 18px 24px; border-bottom: 1px solid var(--adm-line); background: var(--adm-bg); }
 .res-modal-title    { font-size: 16px; font-weight: 800; color: var(--adm-text); display: flex; align-items: center; gap: 10px; }
 .res-modal-close    { background: none; border: none; cursor: pointer; color: var(--adm-subtle); padding: 6px; border-radius: 6px; display: flex; align-items: center; transition: all .2s; }
@@ -164,7 +163,7 @@ const RES_CSS = `
 
 /* ── Form ── */
 .res-field       { margin-bottom: 16px; }
-.res-label       { display: block; color: var(--adm-text-2); font-size: 11px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; margin-bottom: 6px; }
+.res-label       { display: block; color: var(--adm-text-2); font-size: 12.5px; font-weight: 500; margin-bottom: 6px; }
 .res-input, .res-select, .res-textarea { width: 100%; background: #fff; border: 1.5px solid var(--adm-line); border-radius: 9px; color: var(--adm-text); font-family: inherit; font-size: 13px; padding: 10px 13px; outline: none; transition: all .2s; }
 .res-input:focus, .res-select:focus, .res-textarea:focus { border-color: var(--adm-brand); box-shadow: 0 0 0 3px rgba(255,117,14,.1); }
 .res-input::placeholder, .res-textarea::placeholder { color: var(--adm-subtle); }
@@ -303,6 +302,208 @@ const RES_CSS = `
   .res-pay-item { flex-wrap: wrap; }
   .res-pay-amount { width: 100%; text-align: right; }
 }
+/* ═══ Style v2 (maquette, nov. 2026) : page Réservations, dossier, Clients ═══
+   Classes nouvelles seulement (les res-* partagées avec les écrans ops sont
+   alignées dans styles/admin-theme.css). Les règles « body.adm .res-root … »
+   ne touchent que la page Réservations. */
+.res-mono { font-family: var(--adm-mono); }
+.res-num  { font-variant-numeric: tabular-nums; }
+/* Texte pour lecteurs d’écran, gardé dans le flux (un absolu sortirait du conteneur défilant du tableau). */
+.res-sr   { display: inline-block; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; vertical-align: top; }
+
+/* En-tête de page */
+.res-page-head { display: flex; flex-wrap: wrap; align-items: flex-end; justify-content: space-between; gap: 12px; margin-bottom: 20px; }
+.res-h1  { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; color: var(--adm-ink); }
+.res-sub { margin: 4px 0 0; font-size: 13.5px; color: var(--adm-text-2); }
+
+/* KPI : aide sous la valeur, grille souple */
+.res-page .res-kpis { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
+.res-kpi-hint { font-size: 12px; color: var(--adm-muted); margin-top: 2px; }
+
+/* Menu « Exporter » */
+.res-menu { position: relative; }
+.res-menu-list { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; min-width: 250px; padding: 4px; background: var(--adm-surface); border: 1px solid var(--adm-line); border-radius: 10px; box-shadow: 0 12px 32px rgba(24,24,27,.12); }
+.res-menu-item { display: flex; flex-direction: column; align-items: flex-start; gap: 1px; width: 100%; padding: 8px 10px; border: 0; border-radius: 7px; background: transparent; text-align: left; cursor: pointer; font: inherit; font-size: 13px; font-weight: 500; color: var(--adm-text); }
+.res-menu-item small { font-size: 12px; font-weight: 400; color: var(--adm-muted); }
+.res-menu-item:hover, .res-menu-item:focus-visible { background: var(--adm-surface-3); outline: none; }
+
+/* Barre de filtres dans la carte du tableau */
+.res-card-bar { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--adm-line); }
+.res-card-bar .res-search-wrap { flex: 1 1 240px; max-width: 340px; }
+.res-search input[type="search"]::-webkit-search-cancel-button { display: none; }
+.res-card-bar .res-filters { gap: 4px; }
+.res-bar-spacer { flex: 1 1 auto; }
+.res-check { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--adm-text-2); cursor: pointer; user-select: none; white-space: nowrap; }
+.res-check input { width: 16px; height: 16px; margin: 0; accent-color: var(--adm-primary); cursor: pointer; }
+.res-check-n { font-family: var(--adm-mono); font-size: 11px; color: var(--adm-muted); }
+body.adm .res-page .res-clear-sort { color: var(--adm-text-2); background: var(--adm-surface-3); border: 0; border-radius: 6px; font-weight: 500; font-size: 12px; padding: 4px 8px; }
+
+/* Tableau de la liste */
+body.adm .res-root .res-table--list { min-width: 980px; }
+body.adm .res-root .res-table--list th { padding: 10px 8px; }
+body.adm .res-root .res-table--list td { padding: 12px 8px; }
+body.adm .res-root .res-table--list th:first-child, body.adm .res-root .res-table--list td:first-child { padding-left: 14px; }
+body.adm .res-root .res-table--list th:last-child, body.adm .res-root .res-table--list td:last-child { padding-right: 14px; }
+body.adm .res-root .res-table--list tbody tr:last-child td { border-bottom: 0; }
+.res-table--list .num { text-align: right; font-variant-numeric: tabular-nums; }
+.res-table--list th.num .res-th-content { justify-content: flex-end; }
+.res-table--list .res-th-content { gap: 4px; }
+body.adm .res-root .res-table--list .res-sort-icon { opacity: 0; display: inline-flex; }
+body.adm .res-root .res-table--list th.sortable:hover .res-sort-icon,
+body.adm .res-root .res-table--list th.sorted .res-sort-icon { opacity: 1; }
+body.adm .res-root .res-table--list th.sorted { background: var(--adm-surface-2); }
+.res-table--list .res-pkg-title { margin: 0; line-height: 1.35; }
+.res-pkg-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin-top: 1px; }
+body.adm .res-pkg-line .res-pkg-ref { margin: 0; }
+body.adm .res-pkg-line .res-hotel-chip { padding: 0 6px; color: var(--adm-text-2); max-width: 260px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: inline-block; }
+.res-table--list .res-client-name { line-height: 1.35; }
+.res-cell-sub { font-size: 12px; color: var(--adm-muted); line-height: 1.35; }
+.res-table--list .res-client-name, .res-table--list .res-cell-sub { white-space: nowrap; }
+.res-period { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.res-table--list .res-total { line-height: 1.35; }
+.res-created { color: var(--adm-text-2); white-space: nowrap; }
+.res-avatar { width: 26px; height: 26px; border-radius: 999px; background: #ffe4cc; color: var(--adm-text-2); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; font-weight: 600; }
+.res-avatar.is-empty { background: var(--adm-surface-3); color: var(--adm-muted); }
+.res-row { animation: none; }
+body.adm .res-page .res-row:hover td { border-bottom-color: var(--adm-line-soft); }
+.res-table--list .res-actions { gap: 2px; }
+body.adm .res-table--list .res-icon-btn { width: 30px; height: 30px; border-radius: 7px; }
+
+/* Pastilles de statut : point de couleur */
+.res-status-dot { display: inline-block; width: 6px; height: 6px; border-radius: 999px; background: currentColor; flex-shrink: 0; }
+.res-status.pending .res-status-dot,   .res-status-dot.pending   { background: #f59e0b; }
+.res-status.confirmed .res-status-dot, .res-status-dot.confirmed { background: #3b82f6; }
+.res-status.paid .res-status-dot,      .res-status-dot.paid      { background: #22c55e; }
+.res-status.cancelled .res-status-dot, .res-status-dot.cancelled { background: #ef4444; }
+.res-status.completed .res-status-dot, .res-status-dot.completed { background: #a1a1aa; }
+body.adm .res-status { gap: 5px; }
+body.adm :is(.res-root, .res-drawer, .cl-root) .res-status[class] { border: 0; height: 22px; padding: 0 8px; line-height: 1; }
+
+/* Pagination de la liste */
+body.adm .res-page .res-pagination { background: var(--adm-surface); padding: 12px 14px; font-size: 12.5px; color: var(--adm-text-2); }
+.res-pager { display: flex; flex-wrap: wrap; align-items: center; gap: 12px; }
+body.adm .res-page .res-page-size { font-size: 12.5px; color: var(--adm-text-2); }
+body.adm .res-page .res-page-size select { height: 30px; padding: 0 26px 0 8px; border: 1px solid var(--adm-line); font-size: 12.5px; }
+body.adm .res-page .res-page-btn { min-width: 30px; height: 30px; padding: 0 6px; border-radius: 7px; font-size: 12.5px; color: var(--adm-text); }
+body.adm .res-page .res-page-btn.active { color: var(--adm-on-primary); }
+body.adm .res-page .res-page-btn:disabled { color: var(--adm-subtle); opacity: 1; }
+
+/* ── Vue maître-détail (≥ 1280px) ── */
+.res-md { display: flex; height: calc(100vh - 64px); min-height: 0; background: var(--adm-surface); border-top: 0; }
+.res-md-list { flex: 0 0 320px; display: flex; flex-direction: column; min-height: 0; background: var(--adm-surface); border-right: 1px solid var(--adm-line); }
+.res-md-head { display: flex; flex-direction: column; gap: 8px; padding: 12px; border-bottom: 1px solid var(--adm-line-soft); }
+.res-md-head .res-search-wrap { max-width: none; flex: 0 0 auto; }
+body.adm .res-md-head .res-search { min-height: 34px; }
+.res-md-back { align-self: stretch; display: flex; align-items: center; gap: 4px; padding: 2px 0; border: 0; background: none; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--adm-text-2); }
+.res-md-back:hover { color: var(--adm-ink); }
+.res-md-count { margin-left: auto; font-family: var(--adm-mono); font-size: 11px; color: var(--adm-muted); }
+.res-md-items { list-style: none; margin: 0; padding: 6px; flex: 1 1 auto; overflow-y: auto; display: flex; flex-direction: column; gap: 2px; }
+.res-md-item { display: flex; flex-direction: column; gap: 2px; width: 100%; padding: 10px; border: 1px solid transparent; border-radius: 9px; background: transparent; text-align: left; cursor: pointer; font: inherit; color: var(--adm-text); }
+.res-md-item:hover { background: var(--adm-surface-2); }
+.res-md-item.is-current { background: #fffaf5; border-color: #fed7aa; }
+.res-md-item:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: -2px; }
+
+/* Réservations nouvelles (pas encore ouvertes par l'équipe) : fond orange très clair + point. */
+.res-new-dot { display: inline-block; width: 8px; height: 8px; margin-right: 7px; border-radius: 999px; background: var(--adm-brand); vertical-align: 1px; flex-shrink: 0; }
+.res-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+body.adm .res-row.is-new td { background: #fff4e8; }
+body.adm .res-row.is-new:hover td { background: #ffead6; }
+body.adm .res-row.is-new .res-pkg-title, body.adm .res-row.is-new .res-client-name { font-weight: 700; }
+.res-md-item.is-new { background: #fff4e8; }
+.res-md-item.is-new:hover { background: #ffead6; }
+.res-md-item.is-new b { font-weight: 700; }
+.res-md-item.is-new.is-current { background: #fff4e8; border-color: var(--adm-brand); }
+.res-md-row { display: flex; justify-content: space-between; align-items: center; gap: 8px; min-width: 0; }
+.res-md-row b { font-size: 13px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-md-amount { font-size: 12.5px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.res-md-pkg { font-size: 12.5px; color: var(--adm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.res-md-meta { font-size: 11.5px; color: var(--adm-muted); }
+.res-md-st { display: inline-flex; align-items: center; gap: 5px; white-space: nowrap; }
+.res-md-empty { padding: 20px 10px; font-size: 12.5px; color: var(--adm-muted); text-align: center; }
+
+/* ── Dossier (panneau maître-détail) ── */
+.res-dossier { flex: 1 1 auto; min-width: 0; overflow-y: auto; background: var(--adm-surface); }
+.res-dossier-header { position: sticky; top: 0; z-index: 15; display: flex; flex-direction: column; gap: 14px; padding: 20px 24px 0; background: var(--adm-surface); }
+.res-dossier-top { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-start; gap: 12px; }
+.res-dossier-id { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.res-dossier-titlerow { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.res-dossier-title { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25; color: var(--adm-ink); }
+.res-dossier-meta { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 13px; color: var(--adm-text-2); min-width: 0; }
+.res-dossier-meta a { color: inherit; text-decoration: none; }
+.res-dossier-meta a:hover { color: var(--adm-ink); text-decoration: underline; }
+.res-dossier-ref { color: var(--adm-ink); }
+.res-dossier-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+body.adm .res-btn.res-btn-icon { width: 32px; padding: 0; }
+.res-dossier-body { padding: 20px 24px 40px; }
+body.adm .res-dossier .res-tabs { margin: 0; gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.adm .res-dossier .res-tab { white-space: nowrap; padding-left: 8px; padding-right: 8px; flex-shrink: 0; }
+body.adm .res-drawer .res-tabs { gap: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+body.adm .res-drawer .res-tab { white-space: nowrap; padding-left: 8px; padding-right: 8px; flex-shrink: 0; }
+body.adm .res-tabs.fade-end { -webkit-mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, #000 calc(100% - 40px), transparent); }
+body.adm .res-tabs.fade-start { -webkit-mask-image: linear-gradient(270deg, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(270deg, #000 calc(100% - 40px), transparent); }
+body.adm .res-tabs.fade-start.fade-end { -webkit-mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); mask-image: linear-gradient(90deg, transparent, #000 40px, #000 calc(100% - 40px), transparent); }
+body.adm :is(.res-dossier, .res-drawer) .res-tab-header-title { font-size: 14px; }
+:is(.res-dossier, .res-drawer) .res-tab-header-title svg { color: var(--adm-muted); }
+.res-dossier .res-status-pills { margin: 0; }
+.res-tab-n { font-family: var(--adm-mono); font-size: 11px; font-weight: 500; color: var(--adm-muted); background: var(--adm-surface-3); border-radius: 5px; padding: 0 5px; line-height: 18px; }
+
+/* Barre du dossier dans la fenêtre (< 1280px et modale commune) */
+.res-dossier-bar { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 10px 16px; margin-bottom: 14px; }
+.res-drawer-title .res-status { margin-left: 4px; }
+.res-dossier-foot { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 13px; color: var(--adm-muted); }
+.res-dossier-foot strong { color: var(--adm-ink); font-weight: 600; }
+body.adm .res-status-pills { gap: 6px; }
+body.adm .res-status-pill { font-weight: 500; border-width: 1px; min-height: 30px; }
+body.adm .res-status-pill:hover { transform: none; }
+body.adm .res-status-pill.selected { box-shadow: 0 0 0 2px currentColor inset; }
+body.adm .res-status-pill:disabled { opacity: .55; cursor: default; }
+
+/* Conseiller (sélecteur) */
+.res-assignee { display: inline-flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--adm-text-2); white-space: nowrap; }
+body.adm .res-assignee .res-select { width: auto; max-width: 240px; min-height: 32px; height: 32px; padding: 0 30px 0 10px; font-size: 13px; }
+
+/* Onglet Réservation : grille d'informations + synthèse */
+.res-details { display: flex; flex-wrap: wrap; align-items: flex-start; gap: 20px; }
+.res-details-main { flex: 999 1 420px; min-width: 0; display: flex; flex-direction: column; gap: 16px; }
+.res-details-main > .res-tab-header { margin-bottom: 0; }
+.res-details-side { flex: 1 1 250px; max-width: 340px; display: flex; flex-direction: column; gap: 14px; }
+body.adm .res-details-main .res-tab-header { border-bottom: 0; padding-bottom: 0; }
+.res-dl { margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); border: 1px solid var(--adm-line); border-radius: 12px; overflow: hidden; }
+.res-dl > div { padding: 12px 14px; border-bottom: 1px solid var(--adm-line-soft); border-right: 1px solid var(--adm-line-soft); margin: 0 -1px -1px 0; }
+.res-dl dt { font-size: 12px; color: var(--adm-muted); }
+.res-dl dd { margin: 2px 0 0; font-size: 13.5px; font-weight: 500; color: var(--adm-ink); overflow-wrap: anywhere; }
+.res-block { display: flex; flex-direction: column; gap: 10px; }
+.res-block-head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.res-h3 { margin: 0; font-size: 14px; font-weight: 600; color: var(--adm-ink); }
+.res-link-btn { border: 0; background: none; padding: 0; cursor: pointer; font: inherit; font-size: 12.5px; font-weight: 500; color: var(--adm-brand-fg); }
+.res-link-btn:hover { text-decoration: underline; }
+.res-lodging { display: flex; align-items: center; gap: 12px; padding: 12px 14px; font-size: 13.5px; border: 1px solid var(--adm-line); border-radius: 12px; }
+.res-lodging-ico { width: 36px; height: 36px; flex-shrink: 0; border-radius: 9px; background: var(--adm-surface-3); color: var(--adm-text-2); display: flex; align-items: center; justify-content: center; }
+.res-lodging-txt { display: flex; flex-direction: column; line-height: 1.35; flex: 1 1 auto; min-width: 0; }
+.res-lodging-txt b { font-weight: 600; }
+.res-lodging-txt span { font-size: 12.5px; color: var(--adm-muted); }
+.res-side-card { display: flex; flex-direction: column; gap: 10px; padding: 16px; border: 1px solid var(--adm-line); border-radius: 12px; background: var(--adm-surface); }
+.res-side-row { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.res-side-row span { color: var(--adm-text-2); }
+.res-side-row b { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--adm-ink); }
+.res-side-row b.is-due { color: var(--adm-danger-fg); }
+.res-side-row b.is-ok { color: var(--adm-success-fg); }
+.res-progress { display: block; height: 8px; border-radius: 999px; background: var(--adm-surface-3); overflow: hidden; }
+.res-progress > span { display: block; height: 100%; background: #22c55e; border-radius: 999px; }
+
+/* ── Petits écrans ── */
+@media (max-width: 640px) {
+  body.adm .res-page.res-container { padding: 20px 16px 32px; }
+  .res-page-head { align-items: flex-start; }
+  .res-card-bar .res-search-wrap { max-width: none; flex-basis: 100%; }
+  .res-card-bar .res-filters { flex-basis: 100%; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+  .res-card-bar .res-bar-spacer { display: none; }
+  body.adm .res-page .res-pagination { flex-direction: row; align-items: center; }
+  .res-dossier-bar { align-items: flex-start; }
+  .res-details-side { max-width: none; }
+  .res-dl { grid-template-columns: 1fr 1fr; }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .res-kpi-card,.res-pill,.res-btn,.res-icon-btn,.res-page-btn,.res-row,.res-hotel-block,.res-modal,.res-toast { animation: none !important; transition: none !important; }
   .res-kpi-card::before,.res-skeleton { animation: none !important; }
@@ -311,12 +512,33 @@ const RES_CSS = `
 
 export function useInjectStyles() {
   useEffect(() => {
-    if (document.getElementById('res-global-styles')) return;
-    const el = document.createElement('style');
-    el.id = 'res-global-styles';
-    el.textContent = RES_CSS;
-    document.head.appendChild(el);
+    let el = document.getElementById('res-global-styles');
+    if (!el) {
+      el = document.createElement('style');
+      el.id = 'res-global-styles';
+      document.head.appendChild(el);
+    }
+    // Remis à jour si le module a changé (rechargement à chaud).
+    if (el.textContent !== RES_CSS) el.textContent = RES_CSS;
   }, []);
+}
+
+// Largeur à partir de laquelle la page Réservations ouvre un dossier en vue
+// maître-détail (liste compacte + dossier) et la page Clients affiche la fiche
+// en panneau à droite ; en dessous, fenêtre centrée / tiroir.
+export const WIDE_QUERY = '(min-width: 1280px)';
+
+/** true tant que la media query correspond (suit le redimensionnement). */
+export function useMediaQuery(query) {
+  return useSyncExternalStore(
+    (onChange) => {
+      const m = window.matchMedia(query);
+      m.addEventListener('change', onChange);
+      return () => m.removeEventListener('change', onChange);
+    },
+    () => window.matchMedia(query).matches,
+    () => false,
+  );
 }
 
 // Which Notifications-tab trigger (Paramètres) fires on each status

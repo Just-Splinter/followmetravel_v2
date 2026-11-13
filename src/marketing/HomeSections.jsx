@@ -4,11 +4,13 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLocale } from "./i18n";
-import { Reveal, Lines, SectionHead, ArrowLink, Arrow, CountUp, FavoriteButton } from "./ui";
+import { Reveal, Lines, SectionHead, ArrowLink, Arrow, CountUp, FavoriteButton, Rail } from "./ui";
 import QuickPrice from "./QuickPrice";
 import { FEW_SEATS, dayLabel } from "./homeData";
 import { packageHref, packagePath } from "./seo";
 import { agencyStats, whatsappLink } from "../services/agency";
+import { useGoogleReviews } from "../services/googleReviews";
+import { destinationPagePath, useSeoPages } from "../services/seoPages";
 import { submitLead } from "../services/operations";
 import { useEvents } from "../context/EventsContext";
 import { useAuth } from "../context/AuthContext";
@@ -30,7 +32,8 @@ function SeatChip({ closed, remaining, guaranteed, quiet = false }) {
 }
 
 /* ─── Prochains départs ──────────────────────────────────────────────────── */
-export function UpcomingDepartures({ departures }) {
+// `head` : en-tête de section remplacé (eyebrow, title, intro, aside), ex. page destination.
+export function UpcomingDepartures({ departures, head }) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const nf = useMoney();
@@ -51,9 +54,10 @@ export function UpcomingDepartures({ departures }) {
           title={<Lines text={t("dep_title")} />}
           intro={t("dep_intro")}
           aside={<ArrowLink onClick={() => navigate("/search")}>{t("dep_all")}</ArrowLink>}
+          {...head}
         />
         {/* Rail horizontal de cartes (défilement + aimantation) */}
-        <ol className="mk-rail mk-depcards">
+        <Rail as="ol" className="mk-depcards">
           {rows.map((d, i) => (
             <Reveal as="li" key={`${d.packageId}-${d.start}`} delay={i * 50}>
               <a
@@ -84,14 +88,14 @@ export function UpcomingDepartures({ departures }) {
               </a>
             </Reveal>
           ))}
-        </ol>
+        </Rail>
       </div>
     </section>
   );
 }
 
 /* ─── Sélection de voyages (filtres par continent) ───────────────────────── */
-export function TripsShowcase({ cards, max = 9 }) {
+export function TripsShowcase({ cards, max = 9, head, id = "trips" }) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const nf = useMoney();
@@ -114,13 +118,14 @@ export function TripsShowcase({ cards, max = 9 }) {
   };
 
   return (
-    <section className="mk-section" id="trips">
+    <section className="mk-section" id={id}>
       <div className="mk-wrap">
         <SectionHead
           eyebrow={t("trips_eyebrow")}
           title={<Lines text={t("trips_title")} />}
           intro={t("trips_intro")}
           aside={<ArrowLink onClick={() => navigate("/search")}>{t("trips_all")}</ArrowLink>}
+          {...head}
         />
         {tabs.length > 1 && (
           <div className="mk-tabs" role="tablist">
@@ -202,7 +207,10 @@ export function HowItWorks({ agency }) {
 /* ─── Chiffres de l'agence (Paramètres → Agence ; vides = masqués) ───────── */
 export function AgencyStats({ agency }) {
   const { t } = useLocale();
-  const s = agencyStats(agency);
+  const google = useGoogleReviews();
+  // Note et nombre d'avis Google à jour (API) quand ils sont disponibles.
+  const s = { ...agencyStats(agency) };
+  if (google?.enabled && google.rating) Object.assign(s, { rating: google.rating, reviews: google.count, reviewsUrl: google.url || s.reviewsUrl });
   const big = (v) => (v >= 1000 ? { to: Math.floor(v / 1000), suf: "k+" } : { to: v, suf: "" });
   const rows = [
     s.years && { to: s.years, suf: "", label: t("stats_years") },
@@ -248,6 +256,8 @@ export function AgencyStats({ agency }) {
 export function DestinationsBand({ destinations, cards }) {
   const { t } = useLocale();
   const navigate = useNavigate();
+  // Pages destination publiées par l'API SEO : les tuiles y mènent (sinon, la recherche filtrée).
+  const seo = useSeoPages();
   const chips = useMemo(() => {
     // Photo de la tuile : l'image de la destination (CMS), sinon celle d'un voyage du même pays.
     const photo = (name) => cards.find((c) => c.img && c.country && c.country.toLowerCase() === String(name).toLowerCase())?.img || "";
@@ -259,12 +269,12 @@ export function DestinationsBand({ destinations, cards }) {
         name: d.name,
         img: isUrl(d.emoji) ? d.emoji : photo(d.name),
         count: d.listing || "",
-        to: `/search?dest=${encodeURIComponent(d.$id)}`,
+        to: destinationPagePath(seo, d.$id) || `/search?dest=${encodeURIComponent(d.$id)}`,
       }));
     }
     const countries = [...new Set(cards.map((c) => c.country).filter(Boolean))].sort((a, b) => a.localeCompare(b));
     return countries.map((c) => ({ key: c, name: c, img: photo(c), count: "", to: `/search?country=${encodeURIComponent(c)}` }));
-  }, [destinations, cards]);
+  }, [destinations, cards, seo]);
   if (!chips.length) return null;
 
   return (
@@ -292,11 +302,12 @@ const EMPTY = { name: "", email: "", phone: "", destination: "", period: "", tra
 // name/email absents = pas encore saisis : on affiche ceux du compte connecté.
 const START = { ...EMPTY, name: undefined, email: undefined };
 
-export function CustomTrip({ agency }) {
+// `destination` : pré-remplit le champ destination (page destination).
+export function CustomTrip({ agency, destination = "" }) {
   const { t } = useLocale();
   const { trackLead } = useEvents();
   const { user } = useAuth();
-  const [form, setForm] = useState(START);
+  const [form, setForm] = useState(() => (destination ? { ...START, destination } : START));
   const val = (k) => form[k] ?? (k === "name" ? user?.name : k === "email" ? user?.email : "") ?? "";
   const [status, setStatus] = useState("idle"); // idle | sending | ok | error | invalid
   const set = (k) => (e) => {

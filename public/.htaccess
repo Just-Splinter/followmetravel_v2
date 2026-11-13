@@ -1,9 +1,15 @@
 # Site public Follow Me Travel (cPanel / Apache) — généré avec le build Vite.
-# Les pages publiques sont pré-rendues (scripts/prerender.mjs) : chaque URL
-# propre est servie par son fichier .html, le reste par la coquille SPA.
+# Pages publiques gérées par le SEO dynamique (/, /search, /omra, /contact,
+# /voyages/*, /voyages-organises/*), sitemap.xml et clé IndexNow : servies par
+# seo.php, qui demande le rendu à l'API (balises + contenu, cache 5 min) et
+# retombe sur les fichiers pré-rendus au build (scripts/prerender.mjs) si
+# l'API ne répond pas. Le reste : fichiers pré-rendus, sinon coquille SPA.
 
 Options -MultiViews -Indexes
 DirectoryIndex index.html
+# Pas de « / » ajouté automatiquement aux dossiers : /omra est une page (seo.php)
+# alors que public_html/omra existe aussi (images de la page Omra).
+DirectorySlash Off
 
 <IfModule mod_rewrite.c>
   RewriteEngine On
@@ -20,9 +26,22 @@ DirectoryIndex index.html
   # /page/ → /page (une seule URL par page)
   RewriteCond %{REQUEST_FILENAME} !-d
   RewriteRule ^(.+)/$ https://%{HTTP_HOST}/$1 [L,R=301]
+  # Idem pour les pages qui ont aussi un dossier du même nom (images)
+  RewriteRule ^(search|omra|contact)/$ https://%{HTTP_HOST}/$1 [L,R=301]
 
-  # Accueil : index.html pré-rendu (DirectoryIndex)
-  RewriteRule ^$ - [L]
+  # SEO dynamique : seo.php et sa configuration ne s'appellent pas directement
+  RewriteCond %{ENV:REDIRECT_STATUS} ^$
+  RewriteRule ^seo(-config)?\.php$ - [R=404,L]
+
+  # Pages publiques, sitemap et clé IndexNow : rendu de l'API via seo.php
+  # (avant la règle « fichier réel » : sitemap.xml et index.html existent aussi).
+  RewriteRule ^$ /seo.php [L]
+  RewriteRule ^(search|omra|contact)$ /seo.php [L]
+  RewriteRule ^voyages/[^/]+(/[^/]+)?$ /seo.php [L]
+  RewriteRule ^voyages-organises/[^/]+$ /seo.php [L]
+  RewriteRule ^sitemap\.xml$ /seo.php [L]
+  RewriteCond %{REQUEST_FILENAME} !-f
+  RewriteRule ^[a-f0-9]{32}\.txt$ /seo.php [L]
 
   # Fichier réel (assets, images, sitemap…) : servi tel quel
   RewriteCond %{REQUEST_FILENAME} -f
@@ -39,7 +58,7 @@ DirectoryIndex index.html
   RewriteCond %{DOCUMENT_ROOT}/$1.html -f
   RewriteRule ^(.+)$ /$1.html [L]
 
-  # Tout le reste : application React (pages privées, voyages ajoutés depuis le build)
+  # Tout le reste : application React (pages privées)
   RewriteRule ^ /app.html [L]
 </IfModule>
 

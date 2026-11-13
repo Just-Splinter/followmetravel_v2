@@ -14,6 +14,7 @@ import { useAgency } from "../services/useAgency";
 import { isFilled } from "../services/agency";
 import "./marketing.css";
 import { agencyJsonLd } from "./seo";
+import { useSeoPage, withSeo } from "../services/seoPages";
 
 /* Offices Center B, N° 402 Bd Mohammed V — Casablanca city centre */
 const AGENCY = { lat: 33.5941, lng: -7.61 };
@@ -34,7 +35,8 @@ export default function ContactPage() {
   const office = useMemo(() => officeImages(contactFromPackages(packages)), [packages]);
   const subjects = t("subjects");
 
-  usePageMeta(t("footer_contact"), `${t("cta_sub")} ${AGENCY_ADDR}`, { path: "/contact", jsonLd: CONTACT_LD });
+  const seoPage = useSeoPage("contact");
+  usePageMeta(...withSeo(seoPage, t("footer_contact"), `${t("cta_sub")} ${AGENCY_ADDR}`, { path: "/contact", jsonLd: CONTACT_LD }));
 
   // name/email absents = pas encore saisis : nom et email du compte connecté.
   const [form, setForm] = useState({ phone: "", subject: "", message: "" });

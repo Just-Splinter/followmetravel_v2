@@ -46,8 +46,8 @@ export function buildInsights(summary) {
   if (k.conversion !== null && k.sessions >= 50) {
     out.push(
       k.conversion < 0.01
-        ? { level: "warn", text: `Seulement ${(k.conversion * 100).toFixed(1)} % des visites aboutissent à une demande : vérifier les prix affichés, les dates disponibles et la clarté du bouton « Réserver ».` }
-        : { level: "info", text: `${(k.conversion * 100).toFixed(1)} % des visites aboutissent à une demande de réservation.` },
+        ? { level: "warn", text: `Seulement ${(k.conversion * 100).toFixed(1).replace(".", ",")} % des visites aboutissent à une demande : vérifier les prix affichés, les dates disponibles et la clarté du bouton « Réserver ».` }
+        : { level: "info", text: `${(k.conversion * 100).toFixed(1).replace(".", ",")} % des visites aboutissent à une demande de réservation.` },
     );
   }
 

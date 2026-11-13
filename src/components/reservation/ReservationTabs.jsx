@@ -4,7 +4,7 @@
 import { useCallback, useEffect, useState } from "react";
 import {
   AlertTriangle, CalendarClock, CheckCircle2, Download, ExternalLink, FileText, History, MessageSquarePlus,
-  Plus, Receipt, RotateCcw, Save, Send, Trash2, TrendingUp, UserCheck, Users, X,
+  Plus, Receipt, RotateCcw, Save, Send, Trash2, TrendingUp, Users, X,
 } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import db, { Collections } from "../../services/database";
@@ -16,6 +16,7 @@ import {
 import { CIVILITIES, TRAVELER_FIELDS, parseTravelers, passportIssue } from "../../services/travelers";
 import { Badge } from "../ops/OpsUI";
 import { dateFr, money, useOpsStyles, useTeam } from "../../services/opsFormat";
+import { describeChanges } from "../../services/auditFormat";
 
 const parse = (raw) => {
   try {
@@ -52,9 +53,9 @@ export function AssigneeSelect({ res, onSave, notify }) {
     }
   };
   return (
-    <label style={{ display: "inline-flex", alignItems: "center", gap: 6, fontSize: 12, color: "#64748b" }}>
-      <UserCheck size={14} /> Conseiller :
-      <select className="res-select" value={res.assignedTo || ""} disabled={saving} onChange={(e) => change(e.target.value)} style={{ padding: "4px 8px", fontSize: 12 }}>
+    <label className="res-assignee">
+      Conseiller
+      <select className="res-select" value={res.assignedTo || ""} disabled={saving} onChange={(e) => change(e.target.value)}>
         <option value="">— non attribué —</option>
         {team.map((u) => (
           <option key={u.$id} value={u.$id}>{u.name || u.email} ({u.roles.map((r) => ROLE_LABELS[r]).join(", ")})</option>
@@ -499,8 +500,9 @@ export function DocumentsTab({ res, onUpdated, notify }) {
         {hotels.map((h, i) => (
           <DocRow key={`v${i}`} label={`Voucher — ${h.name || `hôtel ${i + 1}`}`} href={documentUrl(res.$id, "voucher", { hotel: i })} />
         ))}
-        {payments.filter((p) => p.id).map((p) => (
-          <DocRow key={p.id} label={`Reçu — ${money(p.amount)}`} sub={dateFr(p.date)} href={documentUrl(res.$id, "recu", { paymentId: p.id })} />
+        {/* Anciens paiements : `id` vide, identifiant dans `$id`. */}
+        {payments.filter((p) => p.id || p.$id).map((p) => (
+          <DocRow key={p.id || p.$id} label={`Reçu — ${money(p.amount)}`} sub={dateFr(p.date)} href={documentUrl(res.$id, "recu", { paymentId: p.id || p.$id })} />
         ))}
       </details>
     </div>
@@ -601,11 +603,6 @@ const ACTION_META = {
   create: ["#16a34a", "Création"], update: ["#2563eb", "Modification"], delete: ["#dc2626", "Suppression"],
   note: ["#ff750e", "Note"], email: ["#7c3aed", "Email"], document: ["#0891b2", "Document"],
 };
-const FIELD_LABELS = {
-  status: "Statut", payments: "Paiements", participants: "Voyageurs", totalEstimate: "Total", schedule: "Échéancier",
-  costs: "Coûts", assignedTo: "Conseiller", hotels: "Hôtels", dateFrom: "Départ", dateTo: "Retour", travelStart: "Date de départ",
-  travelEnd: "Date de retour", userName: "Client", supplements: "Suppléments", cancelledAt: "Annulée le", invoiceNumber: "Facture",
-};
 
 export function HistoryTab({ res }) {
   useOpsStyles();
@@ -635,17 +632,7 @@ export function HistoryTab({ res }) {
     }
   };
 
-  const describe = (e) => {
-    if (e.action !== "update" || !e.changes) return e.message;
-    return Object.entries(e.changes)
-      .map(([k, [before, after]]) => {
-        const label = FIELD_LABELS[k] || k;
-        if (k === "assignedTo") return `${label} : ${nameOf(after) || "—"}`;
-        if (typeof after === "string" && after.length > 60) return `${label} modifié(s)`;
-        return `${label} : ${before ?? "—"} → ${after ?? "—"}`;
-      })
-      .join(" · ");
-  };
+  const describe = (e) => (e.action !== "update" || !e.changes ? e.message : describeChanges(e.changes, { nameOf }));
 
   return (
     <div style={{ animation: "resFadeIn .3s ease" }}>

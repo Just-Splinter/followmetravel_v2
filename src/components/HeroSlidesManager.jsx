@@ -1,4 +1,5 @@
 import { useMemo, useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
 import { useTravelData } from "../context/TravelDataContext";
 import storage from "../services/storage";
 import {
@@ -91,8 +92,8 @@ function SlideModal({ slide, onSave, onClose }) {
       <label
         style={{
           display: "block", height: 110, borderRadius: 10, overflow: "hidden",
-          border: "1.5px dashed #cbd5e1", cursor: "pointer", position: "relative",
-          background: "#f8fafc",
+          border: "1px dashed var(--adm-line-strong)", cursor: "pointer", position: "relative",
+          background: "var(--adm-surface-2)",
         }}
       >
         {url && <img src={url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}
@@ -100,8 +101,8 @@ function SlideModal({ slide, onSave, onClose }) {
           style={{
             position: "absolute", inset: 0, display: "flex", alignItems: "center",
             justifyContent: "center", fontSize: 12, fontWeight: 600,
-            color: url ? "#fff" : "#64748b",
-            background: url ? "rgba(15,23,42,0.35)" : "transparent",
+            color: url ? "#fff" : "var(--adm-muted)",
+            background: url ? "rgba(24,24,27,0.35)" : "transparent",
           }}
         >
           {busy === kind ? "Envoi…" : url ? "Remplacer" : "Choisir une image"}
@@ -155,19 +156,19 @@ function SlideModal({ slide, onSave, onClose }) {
             <div className="em-field" style={{ flex: 1 }}>
               <label className="em-field-label">Statut</label>
               <select className="em-select" value={form.status} onChange={(e) => set("status", e.target.value)}>
-                <option value="published">published</option>
-                <option value="draft">draft</option>
+                <option value="published">Publié</option>
+                <option value="draft">Brouillon</option>
               </select>
             </div>
           </div>
 
-          {error && <p style={{ color: "#dc2626", fontSize: 13, margin: "4px 0 0" }}>⚠ {error}</p>}
+          {error && <p className="cms-status-bar error" style={{ margin: "4px 0 0" }}>{error}</p>}
         </div>
 
         <div className="cms-modal-footer">
           <button className="em-btn-secondary" onClick={onClose}>Annuler</button>
           <button className="em-primary-btn" onClick={save} disabled={busy !== null}>
-            {busy === "save" ? "Enregistrement…" : "✓ Enregistrer"}
+            {busy === "save" ? "Enregistrement…" : "Enregistrer"}
           </button>
         </div>
       </div>
@@ -237,61 +238,54 @@ export default function HeroSlidesManager() {
   };
 
   return (
-    <div className="cms-table-card" style={{ padding: 20 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 16, flexWrap: "wrap" }}>
-        <div style={{ flex: 1, minWidth: 240 }}>
-          <div style={{ fontWeight: 700, fontSize: 15 }}>Slides du hero (page d'accueil)</div>
-          <div style={{ fontSize: 12.5, color: "#64748b", marginTop: 2 }}>
-            Stockés dans la collection <code>products</code> (kind: hero-slide), images dans le stockage de fichiers (MinIO).
-          </div>
+    <div className="cms-section">
+      <div className="cms-section-head">
+        <div className="cms-section-text">
+          <h2 className="cms-section-title">Slides du hero</h2>
+          <p className="cms-section-desc">
+            Grand diaporama de la page d'accueil. Stockés dans la collection <code>products</code> (kind: hero-slide), images dans le stockage de fichiers.
+          </p>
         </div>
-        <button className="em-btn-secondary" onClick={importDefaults} disabled={!!importing}>
-          {importing ? `⏳ ${importing}` : "⇪ Importer les slides par défaut"}
-        </button>
-        <button className="em-primary-btn" onClick={() => setEditing("new")}>+ Ajouter un slide</button>
+        <div className="cms-section-actions">
+          <button className="em-btn-secondary" onClick={importDefaults} disabled={!!importing}>
+            {importing || "Importer les slides par défaut"}
+          </button>
+          <button className="em-primary-btn" onClick={() => setEditing("new")}>Ajouter un slide</button>
+        </div>
       </div>
 
-      {importError && <p className="cms-status-bar error" style={{ marginBottom: 12 }}>⚠ {importError}</p>}
+      {importError && <p className="cms-status-bar error" style={{ margin: 0 }}>{importError}</p>}
 
-      {slides.length === 0 ? (
-        <div className="em-empty">
-          <div className="em-empty-icon">🎬</div>
-          <p className="em-empty-title">Aucun slide — importez les slides par défaut ou ajoutez-en un.</p>
+      <section className="cms-card">
+        <div className="cms-card-head">
+          <h3 className="cms-card-title">Slides</h3>
+          <span className="cms-card-meta">{slides.length} slide{slides.length > 1 ? "s" : ""}, dans l'ordre d'affichage</span>
         </div>
-      ) : (
-        <div style={{ display: "grid", gap: 10 }}>
-          {slides.map((s) => (
-            <div
-              key={s.$id}
-              style={{
-                display: "flex", alignItems: "center", gap: 14, padding: 10,
-                border: "1px solid #e2e8f0", borderRadius: 12, background: "#fff",
-              }}
-            >
-              <img src={slideBg(s)} alt="" style={{ width: 88, height: 50, objectFit: "cover", borderRadius: 8 }} />
-              <img src={slideCard(s)} alt="" style={{ width: 34, height: 50, objectFit: "cover", borderRadius: 6 }} />
-              <div style={{ flex: 1, minWidth: 0 }}>
-                <div style={{ fontWeight: 600 }}>{s.order}. {s.name}</div>
-                <div style={{ fontSize: 12, color: "#64748b", overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                  {s.cardLabel} — {s.description}
+        {slides.length === 0 ? (
+          <div className="cms-card-empty">Aucun slide — importez les slides par défaut ou ajoutez-en un.</div>
+        ) : (
+          <div className="cms-list">
+            {slides.map((s) => (
+              <div key={s.$id} className="cms-list-row">
+                <span className="cms-list-order">{String(s.order).padStart(2, "0")}</span>
+                <img src={slideBg(s)} alt="" className="cms-list-img" />
+                <img src={slideCard(s)} alt="" className="cms-list-img portrait" />
+                <div className="cms-list-main">
+                  <div className="cms-list-title">{s.name}</div>
+                  <div className="cms-list-sub">{s.cardLabel} — {s.description}</div>
+                </div>
+                <span className={`cms-pill ${s.status === "draft" ? "muted" : "ok"}`}>
+                  {s.status === "draft" ? "Brouillon" : "Publié"}
+                </span>
+                <div className="cms-actions">
+                  <button className="cms-icon-btn" onClick={() => setEditing(s)} title="Modifier" aria-label="Modifier"><Pencil size={14} strokeWidth={1.8} /></button>
+                  <button className="cms-icon-btn danger" onClick={() => setDeleting(s.$id)} title="Supprimer" aria-label="Supprimer"><Trash2 size={14} strokeWidth={1.8} /></button>
                 </div>
               </div>
-              <span
-                className="cms-badge"
-                style={s.status === "draft"
-                  ? { background: "rgba(255,117,14,0.1)", color: "#ff750e" }
-                  : { background: "#f0fdf4", color: "#15803d" }}
-              >
-                {s.status}
-              </span>
-              <div className="cms-actions">
-                <button className="cms-icon-btn" onClick={() => setEditing(s)}>✎</button>
-                <button className="cms-icon-btn danger" onClick={() => setDeleting(s.$id)}>✕</button>
-              </div>
-            </div>
-          ))}
-        </div>
-      )}
+            ))}
+          </div>
+        )}
+      </section>
 
       {editing !== null && (
         <SlideModal
@@ -304,12 +298,12 @@ export default function HeroSlidesManager() {
       {deleting && (
         <div className="em-modal-backdrop" style={{ alignItems: "center" }} onClick={(e) => e.target === e.currentTarget && setDeleting(null)}>
           <div className="em-confirm">
-            <div className="em-confirm-icon">🗑️</div>
+            <div className="em-confirm-icon"><Trash2 size={22} strokeWidth={1.8} /></div>
             <div className="em-confirm-title">Supprimer ce slide ?</div>
             <p className="em-confirm-text">Le slide sera retiré du hero. Les images restent dans le Storage.</p>
             <div className="em-confirm-actions">
               <button className="em-btn-secondary" onClick={() => setDeleting(null)}>Annuler</button>
-              <button className="em-btn-danger" onClick={removeSlide}>✕ Supprimer</button>
+              <button className="em-btn-danger" onClick={removeSlide}>Supprimer</button>
             </div>
           </div>
         </div>

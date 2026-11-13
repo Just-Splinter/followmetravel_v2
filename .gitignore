@@ -30,3 +30,10 @@ dist-ssr
 *.sw?
 .worktrees
 scripts/out/
+
+# Clés SSH de déploiement (ne jamais commiter)
+id_rsa
+id_rsa.pub
+id_ed25519*
+*.pem
+ssh.md

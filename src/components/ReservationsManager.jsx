@@ -1,4 +1,5 @@
-import { useState, useEffect, useCallback } from "react";
+import { useState, useEffect, useCallback, useRef } from "react";
+import { createPortal } from "react-dom";
 import { useSearchParams } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { downloadCsv, paymentsRows, reservationsRows } from "../services/exports";
@@ -12,26 +13,29 @@ import NewReservationModal from "./NewReservationModal";
 import db, { Collections } from "../services/database";
 import { roomTypesFor } from "../services/roomTypes";
 import { sendTriggerEmail } from "../services/emailSender";
-import { useInjectStyles, STATUS_TRIGGER } from "../services/reservationShared";
+import { useTeam } from "../services/opsFormat";
+import { markReservationOpened } from "../services/operations";
+import { useInjectStyles, useMediaQuery, WIDE_QUERY, STATUS_TRIGGER } from "../services/reservationShared";
 import {
   Search, X, Eye, Edit3, Trash2,
-  Calendar, Users, DollarSign, FileText, Receipt,
+  Calendar, DollarSign, Receipt,
   CheckCircle, Clock, CreditCard, XCircle, Flag,
-  Mail, Phone, User, Hash, ChevronLeft, ChevronRight,
+  Hash, ChevronLeft, ChevronRight, ChevronDown,
   ArrowUpDown, ArrowUp, ArrowDown, AlertCircle,
-  TrendingUp, Package, Hotel, Plane,
-  Gift, Save, Plus,
+  Package, Hotel,
+  Gift, Save, Plus, Download,
   Wallet, Banknote, ArrowRightLeft, Pencil, History,
-  CalendarClock, FileDown
 } from "lucide-react";
 
 // ─── Constants ───────────────────────────────────────────────────────────────
+// Couleurs de sens (maquette) : En attente = ambre, Confirmée = bleu,
+// Payée = vert, Annulée = rouge, Terminée = neutre.
 const STATUS_MAP = {
-  pending:   { label: "En attente", color: "#d97706", bg: "rgba(217,119,6,0.08)",  border: "rgba(217,119,6,0.25)",  icon: Clock,       className: "pending" },
-  confirmed: { label: "Confirmée",  color: "#16a34a", bg: "rgba(22,163,74,0.08)",  border: "rgba(22,163,74,0.25)",  icon: CheckCircle, className: "confirmed" },
-  paid:      { label: "Payée",      color: "#2563eb", bg: "rgba(37,99,235,0.08)",  border: "rgba(37,99,235,0.25)",  icon: CreditCard,  className: "paid" },
-  cancelled: { label: "Annulée",    color: "#dc2626", bg: "rgba(220,38,38,0.08)",  border: "rgba(220,38,38,0.25)",  icon: XCircle,     className: "cancelled" },
-  completed: { label: "Terminée",   color: "#7c3aed", bg: "rgba(124,58,237,0.08)", border: "rgba(124,58,237,0.25)", icon: Flag,        className: "completed" },
+  pending:   { label: "En attente", color: "#92400e", bg: "#fffbeb", border: "#fde68a", icon: Clock,       className: "pending" },
+  confirmed: { label: "Confirmée",  color: "#1d4ed8", bg: "#eff6ff", border: "#bfdbfe", icon: CheckCircle, className: "confirmed" },
+  paid:      { label: "Payée",      color: "#15803d", bg: "#f0fdf4", border: "#bbf7d0", icon: CreditCard,  className: "paid" },
+  cancelled: { label: "Annulée",    color: "#b91c1c", bg: "#fef2f2", border: "#fecaca", icon: XCircle,     className: "cancelled" },
+  completed: { label: "Terminée",   color: "#3f3f46", bg: "#f4f4f5", border: "#e4e4e7", icon: Flag,        className: "completed" },
 };
 
 const PAYMENT_METHODS = {
@@ -72,8 +76,41 @@ const getLeadParticipant = (participants) => {
 // ─── Atoms ───────────────────────────────────────────────────────────────────
 function StatusBadge({ status }) {
   const s = STATUS_MAP[status] || STATUS_MAP.pending;
-  const Icon = s.icon;
-  return <span className={`res-status ${s.className}`}><Icon size={12} />{s.label}</span>;
+  return <span className={`res-status ${s.className}`}><i className="res-status-dot" aria-hidden="true" />{s.label}</span>;
+}
+
+// Initiales d'un nom (avatar du conseiller).
+const initials = (name = "") =>
+  name.split(/[\s@._-]+/).filter(Boolean).slice(0, 2).map((w) => w[0]).join("").toUpperCase() || "?";
+
+// Menu « Exporter » (CSV) de l'en-tête de page.
+function ExportMenu({ items }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const onDown = (e) => { if (!ref.current?.contains(e.target)) setOpen(false); };
+    const onKey = (e) => e.key === "Escape" && setOpen(false);
+    document.addEventListener("mousedown", onDown);
+    window.addEventListener("keydown", onKey);
+    return () => { document.removeEventListener("mousedown", onDown); window.removeEventListener("keydown", onKey); };
+  }, [open]);
+  return (
+    <div className="res-menu" ref={ref}>
+      <button type="button" className="res-btn" aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((o) => !o)}>
+        <Download size={14} strokeWidth={1.8} /> Exporter <ChevronDown size={13} />
+      </button>
+      {open && (
+        <div className="res-menu-list" role="menu">
+          {items.map((it) => (
+            <button key={it.label} type="button" role="menuitem" className="res-menu-item" onClick={() => { setOpen(false); it.onClick(); }}>
+              {it.label}<small>{it.hint}</small>
+            </button>
+          ))}
+        </div>
+      )}
+    </div>
+  );
 }
 
 function Spinner({ size = 14 }) {
@@ -96,25 +133,56 @@ function Pill({ children, active, onClick, color, bg, border, count }) {
 }
 
 // ─── Modal ───────────────────────────────────────────────────────────────────
+// Rendue dans <body> (portail) : ouverte depuis la fenêtre du dossier, dont le
+// transform enfermerait sinon le fond « fixed ». Échap est capté avant la
+// fenêtre du dossier pour ne fermer que cette modale.
+// Barre d'onglets défilante : un dégradé signale les onglets cachés à gauche
+// ou à droite quand la colonne est trop étroite pour tous les afficher.
+function ScrollTabs({ children, ...props }) {
+  const ref = useRef(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const update = () => {
+      const start = el.scrollLeft > 2;
+      const end = el.scrollLeft + el.clientWidth < el.scrollWidth - 2;
+      setEdges((e) => (e.start === start && e.end === end ? e : { start, end }));
+    };
+    update();
+    el.addEventListener("scroll", update, { passive: true });
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => { el.removeEventListener("scroll", update); ro.disconnect(); };
+  }, []);
+  const cls = ["res-tabs", edges.start && "fade-start", edges.end && "fade-end"].filter(Boolean).join(" ");
+  return <div ref={ref} className={cls} {...props}>{children}</div>;
+}
+
 function Modal({ open, onClose, title, icon: Icon, children, width = 440 }) {
   useEffect(() => {
-    const h = (e) => e.key === "Escape" && onClose?.();
-    if (open) window.addEventListener("keydown", h);
-    return () => window.removeEventListener("keydown", h);
+    const h = (e) => {
+      if (e.key !== "Escape") return;
+      e.stopPropagation();
+      onClose?.();
+    };
+    if (open) window.addEventListener("keydown", h, true);
+    return () => window.removeEventListener("keydown", h, true);
   }, [open, onClose]);
   if (!open) return null;
-  return (
+  return createPortal(
     <div className="res-modal-backdrop" onClick={(e) => e.target === e.currentTarget && onClose?.()}>
-      <div className="res-modal" style={{ maxWidth: width }}>
+      <div className="res-modal" role="dialog" aria-modal="true" aria-label={typeof title === "string" ? title : undefined} style={{ maxWidth: width }}>
         {title && (
           <div className="res-modal-header">
             <span className="res-modal-title">{Icon && <Icon size={18} />}{title}</span>
-            <button className="res-modal-close" onClick={onClose}><X size={18} /></button>
+            <button className="res-modal-close" onClick={onClose} aria-label="Fermer"><X size={18} /></button>
           </div>
         )}
         <div className="res-modal-body">{children}</div>
       </div>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
@@ -136,7 +204,7 @@ function ConfirmModal({ open, title, message, onConfirm, onCancel, variant = "da
 // ─── Fenêtre de détail (modale centrée) ─────────────────────────────────────
 // Même fenêtre partout : page Réservations et modale de détail commune
 // (components/detail/DetailModalProvider), ouverte depuis n'importe quel tableau.
-function Drawer({ open, onClose, title, icon: Icon, width = 900, children }) {
+function Drawer({ open, onClose, title, label, icon: Icon, width = 900, children }) {
   useEffect(() => {
     const h = (e) => e.key === "Escape" && onClose();
     if (open) window.addEventListener("keydown", h);
@@ -149,7 +217,7 @@ function Drawer({ open, onClose, title, icon: Icon, width = 900, children }) {
         className="res-drawer"
         role="dialog"
         aria-modal="true"
-        aria-label={typeof title === "string" ? title : undefined}
+        aria-label={label || (typeof title === "string" ? title : undefined)}
         style={{ "--sheet-w": `${width}px`, opacity: open ? 1 : 0, transform: open ? "translate(-50%, -50%) scale(1)" : "translate(-50%, -48%) scale(.98)", pointerEvents: open ? "auto" : "none" }}
       >
         <div className="res-drawer-header">
@@ -167,7 +235,7 @@ function TabHeader({ icon: Icon, title, editing, onEdit, onSave, onCancel, saveL
   return (
     <div className="res-tab-header">
       <div className="res-tab-header-title">
-        {Icon && <Icon size={16} style={{ color: "#ff750e" }} />}
+        {Icon && <Icon size={15} strokeWidth={1.8} style={{ color: "var(--adm-muted)" }} />}
         {title}
       </div>
       <div className="res-tab-header-actions">
@@ -241,7 +309,7 @@ function SupplementsBlock({ supplements }) {
   );
 }
 
-// ─── Payment Form (inline) ───────────────────────────────────────────────────
+// ─── Payment Form (contenu de la modale « Nouveau / Modifier le paiement ») ──
 function PaymentForm({ initial, onCancel, onSubmit, saving, totalEstimate, totalPaid }) {
   const [form, setForm] = useState({
     id:        initial?.$id || initial?.id || "",
@@ -262,20 +330,18 @@ function PaymentForm({ initial, onCancel, onSubmit, saving, totalEstimate, total
 
   const handleSubmit = () => {
     if (!form.amount || Number(form.amount) <= 0) return;
+    // `id` et `$id` identiques : le reçu PDF (onglet Documents, API) se retrouve par `id`.
+    const pid = form.id || genId();
     onSubmit({
       ...form,
-      $id: form.id || genId(),
+      id: pid,
+      $id: pid,
       amount: Number(form.amount),
     });
   };
 
   return (
-    <div className="res-pay-form">
-      <div className="res-pay-form-title">
-        {isEdit ? <Pencil size={14} /> : <Plus size={14} />}
-        {isEdit ? "Modifier le paiement" : "Nouveau paiement"}
-      </div>
-
+    <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
       <div className="res-label">Méthode de paiement</div>
       <div className="res-pay-method-pills">
         {Object.entries(PAYMENT_METHODS).map(([v, m]) => {
@@ -298,7 +364,7 @@ function PaymentForm({ initial, onCancel, onSubmit, saving, totalEstimate, total
       <div className="res-field-row">
         <div className="res-field">
           <label className="res-label">Montant (MAD) *</label>
-          <input className="res-input" type="number" step="100" min="0" value={form.amount} onChange={set("amount")}
+          <input className="res-input" type="number" step="any" min="0" inputMode="decimal" value={form.amount} onChange={set("amount")}
             placeholder={remaining > 0 ? `Reste: ${fmt(remaining)}` : "Montant"} autoFocus />
         </div>
         <div className="res-field">
@@ -319,19 +385,19 @@ function PaymentForm({ initial, onCancel, onSubmit, saving, totalEstimate, total
 
       <div style={{ display: "flex", gap: 8, justifyContent: "flex-end", marginTop: 16 }}>
         <Button variant="ghost" small onClick={onCancel} disabled={saving}>Annuler</Button>
-        <Button small onClick={handleSubmit} disabled={saving || !form.amount || Number(form.amount) <= 0}>
+        <Button small type="submit" disabled={saving || !form.amount || Number(form.amount) <= 0}>
           {saving ? <><Spinner size={12} /> Enregistrement…</> : <><Save size={12} /> {isEdit ? "Mettre à jour" : "Ajouter"}</>}
         </Button>
       </div>
-    </div>
+    </form>
   );
 }
 
 // ─── Payments Tab ────────────────────────────────────────────────────────────
-function PaymentsTab({ res, onSave, notify }) {
+function PaymentsTab({ res, onSave, notify, startWithForm = false }) {
   const [payments, setPayments] = useState(() => parseJSON(res.payments));
   const [editingId, setEditingId] = useState(null);
-  const [showForm, setShowForm] = useState(false);
+  const [showForm, setShowForm] = useState(startWithForm);
   const [saving, setSaving] = useState(false);
   const [delTarget, setDelTarget] = useState(null);
 
@@ -405,9 +471,16 @@ function PaymentsTab({ res, onSave, notify }) {
         </div>
       </div>
 
-      {/* Form */}
-      {showForm && (
+      {/* Formulaire en modale */}
+      <Modal
+        open={showForm}
+        onClose={saving ? undefined : cancelForm}
+        title={editingId ? "Modifier le paiement" : "Nouveau paiement"}
+        icon={editingId ? Pencil : Plus}
+        width={600}
+      >
         <PaymentForm
+          key={editingId || "new"}
           initial={editingPayment}
           onCancel={cancelForm}
           onSubmit={handleSubmit}
@@ -415,18 +488,16 @@ function PaymentsTab({ res, onSave, notify }) {
           totalEstimate={totalEstimate}
           totalPaid={totalPaid}
         />
-      )}
+      </Modal>
 
       {/* List header */}
       <div className="res-pay-list-header">
         <div className="res-pay-list-title">
           <History size={15} /> Historique des paiements ({payments.length})
         </div>
-        {!showForm && (
-          <Button small onClick={startAdd}>
-            <Plus size={12} /> Nouveau paiement
-          </Button>
-        )}
+        <Button small onClick={startAdd}>
+          <Plus size={12} /> Nouveau paiement
+        </Button>
       </div>
 
       {/* List */}
@@ -435,7 +506,7 @@ function PaymentsTab({ res, onSave, notify }) {
           <div className="res-pay-empty-icon"><Wallet size={24} /></div>
           <p className="res-pay-empty-title">Aucun paiement enregistré</p>
           <p className="res-pay-empty-sub">Commencez par enregistrer le premier paiement du client</p>
-          {!showForm && <Button small onClick={startAdd}><Plus size={12} /> Ajouter un paiement</Button>}
+          <Button small onClick={startAdd}><Plus size={12} /> Ajouter un paiement</Button>
         </div>
       ) : (
         <div>
@@ -488,7 +559,21 @@ function PaymentsTab({ res, onSave, notify }) {
 }
 
 // ─── Detail Drawer (with inline edit per tab) ───────────────────────────────
-export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStatusChange, notify }) {
+// variant « modal » : fenêtre centrée (modale commune, écrans < 1280px, page Clients).
+// variant « panel » : panneau du dossier dans la vue maître-détail de la page Réservations.
+export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStatusChange, notify, variant = "modal" }) {
+  const panel = variant === "panel";
+
+  // Première ouverture par l'équipe : la réservation n'est plus « nouvelle »
+  // (pour tous les membres). Une seule requête par dossier et par session.
+  const openedSent = useRef(new Set());
+  useEffect(() => {
+    if (!open || !res?.$id || res.openedAt || openedSent.current.has(res.$id)) return;
+    openedSent.current.add(res.$id);
+    markReservationOpened(res.$id)
+      .then((r) => onLocalUpdate?.({ $id: res.$id, openedAt: r.openedAt, openedBy: r.openedBy }))
+      .catch(() => openedSent.current.delete(res.$id));
+  }, [open, res?.$id, res?.openedAt, onLocalUpdate]);
   const { getBooked, refreshAvailability } = useHotels();
   useEffect(() => { refreshAvailability(); }, [refreshAvailability]);
 
@@ -536,6 +621,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
   };
 
   const [tab, setTab] = useState("details");
+  const [payWithForm, setPayWithForm] = useState(false); // « + Nouveau paiement » depuis la synthèse
   const [changingStatus, setCS] = useState(false);
   const [pendingStatus, setPS] = useState(null);
   const [statusLoading, setSL] = useState(false);
@@ -555,6 +641,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
   useEffect(() => {
     if (!open) {
       setTab("details");
+      setPayWithForm(false);
       setCS(false);
       setPS(null);
       setEditDetails(false);
@@ -589,16 +676,25 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
   const lead = getLeadParticipant(res.participants);
 
   const TABS = [
-    { id: "details",      label: "Réservation",                       icon: FileText },
-    { id: "hotels",       label: `Hôtels (${hotels.length})`,         icon: Hotel },
-    { id: "participants", label: `Voyageurs (${participants.filter(p => p?.fullName).length}/${res.totalPax || participants.length})`, icon: Users },
-    { id: "supplements",  label: `Suppléments (${supplements.length})`, icon: Gift },
-    { id: "payments",     label: `Paiements (${payments.length})`,    icon: Receipt },
-    { id: "schedule",     label: "Échéancier",                         icon: CalendarClock },
-    { id: "documents",    label: "Documents",                          icon: FileText },
-    { id: "costs",        label: "Coûts & marge",                      icon: TrendingUp },
-    { id: "history",      label: "Historique",                         icon: History },
+    { id: "details",      label: "Réservation" },
+    { id: "hotels",       label: "Hôtels",       n: hotels.length },
+    { id: "participants", label: "Voyageurs",    n: `${participants.filter(p => p?.fullName).length}/${res.totalPax || participants.length}` },
+    { id: "supplements",  label: "Suppléments",  n: supplements.length },
+    { id: "payments",     label: "Paiements",    n: payments.length },
+    { id: "schedule",     label: "Échéancier" },
+    { id: "documents",    label: "Documents" },
+    { id: "costs",        label: "Coûts" },
+    { id: "history",      label: "Historique" },
   ];
+
+  // Synthèse de paiement (colonne de droite de l'onglet Réservation)
+  const totalEstimate = Number(res.totalEstimate || 0);
+  const totalPaid = payments.reduce((s, p) => s + Number(p.amount || 0), 0);
+  const remaining = Math.max(0, totalEstimate - totalPaid);
+  const paidPct = totalEstimate > 0 ? Math.min(100, (totalPaid / totalEstimate) * 100) : 0;
+  const phone = lead?.phone || "";
+  const email = res.userEmail || lead?.email || "";
+  const goTab = (id) => { setPayWithForm(false); setTab(id); };
 
   const handleStatusConfirm = async () => {
     setSL(true);
@@ -669,17 +765,57 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
     return [...new Set([...ROOM_TYPES, ...fromPkg, ...(current ? [current] : [])])];
   };
 
-  return (
-    <Drawer open={open} onClose={onClose} title={res.packageTitle || "Réservation"} icon={Eye} width={900}>
-      <div style={{ fontSize: 13, color: "#64748b", marginBottom: 16, display: "flex", alignItems: "center", gap: 8, flexWrap: "wrap" }}>
-        <User size={14} /> {res.userName}
-        {lead?.phone && <><span style={{ color: "#cbd5e1" }}>·</span><Phone size={12} /> {lead.phone}</>}
-        {(res.userEmail || lead?.email) && <><span style={{ color: "#cbd5e1" }}>·</span><Mail size={12} /> {res.userEmail || lead.email}</>}
-        <span style={{ color: "#cbd5e1" }}>·</span>
-        <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 11, color: "#94a3b8" }}>{res.ref}</span>
-        <span style={{ marginLeft: "auto" }}><AssigneeSelect res={res} onSave={onSave} notify={notify} /></span>
-      </div>
+  // ── En-tête du dossier : repères, conseiller, changement de statut ──
+  const metaLine = (
+    <div className="res-dossier-meta">
+      <span className="res-mono res-dossier-ref">{res.ref || "—"}</span>
+      <span>{res.userName || "—"}</span>
+      {phone && <a href={`tel:${phone.replace(/\s+/g, "")}`}>{phone}</a>}
+      {email && <a href={`mailto:${email}`}>{email}</a>}
+    </div>
+  );
 
+  const actions = (
+    <div className="res-dossier-actions">
+      <AssigneeSelect res={res} onSave={onSave} notify={notify} />
+      <button type="button" className="res-btn small" aria-expanded={changingStatus} onClick={() => { setCS(v => !v); setPS(null); }}>
+        {changingStatus ? "Annuler" : "Changer le statut"}
+      </button>
+      {panel && (
+        <button type="button" className="res-btn small res-btn-icon" onClick={onClose} aria-label="Fermer le dossier" title="Fermer le dossier">
+          <X size={15} />
+        </button>
+      )}
+    </div>
+  );
+
+  const statusPills = changingStatus && (
+    <div className="res-status-pills" role="group" aria-label="Nouveau statut">
+      {Object.entries(STATUS_MAP).map(([v, s]) => {
+        const isSel = pendingStatus === v;
+        const isCur = res.status === v;
+        return (
+          <button key={v} type="button" className={`res-status-pill ${isSel ? "selected" : ""}`} onClick={() => setPS(v)} disabled={isCur}
+            style={{ color: s.color, borderColor: isSel ? s.color : s.border, background: s.bg }}>
+            <i className={`res-status-dot ${s.className}`} aria-hidden="true" />{s.label}{isCur ? " (actuel)" : ""}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const tabsBar = (
+    <ScrollTabs role="tablist" aria-label="Sections du dossier">
+      {TABS.map(t => (
+        <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`res-tab ${tab === t.id ? "active" : ""}`} onClick={(e) => { goTab(t.id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }}>
+          {t.label}{t.n !== undefined && <span className="res-tab-n">{t.n}</span>}
+        </button>
+      ))}
+    </ScrollTabs>
+  );
+
+  const content = (
+    <>
       <ConfirmModal
         open={!!pendingStatus}
         title="Changer le statut"
@@ -692,53 +828,20 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
         loading={statusLoading}
       />
 
-      <div className="res-tabs">
-        {TABS.map(t => {
-          const Icon = t.icon;
-          return (
-            <button key={t.id} className={`res-tab ${tab === t.id ? "active" : ""}`} onClick={() => setTab(t.id)}>
-              <Icon size={14} />{t.label}
-            </button>
-          );
-        })}
-      </div>
-
       {/* ── TAB: Détails ── */}
       {tab === "details" && (
-        <div style={{ animation: "resFadeIn .3s ease" }}>
+        <div className="res-details">
+         <div className="res-details-main">
 
           <TabHeader
-            icon={FileText}
             title="Informations générales"
             editing={editDetails}
             onEdit={() => setEditDetails(true)}
             onSave={saveDetails}
             onCancel={() => setEditDetails(false)}
             saving={savingTab === "details"}
-            extraActions={
-              <div className="res-status-changer" style={{ margin: 0, padding: "8px 12px", background: "transparent", border: "none" }}>
-                <StatusBadge status={res.status} />
-                <button className="res-status-change-btn" onClick={() => setCS(v => !v)}>
-                  {changingStatus ? "Annuler" : "Changer"}
-                </button>
-              </div>
-            }
           />
 
-          {changingStatus && (
-            <div className="res-status-pills">
-              {Object.entries(STATUS_MAP).map(([v, s]) => {
-                const Icon = s.icon;
-                const isSel = pendingStatus === v;
-                return (
-                  <button key={v} className={`res-status-pill ${isSel ? "selected" : ""}`} onClick={() => setPS(v)}
-                    style={{ color: s.color, borderColor: s.border, background: isSel ? s.bg : "transparent" }}>
-                    <Icon size={13} />{s.label}
-                  </button>
-                );
-              })}
-            </div>
-          )}
 
           {editDetails ? (
             <div style={{ animation: "resSlideDown .3s ease" }}>
@@ -791,30 +894,68 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
               </div>
             </div>
           ) : (
-            <div>
+            <dl className="res-dl">
               {[
-                { icon: Package,    label: "Package",      value: res.packageTitle },
-                { icon: Hash,       label: "Référence",    value: res.ref },
-                { icon: User,       label: "Client",       value: res.userName },
-                { icon: Mail,       label: "Email",        value: res.userEmail || lead?.email || "—" },
-                { icon: Phone,      label: "Téléphone",    value: lead?.phone || "—" },
-                { icon: Calendar,   label: "Départ",       value: fmtDate(res.dateFrom) },
-                { icon: Calendar,   label: "Retour",       value: fmtDate(res.dateTo) },
-                { icon: Users,      label: "Total pax",    value: `${res.totalPax} voyageur${res.totalPax > 1 ? "s" : ""}` },
-                { icon: DollarSign, label: "Total estimé", value: fmt(res.totalEstimate) },
-                { icon: Calendar,   label: "Créée le",     value: fmtDate(res.$createdAt) },
-                { icon: Hash,       label: "Réf. interne", value: `#${(res.$id || "").slice(-8).toUpperCase()}` },
-              ].map((row, i) => {
-                const Icon = row.icon;
-                return (
-                  <div key={i} className="res-detail-row" style={{ animationDelay: `${i * 0.03}s` }}>
-                    <span className="res-detail-label"><Icon size={13} /> {row.label}</span>
-                    <span className="res-detail-value">{row.value}</span>
-                  </div>
-                );
-              })}
+                { label: "Package",      value: res.packageTitle || "—" },
+                { label: "Référence",    value: res.ref || "—", mono: true },
+                { label: "Client",       value: res.userName || "—" },
+                { label: "Email",        value: email || "—" },
+                { label: "Téléphone",    value: phone || "—" },
+                { label: "Départ",       value: fmtDate(res.dateFrom), mono: true },
+                { label: "Retour",       value: fmtDate(res.dateTo), mono: true },
+                { label: "Total pax",    value: `${res.totalPax || 0} voyageur${res.totalPax > 1 ? "s" : ""}` },
+                { label: "Total estimé", value: fmt(res.totalEstimate) },
+                { label: "Créée le",     value: fmtDate(res.$createdAt) },
+                { label: "Réf. interne", value: `#${(res.$id || "").slice(-8).toUpperCase()}`, mono: true },
+              ].map((row) => (
+                <div key={row.label}>
+                  <dt>{row.label}</dt>
+                  <dd className={row.mono ? "res-mono" : undefined}>{row.value}</dd>
+                </div>
+              ))}
+            </dl>
+          )}
+
+          {!editDetails && hotels.length > 0 && (
+            <div className="res-block">
+              <div className="res-block-head">
+                <h3 className="res-h3">Hébergement</h3>
+                <button type="button" className="res-link-btn" onClick={() => goTab("hotels")}>Gérer les hôtels</button>
+              </div>
+              {hotels.map((h, i) => (
+                <div key={i} className="res-lodging">
+                  <span className="res-lodging-ico" aria-hidden="true"><Hotel size={17} strokeWidth={1.7} /></span>
+                  <span className="res-lodging-txt">
+                    <b>{h.name || "Hôtel"}</b>
+                    <span>
+                      {[(h.rooms || []).map((r) => `${r.qty} × ${r.type}`).join(", "), h.pax ? `${h.pax} pers.` : ""].filter(Boolean).join(" · ") || "—"}
+                    </span>
+                  </span>
+                  {Number(h.subtotal) > 0 && <b className="res-num">{fmt(h.subtotal)}</b>}
+                </div>
+              ))}
             </div>
           )}
+         </div>
+
+         {/* Synthèse : paiement */}
+         <aside className="res-details-side" aria-label="Synthèse du dossier">
+           <div className="res-side-card">
+             <h3 className="res-h3">Paiement</h3>
+             <div className="res-side-row"><span>Total réservation</span><b>{fmt(totalEstimate)}</b></div>
+             <div className="res-side-row"><span>Total payé</span><b>{fmt(totalPaid)}</b></div>
+             <span className="res-progress" role="progressbar" aria-valuenow={Math.round(paidPct)} aria-valuemin={0} aria-valuemax={100} aria-label="Part payée">
+               <span style={{ width: `${paidPct}%` }} />
+             </span>
+             <div className="res-side-row">
+               <span>Reste à payer</span>
+               <b className={remaining > 0 ? "is-due" : totalPaid > 0 ? "is-ok" : undefined}>{fmt(remaining)}</b>
+             </div>
+             <button type="button" className="res-btn small full" onClick={() => { setTab("payments"); setPayWithForm(true); }}>
+               <Plus size={13} /> Nouveau paiement
+             </button>
+           </div>
+         </aside>
         </div>
       )}
 
@@ -963,7 +1104,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
                     <Gift size={15} />
                   </div>
                   <input className="res-input" style={{ flex: 1 }} placeholder="Nom du supplément" value={s.label || ""} onChange={e => updateSupplement(i, "label", e.target.value)} />
-                  <input className="res-input" style={{ width: 130 }} type="number" step="100" min="0" placeholder="Prix" value={s.price ?? 0} onChange={e => updateSupplement(i, "price", e.target.value)} />
+                  <input className="res-input" style={{ width: 130 }} type="number" step="any" min="0" inputMode="decimal" placeholder="Prix" value={s.price ?? 0} onChange={e => updateSupplement(i, "price", e.target.value)} />
                   <button onClick={() => removeSupplement(i)} style={{ background: "none", border: "none", color: "#94a3b8", cursor: "pointer", padding: 4, display: "flex" }}>
                     <X size={14} />
                   </button>
@@ -981,21 +1122,63 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
 
       {/* ── TAB: Paiements ── */}
       {tab === "payments" && (
-        <PaymentsTab res={res} onSave={onSave} notify={notify} />
+        <PaymentsTab res={res} onSave={onSave} notify={notify} startWithForm={payWithForm} />
       )}
 
       {tab === "schedule" && <ScheduleTab res={res} onSave={onSave} notify={notify} />}
       {tab === "documents" && <DocumentsTab res={res} onUpdated={onLocalUpdate} notify={notify} />}
       {tab === "costs" && <CostsTab res={res} onSave={onSave} notify={notify} />}
       {tab === "history" && <HistoryTab res={res} />}
+    </>
+  );
+
+  // ── Panneau du dossier (vue maître-détail, écrans ≥ 1280px) ──
+  if (panel) {
+    return (
+      <section className="res-dossier" aria-label={`Dossier ${res.ref || ""}`}>
+        <header className="res-dossier-header">
+          <div className="res-dossier-top">
+            <div className="res-dossier-id">
+              <div className="res-dossier-titlerow">
+                <h1 className="res-dossier-title">{res.packageTitle || "Réservation"}</h1>
+                <StatusBadge status={res.status} />
+              </div>
+              {metaLine}
+            </div>
+            {actions}
+          </div>
+          {statusPills}
+          {tabsBar}
+        </header>
+        <div className="res-dossier-body">{content}</div>
+      </section>
+    );
+  }
+
+  // ── Fenêtre centrée (modale commune, écrans < 1280px) ──
+  return (
+    <Drawer
+      open={open}
+      onClose={onClose}
+      label={res.packageTitle || "Réservation"}
+      title={<>{res.packageTitle || "Réservation"} <StatusBadge status={res.status} /></>}
+      width={960}
+    >
+      <div className="res-dossier-bar">
+        {metaLine}
+        {actions}
+      </div>
+      {statusPills}
+      {tabsBar}
+      {content}
 
       {/* Pied fixe : repères du dossier toujours visibles + fermeture */}
       <div className="adm-modal-footer" style={{ justifyContent: "space-between" }}>
-        <div style={{ display: "flex", alignItems: "center", gap: 10, fontSize: 13, color: "var(--adm-muted)", flexWrap: "wrap" }}>
+        <div className="res-dossier-foot">
           <StatusBadge status={res.status} />
-          <span style={{ fontFamily: "'JetBrains Mono',monospace", fontSize: 12 }}>{res.ref}</span>
+          <span className="res-mono">{res.ref}</span>
           <span>· {res.totalPax} voyageur{Number(res.totalPax) > 1 ? "s" : ""}</span>
-          <strong style={{ color: "var(--adm-text)" }}>{fmt(res.totalEstimate)}</strong>
+          <strong className="res-num">{fmt(res.totalEstimate)}</strong>
         </div>
         <Button variant="ghost" onClick={onClose}>Fermer</Button>
       </div>
@@ -1010,8 +1193,8 @@ function TableSkeleton({ cols = 7, rows = 5 }) {
       {Array.from({ length: rows }).map((_, ri) => (
         <tr key={ri}>
           {Array.from({ length: cols }).map((_, ci) => (
-            <td key={ci} style={{ padding: "14px 16px", borderBottom: "1px solid #f1f5f9" }}>
-              <div className="res-skeleton" style={{ width: ci === 0 ? "70%" : ci === cols - 1 ? "60px" : "50%" }} />
+            <td key={ci}>
+              <div className="res-skeleton" style={{ width: ci === 0 ? "70%" : ci === cols - 1 ? "40px" : "50%" }} />
             </td>
           ))}
         </tr>
@@ -1021,33 +1204,45 @@ function TableSkeleton({ cols = 7, rows = 5 }) {
 }
 
 // ─── Pagination ───────────────────────────────────────────────────────────────
-function Pagination({ page, totalPages, pageSize, onPage, onPageSize }) {
+function Pagination({ page, totalPages, pageSize, total, onPage, onPageSize }) {
   const pages = [];
-  const delta = 2;
+  const delta = 1;
   for (let i = 1; i <= totalPages; i++) {
     if (i === 1 || i === totalPages || (i >= page - delta && i <= page + delta)) pages.push(i);
     else if (pages[pages.length - 1] !== "…") pages.push("…");
   }
+  const from = total === 0 ? 0 : (page - 1) * pageSize + 1;
+  const to = Math.min(total, page * pageSize);
   return (
     <div className="res-pagination">
-      <div className="res-page-size">
-        <span>Lignes par page</span>
-        <select value={pageSize} onChange={e => onPageSize(Number(e.target.value))}>
-          {PAGE_SIZE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
-        </select>
-      </div>
-      <div className="res-page-nav">
-        <button className="res-page-btn" onClick={() => onPage(page - 1)} disabled={page <= 1}><ChevronLeft size={14} /></button>
-        {pages.map((p, i) =>
-          p === "…"
-            ? <span key={`el${i}`} className="res-page-ellipsis">…</span>
-            : <button key={p} className={`res-page-btn ${page === p ? "active" : ""}`} onClick={() => onPage(p)}>{p}</button>
-        )}
-        <button className="res-page-btn" onClick={() => onPage(page + 1)} disabled={page >= totalPages}><ChevronRight size={14} /></button>
+      <span className="res-page-range">{from}–{to} sur {total} réservation{total > 1 ? "s" : ""}</span>
+      <div className="res-pager">
+        <label className="res-page-size">
+          <span>Lignes par page</span>
+          <select value={pageSize} onChange={e => onPageSize(Number(e.target.value))}>
+            {PAGE_SIZE_OPTIONS.map(n => <option key={n} value={n}>{n}</option>)}
+          </select>
+        </label>
+        <nav className="res-page-nav" aria-label="Pagination">
+          <button type="button" className="res-page-btn" onClick={() => onPage(page - 1)} disabled={page <= 1} aria-label="Page précédente"><ChevronLeft size={14} /></button>
+          {pages.map((p, i) =>
+            p === "…"
+              ? <span key={`el${i}`} className="res-page-ellipsis">…</span>
+              : <button type="button" key={p} className={`res-page-btn ${page === p ? "active" : ""}`} aria-current={page === p ? "page" : undefined} onClick={() => onPage(p)}>{p}</button>
+          )}
+          <button type="button" className="res-page-btn" onClick={() => onPage(page + 1)} disabled={page >= totalPages} aria-label="Page suivante"><ChevronRight size={14} /></button>
+        </nav>
       </div>
     </div>
   );
 }
+
+// Libellé court des hôtels d'une réservation (« Bangkok Inn → Phuket Bay »).
+const hotelsLabel = (hotels) => {
+  const names = hotels.map((h) => h?.name).filter(Boolean);
+  if (!names.length) return "";
+  return names.slice(0, 2).join(" → ") + (names.length > 2 ? ` +${names.length - 2}` : "");
+};
 
 // ─── Main ─────────────────────────────────────────────────────────────────────
 export default function ReservationsManager() {
@@ -1060,12 +1255,14 @@ export default function ReservationsManager() {
   const [sortField, setSortField]   = useState("$createdAt");
   const [sortDir, setSortDir]       = useState("desc");
   const [page, setPage]             = useState(1);
-  const [pageSize, setPageSize]     = useState(5);
+  const [pageSize, setPageSize]     = useState(10);
   const [loading, setLoading]       = useState(true);
 
   const [viewTarget, setViewTarget] = useState(null);
   const [mineOnly, setMineOnly]     = useState(false);
   const { user } = useAuth();
+  const team = useTeam();
+  const isWide = useMediaQuery(WIDE_QUERY);
   const [searchParams, setSearchParams] = useSearchParams();
   const [delTarget, setDelTarget]   = useState(null);
   const [delLoading, setDelLoading] = useState(false);
@@ -1081,6 +1278,22 @@ export default function ReservationsManager() {
     findAllReservations().finally(() => setLoading(false));
   }, [findAllReservations]);
 
+  // Liens entrants (palette ⌘K, cloche, bouton de la barre du haut) :
+  // ?q=<texte>, ?status=<statut>, ?new=1. Appliqués puis retirés de l'URL.
+  useEffect(() => {
+    const q = searchParams.get("q");
+    const st = searchParams.get("status");
+    const wantsNew = searchParams.get("new") === "1";
+    if (q === null && st === null && !wantsNew) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- état dérivé d'un lien entrant, appliqué une fois */
+    if (q !== null) setSearch(q);
+    if (st !== null) setStatus(STATUS_MAP[st] ? st : "all");
+    if (q !== null || st !== null) setPage(1);
+    if (wantsNew) setNewOpen(true);
+    /* eslint-enable react-hooks/set-state-in-effect */
+    setSearchParams((p) => { p.delete("q"); p.delete("status"); p.delete("new"); return p; }, { replace: true });
+  }, [searchParams, setSearchParams]);
+
   // Lien direct vers un dossier (planning, échéancier, pipeline) : ?open=<id>.
   // Dérivé de l'URL tant qu'aucune ligne n'a été ouverte à la main.
   const openId = searchParams.get("open");
@@ -1089,6 +1302,14 @@ export default function ReservationsManager() {
     setViewTarget(null);
     if (openId) setSearchParams((p) => { p.delete("open"); return p; }, { replace: true });
   };
+
+  // Vue maître-détail (≥ 1280px) : la ligne ouverte reste visible dans la liste compacte.
+  const masterDetail = isWide && !!shownTarget;
+  const shownId = shownTarget?.$id;
+  useEffect(() => {
+    if (!masterDetail) return;
+    document.querySelector(".res-md-item.is-current")?.scrollIntoView({ block: "nearest" });
+  }, [masterDetail, shownId]);
 
   const localUpdate = (doc) => {
     setReservations(rs => rs.map(r => r.$id === doc.$id ? { ...r, ...doc } : r));
@@ -1168,6 +1389,7 @@ export default function ReservationsManager() {
     try {
       await deleteReservation(delTarget.$id);
       setReservations(rs => rs.filter(r => r.$id !== delTarget.$id));
+      if (shownTarget?.$id === delTarget.$id) closeDrawer();
       notify("Réservation supprimée");
     } catch {
       notify("Erreur lors de la suppression", "error");
@@ -1188,14 +1410,22 @@ export default function ReservationsManager() {
     ca:        active.reduce((s, r) => s + Number(r.totalEstimate || 0), 0),
   };
 
+  // Colonne « Conseiller » : seulement si au moins un dossier est attribué.
+  const showAdvisor = reservations.some(r => r.assignedTo);
+  const advisorName = (id) => {
+    const u = team.find((m) => m.$id === id);
+    return u ? (u.name || u.email || "") : "";
+  };
+
   const COLS = [
-    { key: "packageTitle",   label: "Package",    sortable: true,  icon: Package },
-    { key: "userName",       label: "Client",     sortable: true,  icon: User },
-    { key: "dateFrom",       label: "Période",    sortable: true,  icon: Calendar },
-    { key: "totalPax",       label: "Pax",        sortable: true,  icon: Users },
-    { key: "totalEstimate",  label: "Estimé",     sortable: true,  icon: DollarSign },
-    { key: "status",         label: "Statut",     sortable: true,  icon: Flag },
-    { key: "$createdAt",     label: "Créée le",   sortable: true,  icon: Calendar },
+    { key: "packageTitle",   label: "Package",    sortable: true },
+    { key: "userName",       label: "Client",     sortable: true },
+    { key: "dateFrom",       label: "Période",    sortable: true },
+    { key: "totalPax",       label: "Pax",        sortable: true, num: true },
+    { key: "totalEstimate",  label: "Estimé",     sortable: true, num: true },
+    { key: "status",         label: "Statut",     sortable: true },
+    ...(showAdvisor ? [{ key: "assignedTo", label: "Conseiller", sortable: false }] : []),
+    { key: "$createdAt",     label: "Créée le",   sortable: true },
     { key: "actions",        label: "",           sortable: false },
   ];
 
@@ -1203,216 +1433,266 @@ export default function ReservationsManager() {
     all: reservations.length,
     ...Object.fromEntries(Object.keys(STATUS_MAP).map(k => [k, reservations.filter(r => r.status === k).length])),
   };
+  const mineCount = reservations.filter(r => r.assignedTo === user?.$id).length;
+  const hasFilters = !!search || filterStatus !== "all" || mineOnly;
 
-  return (
-    <div className="res-root">
-      <div className="res-container">
+  const exportItems = [
+    {
+      label: "Réservations (CSV)",
+      hint: "Liste filtrée, à ouvrir dans Excel",
+      onClick: () => { const { headers, rows } = reservationsRows(sorted); downloadCsv(`reservations-${new Date().toISOString().slice(0, 10)}`, headers, rows); },
+    },
+    {
+      label: "Paiements (CSV)",
+      hint: "Pour le rapprochement bancaire",
+      onClick: () => { const { headers, rows } = paymentsRows(sorted); downloadCsv(`paiements-${new Date().toISOString().slice(0, 10)}`, headers, rows); },
+    },
+  ];
 
-        {/* ── KPIs ── */}
-        <div className="res-kpis">
-          {[
-            { label: "Total",         value: kpi.total,       icon: Package,    color: "#2563eb", bg: "rgba(37,99,235,.1)" },
-            { label: "En attente",    value: kpi.pending,     icon: Clock,      color: "#d97706", bg: "rgba(217,119,6,.1)" },
-            { label: "Payées",        value: kpi.paid,        icon: CreditCard, color: "#16a34a", bg: "rgba(22,163,74,.1)" },
-            { label: "Voyageurs",     value: kpi.pax,         icon: Users,      color: "#7c3aed", bg: "rgba(124,58,237,.1)" },
-            { label: "CA Estimé",     value: fmt(kpi.ca),     icon: TrendingUp, color: "#ff750e", bg: "rgba(255,117,14,.1)" },
-          ].map((k, i) => {
-            const Icon = k.icon;
-            return (
-              <div key={k.label} className="res-kpi-card" style={{ "--kpi-color": k.color, "--kpi-bg": k.bg, animationDelay: `${i * 0.05}s` }}>
-                <div className="res-kpi-icon"><Icon size={22} /></div>
-                <div>
-                  <div className="res-kpi-label">{k.label}</div>
-                  <div className="res-kpi-value">{k.value}</div>
-                </div>
-              </div>
-            );
-          })}
+  const searchBox = (placeholder) => (
+    <div className="res-search-wrap">
+      <label className="res-search">
+        <Search size={15} strokeWidth={1.8} className="res-search-icon" aria-hidden="true" />
+        <input type="search" value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder={placeholder} aria-label="Chercher une réservation" />
+        {search && <button type="button" className="res-search-clear" onClick={() => setSearch("")} aria-label="Effacer la recherche"><X size={14} /></button>}
+      </label>
+    </div>
+  );
+
+  // ── Liste complète ──
+  const listView = (
+    <div className="res-container res-page">
+      <div className="res-page-head">
+        <div>
+          <h1 className="res-h1">Réservations</h1>
+          <p className="res-sub">Toutes les demandes du site et les réservations créées par l'équipe.</p>
         </div>
+        <ExportMenu items={exportItems} />
+      </div>
 
-        {/* ── Toolbar ── */}
-        <div className="res-toolbar">
-          <div className="res-search-wrap">
-            <div className="res-search">
-              <Search size={16} className="res-search-icon" />
-              <input value={search} onChange={e => { setSearch(e.target.value); setPage(1); }} placeholder="Chercher package, client, référence…" />
-              {search && <button className="res-search-clear" onClick={() => setSearch("")}><X size={14} /></button>}
-            </div>
-          </div>
-          <div className="res-filters">
+      {/* ── KPIs ── */}
+      <section className="res-kpis" aria-label="Indicateurs">
+        {[
+          { label: "Total",      value: kpi.total,   hint: "réservations" },
+          { label: "En attente", value: kpi.pending, hint: "à rappeler / confirmer" },
+          { label: "Payées",     value: kpi.paid,    hint: "soldées" },
+          { label: "Voyageurs",  value: kpi.pax,     hint: "hors annulées" },
+          { label: "CA estimé",  value: fmt(kpi.ca), hint: "hors annulées" },
+        ].map((k) => (
+          <article key={k.label} className="res-kpi-card">
+            <div className="res-kpi-label">{k.label}</div>
+            <div className="res-kpi-value">{loading ? "—" : k.value}</div>
+            <div className="res-kpi-hint">{k.hint}</div>
+          </article>
+        ))}
+      </section>
+
+      {/* ── Table ── */}
+      <section className="res-table-wrap" aria-label="Liste des réservations">
+        <div className="res-card-bar">
+          {searchBox("Chercher package, client, référence…")}
+          <div className="res-filters" role="group" aria-label="Filtrer par statut">
             <Pill active={filterStatus === "all"} onClick={() => { setStatus("all"); setPage(1); }} count={statusCounts.all}>Tous</Pill>
             {Object.entries(STATUS_MAP).map(([v, s]) => (
-              <Pill key={v} active={filterStatus === v} onClick={() => { setStatus(v); setPage(1); }}
-                color={s.color} bg={s.bg} border={s.border} count={statusCounts[v]}>
+              <Pill key={v} active={filterStatus === v} onClick={() => { setStatus(v); setPage(1); }} count={statusCounts[v]}>
                 {s.label}
               </Pill>
             ))}
           </div>
-          <Pill active={mineOnly} onClick={() => { setMineOnly(v => !v); setPage(1); }} count={reservations.filter(r => r.assignedTo === user?.$id).length}>
-            Mes dossiers
-          </Pill>
-          <div style={{ marginLeft: "auto", display: "flex", gap: 8 }}>
-            <button className="res-btn ghost" title="Export Excel (CSV) des réservations filtrées" onClick={() => { const { headers, rows } = reservationsRows(sorted); downloadCsv(`reservations-${new Date().toISOString().slice(0, 10)}`, headers, rows); }}>
-              <FileDown size={15} /> Réservations
+          <span className="res-bar-spacer" />
+          {sortField !== "$createdAt" && (
+            <button type="button" className="res-clear-sort" onClick={() => { setSortField("$createdAt"); setSortDir("desc"); setPage(1); }}>
+              <X size={11} /> Tri : {COLS.find(c => c.key === sortField)?.label}
             </button>
-            <button className="res-btn ghost" title="Export Excel (CSV) des paiements, pour le rapprochement bancaire" onClick={() => { const { headers, rows } = paymentsRows(sorted); downloadCsv(`paiements-${new Date().toISOString().slice(0, 10)}`, headers, rows); }}>
-              <FileDown size={15} /> Paiements
-            </button>
-            <button className="res-btn primary" onClick={() => setNewOpen(true)}>
-              <Plus size={15} /> Nouvelle réservation
-            </button>
-          </div>
+          )}
+          <label className="res-check">
+            <input type="checkbox" checked={mineOnly} onChange={() => { setMineOnly(v => !v); setPage(1); }} />
+            Mes dossiers <span className="res-check-n">{mineCount}</span>
+          </label>
         </div>
 
-        {/* ── Table ── */}
-        <div className="res-table-wrap">
-          <div className="res-table-header">
-            <div className="res-table-info">
-              {loading
-                ? <><Spinner size={13} /><span>Chargement…</span></>
-                : <><strong>{filtered.length}</strong> réservation{filtered.length !== 1 ? "s" : ""}<span style={{ color: "#94a3b8" }}>· page {page}/{totalPages}</span></>}
-            </div>
-            {sortField !== "$createdAt" && (
-              <button className="res-clear-sort" onClick={() => { setSortField("$createdAt"); setSortDir("desc"); setPage(1); }}>
-                <X size={11} /> Tri : {COLS.find(c => c.key === sortField)?.label}
-              </button>
-            )}
-          </div>
-
-          <div className="res-table-scroll">
-            <table className="res-table">
-              <thead>
-                <tr>
-                  {COLS.map(col => {
-                    const Icon = col.icon;
-                    const isSorted = sortField === col.key;
-                    const SortIcon = sortDir === "asc" ? ArrowUp : ArrowDown;
-                    return (
-                      <th key={col.key}
-                        className={`${col.sortable ? "sortable" : ""} ${isSorted ? "sorted" : ""}`}
-                        onClick={col.sortable ? () => toggleSort(col.key) : undefined}
-                        style={{ width: col.key === "actions" ? 100 : undefined }}>
+        <div className="res-table-scroll">
+          <table className="res-table res-table--list">
+            <thead>
+              <tr>
+                {COLS.map(col => {
+                  const isSorted = sortField === col.key;
+                  const SortIcon = isSorted ? (sortDir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+                  return (
+                    <th key={col.key}
+                      className={[col.sortable && "sortable", isSorted && "sorted", col.num && "num"].filter(Boolean).join(" ")}
+                      onClick={col.sortable ? () => toggleSort(col.key) : undefined}
+                      aria-sort={isSorted ? (sortDir === "asc" ? "ascending" : "descending") : undefined}
+                      style={{ width: col.key === "actions" ? 84 : undefined }}>
+                      {col.key === "actions" ? <span className="res-sr">Actions</span> : (
                         <div className="res-th-content">
-                          {Icon && <Icon size={12} />}{col.label}
-                          {col.sortable && (
-                            <span className="res-sort-icon">
-                              {isSorted ? <SortIcon size={11} /> : <ArrowUpDown size={11} />}
-                            </span>
-                          )}
+                          {col.label}
+                          {col.sortable && <span className="res-sort-icon"><SortIcon size={12} /></span>}
                         </div>
-                      </th>
-                    );
-                  })}
+                      )}
+                    </th>
+                  );
+                })}
+              </tr>
+            </thead>
+            <tbody>
+              {loading ? (
+                <TableSkeleton cols={COLS.length} rows={Math.min(pageSize, 10)} />
+              ) : paginated.length === 0 ? (
+                <tr>
+                  <td colSpan={COLS.length}>
+                    <div className="res-empty">
+                      <div className="res-empty-icon"><Package size={28} strokeWidth={1.6} /></div>
+                      <p className="res-empty-title">Aucune réservation trouvée</p>
+                      {hasFilters && (
+                        <button type="button" className="res-empty-btn" onClick={() => { setSearch(""); setStatus("all"); setMineOnly(false); }}>Effacer les filtres</button>
+                      )}
+                    </div>
+                  </td>
                 </tr>
-              </thead>
-              <tbody>
-                {loading ? (
-                  <TableSkeleton cols={COLS.length} rows={Math.min(pageSize, 10)} />
-                ) : paginated.length === 0 ? (
-                  <tr>
-                    <td colSpan={COLS.length}>
-                      <div className="res-empty">
-                        <div className="res-empty-icon"><Package size={32} /></div>
-                        <p className="res-empty-title">Aucune réservation trouvée</p>
-                        {(search || filterStatus !== "all") && (
-                          <button className="res-empty-btn" onClick={() => { setSearch(""); setStatus("all"); }}>Effacer les filtres</button>
-                        )}
+              ) : paginated.map((res) => {
+                const hotels = parseJSON(res.hotels);
+                const lead   = getLeadParticipant(res.participants);
+                const hotelTxt = hotelsLabel(hotels);
+                const contact = lead?.phone || res.userEmail || lead?.email || "";
+                const pax = Number(res.totalPax) || 0;
+                const advisor = res.assignedTo ? advisorName(res.assignedTo) : "";
+                return (
+                  <tr key={res.$id} className={`res-row is-clickable${res.openedAt ? "" : " is-new"}`} onClick={() => setViewTarget(res)}>
+                    <td>
+                      <div className="res-pkg-title">
+                        {!res.openedAt && <i className="res-new-dot" title="Nouvelle : pas encore ouverte par l'équipe" />}
+                        {res.packageTitle || "—"}
+                        {!res.openedAt && <span className="res-visually-hidden"> (nouvelle)</span>}
+                      </div>
+                      <div className="res-pkg-line">
+                        <span className="res-pkg-ref">{res.ref}</span>
+                        {hotelTxt && <span className="res-hotel-chip" title={hotels.map(h => h?.name).filter(Boolean).join(", ")}>{hotelTxt}</span>}
+                      </div>
+                    </td>
+
+                    <td>
+                      <div className="res-client-name">{res.userName || "—"}</div>
+                      {contact && <div className="res-cell-sub">{contact}</div>}
+                    </td>
+
+                    <td className="res-period">{fmtDate(res.dateFrom)} → {fmtDate(res.dateTo)}</td>
+
+                    <td className="num">{pax}</td>
+
+                    <td className="num">
+                      <div className="res-total">{fmt(res.totalEstimate)}</div>
+                      {pax > 0 && <div className="res-total-sub">{fmt(Math.round(res.totalEstimate / pax))} / pers.</div>}
+                    </td>
+
+                    <td><StatusBadge status={res.status} /></td>
+
+                    {showAdvisor && (
+                      <td>
+                        <span className={`res-avatar ${res.assignedTo ? "" : "is-empty"}`} title={res.assignedTo ? (advisor || "Conseiller") : "Non attribué"}>
+                          {res.assignedTo ? (advisor ? initials(advisor) : "•") : "—"}
+                        </span>
+                      </td>
+                    )}
+
+                    <td className="res-created">{fmtDate(res.$createdAt)}</td>
+
+                    <td onClick={(e) => e.stopPropagation()}>
+                      <div className="res-actions">
+                        <button type="button" className="res-icon-btn primary" title="Ouvrir le dossier" aria-label={`Ouvrir le dossier ${res.ref || ""}`} onClick={() => setViewTarget(res)}><Eye size={15} strokeWidth={1.8} /></button>
+                        <button type="button" className="res-icon-btn danger" title="Supprimer" aria-label={`Supprimer la réservation ${res.ref || ""}`} onClick={() => setDelTarget(res)}><Trash2 size={15} strokeWidth={1.8} /></button>
                       </div>
                     </td>
                   </tr>
-                ) : paginated.map((res, idx) => {
-                  const hotels = parseJSON(res.hotels);
-                  const lead   = getLeadParticipant(res.participants);
-                  return (
-                    <tr key={res.$id} className="res-row is-clickable" style={{ animationDelay: `${idx * 0.03}s` }} onClick={() => setViewTarget(res)}>
-
-                      <td>
-                        <div className="res-pkg-title">
-                          <Plane size={13} style={{ color: "#ff750e", flexShrink: 0 }} />
-                          {res.packageTitle || "—"}
-                        </div>
-                        <div className="res-pkg-ref">{res.ref}</div>
-                        {hotels.length > 0 && (
-                          <div className="res-hotels-mini">
-                            {hotels.slice(0, 2).map((h, i) => (
-                              <span key={i} className="res-hotel-chip"><Hotel size={9} /> {h.name}</span>
-                            ))}
-                            {hotels.length > 2 && <span className="res-hotel-chip">+{hotels.length - 2}</span>}
-                          </div>
-                        )}
-                      </td>
-
-                      <td>
-                        <div className="res-client-name">
-                          <User size={12} style={{ color: "#94a3b8" }} />
-                          {res.userName || "—"}
-                        </div>
-                        {lead?.phone && (
-                          <div className="res-client-phone"><Phone size={10} /> {lead.phone}</div>
-                        )}
-                        {(res.userEmail || lead?.email) && (
-                          <div className="res-client-email"><Mail size={10} /> {res.userEmail || lead.email}</div>
-                        )}
-                      </td>
-
-                      <td>
-                        <div className="res-date" style={{ color: "#475569", fontSize: 12, fontWeight: 500 }}>
-                          {fmtDate(res.dateFrom)}
-                        </div>
-                        <div style={{ color: "#94a3b8", fontSize: 11, marginTop: 2 }}>→ {fmtDate(res.dateTo)}</div>
-                      </td>
-
-                      <td>
-                        <div className="res-pax-count">{res.totalPax || 0}</div>
-                        <div className="res-pax-label">voyageur{Number(res.totalPax) > 1 ? "s" : ""}</div>
-                      </td>
-
-                      <td>
-                        <div className="res-total">{fmt(res.totalEstimate)}</div>
-                        <div className="res-total-sub">{res.totalPax > 0 ? fmt(Math.round(res.totalEstimate / res.totalPax)) + "/pax" : ""}</div>
-                      </td>
-
-                      <td><StatusBadge status={res.status} /></td>
-
-                      <td style={{ color: "#94a3b8", fontSize: 11, whiteSpace: "nowrap" }}>
-                        {fmtDate(res.$createdAt)}
-                      </td>
-
-                      <td onClick={(e) => e.stopPropagation()}>
-                        <div className="res-actions">
-                          <button className="res-icon-btn primary" title="Voir / Modifier" onClick={() => setViewTarget(res)}><Eye size={15} /></button>
-                          <button className="res-icon-btn danger" title="Supprimer" onClick={() => setDelTarget(res)}><Trash2 size={15} /></button>
-                        </div>
-                      </td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
-          </div>
-
-          {!loading && filtered.length > 0 && (
-            <Pagination
-              page={page}
-              totalPages={totalPages}
-              pageSize={pageSize}
-              onPage={p => setPage(Math.max(1, Math.min(p, totalPages)))}
-              onPageSize={n => { setPageSize(n); setPage(1); }}
-            />
-          )}
+                );
+              })}
+            </tbody>
+          </table>
         </div>
-      </div>
 
-      {/* ── Detail Drawer (with inline edit per tab) ── */}
+        {!loading && filtered.length > 0 && (
+          <Pagination
+            page={page}
+            totalPages={totalPages}
+            pageSize={pageSize}
+            total={filtered.length}
+            onPage={p => setPage(Math.max(1, Math.min(p, totalPages)))}
+            onPageSize={n => { setPageSize(n); setPage(1); }}
+          />
+        )}
+      </section>
+    </div>
+  );
+
+  // ── Maître-détail : liste compacte + dossier ouvert ──
+  const masterDetailView = masterDetail && (
+    <div className="res-md">
+      <aside className="res-md-list" aria-label="Réservations">
+        <div className="res-md-head">
+          <button type="button" className="res-md-back" onClick={closeDrawer}>
+            <ChevronLeft size={14} /> Toutes les réservations
+            <span className="res-md-count">{sorted.length}</span>
+          </button>
+          {searchBox("Filtrer…")}
+        </div>
+        <ul className="res-md-items">
+          {sorted.map((r) => {
+            const cur = r.$id === shownTarget.$id;
+            const s = STATUS_MAP[r.status] || STATUS_MAP.pending;
+            return (
+              <li key={r.$id}>
+                <button type="button" className={`res-md-item${cur ? " is-current" : ""}${r.openedAt ? "" : " is-new"}`} aria-current={cur ? "true" : undefined} onClick={() => setViewTarget(r)}>
+                  <span className="res-md-row">
+                    <b>
+                      {!r.openedAt && <i className="res-new-dot" aria-hidden="true" />}
+                      {r.userName || "—"}
+                      {!r.openedAt && <span className="res-visually-hidden"> (nouvelle)</span>}
+                    </b>
+                    <span className="res-md-amount">{fmt(r.totalEstimate)}</span>
+                  </span>
+                  <span className="res-md-pkg">{r.packageTitle || "—"}</span>
+                  <span className="res-md-row res-md-meta">
+                    <span className="res-mono">{r.ref}</span>
+                    <span className={`res-md-st ${s.className}`}><i className={`res-status-dot ${s.className}`} aria-hidden="true" />{s.label}</span>
+                  </span>
+                </button>
+              </li>
+            );
+          })}
+          {sorted.length === 0 && <li className="res-md-empty">Aucune réservation ne correspond.</li>}
+        </ul>
+      </aside>
+
       <DetailDrawer
+        key={shownTarget.$id}
+        variant="panel"
         onLocalUpdate={localUpdate}
-        open={!!shownTarget}
+        open
         res={shownTarget}
         onClose={closeDrawer}
         onSave={handleSave}
         onStatusChange={handleStatusChange}
         notify={notify}
       />
+    </div>
+  );
+
+  return (
+    <div className={`res-root ${masterDetail ? "is-master-detail" : ""}`}>
+      {masterDetail ? masterDetailView : listView}
+
+      {/* ── Fenêtre de détail (écrans < 1280px) ── */}
+      {!isWide && (
+        <DetailDrawer
+          onLocalUpdate={localUpdate}
+          open={!!shownTarget}
+          res={shownTarget}
+          onClose={closeDrawer}
+          onSave={handleSave}
+          onStatusChange={handleStatusChange}
+          notify={notify}
+        />
+      )}
 
       <NewReservationModal
         open={newOpen}
@@ -1435,7 +1715,7 @@ export default function ReservationsManager() {
       />
 
       {toast && (
-        <div className={`res-toast ${toast.type}`}>
+        <div className={`res-toast ${toast.type}`} role="status">
           {toast.type === "error" ? <XCircle size={16} /> : <CheckCircle size={16} />}
           {toast.msg}
         </div>

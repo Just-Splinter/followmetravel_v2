@@ -89,4 +89,7 @@ export const markMessageRead = (id) => request("POST", `/v1/inbox/${encodeURICom
 
 // ── Catalogue / relances ──────────────────────────────────────────
 export const bulkPrice = (payload) => request("POST", "/v1/packages/bulk-price", { body: payload });
+/** Équipe : première ouverture d'un dossier (il n'est plus « nouveau »). */
+export const markReservationOpened = (id) => request("POST", `/v1/reservations/${encodeURIComponent(id)}/opened`);
+
 export const sendAbandonFollowup = (userId, packageId) => request("POST", "/v1/emails/abandon-followup", { body: { userId, packageId } });

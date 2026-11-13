@@ -83,6 +83,15 @@ export class ReservationsController {
     return { clientValidatedAt };
   }
 
+  /** Équipe : première ouverture du dossier (la réservation n'est plus « nouvelle »). */
+  @Post(":id/opened")
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  async opened(@Param("id") id: string, @Req() req: Request) {
+    const { caller, staff } = await this.access(id, req);
+    if (!staff) throw forbidden();
+    return this.reservations.markOpened(id, caller);
+  }
+
   /** Équipe : envoie au client la fiche de réservation, la facture et les conditions de vente. */
   @Post(":id/send-documents")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })

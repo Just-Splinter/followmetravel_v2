@@ -14,6 +14,7 @@ import { packageCards, packageHeroSlides } from "./homeData";
 import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
 import { agencyJsonLd, websiteJsonLd } from "./seo";
+import { useSeoPage, withSeo } from "../services/seoPages";
 import "./marketing.css";
 
 const MAX_SLIDES = 6;
@@ -26,7 +27,9 @@ export default function LandingPage() {
 
   // Titre et description par défaut du site + l'agence en données structurées.
   const jsonLd = useMemo(() => [agencyJsonLd(agency), websiteJsonLd()], [agency]);
-  usePageMeta(undefined, undefined, { path: "/", jsonLd });
+  // Titre et description gérés depuis le dashboard (SEO) quand l'API les fournit.
+  const seoPage = useSeoPage("home");
+  usePageMeta(...withSeo(seoPage, undefined, undefined, { path: "/", jsonLd }));
 
   // Dates réelles (places restantes) — sans elles, la home reste complète
   // avec les dates calculées depuis les packages.

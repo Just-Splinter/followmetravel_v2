@@ -1,7 +1,8 @@
 import { useState, useMemo, useRef, useEffect, useCallback } from "react";
+import { useSearchParams } from "react-router-dom";
 import { toast } from "react-toastify";
 import {
-  Hotel, MapPin, Star, Plus, Edit, Trash2, Search, Save, X, Image as ImageIcon, BedDouble,
+  Hotel, MapPin, Star, Plus, Trash2, Search, Save, X, Image as ImageIcon, MoreHorizontal, Eye,
 } from "lucide-react";
 import { useHotels, parseHotelRoomTypes } from "../context/HotelsContext";
 import StorageService from "../services/storage";
@@ -9,19 +10,28 @@ import { ROOM_TYPES } from "../services/roomTypes";
 import { loadHotelUsage, propagateHotel } from "../services/hotelUsage";
 import { ADM } from "../styles/adminTokens";
 import { useDetailModal } from "../services/detailModal";
+import { useClickOutside } from "../components/ClickOutSide";
+import s from "../styles/Hotels.module.css";
 
-// Design Tokens
 // Couleurs du design system admin (styles/adminTokens.js).
 const T = {
-  primary: ADM.brand,
-  primaryDim: ADM.brandSoft,
-  secondary: ADM.success,
+  primary: ADM.primary,
   accent: ADM.brand,
   gray: ADM.muted,
   lightGray: ADM.surface2,
 };
 
-// ─── Star Rating ────────────────────────────────────────────────────────────
+// Teinte de repli quand l'hôtel n'a pas d'image (stable par hôtel).
+const TINTS = ["#FDE7D3", "#EDE5FF", "#DCF5E8", "#E0EAFF", "#F4F4F5", "#FDE2E2"];
+const tintFor = (id) => {
+  let h = 0;
+  for (const c of String(id || "")) h = (h * 31 + c.charCodeAt(0)) >>> 0;
+  return TINTS[h % TINTS.length];
+};
+
+const STAR_CHIPS = [0, 5, 4, 3];
+
+// ─── Star Rating (formulaire) ───────────────────────────────────────────────
 const StarRating = ({ rating, maxStars = 5, size = 16, interactive = false, onRate }) => {
   const [hover, setHover] = useState(0);
   return (
@@ -36,36 +46,17 @@ const StarRating = ({ rating, maxStars = 5, size = 16, interactive = false, onRa
             onClick={() => interactive && onRate && onRate(starValue)}
             onMouseEnter={() => interactive && setHover(starValue)}
             onMouseLeave={() => interactive && setHover(0)}
+            aria-label={interactive ? `${starValue} étoile${starValue > 1 ? "s" : ""}` : undefined}
             style={{
               cursor: interactive ? "pointer" : "default",
-              fill: filled ? "#FBBF24" : "none",
-              stroke: filled ? "#FBBF24" : "#CBD5E1",
+              fill: filled ? "#f59e0b" : "none",
+              stroke: filled ? "#f59e0b" : ADM.lineStrong,
               transition: "all 0.2s",
             }}
           />
         );
       })}
     </div>
-  );
-};
-
-// ─── Badge ──────────────────────────────────────────────────────────────────
-const Badge = ({ children, color = "primary" }) => {
-  const colors = {
-    primary: { bg: T.primaryDim, text: T.primary, border: T.primary },
-    gray: { bg: T.lightGray, text: T.gray, border: "#CBD5E1" },
-  };
-  return (
-    <span
-      style={{
-        display: "inline-flex", alignItems: "center", gap: 4,
-        padding: "4px 8px", fontSize: 11, fontWeight: 600, borderRadius: 6,
-        backgroundColor: colors[color].bg, color: colors[color].text,
-        border: `1px solid ${colors[color].border}`,
-      }}
-    >
-      {children}
-    </span>
   );
 };
 
@@ -76,7 +67,7 @@ const Modal = ({ isOpen, onClose, title, children }) => {
     <div
       style={{
         position: "fixed", top: 0, left: 0, right: 0, bottom: 0,
-        backgroundColor: "rgba(0,0,0,0.5)", display: "flex",
+        backgroundColor: "rgba(24,24,27,0.4)", display: "flex",
         alignItems: "center", justifyContent: "center", zIndex: 1000, padding: 20,
       }}
       onClick={onClose}
@@ -84,14 +75,14 @@ const Modal = ({ isOpen, onClose, title, children }) => {
       <div
         style={{
           backgroundColor: "#fff", borderRadius: 12, width: "100%", maxWidth: 560,
-          maxHeight: "90vh", overflow: "auto", boxShadow: "0 20px 60px rgba(0,0,0,0.3)",
+          maxHeight: "90vh", overflow: "auto", border: `1px solid ${ADM.line}`, boxShadow: "0 20px 50px rgba(24,24,27,0.18)",
         }}
         onClick={(e) => e.stopPropagation()}
       >
-        <div className="adm-modal-header" style={{ padding: "20px 24px", borderBottom: "1px solid #e2e8f0", display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-          <h3 style={{ margin: 0, fontSize: 18, fontWeight: 600 }}>{title}</h3>
-          <button onClick={onClose} style={{ background: "none", border: "none", cursor: "pointer", padding: 4, borderRadius: 6, color: T.gray }}>
-            <X size={20} />
+        <div className="adm-modal-header" style={{ padding: "18px 24px", borderBottom: `1px solid ${ADM.line}`, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+          <h3 style={{ margin: 0, fontSize: 16, fontWeight: 600, color: ADM.ink }}>{title}</h3>
+          <button onClick={onClose} aria-label="Fermer" style={{ background: "none", border: "none", cursor: "pointer", padding: 4, borderRadius: 6, color: T.gray }}>
+            <X size={18} />
           </button>
         </div>
         <div style={{ padding: 24 }}>{children}</div>
@@ -105,16 +96,41 @@ export default function HotelManager() {
   const { hotels, loading, createHotel, updateHotel, deleteHotel } = useHotels();
   const [searchTerm, setSearchTerm] = useState("");
   const [cityFilter, setCityFilter] = useState("");
-  const [minStars, setMinStars] = useState(0);
+  const [starsFilter, setStarsFilter] = useState(0); // 0 = toutes catégories
   const [modalMode, setModalMode] = useState(null); // null | "create" | "edit"
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
   // Packages qui utilisent chaque hôtel (lignes de formule reliées au catalogue).
   const [usage, setUsage] = useState({ products: [], usage: {} });
-  const refreshUsage = useCallback(() => loadHotelUsage().then(setUsage).catch(() => {}), []);
+  const [usageLoaded, setUsageLoaded] = useState(false);
+  const refreshUsage = useCallback(
+    () => loadHotelUsage().then((u) => { setUsage(u); setUsageLoaded(true); }).catch(() => {}),
+    []
+  );
   useEffect(() => {
     refreshUsage();
   }, [refreshUsage]);
+
+  const openCreate = () => { setEditing({ name: "", city: "", address: "", stars: 3, image: "", roomTypes: [] }); setModalMode("create"); };
+  const openEdit = (h) => { setEditing({ ...h, roomTypes: parseHotelRoomTypes(h.rooms) }); setModalMode("edit"); };
+  const close = () => { setModalMode(null); setEditing(null); };
+
+  // Liens entrants : bouton « Nouvel hôtel » de la barre du haut (?new=1) et
+  // palette ⌘K (?q=<texte>). Appliqués une fois puis retirés de l'URL.
+  const [searchParams, setSearchParams] = useSearchParams();
+  useEffect(() => {
+    const q = searchParams.get("q");
+    const wantsNew = searchParams.get("new") === "1";
+    if (q === null && !wantsNew) return;
+    /* eslint-disable react-hooks/set-state-in-effect -- état dérivé d'un lien entrant, appliqué une fois */
+    if (q !== null) setSearchTerm(q);
+    if (wantsNew) {
+      setEditing({ name: "", city: "", address: "", stars: 3, image: "", roomTypes: [] });
+      setModalMode("create");
+    }
+    /* eslint-enable react-hooks/set-state-in-effect */
+    setSearchParams((p) => { p.delete("q"); p.delete("new"); return p; }, { replace: true });
+  }, [searchParams, setSearchParams]);
 
   const cities = useMemo(
     () => [...new Set(hotels.map((h) => h.city).filter(Boolean))].sort(),
@@ -124,22 +140,24 @@ export default function HotelManager() {
   const filtered = useMemo(() => {
     const q = searchTerm.trim().toLowerCase();
     return hotels.filter((h) => {
-      const matchesSearch = !q || h.name?.toLowerCase().includes(q) || h.city?.toLowerCase().includes(q);
+      const matchesSearch = !q || [h.name, h.city, h.address].some((v) => v?.toLowerCase().includes(q));
       const matchesCity = !cityFilter || h.city === cityFilter;
-      const matchesStars = (h.stars || 0) >= minStars;
+      const matchesStars = !starsFilter || Number(h.stars || 0) === starsFilter;
       return matchesSearch && matchesCity && matchesStars;
     });
-  }, [hotels, searchTerm, cityFilter, minStars]);
+  }, [hotels, searchTerm, cityFilter, starsFilter]);
 
-  const stats = useMemo(() => ({
-    total: hotels.length,
-    cities: cities.length,
-    avgStars: hotels.length ? hotels.reduce((a, h) => a + (Number(h.stars) || 0), 0) / hotels.length : 0,
-  }), [hotels, cities]);
-
-  const openCreate = () => { setEditing({ name: "", city: "", address: "", stars: 3, image: "", roomTypes: [] }); setModalMode("create"); };
-  const openEdit = (h) => { setEditing({ ...h, roomTypes: parseHotelRoomTypes(h.rooms) }); setModalMode("edit"); };
-  const close = () => { setModalMode(null); setEditing(null); };
+  const stats = useMemo(() => {
+    const rated = hotels.filter((h) => Number(h.stars) > 0);
+    return {
+      total: hotels.length,
+      noPhoto: hotels.filter((h) => !h.image).length,
+      cities: cities.length,
+      rated: rated.length,
+      avgStars: rated.length ? rated.reduce((a, h) => a + Number(h.stars), 0) / rated.length : 0,
+      unused: hotels.filter((h) => !(usage.usage[h.$id] || []).length).length,
+    };
+  }, [hotels, cities, usage]);
 
   const save = async () => {
     if (!editing.name?.trim() || !editing.city?.trim()) {
@@ -191,7 +209,7 @@ export default function HotelManager() {
   const remove = async (h) => {
     const used = usage.usage[h.$id] || [];
     const warning = used.length
-      ? `\n\n⚠ Utilisé dans ${used.length} package(s) : ${used.map((u) => u.title).join(", ")}.\nCes packages garderont le nom de l'hôtel en texte libre, mais perdront le suivi des chambres.`
+      ? `\n\nUtilisé dans ${used.length} package(s) : ${used.map((u) => u.title).join(", ")}.\nCes packages garderont le nom de l'hôtel en texte libre, mais perdront le suivi des chambres.`
       : "";
     if (!window.confirm(`Supprimer "${h.name}" ?${warning}`)) return;
     try {
@@ -202,77 +220,87 @@ export default function HotelManager() {
     }
   };
 
+  const hasFilters = !!(searchTerm || cityFilter || starsFilter);
+
   return (
-    <div style={{ padding: 24, backgroundColor: "#f8fafc", minHeight: "100vh" }}>
-      <div style={{ marginBottom: 24 }}>
-        <h1 style={{ fontSize: 28, fontWeight: 700, marginBottom: 8, color: "#1e293b" }}>Gestion Hôtelière</h1>
-        <p style={{ color: T.gray, margin: 0 }}>
-          Catalogue partagé — utilisé pour choisir un hôtel dans l'éditeur de packages et dans les réservations.
+    <div className={s.root}>
+      <div>
+        <h1 className={s.h1}>Gestion hôtelière</h1>
+        <p className={s.sub}>
+          Catalogue partagé : les hôtels sont réutilisés dans les formules des packages et dans les réservations.
         </p>
       </div>
 
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16, marginBottom: 24 }}>
-        <StatCard icon={Hotel} label="Total Hôtels" value={stats.total} color={T.primary} />
-        <StatCard icon={MapPin} label="Villes" value={stats.cities} color={T.secondary} />
-        <StatCard icon={Star} label="Note Moyenne" value={stats.avgStars.toFixed(1)} color="#FBBF24" />
+      <div className={s.kpis}>
+        <Kpi label="Hôtels" value={stats.total} help={stats.noPhoto ? `${stats.noPhoto} sans photo` : "Tous avec photo"} />
+        <Kpi label="Villes" value={stats.cities} help="où le catalogue a un hôtel" />
+        <Kpi
+          label="Catégorie moyenne"
+          value={stats.rated ? <>{stats.avgStars.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span className={s.kpiStar}>★</span></> : "—"}
+          help={`sur ${stats.rated} hôtel${stats.rated > 1 ? "s" : ""} classé${stats.rated > 1 ? "s" : ""}`}
+        />
+        <Kpi label="Non utilisés" value={usageLoaded ? stats.unused : "…"} help="dans aucune formule" />
       </div>
 
-      <div style={{ backgroundColor: "#fff", padding: 20, borderRadius: 12, marginBottom: 24, boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}>
-        <div style={{ display: "flex", gap: 12, flexWrap: "wrap", alignItems: "center" }}>
-          <div style={{ flex: 1, minWidth: 250, position: "relative" }}>
-            <Search size={18} style={{ position: "absolute", left: 12, top: "50%", transform: "translateY(-50%)", color: T.gray }} />
-            <input
-              type="text"
-              placeholder="Rechercher un hôtel ou une ville..."
-              value={searchTerm}
-              onChange={(e) => setSearchTerm(e.target.value)}
-              style={{ width: "100%", boxSizing: "border-box", padding: "10px 12px 10px 40px", border: "1.5px solid #e2e8f0", borderRadius: 8, fontSize: 14, outline: "none" }}
-            />
-          </div>
-          <select
-            value={cityFilter}
-            onChange={(e) => setCityFilter(e.target.value)}
-            style={{ padding: "10px 12px", border: "1.5px solid #e2e8f0", borderRadius: 8, fontSize: 14 }}
-          >
-            <option value="">Toutes les villes</option>
+      <div className={s.filterBar}>
+        <label className={s.search}>
+          <Search size={15} strokeWidth={1.8} aria-hidden="true" />
+          <input
+            type="search"
+            aria-label="Rechercher un hôtel"
+            placeholder="Nom, ville, adresse…"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+          />
+          {searchTerm && (
+            <button type="button" className={s.searchClear} onClick={() => setSearchTerm("")} aria-label="Effacer la recherche">
+              <X size={13} />
+            </button>
+          )}
+        </label>
+        <div className={s.chips} role="group" aria-label="Catégorie">
+          {STAR_CHIPS.map((n) => (
+            <button
+              key={n}
+              type="button"
+              aria-pressed={starsFilter === n}
+              className={`${s.chip} ${starsFilter === n ? s.chipOn : ""}`}
+              onClick={() => setStarsFilter(n)}
+            >
+              {n ? `${n} ★` : "Tous"}
+            </button>
+          ))}
+        </div>
+        <span className={s.spacer} />
+        <label className={s.cityField}>
+          Ville
+          <select className={s.citySelect} value={cityFilter} onChange={(e) => setCityFilter(e.target.value)}>
+            <option value="">Toutes</option>
             {cities.map((city) => <option key={city} value={city}>{city}</option>)}
           </select>
-          <select
-            value={minStars}
-            onChange={(e) => setMinStars(Number(e.target.value))}
-            style={{ padding: "10px 12px", border: "1.5px solid #e2e8f0", borderRadius: 8, fontSize: 14 }}
-          >
-            <option value={0}>Toutes étoiles</option>
-            {[3, 4, 5].map((n) => <option key={n} value={n}>{n}★+</option>)}
-          </select>
-          <button
-            onClick={openCreate}
-            style={{ padding: "10px 20px", backgroundColor: T.primary, color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 8, fontSize: 14 }}
-          >
-            <Plus size={18} />
-            Nouvel Hôtel
-          </button>
-        </div>
+        </label>
       </div>
 
       {loading && !hotels.length ? (
-        <p style={{ color: T.gray, textAlign: "center", padding: 40 }}>Chargement…</p>
+        <div className={s.state}>Chargement…</div>
       ) : filtered.length === 0 ? (
-        <div style={{ textAlign: "center", padding: "60px 20px", backgroundColor: "#fff", borderRadius: 12, border: "1.5px dashed #e2e8f0" }}>
-          <Hotel size={32} style={{ color: T.gray, marginBottom: 12 }} />
-          <p style={{ color: T.gray, margin: "0 0 16px" }}>
-            {hotels.length === 0 ? "Aucun hôtel dans le catalogue pour l'instant." : "Aucun hôtel ne correspond à ces filtres."}
-          </p>
-          {hotels.length === 0 && (
-            <button onClick={openCreate} style={{ padding: "10px 20px", backgroundColor: T.primary, color: "#fff", border: "none", borderRadius: 8, fontWeight: 600, cursor: "pointer" }}>
-              Ajouter le premier hôtel
+        <div className={s.state}>
+          <Hotel size={22} strokeWidth={1.6} />
+          <b>{hotels.length === 0 ? "Aucun hôtel dans le catalogue pour l'instant." : "Aucun hôtel ne correspond à ces filtres."}</b>
+          {hotels.length === 0 ? (
+            <button type="button" className={`${s.btn} ${s.btnPrimary}`} onClick={openCreate}>
+              <Plus size={15} /> Ajouter le premier hôtel
+            </button>
+          ) : hasFilters && (
+            <button type="button" className={s.btn} onClick={() => { setSearchTerm(""); setCityFilter(""); setStarsFilter(0); }}>
+              Réinitialiser les filtres
             </button>
           )}
         </div>
       ) : (
-        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fill, minmax(280px, 1fr))", gap: 20 }}>
+        <div className={s.grid}>
           {filtered.map((h) => (
-            <HotelCard key={h.$id} hotel={h} usedIn={usage.usage[h.$id] || []} onEdit={() => openEdit(h)} onDelete={() => remove(h)} />
+            <HotelCard key={h.$id} hotel={h} usedIn={usage.usage[h.$id] || []} usageLoaded={usageLoaded} onEdit={() => openEdit(h)} onDelete={() => remove(h)} />
           ))}
         </div>
       )}
@@ -286,65 +314,84 @@ export default function HotelManager() {
   );
 }
 
-// ─── Stat Card ──────────────────────────────────────────────────────────────
-function StatCard({ icon: Icon, label, value, color }) {
+// ─── KPI ────────────────────────────────────────────────────────────────────
+function Kpi({ label, value, help }) {
   return (
-    <div style={{ backgroundColor: "#fff", padding: 20, borderRadius: 12, boxShadow: "0 1px 3px rgba(0,0,0,0.1)", display: "flex", alignItems: "center", gap: 16 }}>
-      <div style={{ width: 48, height: 48, borderRadius: 10, backgroundColor: `${color}20`, display: "flex", alignItems: "center", justifyContent: "center", color }}>
-        <Icon size={24} />
-      </div>
-      <div>
-        <div style={{ fontSize: 24, fontWeight: 700, color: "#1e293b" }}>{value}</div>
-        <div style={{ fontSize: 13, color: T.gray, fontWeight: 500 }}>{label}</div>
-      </div>
+    <div className={s.kpi}>
+      <span className={s.kpiLabel}>{label}</span>
+      <b className={s.kpiValue}>{value}</b>
+      {help && <span className={s.kpiHelp}>{help}</span>}
     </div>
   );
 }
 
 // ─── Hotel Card ─────────────────────────────────────────────────────────────
-function HotelCard({ hotel, usedIn, onEdit, onDelete }) {
+function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onDelete }) {
   const { openPackage, openHotel } = useDetailModal();
   const roomTypes = parseHotelRoomTypes(hotel.rooms);
+  const stars = Number(hotel.stars) || 0;
+  const [menuOpen, setMenuOpen] = useState(false);
+  const menuRef = useRef(null);
+  useClickOutside(menuRef, () => setMenuOpen(false));
+
   return (
-    <div style={{ backgroundColor: "#fff", borderRadius: 12, overflow: "hidden", boxShadow: "0 4px 6px rgba(0,0,0,0.1)" }}>
-      <div style={{ height: 150, backgroundColor: T.lightGray, backgroundImage: hotel.image ? `url(${hotel.image})` : "none", backgroundSize: "cover", backgroundPosition: "center", display: "flex", alignItems: "center", justifyContent: "center" }}>
-        {!hotel.image && <Hotel size={28} style={{ color: "#cbd5e1" }} />}
+    <article className={s.card}>
+      <div
+        className={s.media}
+        style={hotel.image ? { backgroundImage: `url(${hotel.image})` } : { background: tintFor(hotel.$id) }}
+      >
+        {!hotel.image && <span className={s.initial} aria-hidden="true">{(hotel.name || "?").trim().charAt(0).toUpperCase()}</span>}
+        {stars > 0 && <span className={s.stars} aria-label={`${stars} étoile${stars > 1 ? "s" : ""}`}>{"★".repeat(stars)}</span>}
+        {!hotel.image && <span className={s.photoBadge}>Sans photo</span>}
       </div>
-      <div style={{ padding: 18 }}>
-        <h3 style={{ margin: "0 0 6px 0", fontSize: 16, fontWeight: 600 }}>
-          <button className="adm-link" style={{ color: "var(--adm-ink)", fontWeight: 700 }} onClick={() => openHotel(hotel.$id)}>{hotel.name}</button>
-        </h3>
-        <div style={{ display: "flex", alignItems: "center", gap: 6, color: T.gray, marginBottom: 10, fontSize: 13 }}>
-          <MapPin size={13} />
-          {hotel.city}
-        </div>
-        <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: 10 }}>
-          <StarRating rating={hotel.stars || 0} size={13} />
-          {hotel.address && <Badge color="gray">{hotel.address}</Badge>}
-        </div>
+
+      <div className={s.body}>
+        <button type="button" className={s.name} onClick={() => openHotel(hotel.$id)}>{hotel.name}</button>
+        <span className={s.place}><MapPin size={13} strokeWidth={1.8} aria-hidden="true" /> {hotel.city || "Ville non renseignée"}</span>
+        {hotel.address && <span className={s.info}>{hotel.address}</span>}
         {roomTypes.length > 0 && (
-          <div style={{ marginBottom: 10 }}>
-            <Badge color="primary"><BedDouble size={11} /> {roomTypes.length} type{roomTypes.length > 1 ? "s" : ""} de chambre</Badge>
+          <span className={s.types}>{roomTypes.length} type{roomTypes.length > 1 ? "s" : ""} de chambre avec tarifs par défaut</span>
+        )}
+        {usedIn.length > 0 && (
+          <div className={s.offers}>
+            {usedIn.map((u) => (
+              <button
+                key={u.packageId}
+                type="button"
+                className={s.offer}
+                onClick={() => openPackage(u.packageId)}
+                title={u.formules.length ? `Formule(s) : ${u.formules.join(", ")}` : u.title}
+              >
+                {u.title}
+              </button>
+            ))}
           </div>
         )}
-        <div style={{ marginBottom: 14, fontSize: 12, color: T.gray }} title={usedIn.map((u) => `${u.title}${u.formules.length ? ` (${u.formules.join(", ")})` : ""}`).join("\n")}>
-          {usedIn.length
-            ? <>Utilisé dans <strong>{usedIn.length} package{usedIn.length > 1 ? "s" : ""}</strong> :{" "}
-                {usedIn.map((u, i) => (
-                  <span key={u.packageId}>{i > 0 && ", "}<button className="adm-link" onClick={() => openPackage(u.packageId)}>{u.title}</button></span>
-                ))}</>
-            : "Pas encore utilisé dans un package"}
-        </div>
-        <div style={{ display: "flex", gap: 8 }}>
-          <button onClick={onEdit} style={{ flex: 1, padding: 8, backgroundColor: T.primaryDim, color: T.primary, border: "none", borderRadius: 6, fontWeight: 600, cursor: "pointer", fontSize: 13, display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}>
-            <Edit size={14} /> Modifier
+      </div>
+
+      <div className={s.foot}>
+        <button type="button" onClick={onEdit} className={`${s.btn} ${s.btnSm}`}>Modifier</button>
+        <span className={s.usage}>
+          {!usageLoaded ? "" : usedIn.length ? `Dans ${usedIn.length} offre${usedIn.length > 1 ? "s" : ""}` : "Non utilisé"}
+        </span>
+        <span className={s.spacer} />
+        <div ref={menuRef} className={s.menuWrap}>
+          <button type="button" className={s.iconBtn} aria-label="Plus d'actions" aria-expanded={menuOpen} onClick={() => setMenuOpen((o) => !o)}>
+            <MoreHorizontal size={16} strokeWidth={1.8} />
           </button>
-          <button onClick={onDelete} style={{ padding: 8, backgroundColor: "#fef2f2", color: "#DC2626", border: "none", borderRadius: 6, cursor: "pointer" }}>
-            <Trash2 size={16} />
-          </button>
+          {menuOpen && (
+            <div className={s.menu} role="menu">
+              <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setMenuOpen(false); openHotel(hotel.$id); }}>
+                <Eye size={15} strokeWidth={1.8} /> Voir la fiche
+              </button>
+              <button type="button" role="menuitem" className={`${s.menuItem} ${s.menuDanger}`} onClick={() => { setMenuOpen(false); onDelete(); }}>
+                <Trash2 size={15} strokeWidth={1.8} /> Supprimer
+              </button>
+            </div>
+          )}
         </div>
       </div>
-    </div>
+    </article>
   );
 }
 
@@ -389,7 +436,7 @@ function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
         <div
           onClick={() => !uploading && inputRef.current.click()}
           style={{
-            height: 120, borderRadius: 8, border: "1.5px dashed #e2e8f0", cursor: "pointer",
+            height: 120, borderRadius: 8, border: `1px dashed ${ADM.lineStrong}`, cursor: "pointer",
             backgroundColor: T.lightGray, backgroundImage: hotel.image ? `url(${hotel.image})` : "none",
             backgroundSize: "cover", backgroundPosition: "center",
             display: "flex", alignItems: "center", justifyContent: "center", color: T.gray, fontSize: 13,
@@ -444,7 +491,8 @@ function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
                 <button
                   type="button"
                   onClick={() => removeType(i)}
-                  style={{ padding: 8, backgroundColor: "#fef2f2", color: "#DC2626", border: "none", borderRadius: 6, cursor: "pointer", flexShrink: 0 }}
+                  aria-label="Retirer ce type"
+                  style={{ padding: 8, backgroundColor: "transparent", color: ADM.muted, border: `1px solid ${ADM.line}`, borderRadius: 8, cursor: "pointer", flexShrink: 0, display: "flex" }}
                 >
                   <X size={14} />
                 </button>
@@ -460,7 +508,7 @@ function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
                 key={rt.key}
                 type="button"
                 onClick={() => addType(rt.label)}
-                style={{ padding: "5px 10px", fontSize: 12, fontWeight: 600, color: T.primary, background: T.primaryDim, border: "none", borderRadius: 999, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
+                style={{ padding: "5px 10px", fontSize: 12, fontWeight: 600, color: ADM.text2, background: ADM.surface, border: `1px solid ${ADM.line}`, borderRadius: 999, cursor: "pointer", display: "inline-flex", alignItems: "center", gap: 4 }}
               >
                 <Plus size={12} /> {rt.label}
               </button>
@@ -477,7 +525,7 @@ function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
             placeholder="Type personnalisé"
             style={inputStyle}
           />
-          <button type="button" onClick={() => addType(newType)} style={{ ...saveButtonStyle, padding: "10px 16px", flexShrink: 0 }}>
+          <button type="button" onClick={() => addType(newType)} aria-label="Ajouter ce type" style={{ ...cancelButtonStyle, padding: "0 12px", flexShrink: 0, display: "flex", alignItems: "center" }}>
             <Plus size={14} />
           </button>
         </div>
@@ -513,34 +561,38 @@ const inputStyle = {
   width: "100%",
   boxSizing: "border-box",
   padding: "10px 12px",
-  border: "1.5px solid #e2e8f0",
+  border: `1px solid ${ADM.line}`,
   borderRadius: 8,
-  fontSize: 14,
+  fontSize: 13.5,
   outline: "none",
   fontFamily: "inherit",
 };
 
 const saveButtonStyle = {
-  padding: "10px 24px",
+  height: 36,
+  padding: "0 16px",
   backgroundColor: T.primary,
   color: "#fff",
   border: "none",
   borderRadius: 8,
-  fontWeight: 600,
+  fontWeight: 500,
   cursor: "pointer",
   display: "flex",
   alignItems: "center",
   gap: 8,
-  fontSize: 14,
+  fontSize: 13,
+  fontFamily: "inherit",
 };
 
 const cancelButtonStyle = {
-  padding: "10px 24px",
-  backgroundColor: T.lightGray,
-  color: T.gray,
-  border: "none",
+  height: 36,
+  padding: "0 16px",
+  backgroundColor: ADM.surface,
+  color: ADM.ink,
+  border: `1px solid ${ADM.line}`,
   borderRadius: 8,
-  fontWeight: 600,
+  fontWeight: 500,
   cursor: "pointer",
-  fontSize: 14,
+  fontSize: 13,
+  fontFamily: "inherit",
 };

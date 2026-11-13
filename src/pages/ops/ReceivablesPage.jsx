@@ -1,11 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useDetailModal } from "../../services/detailModal";
-import { AlertTriangle, BellRing, CalendarClock, Send, Wallet } from "lucide-react";
+import { Info, Send, Wallet } from "lucide-react";
 import { useAuth } from "../../context/AuthContext";
 import { hasRole } from "../../services/roles";
 import { getReceivables, runPaymentReminders } from "../../services/operations";
-import { dateFr, money, useTeam } from "../../services/opsFormat";
-import { Badge, Empty, ErrorNote, Kpis, Loading, Page, StatusBadge } from "../../components/ops/OpsUI";
+import { STATUS_META, dateShort, money, useTeam } from "../../services/opsFormat";
+import { Badge, Card, Check, Chips, Empty, ErrorNote, Kpis, Loading, Page } from "../../components/ops/OpsUI";
 
 const FILTERS = [
   { key: "all", label: "Tous" },
@@ -47,6 +47,9 @@ export default function ReceivablesPage() {
     });
   }, [data, filter, mine, user]);
 
+  // Dossiers dont la prochaine échéance tombe dans les 30 jours (retards compris).
+  const dueSoon = (data?.items || []).filter((i) => i.next && i.next.daysToDue <= 30).length;
+
   const reminders = async (dryRun) => {
     setRunning(true);
     try {
@@ -66,81 +69,99 @@ export default function ReceivablesPage() {
   return (
     <Page
       title="Échéancier & encaissements"
-      subtitle="Tous les dossiers avec un reste à payer, du plus urgent au moins urgent. Les rappels partent automatiquement chaque matin (Paramètres → Agence)."
+      subtitle="Prochaine échéance de chaque dossier, du plus urgent au moins urgent. Rappels automatiques chaque matin (Paramètres → Agence)."
       actions={
         canRun && (
           <>
-            <button className="res-btn ghost" disabled={running} onClick={() => reminders(true)}><BellRing size={15} /> Simuler les relances du jour</button>
-            <button className="res-btn primary" disabled={running} onClick={() => reminders(false)}><Send size={15} /> Envoyer maintenant</button>
+            <button className="res-btn" disabled={running} onClick={() => reminders(true)}>Simuler les relances du jour</button>
+            <button className="res-btn primary" disabled={running} onClick={() => reminders(false)}><Send size={14} strokeWidth={1.8} /> Envoyer maintenant</button>
           </>
         )
       }
     >
       <ErrorNote error={error} />
       {run && (
-        <div className={`ops-alert ${run.dryRun ? "info" : run.sent ? "info" : "warn"}`}>
-          <BellRing size={16} />
-          <div>
-            <strong>{run.dryRun ? `Simulation : ${run.count} relance(s) partiraient aujourd'hui.` : `${run.sent} relance(s) envoyée(s) sur ${run.count}.`}</strong>
-            {run.report.map((r) => (
-              <div key={`${r.reservationId}-${r.installment}-${r.kind}`} style={{ fontSize: 12.5 }}>
-                {r.ref} — {r.installment} — {KIND_LABEL(r.kind)}{r.reason && r.reason !== "dry-run" ? ` (${r.reason})` : ""}
-              </div>
-            ))}
+        <div className={`ops-alert ${run.dryRun || run.sent ? "info" : "warn"}`} role="status">
+          <Info size={17} strokeWidth={1.8} />
+          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+            <strong style={{ fontWeight: 600 }}>{run.dryRun ? `Simulation du jour : ${run.count} relance(s) partiraient aujourd'hui.` : `${run.sent} relance(s) envoyée(s) sur ${run.count}.`}</strong>
+            {run.report.length > 0 && (
+              <span>
+                {run.report.map((r) => `${r.ref} — ${r.installment} — ${KIND_LABEL(r.kind)}${r.reason && r.reason !== "dry-run" ? ` (${r.reason})` : ""}`).join(" · ")}
+              </span>
+            )}
           </div>
         </div>
       )}
       <Kpis
         items={[
-          { label: "Reste à encaisser", value: money(data?.summary.remaining), icon: Wallet },
-          { label: "En retard", value: money(data?.summary.overdue), icon: AlertTriangle, color: "#dc2626", bg: "rgba(220,38,38,.1)", sub: `${data?.summary.overdueCount ?? 0} dossier(s)` },
-          { label: "Dossiers à suivre", value: data?.total ?? "—", icon: CalendarClock, color: "#2563eb", bg: "rgba(37,99,235,.1)" },
+          { label: "Reste à encaisser", value: data ? money(data.summary.remaining) : "—", hint: data ? `sur ${data.total} dossier(s)` : "" },
+          { label: "En retard", value: data ? money(data.summary.overdue) : "—", tone: data?.summary.overdue ? "danger" : "", hint: `${data?.summary.overdueCount ?? 0} dossier(s)` },
+          { label: "Dossiers à suivre", value: data ? dueSoon : "—", hint: "échéance sous 30 jours" },
         ]}
       />
-      <div className="res-toolbar">
-        <div className="res-filters">
-          {FILTERS.map((f) => (
-            <button key={f.key} className={`res-pill ${filter === f.key ? "active" : ""}`} onClick={() => setFilter(f.key)}>{f.label}</button>
-          ))}
-          <button className={`res-pill ${mine ? "active" : ""}`} onClick={() => setMine((v) => !v)}>Mes dossiers</button>
+      <Card flush label="Échéances">
+        <div className="ops-card-bar">
+          <Chips options={FILTERS} value={filter} onChange={setFilter} />
+          <span className="ops-spacer" />
+          <Check bare checked={mine} onChange={setMine}>Mes dossiers</Check>
         </div>
-      </div>
-      <div className="res-table-wrap">
         {!data ? (
           <Loading />
         ) : items.length === 0 ? (
           <Empty icon={Wallet} title="Rien à encaisser avec ces filtres" />
         ) : (
-          <div className="res-table-scroll">
-            <table className="res-table">
-              <thead><tr><th>Dossier</th><th>Client</th><th>Voyage</th><th>Prochaine échéance</th><th>Reste</th><th>En retard</th><th>Conseiller</th></tr></thead>
+          <div className="ops-scroll">
+            <table className="ops-table" style={{ minWidth: 960 }}>
+              <thead><tr><th>Dossier</th><th>Client</th><th>Voyage</th><th>Prochaine échéance</th><th className="num">Reste</th><th className="num">En retard</th><th>Conseiller</th></tr></thead>
               <tbody>
                 {items.map((i) => (
-                  <tr key={i.reservationId} className="res-row is-clickable" onClick={() => openReservation(i.reservationId)}>
-                    <td><button className="adm-link" onClick={(e) => { e.stopPropagation(); openReservation(i.reservationId); }}>{i.ref}</button><div style={{ marginTop: 4 }}><StatusBadge status={i.status} /></div></td>
-                    <td><button className="adm-link res-client-name" onClick={(e) => { e.stopPropagation(); openClient({ email: i.email, name: i.client }); }}>{i.client}</button><div className="res-client-email">{i.email}</div></td>
-                    <td><div className="res-pkg-title">{i.packageTitle}</div><div className="res-pkg-dates">Départ {dateFr(i.travelStart)}</div></td>
+                  <tr key={i.reservationId} className="is-clickable" onClick={() => openReservation(i.reservationId)}>
+                    <td>
+                      <div className="ops-2l">
+                        <button className="adm-link ops-mono" onClick={(e) => { e.stopPropagation(); openReservation(i.reservationId); }}>{i.ref}</button>
+                        <span className="s">{STATUS_META[i.status]?.label || i.status}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="ops-2l">
+                        <button className="adm-link mid" onClick={(e) => { e.stopPropagation(); openClient({ email: i.email, name: i.client }); }}>{i.client}</button>
+                        <span className="s">{i.email}</span>
+                      </div>
+                    </td>
+                    <td>
+                      <div className="ops-2l">
+                        <span>{i.packageTitle}</span>
+                        <span className="s">Départ {dateShort(i.travelStart)}</span>
+                      </div>
+                    </td>
                     <td>
                       {i.next ? (
-                        <>
-                          <strong>{i.next.label}</strong> · {money(i.next.remaining)}
-                          <div className="ops-muted">
-                            {dateFr(i.next.dueDate)} — {i.next.daysToDue < 0 ? <Badge cls="danger">{-i.next.daysToDue} j de retard</Badge> : i.next.daysToDue === 0 ? <Badge cls="warn">aujourd'hui</Badge> : `dans ${i.next.daysToDue} j`}
-                          </div>
-                        </>
-                      ) : "—"}
-                      {i.mismatch && <div><Badge cls="warn" title="Le prix a changé depuis la saisie de l'échéancier">Échéancier à revoir</Badge></div>}
+                        <div className="ops-2l" style={{ gap: 3 }}>
+                          <span>{i.next.label} · {money(i.next.remaining)}</span>
+                          <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "var(--adm-text-2)" }}>
+                            {dateShort(i.next.dueDate)}
+                            {i.next.daysToDue < 0 ? <Badge cls="danger">{-i.next.daysToDue} j de retard</Badge> : i.next.daysToDue === 0 ? <Badge cls="warn">aujourd'hui</Badge> : <Badge cls="muted">dans {i.next.daysToDue} j</Badge>}
+                          </span>
+                        </div>
+                      ) : <span className="ops-muted">—</span>}
+                      {i.mismatch && <div style={{ marginTop: 4 }}><Badge cls="warn" title="Le prix a changé depuis la saisie de l'échéancier">Échéancier à revoir</Badge></div>}
                     </td>
-                    <td><strong>{money(i.remaining)}</strong><div className="ops-muted">sur {money(i.total)}</div></td>
-                    <td>{i.overdue > 0 ? <strong style={{ color: "#dc2626" }}>{money(i.overdue)}</strong> : "—"}</td>
-                    <td className="ops-muted">{nameOf(i.assignedTo) || "—"}</td>
+                    <td className="num">
+                      <div className="ops-2l" style={{ alignItems: "flex-end" }}>
+                        <span className="amount">{money(i.remaining)}</span>
+                        <span className="s">sur {money(i.total)}</span>
+                      </div>
+                    </td>
+                    <td className="num">{i.overdue > 0 ? <span className="ops-danger-text">{money(i.overdue)}</span> : <span className="ops-muted">—</span>}</td>
+                    <td>{i.assignedTo ? nameOf(i.assignedTo) || <span className="ops-muted">—</span> : <span className="ops-muted">non attribué</span>}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
         )}
-      </div>
+      </Card>
     </Page>
   );
 }

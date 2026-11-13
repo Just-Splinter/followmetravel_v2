@@ -5,6 +5,8 @@
 // "update" is the same callback: (field, value) => void
 
 import { useState, useRef, useEffect, useCallback, useMemo } from "react";
+import { request } from "../services/api";
+import { aiStatus } from "../services/ai";
 
 // ── Theme tokens (mirrors main app) ──────────────────────────────
 const T = {
@@ -84,7 +86,15 @@ export function AIAgentPanel({ pkg, onUpdate }) {
     const [input, setInput] = useState("");
     const [loading, setLoading] = useState(false);
     const [error, setError] = useState(null);
+    // false when the API has no DeepSeek key — the panel then says so up front
+    const [available, setAvailable] = useState(true);
     const endRef = useRef(null);
+
+    useEffect(() => {
+        let alive = true;
+        aiStatus().then(s => alive && setAvailable(!!s.agent));
+        return () => { alive = false; };
+    }, []);
     const inputRef = useRef(null);
 
     // Keep greeting in sync with package name changes
@@ -114,7 +124,7 @@ export function AIAgentPanel({ pkg, onUpdate }) {
    const send = useCallback(async (text) => {
   const userText = (text ?? input).trim();
 
-  if (!userText || loading) return;
+  if (!userText || loading || !available) return;
 
   setInput("");
   setError(null);
@@ -135,66 +145,13 @@ export function AIAgentPanel({ pkg, onUpdate }) {
     }));
 
   try {
-    const apiKey = import.meta.env.VITE_DEEPSEEK_API_KEY;
-    if (!apiKey) throw new Error("Assistant IA non configuré (clé API manquante).");
+    // The API holds the DeepSeek key and the system prompt; it returns the
+    // model's raw reply (503 when the assistant is not configured there).
+    const data = await request("POST", "/v1/ai/package-agent", {
+      body: { messages: history },
+    });
 
-    const res = await fetch(
-      "https://api.deepseek.com/chat/completions",
-      {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: "deepseek-chat",
-          stream: false,
-          max_tokens: 800,
-
-          messages: [
-            {
-              role: "system",
-              content: `
-Tu es un assistant de modification de package.
-
-Quand un utilisateur demande une modification,
-tu dois répondre UNIQUEMENT avec du JSON.
-
-Format :
-
-{
-  "tools": [
-    {
-      "name": "updateField",
-      "args": {
-        "field": "title",
-        "value": "Nouvelle valeur"
-      }
-    }
-  ],
-  "message": "Résumé humain"
-}
-              `,
-            },
-
-            ...history,
-          ],
-        }),
-      }
-    );
-
-    if (!res.ok) {
-      const errData = await res.json().catch(() => ({}));
-
-      throw new Error(
-        errData?.error?.message ?? `HTTP ${res.status}`
-      );
-    }
-
-    const data = await res.json();
-
-    const rawText =
-      data.choices?.[0]?.message?.content?.trim() || "";
+    const rawText = data?.content?.trim() || "";
 
     const clean = rawText
       .replace(/^```json/i, "")
@@ -253,7 +210,7 @@ Format :
 
     inputRef.current?.focus();
   }
-}, [input, loading, messages, tools]);
+}, [input, loading, messages, tools, available]);
 
     const handleKey = (e) => {
         if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); send(); }
@@ -309,6 +266,11 @@ Format :
             }}>
                 {messages.map((m, i) => <MessageBubble key={i} msg={m} />)}
                 {loading && <TypingIndicator />}
+                {!available && (
+                    <div style={{ fontSize: 10, color: T.editorMuted, textAlign: "center", padding: "4px 8px" }}>
+                        Assistant IA indisponible — DEEPSEEK_API_KEY n'est pas configurée dans l'API.
+                    </div>
+                )}
                 {error && (
                     <div style={{ fontSize: 10, color: T.red, textAlign: "center", padding: "4px 8px" }}>
                         {error}
@@ -385,16 +347,16 @@ Format :
                 />
                 <button
                     onClick={() => send()}
-                    disabled={loading || !input.trim()}
+                    disabled={loading || !available || !input.trim()}
                     style={{
-                        background: loading || !input.trim() ? "rgba(200,164,90,0.3)" : T.gold,
+                        background: loading || !available || !input.trim() ? "rgba(200,164,90,0.3)" : T.gold,
                         border: "none",
                         borderRadius: 6,
                         color: T.dark,
                         fontSize: 11,
                         fontWeight: 700,
                         padding: "0 12px",
-                        cursor: loading || !input.trim() ? "not-allowed" : "pointer",
+                        cursor: loading || !available || !input.trim() ? "not-allowed" : "pointer",
                         letterSpacing: 1,
                         whiteSpace: "nowrap",
                         transition: "background 0.2s",

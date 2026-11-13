@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { NOT_DRAFT, POLICIES, PUBLIC_PRODUCTS, allows, hasFullAccess, type Caller, type Role } from "../src/collections/policies";
+import { NOT_HIDDEN, POLICIES, PUBLIC_PRODUCTS, allows, hasFullAccess, type Caller, type Role } from "../src/collections/policies";
 
 const as = (...roles: Role[]): Caller => ({ id: roles.join("-") || "client", roles, isAdmin: roles.includes("admin"), isStaff: roles.length > 0 });
 const admin = as("admin");
@@ -89,11 +89,17 @@ describe("policies", () => {
       expect(visible({ status: "draft", data: blob("email-settings") })).toBe(false);
     });
 
-    it("contenu éditorial : tout sauf les brouillons", () => {
-      expect(NOT_DRAFT.visible({ status: "published" }, today)).toBe(true);
-      expect(NOT_DRAFT.visible({}, today)).toBe(true);
-      expect(NOT_DRAFT.visible({ status: "draft" }, today)).toBe(false);
-      for (const c of ["destinations", "tours", "adventures", "team", "testimonials", "news"]) expect(POLICIES[c].publicView).toBe(NOT_DRAFT);
+    it("contenu éditorial : tout sauf les brouillons et les éléments inactifs", () => {
+      expect(NOT_HIDDEN.visible({ status: "published" }, today)).toBe(true);
+      expect(NOT_HIDDEN.visible({ status: "active" }, today)).toBe(true);
+      expect(NOT_HIDDEN.visible({}, today)).toBe(true);
+      expect(NOT_HIDDEN.visible({ status: "draft" }, today)).toBe(false);
+      expect(NOT_HIDDEN.visible({ status: "inactive" }, today)).toBe(false);
+      const params: unknown[] = [];
+      const sql = NOT_HIDDEN.sql((v) => { params.push(v); return "$" + params.length; });
+      expect(sql).toBe("NOT (coalesce(data->>'status', '') = ANY($1::text[]))");
+      expect(params).toEqual([["draft", "inactive"]]);
+      for (const c of ["destinations", "tours", "adventures", "team", "testimonials", "news"]) expect(POLICIES[c].publicView).toBe(NOT_HIDDEN);
       expect(POLICIES.products.publicView).toBe(PUBLIC_PRODUCTS);
     });
   });

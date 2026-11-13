@@ -23,6 +23,9 @@ data:
   # des vrais destinataires). À supprimer au lancement.
   MAIL_REDIRECT_TO: "admin@followmetravel.ma"
   RECAPTCHA_MIN_SCORE: "0.5"
+  # Fiche Google de l'agence (avis de la page d'accueil) ; la clé est dans api-env.
+  GOOGLE_PLACE_QUERY: "Follow Me Travel Casablanca"
+  GOOGLE_PLACE_CID: "10922541886631090037"
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -66,8 +69,10 @@ spec:
             periodSeconds: 20
             failureThreshold: 3
           resources:
-            requests: { cpu: 50m, memory: 128Mi }
-            limits: { memory: 512Mi }
+            requests: { cpu: 50m, memory: 256Mi }
+            # Génération de PDF (pdfkit + conversion des photos par sharp/libvips) :
+            # 512Mi probablement dépassé lors de plusieurs PDF simultanés (502/503 ~2 min le 12/11/2026).
+            limits: { memory: 1Gi }
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
@@ -100,6 +105,9 @@ metadata:
     cert-manager.io/cluster-issuer: letsencrypt-prod
     # Uploads d'images (20 Mo max côté API) + JSON des packages.
     nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+    # Import PDF / traduction (/v1/ai/*) : jusqu'à ~280 s côté API ; 60 s par défaut sinon (504).
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
 spec:
   ingressClassName: nginx
   tls:

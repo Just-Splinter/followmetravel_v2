@@ -2,17 +2,40 @@ import { useMemo, useState } from "react";
 import { useTravelData } from "../context/TravelDataContext";
 import { DEFAULT_AGENCY, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, whatsappLink } from "../services/agency";
 
-const inputStyle = {
-  width: "100%", padding: "9px 11px", border: "1px solid #e2e8f0",
-  borderRadius: 8, fontSize: 13.5, fontFamily: "inherit", background: "#fff",
-};
-const labelStyle = { display: "flex", flexDirection: "column", gap: 5, fontSize: 12, fontWeight: 600, color: "#475569" };
-const grid = { display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(220px, 1fr))", gap: 14 };
-const sectionTitle = { fontWeight: 700, fontSize: 14, margin: "26px 0 4px", color: "#0f172a" };
-const hint = { fontSize: 12.5, color: "#64748b", margin: "0 0 12px" };
+/** Téléphones / badges saisis en texte (virgules, lignes) ou déjà en tableau. */
+const toList = (value, sep) =>
+  (Array.isArray(value) ? value : String(value || "").split(sep)).map((v) => v.trim()).filter(Boolean);
 
-function Field({ label, children, wide }) {
-  return <label style={{ ...labelStyle, ...(wide ? { gridColumn: "1 / -1" } : {}) }}>{label}{children}</label>;
+// Valeur comparable d'un champ, pour compter les modifications non enregistrées.
+const comparable = (key, value) => {
+  if (key === "phones") return JSON.stringify(toList(value, ","));
+  if (key === "trustBadges") return JSON.stringify(toList(value, "\n"));
+  return JSON.stringify(value ?? "");
+};
+
+function Field({ label, help, wide, missing, children }) {
+  return (
+    <label className={`cms-field${wide ? " wide" : ""}${missing ? " is-missing" : ""}`}>
+      <span className="cms-field-label">{label}</span>
+      {children}
+      {help && <span className="cms-help">{help}</span>}
+    </label>
+  );
+}
+
+function Card({ title, desc, aside, children }) {
+  return (
+    <section className="cms-card">
+      <div className="cms-card-head">
+        <div style={{ minWidth: 0, flex: "1 1 240px" }}>
+          <h3 className="cms-card-title">{title}</h3>
+          {desc && <p className="cms-card-desc">{desc}</p>}
+        </div>
+        {aside}
+      </div>
+      <div className="cms-card-body">{children}</div>
+    </section>
+  );
 }
 
 function StatsPreview({ stats }) {
@@ -23,11 +46,51 @@ function StatsPreview({ stats }) {
     stats.rating && `${stats.rating.toLocaleString("fr-FR")}/5 sur Google${stats.reviews ? ` (${stats.reviews} avis)` : ""}`,
   ].filter(Boolean);
   return (
-    <p style={{ ...hint, marginTop: 10 }}>
+    <p className="cms-help" style={{ marginTop: 12 }}>
       Aperçu : {items.length ? items.join(" · ") : "aucun chiffre — le bandeau est masqué sur le site."}
     </p>
   );
 }
+
+/** Aperçu du pied de page du site public, à partir des valeurs du formulaire. */
+function FooterPreview({ form }) {
+  const phones = toList(form.phones, ",");
+  const city = String(form.city || "").trim();
+  return (
+    <section className="cms-card">
+      <div className="cms-card-head">
+        <h3 className="cms-card-title">Aperçu — pied de page</h3>
+      </div>
+      <div style={{ paddingTop: 16 }}>
+        <div className="cms-footer-preview">
+          <div className="cms-footer-preview-name">{form.tradeName || "Nom commercial"}</div>
+          {phones.map((p) => <div key={p} className="cms-footer-preview-strong">{p}</div>)}
+          {form.email && <div className="cms-footer-preview-strong">{form.email}</div>}
+          <div className="cms-footer-preview-bottom">
+            <div>
+              © {new Date().getFullYear()} {form.tradeName || "—"}
+              {form.licenceNumber ? ` · Licence n° ${form.licenceNumber}` : ""}
+            </div>
+            <div className={city ? "" : "is-placeholder"}>{city ? `${city}, Maroc` : "Maroc (ville non renseignée)"}</div>
+          </div>
+        </div>
+      </div>
+      <p className="cms-help">Un champ vide est masqué sur le site plutôt qu'affiché vide.</p>
+    </section>
+  );
+}
+
+// Onglets de la fiche agence (un bloc affiché à la fois).
+const TABS = [
+  { id: "coords", label: "Coordonnées" },
+  { id: "launch", label: "Lancement" },
+  { id: "legal", label: "Mentions légales" },
+  { id: "payment", label: "Paiement & relances" },
+  { id: "cancel", label: "Annulation" },
+  { id: "travelers", label: "Voyageurs" },
+  { id: "stats", label: "Chiffres" },
+  { id: "cgv", label: "Confiance & CGV" },
+];
 
 /**
  * Dashboard — Paramètres → Agence : coordonnées, mentions légales (factures,
@@ -36,18 +99,31 @@ function StatsPreview({ stats }) {
 export default function AgencySettingsManager() {
   const { packages, packageActions } = useTravelData();
   const existing = useMemo(() => agencyFromPackages(packages), [packages]);
-  const [form, setForm] = useState(() => ({ ...DEFAULT_AGENCY, ...existing }));
+  // Dernière version enregistrée : base du compteur de modifications et de « Annuler ».
+  const [initial, setInitial] = useState(() => ({ ...DEFAULT_AGENCY, ...existing }));
+  const [form, setForm] = useState(initial);
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState(null);
+  const [tab, setTab] = useState("coords");
+
+  const dirtyCount = useMemo(() => {
+    const keys = new Set([...Object.keys(initial), ...Object.keys(form)]);
+    let n = 0;
+    keys.forEach((k) => { if (comparable(k, form[k]) !== comparable(k, initial[k])) n += 1; });
+    return n;
+  }, [form, initial]);
 
   const set = (key, value) => {
     setSaved(false);
     setForm((f) => ({ ...f, [key]: value }));
   };
-  const text = (key, props = {}) => <input style={inputStyle} value={form[key] ?? ""} onChange={(e) => set(key, e.target.value)} {...props} />;
+  const text = (key, props = {}) => <input className="cms-input" value={form[key] ?? ""} onChange={(e) => set(key, e.target.value)} {...props} />;
   const num = (key, props = {}) => (
-    <input style={inputStyle} type="number" min="0" value={form[key] ?? ""} onChange={(e) => set(key, e.target.value === "" ? "" : Number(e.target.value))} {...props} />
+    <input className="cms-input" type="number" min="0" value={form[key] ?? ""} onChange={(e) => set(key, e.target.value === "" ? "" : Number(e.target.value))} {...props} />
+  );
+  const area = (key, props = {}) => (
+    <textarea className="cms-input cms-textarea" value={form[key] || ""} onChange={(e) => set(key, e.target.value)} {...props} />
   );
 
   const tiers = form.cancellationPolicy?.length ? form.cancellationPolicy : DEFAULT_AGENCY.cancellationPolicy;
@@ -61,11 +137,12 @@ export default function AgencySettingsManager() {
       const info = Object.fromEntries(Object.entries(form).filter(([k]) => k !== "$id" && k !== "kind"));
       const attrs = agencyDocumentAttrs({
         ...info,
-        phones: (Array.isArray(info.phones) ? info.phones : String(info.phones || "").split(",")).map((p) => p.trim()).filter(Boolean),
-        trustBadges: (Array.isArray(info.trustBadges) ? info.trustBadges : String(info.trustBadges || "").split("\n")).map((b) => b.trim()).filter(Boolean),
+        phones: toList(info.phones, ","),
+        trustBadges: toList(info.trustBadges, "\n"),
       });
       if ($id) await packageActions.update($id, attrs);
       else await packageActions.create(attrs);
+      setInitial(form);
       setSaved(true);
     } catch (e) {
       setErr(e?.message || String(e));
@@ -74,161 +151,228 @@ export default function AgencySettingsManager() {
     }
   };
 
+  const cancel = () => {
+    setErr(null);
+    setForm(initial);
+  };
+
   const wa = whatsappLink(form, "Bonjour, test du lien WhatsApp du site.");
+  const cityMissing = !String(form.city || "").trim();
 
   return (
-    <div className="cms-table-card" style={{ padding: 20 }}>
-      <div style={{ fontWeight: 700, fontSize: 15 }}>Fiche agence</div>
-      <p style={hint}>
-        Utilisée partout : bouton WhatsApp et pied de page du site, page CGV, en-têtes et mentions légales des devis, contrats, factures et vouchers, échéanciers et relances de paiement.
-      </p>
-
-      <div style={sectionTitle}>Lancement du site</div>
-      <p style={hint}>
-        Avant l'ouverture : les visiteurs ne voient qu'une page « Bientôt en ligne » (compte à rebours, inscription pour être prévenu, contacts).
-        L'équipe connectée voit le site complet ; pour le montrer à un testeur sans compte, ajoutez <code>?apercu</code> à l'adresse du site.
-      </p>
-      <div style={grid}>
-        <Field label="Page « Bientôt en ligne »">
-          <select style={inputStyle} value={form.comingSoon ? "1" : "0"} onChange={(e) => set("comingSoon", e.target.value === "1")}>
-            <option value="0">Désactivée — site ouvert au public</option>
-            <option value="1">Activée — les visiteurs voient la page d'attente</option>
-          </select>
-        </Field>
-        <Field label="Date de lancement (compte à rebours, optionnel)">{text("launchDate", { type: "date" })}</Field>
-        <Field label="Titre (vide : « Le voyage commence bientôt. »)" wide>{text("comingSoonTitle", { placeholder: "Le voyage commence bientôt." })}</Field>
-        <Field label="Message (vide : texte par défaut, traduit EN / AR)" wide>
-          <textarea style={{ ...inputStyle, minHeight: 60 }} value={form.comingSoonMessage || ""} onChange={(e) => set("comingSoonMessage", e.target.value)} />
-        </Field>
-      </div>
-      <p className={`cms-status-bar ${form.comingSoon ? "" : "info"}`} style={{ marginTop: 10 }}>
-        {form.comingSoon ? "⚠ Le site public est fermé aux visiteurs tant que cette option est activée. " : ""}
-        <a href="/?attente" target="_blank" rel="noreferrer">Aperçu de la page d'attente</a>
-        {" · "}
-        <a href="/?apercu" target="_blank" rel="noreferrer">Revenir au site complet</a>
-      </p>
-
-      <div style={sectionTitle}>Coordonnées</div>
-      <div style={grid}>
-        <Field label="Nom commercial">{text("tradeName")}</Field>
-        <Field label="Raison sociale">{text("legalName", { placeholder: "FOLLOW ME TRAVEL SARL" })}</Field>
-        <Field label="Adresse">{text("address")}</Field>
-        <Field label="Ville">{text("city")}</Field>
-        <Field label="Téléphones (séparés par des virgules)">
-          <input style={inputStyle} value={Array.isArray(form.phones) ? form.phones.join(", ") : form.phones || ""} onChange={(e) => set("phones", e.target.value)} />
-        </Field>
-        <Field label="WhatsApp (avec indicatif)">
-          {text("whatsapp", { placeholder: "+212 6 64 58 64 25" })}
-          {wa && <a href={wa} target="_blank" rel="noreferrer" style={{ fontSize: 12, fontWeight: 500 }}>Tester le lien WhatsApp</a>}
-        </Field>
-        <Field label="Email">{text("email")}</Field>
-        <Field label="Site web">{text("website")}</Field>
-      </div>
-
-      <div style={sectionTitle}>Mentions légales</div>
-      <p style={hint}>Obligatoires sur les factures et contrats. Elles apparaissent en pied de page de chaque document PDF.</p>
-      <div style={grid}>
-        <Field label="N° de licence d'agence de voyages">{text("licenceNumber")}</Field>
-        <Field label="ICE">{text("ice")}</Field>
-        <Field label="Registre de commerce (RC)">{text("rc")}</Field>
-        <Field label="Identifiant fiscal (IF)">{text("taxId")}</Field>
-        <Field label="Patente">{text("patente")}</Field>
-        <Field label="Capital social">{text("capital", { placeholder: "100 000 DH" })}</Field>
-        <Field label="Banque">{text("bankName")}</Field>
-        <Field label="RIB (virements clients)">{text("rib")}</Field>
-        <Field label="Mention fiscale en bas de facture" wide>
-          <textarea style={{ ...inputStyle, minHeight: 60 }} value={form.invoiceMention || ""} onChange={(e) => set("invoiceMention", e.target.value)} placeholder="À faire valider par votre comptable" />
-        </Field>
-      </div>
-
-      <div style={sectionTitle}>Paiement & relances</div>
-      <p style={hint}>
-        Échéancier par défaut de chaque dossier : acompte {form.depositPercent || 0} % sous {form.depositDueDays || 0} jours, solde {form.balanceDaysBeforeDeparture || 0} jours avant le départ (modifiable dossier par dossier).
-        Rappel automatique {form.reminderDaysBefore || 0} jours avant chaque échéance, puis en cas de retard tous les {form.overdueReminderEveryDays || 0} jours ({form.maxOverdueReminders || 0} relances au plus).
-      </p>
-      <div style={grid}>
-        <Field label="Acompte (%)">{num("depositPercent", { max: 100 })}</Field>
-        <Field label="Acompte à régler sous (jours)">{num("depositDueDays")}</Field>
-        <Field label="Solde exigé avant le départ (jours)">{num("balanceDaysBeforeDeparture")}</Field>
-        <Field label="Rappel avant échéance (jours)">{num("reminderDaysBefore")}</Field>
-        <Field label="Relance en retard tous les (jours)">{num("overdueReminderEveryDays", { min: 1 })}</Field>
-        <Field label="Nombre max. de relances de retard">{num("maxOverdueReminders")}</Field>
-      </div>
-
-      <div style={sectionTitle}>Conditions d'annulation (par défaut)</div>
-      <p style={hint}>Frais retenus selon le délai avant le départ. Un package peut avoir ses propres conditions (éditeur de package).</p>
-      {tiers.map((t, i) => (
-        <div key={i} style={{ display: "flex", gap: 10, alignItems: "center", marginBottom: 8 }}>
-          <span style={{ fontSize: 13, width: 70 }}>À partir de</span>
-          <input style={{ ...inputStyle, width: 90 }} type="number" min="0" value={t.daysBefore} onChange={(e) => setTier(i, "daysBefore", e.target.value)} />
-          <span style={{ fontSize: 13 }}>jours avant : frais de</span>
-          <input style={{ ...inputStyle, width: 90 }} type="number" min="0" max="100" value={t.feePercent} onChange={(e) => setTier(i, "feePercent", e.target.value)} />
-          <span style={{ fontSize: 13 }}>%</span>
-          <button className="em-btn-secondary" onClick={() => set("cancellationPolicy", tiers.filter((_, n) => n !== i))}>Retirer</button>
+    <div className="cms-section">
+      <div className="cms-section-head">
+        <div className="cms-section-text">
+          <h2 className="cms-section-title">Fiche agence</h2>
+          <p className="cms-section-desc">
+            Utilisée partout : bouton WhatsApp et pied de page du site, page CGV, devis, contrats, factures, vouchers, échéanciers et relances de paiement.
+          </p>
         </div>
-      ))}
-      <button className="em-btn-secondary" onClick={() => set("cancellationPolicy", [...tiers, { daysBefore: 0, feePercent: 100 }])}>+ Ajouter un palier</button>
-      <ul style={{ fontSize: 12.5, color: "#475569", marginTop: 10 }}>
-        {cancellationLines(tiers).map((l) => <li key={l}>{l}</li>)}
-      </ul>
+        <div className="cms-section-actions">
+          {dirtyCount > 0 && (
+            <span className="cms-dirty">
+              {dirtyCount} modification{dirtyCount > 1 ? "s" : ""} non enregistrée{dirtyCount > 1 ? "s" : ""}
+            </span>
+          )}
+          {saved && dirtyCount === 0 && <span className="cms-saved">Fiche agence enregistrée</span>}
+          <button className="em-btn-secondary" onClick={cancel} disabled={saving || dirtyCount === 0}>Annuler</button>
+          <button className="em-primary-btn" onClick={save} disabled={saving}>
+            {saving ? "Enregistrement…" : "Enregistrer"}
+          </button>
+        </div>
+      </div>
+      {err && <p className="cms-status-bar error" style={{ margin: 0 }}>{err}</p>}
 
-      <div style={sectionTitle}>Voyageurs & fiche de réservation</div>
-      <p style={hint}>
-        Contrôle des passeports à la réservation (site et dashboard) et valeurs par défaut de la fiche de réservation envoyée au client — modifiables dossier par dossier.
-      </p>
-      <div style={grid}>
-        <Field label="Passeport valable au moins (mois après le retour, 0 = pas de contrôle)">{num("passportValidityMonths", { max: 24 })}</Field>
-        <Field label="Réservation remboursable (par défaut)">
-          <select style={inputStyle} value={form.refundable ? "1" : "0"} onChange={(e) => set("refundable", e.target.value === "1")}>
-            <option value="0">Non</option>
-            <option value="1">Oui, selon les conditions d'annulation</option>
-          </select>
-        </Field>
-        <Field label="Réservation modifiable (par défaut)">
-          <select style={inputStyle} value={form.modifiable ? "1" : "0"} onChange={(e) => set("modifiable", e.target.value === "1")}>
-            <option value="0">Non</option>
-            <option value="1">Oui</option>
-          </select>
-        </Field>
-        <Field label="Mention « N.B. » en bas de la fiche de réservation" wide>
-          <textarea style={{ ...inputStyle, minHeight: 60 }} value={form.reservationNote || ""} onChange={(e) => set("reservationNote", e.target.value)} />
-        </Field>
+      <div className="cms-tabs" role="tablist" aria-label="Rubriques de la fiche agence">
+        {TABS.map((t) => (
+          <button
+            key={t.id}
+            type="button"
+            role="tab"
+            id={`agency-tab-${t.id}`}
+            aria-selected={tab === t.id}
+            aria-controls="agency-panel"
+            className={`cms-tab${tab === t.id ? " active" : ""}`}
+            onClick={(e) => { setTab(t.id); e.currentTarget.scrollIntoView({ block: "nearest", inline: "nearest" }); }}
+          >
+            {t.label}
+            {t.id === "coords" && cityMissing && <span className="cms-tab-dot" title="Ville manquante" aria-label="(ville manquante)" />}
+            {t.id === "launch" && form.comingSoon && <span className="cms-tab-dot" title="Site fermé au public" aria-label="(site fermé au public)" />}
+          </button>
+        ))}
       </div>
 
-      <div style={sectionTitle}>Chiffres affichés sur le site</div>
-      <p style={hint}>
-        Bandeau de chiffres de la page d'accueil. Ne renseignez que des chiffres vérifiables : un champ vide n'est pas affiché.
-      </p>
-      <div style={grid}>
-        <Field label="Année de création (→ années d'activité)">{num("foundedYear", { min: 1950, max: new Date().getFullYear(), placeholder: "2014" })}</Field>
-        <Field label="Voyageurs accompagnés">{num("travelersCount", { placeholder: "18000" })}</Field>
-        <Field label="Destinations proposées">{num("destinationsCount", { placeholder: "40" })}</Field>
-        <Field label="Note Google (sur 5)">{num("googleRating", { step: "0.1", max: 5, placeholder: "4.8" })}</Field>
-        <Field label="Nombre d'avis Google">{num("googleReviewsCount", { placeholder: "350" })}</Field>
-        <Field label="Lien vers les avis Google">{text("googleReviewsUrl", { placeholder: "https://g.page/r/…" })}</Field>
-      </div>
-      <StatsPreview stats={agencyStats(form)} />
+      <div className="cms-agency-layout" id="agency-panel" role="tabpanel" aria-labelledby={`agency-tab-${tab}`}>
+        <div className="cms-agency-main">
+          {tab === "coords" && (
+          <Card title="Coordonnées" aside={cityMissing && <span className="cms-card-warn">Ville manquante</span>}>
+            <div className="cms-grid">
+              <Field label="Nom commercial">{text("tradeName")}</Field>
+              <Field label="Raison sociale">{text("legalName", { placeholder: "FOLLOW ME TRAVEL SARL" })}</Field>
+              <Field label="Adresse">{text("address")}</Field>
+              <Field label="Ville" missing={cityMissing} help="Affichée dans le pied de page du site.">{text("city", { placeholder: "Ex. Casablanca" })}</Field>
+              <Field label="Téléphones" help="Séparés par des virgules.">
+                <input className="cms-input" value={Array.isArray(form.phones) ? form.phones.join(", ") : form.phones || ""} onChange={(e) => set("phones", e.target.value)} />
+              </Field>
+              <Field
+                label="WhatsApp (avec indicatif)"
+                help={wa ? <>Utilisé par le bouton WhatsApp · <a href={wa} target="_blank" rel="noreferrer">Tester le lien</a></> : "Utilisé par le bouton WhatsApp."}
+              >
+                {text("whatsapp", { placeholder: "+212 6 64 58 64 25" })}
+              </Field>
+              <Field label="Email">{text("email")}</Field>
+              <Field label="Site web">{text("website")}</Field>
+            </div>
+          </Card>)}
 
-      <div style={sectionTitle}>Confiance & CGV</div>
-      <div style={grid}>
-        <Field label="Badges de confiance (un par ligne, affichés sur les fiches voyage)" wide>
-          <textarea
-            style={{ ...inputStyle, minHeight: 90 }}
-            value={Array.isArray(form.trustBadges) ? form.trustBadges.join("\n") : form.trustBadges || ""}
-            onChange={(e) => set("trustBadges", e.target.value)}
-          />
-        </Field>
-        <Field label="Conditions générales de vente (Markdown) — vide : texte par défaut du site" wide>
-          <textarea style={{ ...inputStyle, minHeight: 200, fontFamily: "ui-monospace, monospace", fontSize: 12.5 }} value={form.cgvText || ""} onChange={(e) => set("cgvText", e.target.value)} placeholder={"## 1. Objet\nLes présentes conditions…"} />
-        </Field>
-      </div>
+          {tab === "launch" && (
+          <Card
+            title="Lancement du site"
+            desc="Avant l'ouverture, les visiteurs ne voient qu'une page « Bientôt en ligne » (compte à rebours, inscription, contacts). L'équipe connectée voit le site complet ; pour le montrer à un testeur sans compte, ajoutez ?apercu à l'adresse du site."
+            aside={form.comingSoon && <span className="cms-pill warn">Site fermé au public</span>}
+          >
+            <div className="cms-grid">
+              <Field label="Page « Bientôt en ligne »">
+                <select className="cms-input" value={form.comingSoon ? "1" : "0"} onChange={(e) => set("comingSoon", e.target.value === "1")}>
+                  <option value="0">Désactivée — site ouvert au public</option>
+                  <option value="1">Activée — les visiteurs voient la page d'attente</option>
+                </select>
+              </Field>
+              <Field label="Date de lancement" help="Compte à rebours, optionnel.">{text("launchDate", { type: "date" })}</Field>
+              <Field label="Titre" help="Vide : « Le voyage commence bientôt. »" wide>{text("comingSoonTitle", { placeholder: "Le voyage commence bientôt." })}</Field>
+              <Field label="Message" help="Vide : texte par défaut, traduit EN / AR." wide>{area("comingSoonMessage", { style: { minHeight: 60 } })}</Field>
+            </div>
+            <p className="cms-help" style={{ marginTop: 12 }}>
+              {form.comingSoon ? "Le site public est fermé aux visiteurs tant que cette option est activée. " : ""}
+              <a href="/?attente" target="_blank" rel="noreferrer">Aperçu de la page d'attente</a>
+              {" · "}
+              <a href="/?apercu" target="_blank" rel="noreferrer">Revenir au site complet</a>
+            </p>
+          </Card>)}
 
-      {err && <p className="cms-status-bar error" style={{ marginTop: 14 }}>⚠ {err}</p>}
-      <div style={{ display: "flex", justifyContent: "flex-end", alignItems: "center", gap: 12, marginTop: 18 }}>
-        {saved && <span style={{ fontSize: 13, color: "#16a34a" }}>✓ Fiche agence enregistrée</span>}
-        <button className="em-primary-btn" onClick={save} disabled={saving}>
-          {saving ? "⏳ Enregistrement…" : "Enregistrer"}
-        </button>
+          {tab === "legal" && (
+          <Card title="Mentions légales" desc="Obligatoires sur les factures et contrats. Elles apparaissent en pied de page de chaque document PDF.">
+            <div className="cms-grid">
+              <Field label="N° de licence d'agence de voyages">{text("licenceNumber")}</Field>
+              <Field label="ICE">{text("ice")}</Field>
+              <Field label="Registre de commerce (RC)">{text("rc")}</Field>
+              <Field label="Identifiant fiscal (IF)">{text("taxId")}</Field>
+              <Field label="Patente">{text("patente")}</Field>
+              <Field label="Capital social">{text("capital", { placeholder: "100 000 DH" })}</Field>
+              <Field label="Banque">{text("bankName")}</Field>
+              <Field label="RIB" help="Pour les virements clients.">{text("rib")}</Field>
+              <Field label="Mention fiscale en bas de facture" wide>{area("invoiceMention", { style: { minHeight: 60 }, placeholder: "À faire valider par votre comptable" })}</Field>
+            </div>
+          </Card>)}
+
+          {tab === "payment" && (
+          <Card
+            title="Paiement & relances"
+            desc={`Échéancier par défaut : acompte ${form.depositPercent || 0} % sous ${form.depositDueDays || 0} jours, solde ${form.balanceDaysBeforeDeparture || 0} jours avant le départ (modifiable dossier par dossier). Rappel ${form.reminderDaysBefore || 0} jours avant chaque échéance, puis en cas de retard tous les ${form.overdueReminderEveryDays || 0} jours (${form.maxOverdueReminders || 0} relances au plus).`}
+          >
+            <div className="cms-grid">
+              <Field label="Acompte (%)">{num("depositPercent", { max: 100 })}</Field>
+              <Field label="Acompte à régler sous (jours)">{num("depositDueDays")}</Field>
+              <Field label="Solde exigé avant le départ (jours)">{num("balanceDaysBeforeDeparture")}</Field>
+              <Field label="Rappel avant échéance (jours)">{num("reminderDaysBefore")}</Field>
+              <Field label="Relance en retard tous les (jours)">{num("overdueReminderEveryDays", { min: 1 })}</Field>
+              <Field label="Nombre max. de relances de retard">{num("maxOverdueReminders")}</Field>
+            </div>
+          </Card>)}
+
+          {tab === "cancel" && (
+          <Card
+            title="Conditions d'annulation (par défaut)"
+            desc="Frais retenus selon le délai avant le départ. Un package peut avoir ses propres conditions (éditeur de package)."
+            aside={
+              <button className="em-btn-secondary cms-btn-sm" onClick={() => set("cancellationPolicy", [...tiers, { daysBefore: 0, feePercent: 100 }])}>
+                Ajouter un palier
+              </button>
+            }
+          >
+            {tiers.map((t, i) => (
+              <div key={i} className="cms-tier">
+                <span>À partir de</span>
+                <input className="cms-input cms-input-sm" type="number" min="0" aria-label="Jours avant le départ" value={t.daysBefore} onChange={(e) => setTier(i, "daysBefore", e.target.value)} />
+                <span>jours avant : frais de</span>
+                <input className="cms-input cms-input-sm" type="number" min="0" max="100" aria-label="Frais en %" value={t.feePercent} onChange={(e) => setTier(i, "feePercent", e.target.value)} />
+                <span>%</span>
+                <button className="em-btn-secondary cms-btn-sm" style={{ marginLeft: "auto" }} onClick={() => set("cancellationPolicy", tiers.filter((_, n) => n !== i))}>Retirer</button>
+              </div>
+            ))}
+            <ul className="cms-tier-list">
+              {cancellationLines(tiers).map((l) => <li key={l}>{l}</li>)}
+            </ul>
+          </Card>)}
+
+          {tab === "travelers" && (
+          <Card
+            title="Voyageurs & fiche de réservation"
+            desc="Contrôle des passeports à la réservation (site et dashboard) et valeurs par défaut de la fiche de réservation envoyée au client — modifiables dossier par dossier."
+          >
+            <div className="cms-grid">
+              <Field label="Passeport valable au moins (mois)" help="Après le retour. 0 = pas de contrôle.">{num("passportValidityMonths", { max: 24 })}</Field>
+              <Field label="Réservation remboursable (par défaut)">
+                <select className="cms-input" value={form.refundable ? "1" : "0"} onChange={(e) => set("refundable", e.target.value === "1")}>
+                  <option value="0">Non</option>
+                  <option value="1">Oui, selon les conditions d'annulation</option>
+                </select>
+              </Field>
+              <Field label="Réservation modifiable (par défaut)">
+                <select className="cms-input" value={form.modifiable ? "1" : "0"} onChange={(e) => set("modifiable", e.target.value === "1")}>
+                  <option value="0">Non</option>
+                  <option value="1">Oui</option>
+                </select>
+              </Field>
+              <Field label="Mention « N.B. » en bas de la fiche de réservation" wide>{area("reservationNote", { style: { minHeight: 60 } })}</Field>
+            </div>
+          </Card>)}
+
+          {tab === "stats" && (
+          <Card
+            title="Chiffres affichés sur le site"
+            desc="Bandeau de chiffres de la page d'accueil. Ne renseignez que des chiffres vérifiables : un champ vide n'est pas affiché."
+          >
+            <div className="cms-grid">
+              <Field label="Année de création" help="Donne les années d'activité.">{num("foundedYear", { min: 1950, max: new Date().getFullYear(), placeholder: "2014" })}</Field>
+              <Field label="Voyageurs accompagnés">{num("travelersCount", { placeholder: "18000" })}</Field>
+              <Field label="Destinations proposées">{num("destinationsCount", { placeholder: "40" })}</Field>
+              <Field label="Note Google (sur 5)">{num("googleRating", { step: "0.1", max: 5, placeholder: "4.8" })}</Field>
+              <Field label="Nombre d'avis Google">{num("googleReviewsCount", { placeholder: "350" })}</Field>
+              <Field label="Lien vers les avis Google">{text("googleReviewsUrl", { placeholder: "https://g.page/r/…" })}</Field>
+            </div>
+            <StatsPreview stats={agencyStats(form)} />
+          </Card>)}
+
+          {tab === "cgv" && (
+          <Card title="Confiance & CGV">
+            <div className="cms-grid">
+              <Field label="Badges de confiance" help="Un par ligne, affichés sur les fiches voyage." wide>
+                <textarea
+                  className="cms-input cms-textarea"
+                  style={{ minHeight: 90 }}
+                  value={Array.isArray(form.trustBadges) ? form.trustBadges.join("\n") : form.trustBadges || ""}
+                  onChange={(e) => set("trustBadges", e.target.value)}
+                />
+              </Field>
+              <Field label="Conditions générales de vente (Markdown)" help="Vide : texte par défaut du site." wide>
+                <textarea
+                  className="cms-input cms-textarea mono"
+                  style={{ minHeight: 200 }}
+                  value={form.cgvText || ""}
+                  onChange={(e) => set("cgvText", e.target.value)}
+                  placeholder={"## 1. Objet\nLes présentes conditions…"}
+                />
+              </Field>
+            </div>
+          </Card>)}
+        </div>
+
+        {(tab === "coords" || tab === "legal") && (
+          <aside className="cms-agency-aside">
+            <FooterPreview form={form} />
+          </aside>
+        )}
       </div>
     </div>
   );

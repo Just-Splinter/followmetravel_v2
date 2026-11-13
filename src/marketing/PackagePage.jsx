@@ -6,6 +6,7 @@ import { usePackages } from "../context/PackageViewerContext";
 import { ReservationProvider } from "../context/ReservationContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
+import { travelersLabel } from "./travelersLabel";
 import Header from "./Header";
 import { Footer } from "./Sections";
 import { Reveal, Arrow, FavoriteButton } from "./ui";
@@ -21,6 +22,8 @@ import { packageFromDoc, bookingPath } from "./packageDoc";
 import { usePageMeta } from "./usePageMeta";
 import { formuleMode } from "../services/formules";
 import { breadcrumbJsonLd, packageJsonLd, packagePath, packageSeo } from "./seo";
+import { destinationPageForPackage, useSeoPages, withSeo } from "../services/seoPages";
+import { inPlace } from "./destinations";
 import { roomTypesFor } from "../services/roomTypes";
 import "./marketing.css";
 
@@ -263,19 +266,24 @@ export default function PackagePage({ previewDoc = null }) {
   const availOf = (d) => availability.find((a) => a.from === d.from && (!d.to || a.to === d.to)) || null;
 
   const seo = useMemo(() => (doc && !preview ? packageSeo(doc) : null), [doc, preview]);
+  // SEO géré depuis le dashboard (API) + page destination du voyage (maillage interne).
+  const seoPages = useSeoPages();
+  const seoPage = (seo && seoPages?.byKey.get(`package:${seo.id}`)) || null;
+  const destPage = preview ? null : destinationPageForPackage(seoPages, doc);
   const jsonLd = useMemo(() => {
     if (!seo) return null;
     const deps = availability.filter((a) => a.start).map((a) => ({ start: a.start, closed: a.closed, price: seo.price + (Number(a.supplement) || 0) }));
-    return [packageJsonLd(seo, deps), breadcrumbJsonLd([["Accueil", "/"], ["Voyages", "/search"], [seo.title, seo.path]])];
-  }, [seo, availability]);
+    const crumbs = [["Accueil", "/"], ["Voyages", "/search"], ...(destPage ? [[destPage.label, destPage.path]] : []), [seo.title, seo.path]];
+    return [packageJsonLd(seo, deps), breadcrumbJsonLd(crumbs)];
+  }, [seo, availability, destPage]);
   // Voyage retiré ou inexistant (l'API ne renvoie que les voyages publiés) : jamais indexé.
   const notFound = !pkg && !loading;
-  usePageMeta(notFound ? t("pk_notfound") : pkg?.title || pkg?.destination, seo?.description, {
+  usePageMeta(...withSeo(notFound ? null : seoPage, notFound ? t("pk_notfound") : pkg?.title || pkg?.destination, seo?.description, {
     path: seo?.path,
     image: seo?.image,
     jsonLd,
     noindex: notFound || preview || !!searchParams.get("mode"),
-  });
+  }));
   const cancellation = useMemo(() => cancellationLines(pkg?.cancellationPolicy ?? agency.cancellationPolicy), [pkg, agency]);
   const cats = pkg?.hotelCategories || [];
   const place = useMemo(
@@ -407,6 +415,12 @@ export default function PackagePage({ previewDoc = null }) {
                 <i>/</i>
                 <a href="/search" onClick={(e) => { e.preventDefault(); navigate("/search"); }}>{t("nav_trips")}</a>
                 <i>/</i>
+                {destPage && (
+                  <>
+                    <a href={destPage.path} onClick={(e) => { e.preventDefault(); navigate(destPage.path); }}>{destPage.label}</a>
+                    <i>/</i>
+                  </>
+                )}
                 <span aria-current="page">{pkg.title}</span>
               </nav>
             </div>
@@ -677,6 +691,16 @@ export default function PackagePage({ previewDoc = null }) {
                   </button>
                 </section>
               )}
+
+              {/* Maillage : tous les voyages de la même destination */}
+              {destPage && (
+                <p className="mk-pk-destlink">
+                  <a className="mk-alink" href={destPage.path} onClick={(e) => { e.preventDefault(); navigate(destPage.path); }}>
+                    {t("dst_all_trips").replace("{place}", inPlace(destPage.label)).replace("{name}", destPage.label)}
+                    <Arrow />
+                  </a>
+                </p>
+              )}
             </div>
 
             <aside className="mk-pk-toc">
@@ -717,7 +741,7 @@ export default function PackagePage({ previewDoc = null }) {
                   <span>{t("bk_pax_label")}</span>
                   <select value={selPax} onChange={(e) => setSelPax(Number(e.target.value))}>
                     {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
-                      <option key={n} value={n}>{n} {t("bk_travelers")}</option>
+                      <option key={n} value={n}>{travelersLabel(t, n)}</option>
                     ))}
                   </select>
                 </label>

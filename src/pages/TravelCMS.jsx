@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef } from "react";
-import { Image as ImageIcon } from "lucide-react";
+import { useSearchParams } from "react-router-dom";
+import { Image as ImageIcon, Pencil, Trash2, Search, Plus, X, ImageOff } from "lucide-react";
 import { toast } from "react-toastify";
 import { useTravelData } from "../context/TravelDataContext";
 import HeroSlidesManager from "../components/HeroSlidesManager";
@@ -7,6 +8,9 @@ import OmraManager from "../components/OmraManager";
 import ContactImagesManager from "../components/ContactImagesManager";
 import EmailNotificationsManager from "../components/EmailNotificationsManager";
 import AgencySettingsManager from "../components/AgencySettingsManager";
+import IntegrationsManager from "../components/IntegrationsManager";
+import { useAuth } from "../context/AuthContext";
+import { isAdmin } from "../services/roles";
 import { parseHeroSlide } from "../services/heroSlides";
 import { parseOmra } from "../services/omra";
 import { emailSettingsFromPackages, EMAIL_TRIGGERS } from "../services/emailSettings";
@@ -14,108 +18,134 @@ import StorageService from "../services/storage";
 import "../styles/Analyticsdashboard.css";
 import "../styles/TravelCMS.css";
 
-// ─── Schemas (unchanged logic, same as before) ──────────────────────────────
+// ─── Rubriques ───────────────────────────────────────────────────────────────
+// `custom` : rubrique gérée par son propre composant (réglages stockés dans
+// la collection products). Les autres sont des collections simples éditées
+// par le tableau générique ci-dessous. `countOf` absent : pas de compteur.
+// `adminOnly` : rubrique masquée aux autres rôles (l'API refuse de toute façon).
 const SCHEMAS = {
   agency: {
-    label: "Agence", icon: "🏢", custom: true, dataKey: "packages",
-    countOf: () => 1,
+    nav: "Fiche agence", custom: true, dataKey: "packages",
+  },
+  contact: {
+    nav: "Page contact", custom: true, dataKey: "packages",
   },
   hero: {
-    label: "Hero slide", icon: "🎬", custom: true, dataKey: "packages",
+    nav: "Slides du hero", custom: true, dataKey: "packages",
     countOf: (docs) => (docs || []).filter((d) => parseHeroSlide(d)).length,
   },
   omra: {
-    label: "Omra", icon: "🕋", custom: true, dataKey: "packages",
+    nav: "Omra", custom: true, dataKey: "packages",
     countOf: (docs) => (docs || []).filter((d) => parseOmra(d)).length,
   },
-  contact: {
-    label: "Contact", icon: "📍", custom: true, dataKey: "packages",
-    countOf: () => 3,
-  },
   notifications: {
-    label: "Notification", icon: "📧", custom: true, dataKey: "packages",
+    nav: "Notifications", custom: true, dataKey: "packages",
     countOf: (docs) => {
       const settings = emailSettingsFromPackages(docs);
       return EMAIL_TRIGGERS.filter((t) => settings?.triggers?.[t.key]?.enabled).length;
     },
   },
+  // Clés des services externes : table dédiée de l'API, jamais la collection products.
+  integrations: {
+    nav: "Intégrations", custom: true, adminOnly: true,
+  },
   destinations: {
-    label: "Destination", actionsKey: "destinationActions", dataKey: "destinations",
-    icon: "🗺️",
+    nav: "Destinations", title: "Destinations", label: "Destination", one: "une destination",
+    desc: "Destinations proposées sur le site : recherche, page d'accueil et pied de page.",
+    actionsKey: "destinationActions", dataKey: "destinations",
     fields: [
       { key: "emoji", label: "Image", type: "image" },
-      { key: "name", label: "Name", type: "text" },
-      { key: "listing", label: "Listing count", type: "text" },
-      { key: "rating", label: "Rating", type: "text" },
-      { key: "gradient", label: "Gradient CSS", type: "text" },
-      { key: "status", label: "Status", type: "select", opts: ["published", "draft"] },
+      { key: "name", label: "Nom", type: "text" },
+      { key: "listing", label: "Nombre d'offres (texte affiché)", type: "text" },
+      { key: "rating", label: "Note", type: "text" },
+      { key: "gradient", label: "Dégradé CSS", type: "text" },
+      { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
     ],
-    cols: ["name", "listing", "rating", "status"], nameKey: "name",
+    cols: [["name", "Destination"], ["listing", "Offres"], ["rating", "Note"], ["status", "Statut"]], nameKey: "name",
   },
   tours: {
-    label: "Tour", actionsKey: "tourActions", dataKey: "tours",
-    icon: "✈️",
+    nav: "Circuits", title: "Circuits", label: "Circuit", one: "un circuit",
+    desc: "Fiches circuits de la collection « tours ».",
+    actionsKey: "tourActions", dataKey: "tours",
     fields: [
       { key: "emoji", label: "Image", type: "image" },
-      { key: "name", label: "Name", type: "text" },
-      { key: "loc", label: "Location", type: "text" },
-      { key: "nights", label: "Duration", type: "text" },
-      { key: "price", label: "Price", type: "text" },
-      { key: "offer", label: "Offer", type: "text" },
-      { key: "status", label: "Status", type: "select", opts: ["published", "draft"] },
+      { key: "name", label: "Nom", type: "text" },
+      { key: "loc", label: "Lieu", type: "text" },
+      { key: "nights", label: "Durée", type: "text" },
+      { key: "price", label: "Prix", type: "text" },
+      { key: "offer", label: "Offre", type: "text" },
+      { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
     ],
-    cols: ["name", "loc", "nights", "price", "status"], nameKey: "name",
+    cols: [["name", "Circuit"], ["loc", "Lieu"], ["nights", "Durée"], ["price", "Prix"], ["status", "Statut"]], nameKey: "name",
   },
   adventures: {
-    label: "Adventure", actionsKey: "adventureActions", dataKey: "adventures",
-    icon: "🏔️",
+    nav: "Aventures", title: "Aventures", label: "Aventure", one: "une aventure",
+    desc: "Envies de voyage proposées comme filtres dans la recherche.",
+    actionsKey: "adventureActions", dataKey: "adventures",
     fields: [
       { key: "emoji", label: "Image", type: "image" },
-      { key: "name", label: "Title", type: "text" },
-      { key: "category", label: "Category", type: "text" },
-      { key: "gradient", label: "Gradient", type: "text" },
-      { key: "status", label: "Status", type: "select", opts: ["published", "draft"] },
+      { key: "name", label: "Titre", type: "text" },
+      { key: "category", label: "Catégorie", type: "text" },
+      { key: "gradient", label: "Dégradé CSS", type: "text" },
+      { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
     ],
-    cols: ["name", "category", "status"], nameKey: "name",
+    cols: [["name", "Aventure"], ["category", "Catégorie"], ["status", "Statut"]], nameKey: "name",
   },
   team: {
-    label: "Team member", actionsKey: "teamActions", dataKey: "team",
-    icon: "👤",
+    nav: "Membres de l'équipe", title: "Membres de l'équipe", label: "Membre", one: "un membre",
+    desc: "Membres de l'équipe présentés sur le site (collection « team »).",
+    actionsKey: "teamActions", dataKey: "team",
     fields: [
       { key: "emoji", label: "Photo", type: "image" },
-      { key: "name", label: "Full name", type: "text" },
-      { key: "role", label: "Role", type: "text" },
+      { key: "name", label: "Nom complet", type: "text" },
+      { key: "role", label: "Fonction", type: "text" },
       { key: "email", label: "Email", type: "text" },
-      { key: "status", label: "Status", type: "select", opts: ["active", "inactive"] },
+      { key: "status", label: "Statut", type: "select", opts: ["active", "inactive"] },
     ],
-    cols: ["name", "role", "email", "status"], nameKey: "name",
+    cols: [["name", "Membre"], ["role", "Fonction"], ["email", "Email"], ["status", "Statut"]], nameKey: "name",
   },
   testimonials: {
-    label: "Testimonial", actionsKey: "testimonialActions", dataKey: "testimonials",
-    icon: "💬",
+    nav: "Témoignages", title: "Témoignages", label: "Témoignage", one: "un témoignage",
+    desc: "Avis clients affichés sur la page d'accueil.",
+    actionsKey: "testimonialActions", dataKey: "testimonials",
     fields: [
       { key: "emoji", label: "Avatar", type: "image" },
-      { key: "name", label: "Name", type: "text" },
-      { key: "role", label: "Role", type: "text" },
-      { key: "text", label: "Review", type: "textarea" },
-      { key: "rating", label: "Rating 1-5", type: "text" },
-      { key: "status", label: "Status", type: "select", opts: ["published", "draft"] },
+      { key: "name", label: "Nom", type: "text" },
+      { key: "role", label: "Rôle / ville", type: "text" },
+      { key: "text", label: "Avis", type: "textarea" },
+      { key: "rating", label: "Note (1 à 5)", type: "text" },
+      { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
     ],
-    cols: ["name", "role", "rating", "status"], nameKey: "name",
-  }
+    cols: [["name", "Auteur"], ["role", "Rôle"], ["rating", "Note"], ["status", "Statut"]], nameKey: "name",
+  },
 };
 
-const BADGE_COLORS = {
-  published: { bg: "#f0fdf4", color: "#15803d" },
-  active: { bg: "#f0fdf4", color: "#15803d" },
-  draft: { bg: "rgba(255,117,14,0.1)", color: "#ff750e" },
-  inactive: { bg: "#fef2f2", color: "#dc2626" },
+// Navigation des rubriques, groupée comme sur la maquette.
+const NAV_GROUPS = [
+  { label: "Agence", keys: ["agency", "contact", "team"] },
+  { label: "Accueil", keys: ["hero", "destinations", "tours", "adventures", "testimonials"] },
+  { label: "Offres", keys: ["omra"] },
+  { label: "Système", keys: ["notifications", "integrations"] },
+];
+
+// Libellés et tons des statuts (les valeurs stockées restent en anglais).
+const STATUS = {
+  published: { label: "Publié", tone: "ok" },
+  active: { label: "Actif", tone: "ok" },
+  draft: { label: "Brouillon", tone: "muted" },
+  inactive: { label: "Inactif", tone: "danger" },
 };
+
+const STATUS_OPTION_LABEL = { published: "Publié", draft: "Brouillon", active: "Actif", inactive: "Inactif" };
 
 const PAGE_SIZE = 8;
 
-// ─── Image upload field (replaces a raw URL text input with a real upload +
-// preview) ────────────────────────────────────────────────────────────────
+function StatusPill({ value }) {
+  const s = STATUS[value];
+  return <span className={`cms-pill ${s?.tone || "muted"}`}>{s?.label || value || "—"}</span>;
+}
+
+// ─── Champ image : envoi réel du fichier + aperçu ────────────────────────────
 function ImageUploadField({ id, value, onChange }) {
   const inputRef = useRef(null);
   const [uploading, setUploading] = useState(false);
@@ -149,56 +179,71 @@ function ImageUploadField({ id, value, onChange }) {
           <span className="cms-image-upload-overlay">Changer l'image</span>
         ) : (
           <span className="cms-image-upload-hint">
-            <ImageIcon size={18} /> Choisir une image
+            <ImageIcon size={16} strokeWidth={1.8} /> Choisir une image
           </span>
         )}
         <input id={id} ref={inputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleFile} />
       </div>
       {value && !uploading && (
         <button type="button" className="cms-image-upload-remove" onClick={() => onChange("")}>
-          ✕ Retirer l'image
+          Retirer l'image
         </button>
       )}
     </div>
   );
 }
 
-// ─── FormModal ───────────────────────────────────────────────────────────────
+// ─── Modale d'ajout / modification ───────────────────────────────────────────
 function FormModal({ schema, record, onSave, onClose }) {
   const [form, setForm] = useState(() => {
     const init = {};
-    schema.fields.forEach((f) => { init[f.key] = record?.[f.key] ?? ""; });
+    // Liste : la première option est celle affichée par défaut, c'est donc
+    // elle qui doit être enregistrée (et pas une valeur vide).
+    schema.fields.forEach((f) => { init[f.key] = record?.[f.key] ?? (f.type === "select" ? f.opts[0] : ""); });
     return init;
   });
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState(null);
   const set = (key, val) => setForm((p) => ({ ...p, [key]: val }));
+
+  const submit = async () => {
+    setSaving(true);
+    setError(null);
+    try {
+      await onSave(form);
+    } catch (e) {
+      setError(e?.message || "Enregistrement impossible. Réessayez.");
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="em-modal-backdrop" style={{ alignItems: "center" }} onClick={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="em-modal" style={{ maxWidth: 520 }}>
+      <div className="em-modal cms-form-modal" style={{ maxWidth: 520 }}>
         <div className="em-modal-header">
           <span className="cms-modal-title" style={{ flex: 1 }}>
-            {record ? "Edit" : "Add"} {schema.label.toLowerCase()}
+            {record ? "Modifier" : "Ajouter"} {schema.one}
           </span>
-          <button className="em-modal-close" onClick={onClose} aria-label="Close">×</button>
+          <button className="em-modal-close" onClick={onClose} aria-label="Fermer"><X size={16} /></button>
         </div>
 
-        <div className="em-modal-body">
+        <div className="em-modal-body cms-form">
           {schema.fields.map((f) => (
-            <div key={f.key} className="em-field">
-              <label className="em-field-label" htmlFor={`f_${f.key}`}>{f.label}</label>
+            <div key={f.key} className="cms-field">
+              <label className="cms-field-label" htmlFor={`f_${f.key}`}>{f.label}</label>
               {f.type === "select" ? (
                 <select
                   id={`f_${f.key}`}
-                  className="em-select"
+                  className="cms-input"
                   value={form[f.key]}
                   onChange={(e) => set(f.key, e.target.value)}
                 >
-                  {f.opts.map((o) => <option key={o} value={o}>{o}</option>)}
+                  {f.opts.map((o) => <option key={o} value={o}>{STATUS_OPTION_LABEL[o] || o}</option>)}
                 </select>
               ) : f.type === "textarea" ? (
                 <textarea
                   id={`f_${f.key}`}
-                  className="em-textarea"
+                  className="cms-input cms-textarea"
                   value={form[f.key]}
                   onChange={(e) => set(f.key, e.target.value)}
                 />
@@ -208,7 +253,7 @@ function FormModal({ schema, record, onSave, onClose }) {
                 <input
                   id={`f_${f.key}`}
                   type={f.type}
-                  className="em-input"
+                  className="cms-input"
                   value={form[f.key]}
                   onChange={(e) => set(f.key, e.target.value)}
                 />
@@ -217,55 +262,93 @@ function FormModal({ schema, record, onSave, onClose }) {
           ))}
         </div>
 
+        {error && <p className="cms-status-bar error" role="alert" style={{ margin: "0 24px 12px" }}>{error}</p>}
         <div className="cms-modal-footer">
-          <button className="em-btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="em-primary-btn" onClick={() => onSave(form)}>✓ Save</button>
+          <button className="em-btn-secondary" onClick={onClose} disabled={saving}>Annuler</button>
+          <button className="em-primary-btn" onClick={submit} disabled={saving}>{saving ? "Enregistrement…" : "Enregistrer"}</button>
         </div>
       </div>
     </div>
   );
 }
 
-// ─── DeleteModal ─────────────────────────────────────────────────────────────
+// ─── Confirmation de suppression ─────────────────────────────────────────────
 function DeleteModal({ onConfirm, onClose }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState(null);
+  const confirm = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      await onConfirm();
+    } catch (e) {
+      setError(e?.message || "Suppression impossible. Réessayez.");
+      setBusy(false);
+    }
+  };
   return (
     <div className="em-modal-backdrop" style={{ alignItems: "center" }} onClick={(e) => e.target === e.currentTarget && onClose()}>
       <div className="em-confirm">
-        <div className="em-confirm-icon">🗑️</div>
-        <div className="em-confirm-title">Delete this record?</div>
+        <div className="em-confirm-icon"><Trash2 size={22} strokeWidth={1.8} /></div>
+        <div className="em-confirm-title">Supprimer cet élément ?</div>
         <p className="em-confirm-text">
-          This action cannot be undone. The record will be permanently removed from the database.
+          Cette action est irréversible : l'élément sera retiré définitivement de la base.
         </p>
+        {error && <p className="cms-status-bar error" role="alert">{error}</p>}
         <div className="em-confirm-actions">
-          <button className="em-btn-secondary" onClick={onClose}>Cancel</button>
-          <button className="em-btn-danger" onClick={onConfirm}>✕ Delete</button>
+          <button className="em-btn-secondary" onClick={onClose} disabled={busy}>Annuler</button>
+          <button className="em-btn-danger" onClick={confirm} disabled={busy}>{busy ? "Suppression…" : "Supprimer"}</button>
         </div>
       </div>
     </div>
   );
 }
 
-// ─── Main TravelCMS component ─────────────────────────────────────────────────
+// ─── Page Paramètres / contenu du site ───────────────────────────────────────
 export default function TravelCMS() {
   const ctx = useTravelData();
-  const [col, setCol] = useState("destinations");
+  const { user } = useAuth();
+  const admin = isAdmin(user);
+  const canSee = (key) => !!SCHEMAS[key] && (!SCHEMAS[key].adminOnly || admin);
+  const [searchParams, setSearchParams] = useSearchParams();
+  // Rubrique dans l'URL (?rubrique=notifications) : lien direct depuis Mail Manager.
+  const fromUrl = searchParams.get("rubrique");
+  const [colState, setColState] = useState(canSee(fromUrl) ? fromUrl : "agency");
+  const col = canSee(colState) ? colState : "agency";
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [formRecord, setForm] = useState(null);
   const [delId, setDelId] = useState(null);
   const [creating, setCreating] = useState(false);
 
+  // Les rubriques « réglages » initialisent leur formulaire au montage à partir
+  // des documents products : on attend la fin du premier chargement pour ne
+  // jamais afficher (ni enregistrer) les valeurs par défaut à la place des vraies.
+  const sawLoading = useRef(false);
+  const [settingsReady, setSettingsReady] = useState(false);
+  useEffect(() => {
+    if (ctx.loading) sawLoading.current = true;
+    else if (sawLoading.current || ctx.packages.length > 0) setSettingsReady(true);
+  }, [ctx.loading, ctx.packages.length]);
+
+  const setCol = (key) => {
+    setColState(key);
+    setSearch("");
+    setPage(1);
+    const next = new URLSearchParams(searchParams);
+    next.set("rubrique", key);
+    setSearchParams(next, { replace: true });
+  };
+
   const schema = SCHEMAS[col];
   const data = ctx[schema.dataKey] ?? [];
   const actions = ctx[schema.actionsKey];
 
-  const filtered = data.filter((r) =>
+  const filtered = schema.custom ? [] : data.filter((r) =>
     (r[schema.nameKey] ?? "").toLowerCase().includes(search.toLowerCase())
   );
   const pages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
   const slice = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
-
-  useEffect(() => { setPage(1); }, [col, search]);
 
   const handleSave = async (form) => {
     if (creating) await actions.create(form);
@@ -281,143 +364,151 @@ export default function TravelCMS() {
   const openCreate = () => { setCreating(true); setForm({}); };
   const openEdit = (r) => { setCreating(false); setForm(r); };
 
+  const countFor = (s) => (s.countOf ? s.countOf(ctx[s.dataKey]) : s.custom ? null : (ctx[s.dataKey] ?? []).length);
+
+  const renderCustom = () => {
+    // Ne dépend pas des documents products : pas d'attente du chargement.
+    if (col === "integrations") return <IntegrationsManager />;
+    if (!settingsReady) return <div className="cms-card cms-card-empty">Chargement des réglages…</div>;
+    if (col === "agency") return <AgencySettingsManager />;
+    if (col === "omra") return <OmraManager />;
+    if (col === "contact") return <ContactImagesManager />;
+    if (col === "notifications") return <EmailNotificationsManager />;
+    return <HeroSlidesManager />;
+  };
+
   return (
     <div className="cms-root">
-
-      <div className="em-header">
-        <div className="cms-header-inner">
-          <div>
-            <h1 className="cms-title">Contenu du site</h1>
-            <p className="cms-subtitle">Hero, destinations, voyages, équipe et avis affichés sur le site public</p>
-          </div>
+      <header className="cms-page-head">
+        <div>
+          <h1 className="cms-title">Contenu du site</h1>
+          <p className="cms-subtitle">Tout ce qui s'affiche sur le site public, rangé par rubrique.</p>
         </div>
-      </div>
+      </header>
 
       <div className="cms-shell">
-        <nav className="cms-sidenav">
-          {Object.entries(SCHEMAS).map(([key, s]) => {
-            const active = col === key;
-            return (
-              <button
-                key={key}
-                className={`cms-sidenav-item ${active ? "active" : ""}`}
-                onClick={() => { setCol(key); setSearch(""); }}
-              >
-                <span className="cms-sidenav-icon">{s.icon}</span>
-                <span className="cms-sidenav-label">{s.label}s</span>
-                <span className="cms-sidenav-count">
-                  {s.countOf ? s.countOf(ctx[s.dataKey]) : (ctx[s.dataKey] ?? []).length}
-                </span>
-              </button>
-            );
-          })}
+        <nav className="cms-sidenav" aria-label="Rubriques">
+          {NAV_GROUPS.map((group) => (
+            <div key={group.label} className="cms-sidenav-group">
+              <div className="cms-sidenav-group-label">{group.label}</div>
+              {group.keys.filter(canSee).map((key) => {
+                const s = SCHEMAS[key];
+                const count = countFor(s);
+                return (
+                  <button
+                    key={key}
+                    className={`cms-sidenav-item ${col === key ? "active" : ""}`}
+                    aria-current={col === key ? "page" : undefined}
+                    onClick={() => setCol(key)}
+                  >
+                    <span className="cms-sidenav-label">{s.nav}</span>
+                    {count !== null && <span className="cms-sidenav-count">{count}</span>}
+                  </button>
+                );
+              })}
+            </div>
+          ))}
         </nav>
 
         <div className="cms-content">
-          {!schema.custom && (
-            <div className="cms-content-toolbar">
-              <button className="em-primary-btn" onClick={openCreate}>
-                + Add {schema.label.toLowerCase()}
-              </button>
-            </div>
-          )}
+          {ctx.error && <p className="cms-status-bar error">{ctx.error.message}</p>}
 
-          {/* Status messages */}
-          {ctx.loading && <p className="cms-status-bar loading">⏳ Loading…</p>}
-          {ctx.error && <p className="cms-status-bar error">⚠ {ctx.error.message}</p>}
-
-          {schema.custom ? (
-            col === "agency" ? <AgencySettingsManager /> : col === "omra" ? <OmraManager /> : col === "contact" ? <ContactImagesManager /> : col === "notifications" ? <EmailNotificationsManager /> : <HeroSlidesManager />
-          ) : (
-            <div className="cms-table-card">
-
-              <div className="cms-table-head">
-                <div className="em-search-wrap" style={{ maxWidth: 280 }}>
-                  <div className="em-search">
-                    <span style={{ fontSize: 14, color: "#94a3b8" }}>🔍</span>
-                    <input
-                      placeholder={`Search ${schema.label.toLowerCase()}s…`}
-                      value={search}
-                      onChange={(e) => setSearch(e.target.value)}
-                    />
-                  </div>
+          {schema.custom ? renderCustom() : (
+            <section className="cms-section">
+              <div className="cms-section-head">
+                <div className="cms-section-text">
+                  <h2 className="cms-section-title">{schema.title}</h2>
+                  <p className="cms-section-desc">{schema.desc}</p>
+                </div>
+                <div className="cms-section-actions">
+                  <button className="em-btn-secondary cms-btn-sm" onClick={openCreate}>
+                    <Plus size={15} strokeWidth={1.8} /> Ajouter {schema.one}
+                  </button>
                 </div>
               </div>
 
-              {slice.length === 0 ? (
-                <div className="em-empty">
-                  <div className="em-empty-icon">📭</div>
-                  <p className="em-empty-title">No {schema.label.toLowerCase()}s found</p>
+              <div className="cms-card">
+                <div className="cms-card-head">
+                  <div className="cms-search">
+                    <Search size={15} strokeWidth={1.8} />
+                    <input
+                      placeholder="Rechercher…"
+                      value={search}
+                      onChange={(e) => { setSearch(e.target.value); setPage(1); }}
+                      aria-label={`Rechercher dans ${schema.title.toLowerCase()}`}
+                    />
+                  </div>
+                  <span className="cms-card-meta">
+                    {ctx.loading ? "Chargement…" : `${filtered.length} élément${filtered.length > 1 ? "s" : ""}`}
+                  </span>
                 </div>
-              ) : (
-                <div className="cms-table-wrap">
-                  <table className="cms-table">
-                    <thead>
-                      <tr>
-                        <th className="cms-th" style={{ width: 52 }}></th>
-                        <th className="cms-th">{schema.label}</th>
-                        {schema.cols.slice(1).map((c) => (
-                          <th key={c} className="cms-th">{c}</th>
-                        ))}
-                        <th className="cms-th" style={{ width: 90, textAlign: "right" }}>Actions</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {slice.map((r) => {
-                        const nk = schema.nameKey;
-                        return (
+
+                {slice.length === 0 ? (
+                  <div className="cms-card-empty">
+                    {search ? "Aucun résultat pour cette recherche." : "Aucun élément pour l'instant."}
+                  </div>
+                ) : (
+                  <div className="cms-table-wrap">
+                    <table className="cms-table">
+                      <thead>
+                        <tr>
+                          <th className="cms-th" style={{ width: 56 }}><span className="sr-only">Image</span></th>
+                          {schema.cols.map(([key, label]) => (
+                            <th key={key} className="cms-th">{label}</th>
+                          ))}
+                          <th className="cms-th" style={{ width: 90 }}><span className="sr-only">Actions</span></th>
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {slice.map((r) => (
                           <tr key={r.$id} className="cms-row">
-                            <td className="cms-td" style={{ paddingRight: 8 }}>
+                            <td className="cms-td" style={{ paddingRight: 4 }}>
                               {r.emoji
                                 ? <img src={r.emoji} className="cms-thumb" alt="" onError={(e) => { e.target.style.display = "none"; }} />
-                                : <div className="cms-thumb-empty">📷</div>}
+                                : <div className="cms-thumb-empty"><ImageOff size={14} strokeWidth={1.8} /></div>}
                             </td>
-
-                            <td className="cms-td">
-                              <span className="cms-name">{r[nk] || "—"}</span>
-                            </td>
-
-                            {schema.cols.slice(1).map((c) => (
-                              <td key={c} className={c === "status" ? "cms-td" : "cms-td cms-td-muted"}>
-                                {c === "status"
-                                  ? <span className="cms-badge" style={BADGE_COLORS[r[c]] || { background: "rgba(0,0,0,0.05)", color: "#64748b" }}>{r[c] || "—"}</span>
-                                  : r[c] || "—"}
+                            {schema.cols.map(([key], i) => (
+                              <td key={key} className={i === 0 ? "cms-td cms-name" : key === "status" ? "cms-td" : "cms-td cms-td-muted"}>
+                                {key === "status" ? <StatusPill value={r[key]} /> : r[key] || "—"}
                               </td>
                             ))}
-
-                            <td className="cms-td" style={{ textAlign: "right" }}>
+                            <td className="cms-td">
                               <div className="cms-actions">
-                                <button className="cms-icon-btn" onClick={() => openEdit(r)}>✎</button>
-                                <button className="cms-icon-btn danger" onClick={() => setDelId(r.$id)}>✕</button>
+                                <button className="cms-icon-btn" onClick={() => openEdit(r)} title="Modifier" aria-label="Modifier">
+                                  <Pencil size={14} strokeWidth={1.8} />
+                                </button>
+                                <button className="cms-icon-btn danger" onClick={() => setDelId(r.$id)} title="Supprimer" aria-label="Supprimer">
+                                  <Trash2 size={14} strokeWidth={1.8} />
+                                </button>
                               </div>
                             </td>
                           </tr>
-                        );
-                      })}
-                    </tbody>
-                  </table>
-                </div>
-              )}
-
-              {pages > 1 && (
-                <div className="cms-pagination">
-                  <span className="cms-pagination-info">
-                    Showing {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} of {filtered.length}
-                  </span>
-                  <div style={{ display: "flex", gap: 4 }}>
-                    {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
-                      <button
-                        key={p}
-                        className={`cms-page-btn ${p === page ? "active" : ""}`}
-                        onClick={() => setPage(p)}
-                      >
-                        {p}
-                      </button>
-                    ))}
+                        ))}
+                      </tbody>
+                    </table>
                   </div>
-                </div>
-              )}
-            </div>
+                )}
+
+                {pages > 1 && (
+                  <div className="cms-pagination">
+                    <span className="cms-pagination-info">
+                      {(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, filtered.length)} sur {filtered.length}
+                    </span>
+                    <div style={{ display: "flex", gap: 4 }}>
+                      {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
+                        <button
+                          key={p}
+                          className={`cms-page-btn ${p === page ? "active" : ""}`}
+                          onClick={() => setPage(p)}
+                        >
+                          {p}
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+              </div>
+            </section>
           )}
         </div>
       </div>

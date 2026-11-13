@@ -4,6 +4,7 @@ import { Agency, AgencyService, cancellationLines } from "../agency/agency";
 import { DocumentsService, Row } from "../collections/documents.service";
 import { DbService } from "../db/db.service";
 import { badRequest, notFound } from "../common/errors";
+import { Limiter } from "../common/limiter";
 import { financeOf } from "../finance/schedule";
 import { PackageData, lineItems, parseJSON } from "../reservations/pricing";
 import { addDays, todayIso } from "../reservations/travel-dates";
@@ -27,6 +28,21 @@ export const DOCUMENT_LABELS: Record<DocumentType, string> = {
   echeancier: "Échéancier de paiement",
 };
 
+// Mémoire : le pod de l'API a un plafond fixe (infra/k8s/api.yaml). libvips
+// garde par défaut un cache d'opérations et un fil par cœur ; inutile ici,
+// où l'on convertit une photo par document.
+sharp.cache(false);
+sharp.concurrency(1);
+
+/** PDF générés en même temps ; les suivants attendent (pics mémoire évités). */
+const RENDER_CONCURRENCY = 2;
+/** Photo source refusée au-delà (téléchargement et décodage). */
+const MAX_PHOTO_BYTES = 15 * 1024 * 1024;
+const MAX_PHOTO_PIXELS = 40_000_000;
+/** Photos converties gardées en mémoire (une par destination, ~100 Ko chacune). */
+const PHOTO_CACHE_SIZE = 24;
+const PHOTO_CACHE_TTL = 3600_000;
+
 const METHODS: Record<string, string> = {
   cash: "Espèces", transfer: "Virement", card: "Carte bancaire", check: "Chèque", other: "Autre",
 };
@@ -35,7 +51,7 @@ interface Participant {
   fullName?: string; civility?: string; phone?: string; email?: string; birthDate?: string;
   nationality?: string; passportNumber?: string; passportExpiry?: string;
 }
-interface Payment { id?: string; date?: string; amount?: number; method?: string; reference?: string; note?: string }
+interface Payment { id?: string; $id?: string; date?: string; amount?: number; method?: string; reference?: string; note?: string }
 interface ResHotel { name?: string; hotelId?: string; rooms?: { type?: string; qty?: unknown }[]; pax?: unknown }
 
 interface Context {
@@ -52,6 +68,9 @@ interface Context {
 
 @Injectable()
 export class PdfService {
+  private readonly renders = new Limiter(RENDER_CONCURRENCY);
+  private readonly photos = new Map<string, { value: Promise<Buffer | null>; until: number }>();
+
   constructor(
     private readonly docs: DocumentsService,
     private readonly agencyService: AgencyService,
@@ -74,13 +93,31 @@ export class PdfService {
    * Photo de la destination pour la fiche, convertie en JPEG 900 px (pdfkit
    * ne lit que JPEG/PNG ; les images du site sont souvent en WebP ou AVIF).
    */
-  private async photo(url: unknown): Promise<Buffer | null> {
-    if (typeof url !== "string" || !/^https?:\/\//.test(url)) return null;
+  private photo(url: unknown): Promise<Buffer | null> {
+    if (typeof url !== "string" || !/^https?:\/\//.test(url)) return Promise.resolve(null);
+    // Même photo pour tous les documents d'un dossier (et d'un voyage) :
+    // convertie une fois, pas à chaque PDF.
+    const hit = this.photos.get(url);
+    if (hit && hit.until > Date.now()) return hit.value;
+    const value = this.convertPhoto(url);
+    this.photos.delete(url);
+    this.photos.set(url, { value, until: Date.now() + PHOTO_CACHE_TTL });
+    while (this.photos.size > PHOTO_CACHE_SIZE) this.photos.delete(this.photos.keys().next().value!);
+    return value;
+  }
+
+  private async convertPhoto(url: string): Promise<Buffer | null> {
     try {
       const res = await fetch(url, { signal: AbortSignal.timeout(6000) });
       if (!res.ok) return null;
+      if (Number(res.headers.get("content-length") || 0) > MAX_PHOTO_BYTES) return null;
       const buf = Buffer.from(await res.arrayBuffer());
-      return await sharp(buf).rotate().resize({ width: 900, withoutEnlargement: true }).jpeg({ quality: 78 }).toBuffer();
+      if (buf.length > MAX_PHOTO_BYTES) return null;
+      return await sharp(buf, { limitInputPixels: MAX_PHOTO_PIXELS, sequentialRead: true })
+        .rotate()
+        .resize({ width: 900, withoutEnlargement: true })
+        .jpeg({ quality: 78 })
+        .toBuffer();
     } catch {
       return null;
     }
@@ -327,7 +364,8 @@ export class PdfService {
   }
 
   private async recu(c: Context, paymentId?: string) {
-    const index = c.payments.findIndex((p) => p.id === paymentId);
+    // Les paiements saisis avant le correctif n'ont que `$id` (id vide).
+    const index = c.payments.findIndex((p) => (p.id || p.$id) === paymentId);
     if (!paymentId || index < 0) throw badRequest("Paiement introuvable (paramètre paymentId).");
     const p = c.payments[index];
     const paidUntil = c.payments.slice(0, index + 1).reduce((s, x) => s + (Number(x.amount) || 0), 0);
@@ -414,7 +452,11 @@ export class PdfService {
     return l.finish();
   }
 
-  async render(type: DocumentType, reservationId: string, opts: { paymentId?: string; hotel?: number } = {}) {
+  render(type: DocumentType, reservationId: string, opts: { paymentId?: string; hotel?: number } = {}) {
+    return this.renders.run(() => this.renderNow(type, reservationId, opts));
+  }
+
+  private async renderNow(type: DocumentType, reservationId: string, opts: { paymentId?: string; hotel?: number }) {
     const c = await this.context(reservationId);
     const buffer =
       type === "reservation" ? await this.reservation(c)

@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 // Headless verification of the PDF → package ingestion pipeline (Track 1b).
-// For each sample PDF: pdfjs text extraction → ONE OpenRouter LLM call →
+// For each sample PDF: pdfjs text extraction → ONE LLM call through the API
+// (POST /v1/ai/pdf-package — the OpenRouter key lives only in the API) →
 // mapped package (basic attrs + editor data blob) printed to stdout.
 //
-//   node scripts/test-pdf-ingest.mjs [pdf-dir]
+//   FMT_API=http://localhost:3000 FMT_LOGIN="email:motdepasse" \
+//     node scripts/test-pdf-ingest.mjs [pdf-dir]
 //
-// Reads OPENROUTER_API_KEY from .env at the repo root.
+// FMT_LOGIN : compte admin ou conseiller (la route est réservée à l'équipe).
 
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";
 import { resolve, join, dirname } from "node:path";
@@ -29,12 +31,33 @@ globalThis.Path2D ??= Path2D;
 const root = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const pdfDir = resolve(process.argv[2] || join(root, "..", "..", "resources", "package-pdf"));
 
-const envText = readFileSync(join(root, ".env"), "utf8");
-const apiKey = envText.match(/^OPENROUTER_API_KEY=(.+)$/m)?.[1]?.trim();
-if (!apiKey) {
-  console.error("OPENROUTER_API_KEY introuvable dans .env");
+// Session API (cookie) : même chemin que le dashboard.
+const API = (process.env.FMT_API || "http://localhost:3000").replace(/\/$/, "");
+const [email, ...rest] = (process.env.FMT_LOGIN || "").split(":");
+if (!email || !rest.length) {
+  console.error('FMT_LOGIN="email:motdepasse" requis (compte admin ou conseiller).');
   process.exit(1);
 }
+const login = await fetch(`${API}/v1/account/sessions/email`, {
+  method: "POST",
+  headers: { "Content-Type": "application/json", "X-Fmt-Client": "web" },
+  body: JSON.stringify({ email, password: rest.join(":") }),
+});
+if (!login.ok) {
+  console.error(`Connexion à ${API} refusée (${login.status}).`);
+  process.exit(1);
+}
+const cookie = login.headers.getSetCookie().map((c) => c.split(";")[0]).join("; ");
+const apiRequest = async (method, path, { body } = {}) => {
+  const res = await fetch(`${API}${path}`, {
+    method,
+    headers: { "Content-Type": "application/json", "X-Fmt-Client": "web", cookie },
+    body: body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok) throw new Error(`${res.status} ${data?.message || res.statusText}`);
+  return data;
+};
 
 // Same options the CreatePackageModal offers — used for the taxonomy diff.
 const COUNTRY_OPTIONS = [
@@ -76,7 +99,7 @@ for (const file of files) {
     );
 
     const t1 = Date.now();
-    const llm = await analyzePdf({ text, images }, { apiKey });
+    const llm = await analyzePdf({ text, images }, { request: apiRequest });
     console.log(`analyse LLM: ok via ${llm._model} (${Date.now() - t1} ms)`);
 
     const data = buildPackageData(llm, { title: llm.basic?.title });

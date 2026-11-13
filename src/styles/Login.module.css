@@ -7,8 +7,8 @@
    Kept self-contained rather than pulled from variables.css, which the rest
    of the dashboard still reads from. */
 .root {
-  --paper: #f6f2ea;
-  --card: #fffdf9;
+  --paper: #ffffff;
+  --card: #ffffff;
   --ink: #1b1713;
   --ink-2: #6b6259;
   --line: rgba(27, 23, 19, 0.14);

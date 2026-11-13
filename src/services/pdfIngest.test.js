@@ -1,106 +1,32 @@
 // Runs with plain `node --test src/services/pdfIngest.test.js` (node:test,
 // no vitest APIs — excluded from the vitest glob in vite.config.js).
-import { describe, it, beforeEach, afterEach } from "node:test";
+import { describe, it } from "node:test";
 import assert from "node:assert/strict";
 import { analyzePdf, diffTaxonomy, buildPackageData, normalizeName } from "./pdfIngest.js";
 
-const VALID = {
-  basic: { title: "Séjour test", country: "Turquie", continent: "Asie", destinations: ["Istanbul"], tours: [], adventures: [], basePrice: 7600 },
-  data: { destination: "ISTANBUL", sections: [], days: [], hotelCategories: [], departureDates: [], suppliments: [] },
-};
-
-const ok = (content) => ({
-  ok: true,
-  status: 200,
-  json: async () => ({ choices: [{ message: { content } }] }),
-});
-const httpErr = (status, message) => ({
-  ok: false,
-  status,
-  json: async () => ({ error: { message, code: status } }),
-});
-
-/** fetch stub returning queued responses (last one repeats); counts calls. */
-function stubFetch(queue) {
-  const state = { calls: 0 };
-  globalThis.fetch = async () => {
-    const res = queue[Math.min(state.calls, queue.length - 1)];
-    state.calls++;
-    return typeof res === "function" ? res() : res;
-  };
-  return state;
-}
-
-describe("analyzePdf failure handling", () => {
-  const saved = {};
-  beforeEach(() => {
-    saved.fetch = globalThis.fetch;
-    saved.log = console.log;
-    saved.warn = console.warn;
-    console.log = () => {};
-    console.warn = () => {};
-  });
-  afterEach(() => {
-    globalThis.fetch = saved.fetch;
-    console.log = saved.log;
-    console.warn = saved.warn;
+// The model chain / retry logic now lives in the API (api/test/ai.test.ts);
+// here only the client side: one POST to /v1/ai/pdf-package, no key, no prompt.
+describe("analyzePdf", () => {
+  it("sends the extracted content to the API and returns its answer", async () => {
+    const calls = [];
+    const answer = { basic: { title: "Séjour test" }, data: {}, _model: "m" };
+    const request = async (...args) => {
+      calls.push(args);
+      return answer;
+    };
+    assert.equal(await analyzePdf({ text: "contenu", images: ["data:image/jpeg;base64,AA=="] }, { request }), answer);
+    assert.deepEqual(calls, [["POST", "/v1/ai/pdf-package", { body: { text: "contenu", images: ["data:image/jpeg;base64,AA=="] } }]]);
   });
 
-  const opts = { apiKey: "test-key", models: ["model-a", "model-b"] };
-
-  it("falls through to the next model on malformed JSON, then succeeds", async () => {
-    const state = stubFetch([
-      ok('{"basic": {"title": "tronqué'), // truncated
-      ok('{"basic": {"title": "tronqué'), // retry, same
-      ok(JSON.stringify(VALID)), // model-b
-    ]);
-    const res = await analyzePdf({ text: "contenu" }, opts);
-    assert.equal(res.basic.title, "Séjour test");
-    assert.equal(res._model, "model-b");
-    assert.equal(state.calls, 3);
+  it("accepts a plain string (text-only path)", async () => {
+    let sent;
+    await analyzePdf("texte", { request: async (_m, _p, opts) => (sent = opts.body) });
+    assert.deepEqual(sent, { text: "texte", images: [] });
   });
 
-  it("throws a clear French error when every model fails", async () => {
-    stubFetch([ok("Désolé, je ne peux pas produire de JSON.")]);
-    await assert.rejects(
-      analyzePdf({ text: "contenu" }, opts),
-      /tous les modèles ont échoué/
-    );
-  });
-
-  it("treats an empty-choices 200 body as a retryable failure, not a hang", async () => {
-    stubFetch([
-      { ok: true, status: 200, json: async () => ({}) },
-      { ok: true, status: 200, json: async () => ({}) },
-      ok(JSON.stringify(VALID)),
-    ]);
-    const res = await analyzePdf({ text: "contenu" }, opts);
-    assert.equal(res._model, "model-b");
-  });
-
-  it("treats a stalled/aborted body read as a next-model failure", async () => {
-    const timeout = Object.assign(new Error("aborted"), { name: "TimeoutError" });
-    stubFetch([
-      { ok: true, status: 200, json: () => Promise.reject(timeout) },
-      ok(JSON.stringify(VALID)),
-    ]);
-    const res = await analyzePdf({ text: "contenu" }, opts);
-    assert.equal(res._model, "model-b");
-  });
-
-  it("falls through on 402 (no credits) and strips code fences on success", async () => {
-    stubFetch([
-      httpErr(402, "Insufficient credits"),
-      ok("```json\n" + JSON.stringify(VALID) + "\n```"),
-    ]);
-    const res = await analyzePdf({ text: "contenu" }, opts);
-    assert.equal(res._model, "model-b");
-  });
-
-  it("stops the chain on a non-retryable error (401) with a French message", async () => {
-    const state = stubFetch([httpErr(401, "Unauthorized")]);
-    await assert.rejects(analyzePdf({ text: "contenu" }, opts), /Analyse IA échouée/);
-    assert.equal(state.calls, 1);
+  it("propagates API errors (e.g. 503 when the API has no key)", async () => {
+    const err = Object.assign(new Error("Import PDF indisponible"), { code: 503 });
+    await assert.rejects(analyzePdf({ text: "x" }, { request: async () => { throw err; } }), /indisponible/);
   });
 });
 

@@ -11,6 +11,7 @@
 //   dist/voyages/<id>/<slug>.html       une page par voyage publié
 //   dist/app.html                       coquille SPA (pages privées, voyages ajoutés depuis le build)
 //   dist/sitemap.xml
+//   dist/seo-config.php                 URL de l'API pour public/seo.php (SEO dynamique)
 //
 // Apache sert ces fichiers via public/.htaccess. Les données (voyages, prix,
 // dates) sont celles de l'API au moment du build : rebuilder après un ajout
@@ -31,6 +32,17 @@ const { omraFromPackages, omraYear } = await import("../src/services/omra.js");
 const { SITE_URL, SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, absoluteUrl, packageSeo, packageJsonLd, agencyJsonLd, websiteJsonLd, breadcrumbJsonLd } = seo;
 const API_URL = (env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "");
 const PUBLIC_STATUSES = ["active", "published"];
+
+// SEO dynamique (public/seo.php sur cPanel) : URL de l'API à interroger pour le
+// rendu des pages publiques. Le pré-rendu ci-dessous reste le secours de seo.php.
+{
+  const php = (s) => `'${String(s).replace(/\\/g, "\\\\").replace(/'/g, "\\'")}'`;
+  await writeFile(
+    join(DIST, "seo-config.php"),
+    `<?php\n// Généré par scripts/prerender.mjs (VITE_API_URL) — lu par seo.php.\nreturn ['api' => ${php(API_URL)}, 'site' => ${php(SITE_URL)}];\n`,
+    "utf8",
+  );
+}
 
 // ── Données ──────────────────────────────────────────────────────────
 async function api(path) {

@@ -79,19 +79,23 @@ export const PUBLIC_PRODUCTS: PublicView = {
   },
 };
 
-/** Contenu éditorial : tout sauf les brouillons. */
-export const NOT_DRAFT: PublicView = {
-  sql: () => "coalesce(data->>'status', '') <> 'draft'",
-  visible: (data) => data.status !== "draft",
+/**
+ * Contenu éditorial : tout sauf ce qui est masqué par son statut — brouillon
+ * (destinations, circuits, témoignages…) ou inactif (membres de l'équipe).
+ */
+export const HIDDEN_STATUSES = ["draft", "inactive"];
+export const NOT_HIDDEN: PublicView = {
+  sql: (param) => `NOT (coalesce(data->>'status', '') = ANY(${param(HIDDEN_STATUSES)}::text[]))`,
+  visible: (data) => !HIDDEN_STATUSES.includes(String(data.status ?? "")),
 };
 
 // Catalogue public : lu par le site, édité par les conseillers. Hors équipe,
-// les brouillons ne sont jamais renvoyés (publicView). Les singletons du site
+// les brouillons et éléments inactifs ne sont jamais renvoyés (publicView). Les singletons du site
 // (hero, omra, contact, agence) vivent dans `products` avec status "draft" :
 // ils restent lisibles, pas les réglages email.
-const PUBLIC_CATALOG: Policy = { read: "any", create: EDITORS, update: EDITORS, delete: ADMIN, publicView: NOT_DRAFT };
+const PUBLIC_CATALOG: Policy = { read: "any", create: EDITORS, update: EDITORS, delete: ADMIN, publicView: NOT_HIDDEN };
 
-export const RESERVATION_PRIVATE_FIELDS = ["costs", "internalNotes", "assignedTo", "remindersSent"];
+export const RESERVATION_PRIVATE_FIELDS = ["costs", "internalNotes", "assignedTo", "remindersSent", "openedAt", "openedBy"];
 const OPEN_STATUSES = ["pending", "confirmed"];
 
 export const POLICIES: Record<string, Policy> = {

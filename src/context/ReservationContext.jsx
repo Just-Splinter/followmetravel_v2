@@ -64,6 +64,9 @@ export function ReservationProvider({ children }) {
             userName: "",
             status: "pending",
             ref: "FMT-" + new Date().toISOString().slice(0, 10).replace(/-/g, "") + "-" + Math.random().toString(36).slice(2, 6).toUpperCase(),
+            // Saisie par l'équipe : déjà vue, jamais « nouvelle ».
+            openedAt: new Date().toISOString(),
+            openedBy: user?.$id || null,
             ...payload,
           },
           ID.unique()
@@ -77,7 +80,7 @@ export function ReservationProvider({ children }) {
 
         return { success: true, reservation };
       }),
-    [execute, requireAuth]
+    [execute, requireAuth, user]
   );
 
   const updateReservation = useCallback(

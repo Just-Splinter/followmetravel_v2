@@ -19,23 +19,32 @@
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* Marque */
+  /* Marque : l'orange sert aux repères (élément actif, badges, liens),
+     les actions principales sont en encre (--adm-primary). */
   --adm-brand: #ff750e;
   --adm-brand-hover: #ea6a08;
-  --adm-brand-soft: #fff4eb;
+  --adm-brand-soft: #fff1e6;
+  --adm-brand-fg: #9a3412;   /* texte sur fond orange clair */
   --adm-brand-line: rgba(255, 117, 14, 0.3);
 
-  /* Neutres (slate) */
-  --adm-ink: #0f172a;        /* titres */
-  --adm-text: #1e293b;       /* texte courant */
-  --adm-text-2: #475569;     /* texte secondaire */
-  --adm-muted: #64748b;      /* libellés */
-  --adm-subtle: #94a3b8;     /* aides, placeholders */
-  --adm-line: #e2e8f0;       /* bordures */
-  --adm-line-strong: #cbd5e1;
-  --adm-bg: #f8fafc;         /* fond de page */
+  /* Action principale */
+  --adm-primary: #18181b;
+  --adm-primary-hover: #27272a;
+  --adm-on-primary: #fafafa;
+
+  /* Neutres (zinc) */
+  --adm-ink: #18181b;        /* titres */
+  --adm-text: #18181b;       /* texte courant */
+  --adm-text-2: #3f3f46;     /* texte secondaire */
+  --adm-muted: #71717a;      /* libellés */
+  --adm-subtle: #a1a1aa;     /* aides, placeholders */
+  --adm-line: #e4e4e7;       /* bordures */
+  --adm-line-soft: #f4f4f5;  /* séparateurs de lignes */
+  --adm-line-strong: #d4d4d8;
+  --adm-bg: #f7f7f8;         /* fond de page */
   --adm-surface: #ffffff;    /* cartes, tableaux, modales */
-  --adm-surface-2: #f1f5f9;  /* survols, en-têtes de tableau */
+  --adm-surface-2: #fafafa;  /* survols, en-têtes de tableau */
+  --adm-surface-3: #f4f4f5;  /* puces, fonds neutres */
 
   /* Sémantique : texte / fond / bordure */
   --adm-success: #16a34a;  --adm-success-fg: #15803d;  --adm-success-bg: #f0fdf4;  --adm-success-line: #bbf7d0;
@@ -53,12 +62,13 @@
 
   /* Formes */
   --adm-radius-sm: 6px;
-  --adm-radius: 10px;
-  --adm-radius-lg: 14px;
-  --adm-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.06);
-  --adm-shadow: 0 2px 12px rgba(15, 23, 42, 0.06);
-  --adm-shadow-lg: 0 20px 50px rgba(15, 23, 42, 0.18);
-  --adm-font: "Inter", system-ui, -apple-system, sans-serif;
+  --adm-radius: 8px;
+  --adm-radius-lg: 12px;
+  --adm-shadow-sm: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --adm-shadow: 0 1px 2px rgba(24, 24, 27, 0.04);
+  --adm-shadow-lg: 0 20px 50px rgba(24, 24, 27, 0.18);
+  --adm-font: "Geist", system-ui, -apple-system, sans-serif;
+  --adm-mono: "Geist Mono", ui-monospace, monospace;
 }
 
 /* ── Thème clair imposé dans l'admin : variables.css bascule en sombre selon
@@ -105,9 +115,9 @@ body.adm .em-action-btn,
 body.adm .em-btn-secondary,
 body.adm .em-btn-danger {
   display: inline-flex; align-items: center; justify-content: center; gap: 7px;
-  font-family: var(--adm-font); font-size: 13px; font-weight: 600; line-height: 1.2;
-  padding: 9px 16px; border-radius: var(--adm-radius);
-  border: 1.5px solid var(--adm-line); background: var(--adm-surface); color: var(--adm-text-2);
+  font-family: var(--adm-font); font-size: 13px; font-weight: 500; line-height: 1.2;
+  min-height: 36px; padding: 0 14px; border-radius: var(--adm-radius);
+  border: 1px solid var(--adm-line); background: var(--adm-surface); color: var(--adm-text-2);
   box-shadow: none; transform: none; cursor: pointer; white-space: nowrap;
   transition: background .15s, border-color .15s, color .15s, box-shadow .15s;
 }
@@ -119,13 +129,13 @@ body.adm .em-btn-secondary:hover:not(:disabled) {
 body.adm .res-btn.primary,
 body.adm .em-primary-btn,
 body.adm .em-action-btn.primary {
-  background: var(--adm-brand); border-color: var(--adm-brand); color: #fff; box-shadow: 0 1px 2px rgba(255, 117, 14, .25);
+  background: var(--adm-primary); border-color: var(--adm-primary); color: var(--adm-on-primary); box-shadow: none;
 }
 body.adm .res-btn.primary:hover:not(:disabled),
 body.adm .em-primary-btn:hover:not(:disabled),
 body.adm .em-action-btn.primary:hover:not(:disabled) {
-  background: var(--adm-brand-hover); border-color: var(--adm-brand-hover); color: #fff; transform: none;
-  box-shadow: 0 4px 12px rgba(255, 117, 14, .25);
+  background: var(--adm-primary-hover); border-color: var(--adm-primary-hover); color: var(--adm-on-primary); transform: none;
+  box-shadow: none;
 }
 body.adm .res-btn.danger,
 body.adm .em-btn-danger,
@@ -139,7 +149,7 @@ body.adm .em-action-btn.danger:hover:not(:disabled) {
 }
 body.adm .res-btn.success { background: var(--adm-success-bg); border-color: var(--adm-success-line); color: var(--adm-success-fg); }
 body.adm .res-btn.small,
-body.adm .em-action-btn { padding: 6px 12px; font-size: 12px; }
+body.adm .em-action-btn { min-height: 30px; padding: 0 10px; font-size: 12.5px; }
 body.adm .res-btn:disabled,
 body.adm .em-primary-btn:disabled,
 body.adm .em-action-btn:disabled { opacity: .5; cursor: not-allowed; }
@@ -149,10 +159,10 @@ body.adm .em-action-btn:focus-visible { outline: 2px solid var(--adm-brand); out
 
 /* ═══ Champs ═══════════════════════════════════════════════════════════ */
 body.adm .res-input, body.adm .res-select, body.adm .res-textarea {
-  border-radius: var(--adm-radius); border: 1.5px solid var(--adm-line); color: var(--adm-text); background: var(--adm-surface);
+  border-radius: var(--adm-radius); border: 1px solid var(--adm-line); color: var(--adm-text); background: var(--adm-surface);
 }
 body.adm .res-input:focus, body.adm .res-select:focus, body.adm .res-textarea:focus {
-  border-color: var(--adm-brand); box-shadow: 0 0 0 3px var(--adm-brand-soft); outline: none;
+  border-color: var(--adm-line-strong); box-shadow: 0 0 0 3px rgba(24, 24, 27, .08); outline: none;
 }
 
 /* ═══ Cartes et tableaux ═══════════════════════════════════════════════ */
@@ -160,29 +170,29 @@ body.adm .res-table-wrap, body.adm .ops-card, body.adm .an-card, body.adm .bo-ca
   border-radius: var(--adm-radius-lg); border-color: var(--adm-line); box-shadow: var(--adm-shadow);
 }
 body.adm .res-table th, body.adm .bo-table th {
-  color: var(--adm-muted); background: var(--adm-bg); font-size: 11px; letter-spacing: .05em; text-transform: uppercase;
+  color: var(--adm-text-2); background: var(--adm-surface-2); font-size: 12px; font-weight: 500; letter-spacing: 0; text-transform: none;
 }
 /* Lignes cliquables (ouvrent le détail dans la modale commune) */
 body.adm tr.is-clickable { cursor: pointer; }
-body.adm tr.is-clickable:hover td { background: var(--adm-brand-soft); }
+body.adm tr.is-clickable:hover td { background: var(--adm-surface-2); }
 
 /* Lien de tableau : ouvre le détail dans la modale commune */
 body.adm .adm-link {
-  background: none; border: none; padding: 0; font: inherit; font-weight: 700; color: var(--adm-brand);
+  background: none; border: none; padding: 0; font: inherit; font-weight: 600; color: var(--adm-text);
   cursor: pointer; text-align: left; text-decoration: none;
 }
-body.adm .adm-link:hover { text-decoration: underline; color: var(--adm-brand-hover); }
+body.adm .adm-link:hover { text-decoration: underline; color: var(--adm-brand-fg); }
 body.adm .adm-link:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 2px; border-radius: 3px; }
 
 /* ═══ Badges / statuts : mêmes couleurs de sens partout ═══════════════ */
-body.adm .ops-badge.ok, body.adm .res-status.confirmed { color: var(--adm-success-fg); background: var(--adm-success-bg); border-color: var(--adm-success-line); }
+body.adm .ops-badge.ok, body.adm .res-status.paid { color: var(--adm-success-fg); background: var(--adm-success-bg); border-color: var(--adm-success-line); }
 body.adm .ops-badge.warn, body.adm .res-status.pending { color: var(--adm-warning-fg); background: var(--adm-warning-bg); border-color: var(--adm-warning-line); }
 body.adm .ops-badge.danger, body.adm .res-status.cancelled { color: var(--adm-danger-fg); background: var(--adm-danger-bg); border-color: var(--adm-danger-line); }
-body.adm .ops-badge.info, body.adm .res-status.paid { color: var(--adm-info-fg); background: var(--adm-info-bg); border-color: var(--adm-info-line); }
+body.adm .ops-badge.info, body.adm .res-status.confirmed { color: var(--adm-info-fg); background: var(--adm-info-bg); border-color: var(--adm-info-line); }
 body.adm .ops-badge.muted, body.adm .res-status.completed { color: var(--adm-muted); background: var(--adm-surface-2); border-color: var(--adm-line); }
 
 /* ═══ Titres de page ═══════════════════════════════════════════════════ */
-body.adm .ops-title, body.adm .an-header-title, body.adm .pkg-page-title { color: var(--adm-ink); font-weight: 800; letter-spacing: -.01em; }
+body.adm .ops-title, body.adm .an-header-title, body.adm .pkg-page-title { color: var(--adm-ink); font-weight: 600; font-size: 24px; letter-spacing: -.01em; }
 body.adm .ops-sub, body.adm .pkg-page-subtitle { color: var(--adm-muted); }
 
 /* ═══ Modales : en-tête et pied fixes, seul le contenu défile ═══════════
@@ -236,3 +246,99 @@ body.adm .qv-actions {
 /* Pied posé directement dans la boîte (à côté du contenu). */
 body.adm .res-modal > .res-modal-actions { margin: 0; padding: 14px 24px; }
 body.adm .em-modal > .cms-modal-footer { margin: 0; }
+
+/* ═══ Style v2 (maquette dashboard, nov. 2026) ═════════════════════════
+   Police Geist, neutres zinc, cartes plates à bordure fine, en-têtes de
+   tableau en casse normale, KPI sans icône colorée. Les règles ci-dessous
+   alignent les briques partagées (res-*, ops-*) ; chaque page garde sa
+   structure. */
+body.adm { font-family: var(--adm-font); color: var(--adm-text); -webkit-font-smoothing: antialiased; }
+body.adm :where(button, input, select, textarea) { font-family: inherit; }
+
+/* Conteneur de page */
+body.adm .res-root { background: var(--adm-bg); font-family: var(--adm-font); color: var(--adm-text); min-height: 0; }
+body.adm .res-container { max-width: none; padding: 24px 28px 40px; }
+
+/* En-tête de page des écrans ops */
+body.adm .ops-head { align-items: flex-end; margin-bottom: 20px; }
+body.adm .ops-sub { font-size: 13.5px; margin-top: 4px; color: var(--adm-text-2); }
+
+/* KPI : libellé, valeur, aide — sans icône ni couleur décorative */
+body.adm .res-kpis { gap: 12px; margin-bottom: 20px; animation: none; }
+body.adm .res-kpi-card {
+  padding: 14px 16px; border-radius: var(--adm-radius-lg); border: 1px solid var(--adm-line);
+  box-shadow: none; display: block; transition: none; animation: none;
+}
+body.adm .res-kpi-card::before { display: none; }
+body.adm .res-kpi-card:hover { transform: none; box-shadow: none; border-color: var(--adm-line); }
+body.adm .res-kpi-icon { display: none; }
+body.adm .res-kpi-label { font-size: 12.5px; font-weight: 400; color: var(--adm-text-2); letter-spacing: 0; text-transform: none; margin-bottom: 2px; }
+body.adm .res-kpi-value { font-size: 22px; font-weight: 600; color: var(--adm-ink); line-height: 1.3; font-variant-numeric: tabular-nums; }
+
+/* Barre d'outils et recherche */
+body.adm .res-toolbar { animation: none; gap: 8px; }
+body.adm .res-search { border: 1px solid var(--adm-line); border-radius: var(--adm-radius); padding: 0 10px; min-height: 36px; }
+body.adm .res-search:focus-within { border-color: var(--adm-line-strong); box-shadow: 0 0 0 3px rgba(24, 24, 27, .08); }
+body.adm .res-search input { padding: 8px 0; }
+
+/* Tableaux */
+body.adm .res-table-wrap { border-radius: var(--adm-radius-lg); box-shadow: none; animation: none; }
+body.adm .res-table-header { background: var(--adm-surface); padding: 12px 14px; }
+body.adm .res-table th {
+  padding: 10px 14px; font-size: 12px; font-weight: 500; color: var(--adm-text-2);
+  letter-spacing: 0; text-transform: none; border-bottom: 1px solid var(--adm-line); background: var(--adm-surface-2);
+}
+body.adm .res-table th.sortable:hover, body.adm .res-table th.sorted { background: var(--adm-surface-3); color: var(--adm-ink); }
+body.adm .res-table th.sorted .res-sort-icon, body.adm .res-table th.sortable:hover .res-sort-icon { color: var(--adm-ink); }
+body.adm .res-table td { border-bottom-color: var(--adm-line-soft); }
+body.adm .res-table tbody tr:hover td { background: var(--adm-surface-2); }
+
+/* Puces de filtre (statuts) : sélection en encre */
+body.adm .res-pill {
+  border: 1px solid var(--adm-line); font-weight: 500; font-size: 12.5px; letter-spacing: 0;
+  padding: 0 10px; min-height: 32px; border-radius: var(--adm-radius); transition: background .15s, border-color .15s;
+}
+body.adm .res-pill:hover { transform: none; }
+body.adm .res-pill.active { background: var(--adm-primary); border-color: var(--adm-primary); color: var(--adm-on-primary); box-shadow: none; }
+body.adm .res-pill-count { font-family: var(--adm-mono); font-weight: 500; background: transparent; padding: 0; color: var(--adm-muted); }
+body.adm .res-pill.active .res-pill-count { background: transparent; color: rgba(250, 250, 250, .7); }
+
+/* Onglets du détail : soulignés */
+body.adm .res-tabs { gap: 4px; border-bottom: 1px solid var(--adm-line); padding-bottom: 0; }
+body.adm .res-tab {
+  border: 0; border-bottom: 2px solid transparent; border-radius: 0; margin-bottom: -1px;
+  padding: 10px 12px; font-size: 13px; font-weight: 500; color: var(--adm-text-2);
+}
+body.adm .res-tab:hover { background: transparent; color: var(--adm-ink); }
+body.adm .res-tab.active { background: transparent; color: var(--adm-ink); font-weight: 600; border-color: transparent; border-bottom-color: var(--adm-brand); }
+
+/* Pagination */
+body.adm .res-page-btn { border: 1px solid var(--adm-line); font-weight: 500; color: var(--adm-text-2); }
+body.adm .res-page-btn:hover:not(:disabled) { border-color: var(--adm-line-strong); color: var(--adm-ink); background: var(--adm-surface-2); }
+body.adm .res-page-btn.active { background: var(--adm-primary); border-color: var(--adm-primary); color: var(--adm-on-primary); box-shadow: none; }
+
+/* Cellules de la liste des réservations */
+body.adm .res-pkg-title { font-weight: 600; }
+body.adm .res-pkg-ref { font-family: var(--adm-mono); font-size: 11.5px; color: var(--adm-muted); }
+body.adm .res-client-name { font-weight: 500; }
+body.adm .res-total { font-weight: 600; color: var(--adm-ink); font-variant-numeric: tabular-nums; }
+body.adm .res-total-sub { font-size: 11.5px; color: var(--adm-muted); font-weight: 400; }
+body.adm .res-hotel-chip { font-size: 11.5px; background: var(--adm-surface-3); border: 0; border-radius: 5px; }
+body.adm .res-icon-btn:hover { transform: none; }
+body.adm .res-icon-btn.primary:hover { background: var(--adm-surface-3); color: var(--adm-ink); }
+
+/* Détail (fenêtre) */
+body.adm .res-drawer-header { background: var(--adm-surface); }
+body.adm .res-drawer-title, body.adm .res-tab-header-title { font-weight: 600; }
+body.adm .res-tab-header { border-bottom: 1px solid var(--adm-line); }
+body.adm .res-status-changer { border: 1px solid var(--adm-line); background: var(--adm-surface-2); }
+body.adm .res-status-change-btn { color: var(--adm-brand-fg); font-weight: 600; }
+
+/* Badges de statut : pastille arrondie, sans bordure */
+body.adm .ops-badge, body.adm .res-status {
+  border-radius: 999px; border-color: transparent; font-weight: 500; font-size: 12px;
+}
+
+/* Cartes génériques */
+body.adm .ops-card { border-radius: var(--adm-radius-lg); box-shadow: none; border: 1px solid var(--adm-line); }
+

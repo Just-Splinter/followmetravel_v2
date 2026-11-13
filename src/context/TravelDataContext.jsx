@@ -13,6 +13,8 @@ const TravelDataContext = createContext(null);
 
 export function TravelDataProvider({ children }) {
   const [loading, setLoading] = useState(false);
+  // Premier chargement des packages et des destinations terminé (succès ou échec).
+  const [ready, setReady] = useState(false);
   const [error, setError] = useState(null);
 
   const [packages, setPackages] = useState([]);
@@ -103,18 +105,19 @@ export function TravelDataProvider({ children }) {
   // ─── Bootstrap: load everything on mount ───────────────────────────────────
 
   useEffect(() => {
-    destinationActions.fetch();
-    tourActions.fetch();
-    adventureActions.fetch();
-    teamActions.fetch();
-    testimonialActions.fetch();
-    packageActions.fetch();
+    const core = [destinationActions.fetch(), packageActions.fetch()];
+    tourActions.fetch().catch(() => {});
+    adventureActions.fetch().catch(() => {});
+    teamActions.fetch().catch(() => {});
+    testimonialActions.fetch().catch(() => {});
+    Promise.allSettled(core).then(() => setReady(true));
     //newsActions.fetch();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const value = {
     loading,
+    ready,
     error,
     Query,
 

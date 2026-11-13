@@ -69,12 +69,23 @@ export const ID = {
 const PAGE_SIZE = 500;
 const MAX_PAGES = 50;
 
+/**
+ * Événement émis après chaque écriture réussie, avec { collectionId } :
+ * les compteurs affichés en permanence (badge « en attente » de la sidebar,
+ * cloche) se rafraîchissent aussitôt au lieu d'attendre leur prochain tour.
+ */
+export const DOCUMENTS_CHANGED = "fmt:documents-changed";
+const changed = (collectionId) => (result) => {
+  if (typeof window !== "undefined") window.dispatchEvent(new CustomEvent(DOCUMENTS_CHANGED, { detail: { collectionId } }));
+  return result;
+};
+
 const path = (collectionId, documentId) =>
   `/v1/collections/${encodeURIComponent(collectionId)}/documents${documentId ? `/${encodeURIComponent(documentId)}` : ""}`;
 
 class DatabaseService {
   async create(collectionId, data, documentId = ID.unique()) {
-    return request("POST", path(collectionId), { body: { documentId, data } });
+    return request("POST", path(collectionId), { body: { documentId, data } }).then(changed(collectionId));
   }
 
   async get(collectionId, documentId) {
@@ -129,11 +140,11 @@ class DatabaseService {
 
   /** Mise à jour partielle : seuls les attributs fournis changent. */
   async update(collectionId, documentId, data) {
-    return request("PATCH", path(collectionId, documentId), { body: { data } });
+    return request("PATCH", path(collectionId, documentId), { body: { data } }).then(changed(collectionId));
   }
 
   async delete(collectionId, documentId) {
-    return request("DELETE", path(collectionId, documentId));
+    return request("DELETE", path(collectionId, documentId)).then(changed(collectionId));
   }
 }
 

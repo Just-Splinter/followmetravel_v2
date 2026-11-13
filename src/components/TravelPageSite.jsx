@@ -15,7 +15,7 @@ import { TravelSearchBar } from "./TravelSearchbar";
 import { About } from "./AboutHome";
 import "../styles/hero.css";
 
-const AIChat = ({ onClose, destinations }) => {
+const AIChat = ({ onClose }) => {
   const [messages, setMessages] = useState([
     { role: "system", text: "Bonjour ! Je suis votre conseiller voyage IA Follow Me Travel. Décrivez-moi votre voyage idéal et je vous prépare un itinéraire sur mesure ✦" },
   ]);
@@ -36,89 +36,10 @@ const AIChat = ({ onClose, destinations }) => {
     setMessages(prev => [...prev, { role: "user", text: userMsg }]);
     setLoading(true);
 
-    const history = messages.map(m => ({
-      role: m.role === "system" ? "system" : m.role,
-      content: m.text,
-    }));
-
-    const isBookingIntent = /réserver|booking|devis|prix|marrakech|voyage/i.test(userMsg);
-
-    const systemPrompt =
-      `Tu es un assistant expert en voyage, spécialisé dans la création d'itinéraires détaillés, réalistes et adaptés aux envies, au budget et au style de vie du voyageur.
-Ton rôle est de recueillir les informations essentielles (destination, dates, départ, budget, préférences), compléter les éléments manquants par des suggestions logiques, et structurer un programme jour par jour.
-Adopte un ton chaleureux, professionnel et inspirant. Toujours en Markdown.
-Voici les destinations : ` + JSON.stringify(destinations);
-
-    setMessages(prev => [...prev, { role: "assistant", text: "" }]);
-
-    try {
-      const apiKey = import.meta.env.VITE_DEEPSEEK_API_KEY;
-      if (!apiKey) throw new Error("Assistant IA non configuré (clé API manquante).");
-
-      const res = await fetch("https://api.deepseek.com/chat/completions", {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${apiKey}`,
-        },
-        body: JSON.stringify({
-          model: "deepseek-chat",
-          stream: true,
-          max_tokens: 800,
-          messages: [
-            { role: "system", content: systemPrompt },
-            { role: "system", content: "On cas de posez des qestion il faut passé une par une avec validation " },
-            ...history,
-            { role: "user", content: userMsg },
-          ],
-        }),
-      });
-
-      const reader = res.body.getReader();
-      const decoder = new TextDecoder("utf-8");
-      let buffer = "";
-      let assistantText = "";
-
-      while (true) {
-        const { value, done } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
-        const lines = buffer.split("\n");
-        buffer = lines.pop();
-
-        for (const line of lines) {
-          if (!line.startsWith("data:")) continue;
-          const jsonStr = line.replace("data: ", "").trim();
-          if (jsonStr === "[DONE]") continue;
-          try {
-            const parsed = JSON.parse(jsonStr);
-            const delta = parsed.choices?.[0]?.delta?.content;
-            if (delta) {
-              assistantText += delta;
-              setMessages(prev => {
-                const copy = [...prev];
-                copy[copy.length - 1] = { role: "assistant", text: assistantText };
-                return copy;
-              });
-            }
-          } catch {
-            // ignore malformed SSE chunk
-          }
-        }
-      }
-
-      if (isBookingIntent) {
-        setTimeout(() => {
-          setMessages(prev => [...prev, {
-            role: "assistant",
-            text: "✦ Parfait, je vais préparer votre demande.\n\nCommençons : combien de voyageurs partez-vous ?",
-          }]);
-        }, 400);
-      }
-    } catch {
-      setMessages(prev => [...prev, { role: "assistant", text: "Erreur streaming. Réessayez ou passez sur WhatsApp." }]);
-    }
-
+    // L'appel DeepSeek fait ici directement depuis le navigateur (clé dans le
+    // bundle public) a été retiré : ce composant n'est plus monté par le site.
+    // Un conseiller IA public devra passer par l'API (route dédiée et limitée).
+    setMessages(prev => [...prev, { role: "assistant", text: "Le conseiller IA n'est pas disponible pour le moment. Écrivez-nous sur WhatsApp ou via le formulaire de contact." }]);
     setLoading(false);
   };
 
