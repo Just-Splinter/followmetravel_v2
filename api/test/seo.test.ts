@@ -587,7 +587,7 @@ describe("SeoAgentService", () => {
 
   function makeAgent(deepseek: boolean, llm?: unknown) {
     const s = makeSeo();
-    const ai = { deepseekConfigured: vi.fn(async () => deepseek), seoAgent: vi.fn(async () => ({ json: llm, model: "deepseek-chat" })) };
+    const ai = { available: vi.fn(async () => deepseek), seoAgent: vi.fn(async () => ({ json: llm, model: "deepseek-chat" })) };
     const agent = new SeoAgentService(s.db as never, s.seo, ai as never, s.audit as never);
     agent.sleep = async () => {};
     const fetch = vi.fn(async (url: string) => suggestions(url));

@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { KeyRound, ShieldAlert } from "lucide-react";
 import { request } from "../services/api";
+import AiModelsManager from "./AiModelsManager";
 
 /**
  * Paramètres → Intégrations (admin) : clés DeepSeek, OpenRouter et Google
@@ -14,8 +15,8 @@ const BASE = "/v1/settings/integrations";
 
 // Affiché tant que l'API déployée n'a pas les routes (404).
 const UPCOMING = [
-  { name: "DEEPSEEK_API_KEY", label: "DeepSeek", usedFor: "Traduction automatique et agent de l'éditeur" },
-  { name: "OPENROUTER_API_KEY", label: "OpenRouter", usedFor: "Import de brochures PDF" },
+  { name: "DEEPSEEK_API_KEY", label: "DeepSeek", usedFor: "Traduction automatique, agents de l'éditeur et SEO (par défaut)" },
+  { name: "OPENROUTER_API_KEY", label: "OpenRouter", usedFor: "Import de brochures PDF et repli des fonctions DeepSeek (par défaut)" },
   { name: "GOOGLE_PLACES_API_KEY", label: "Google Places", usedFor: "Avis Google de la page d'accueil" },
 ];
 
@@ -151,7 +152,7 @@ function IntegrationCard({ item, onUpdated }) {
       : "Aucune clé : la fonction est désactivée.";
 
   return (
-    <section className="cms-card">
+    <section className="cms-card" id={`integration-card-${item.name}`}>
       <div className="cms-card-head">
         <div>
           <h3 className="cms-card-title">{item.label}</h3>
@@ -272,9 +273,20 @@ export default function IntegrationsManager() {
     setReload((n) => n + 1);
   };
 
+  // Une clé enregistrée ou supprimée change les fournisseurs disponibles pour les modèles IA.
+  const [keysVersion, setKeysVersion] = useState(0);
   const onUpdated = (updated) => {
+    setKeysVersion((n) => n + 1);
     if (!updated?.name) return load();
     setState((s) => ({ ...s, items: s.items.map((i) => (i.name === updated.name ? updated : i)) }));
+  };
+
+  // « Ajouter la clé … » depuis un modèle IA : carte de la clé, champ prêt à la saisie.
+  const goToKey = (name) => {
+    const card = document.getElementById(`integration-card-${name}`);
+    if (!card) return;
+    card.scrollIntoView({ behavior: "smooth", block: "center" });
+    document.getElementById(`integration-${name}`)?.focus({ preventScroll: true });
   };
 
   return (
@@ -330,6 +342,8 @@ export default function IntegrationsManager() {
       {state.status === "ready" && state.items.map((item) => (
         <IntegrationCard key={item.name} item={item} onUpdated={onUpdated} />
       ))}
+
+      {state.status !== "loading" && <AiModelsManager keysVersion={keysVersion} onGoToKey={goToKey} />}
     </div>
   );
 }

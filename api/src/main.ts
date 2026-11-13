@@ -5,10 +5,14 @@ import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
 import { requireClientHeader } from "./auth/session.middleware";
+import { configureNetwork, initLlmDispatcher, readNetworkOptions } from "./common/network";
 import { loadConfig } from "./config";
 
 async function bootstrap() {
   const config = loadConfig();
+  // Réseau sortant, avant tout appel : IPv4 d'abord, Happy Eyeballs, dispatcher dédié aux LLM.
+  const network = readNetworkOptions();
+  Logger.log(`réseau sortant : ${configureNetwork(network)} ; ${await initLlmDispatcher(network)}`, "Bootstrap");
   const app = await NestFactory.create<NestExpressApplication>(AppModule, { bodyParser: false });
 
   // Derrière ingress-nginx : req.ip = IP réelle du client (rate limiting, sessions).

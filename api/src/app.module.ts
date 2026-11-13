@@ -2,6 +2,8 @@ import { Controller, Get, MiddlewareConsumer, Module, NestModule } from "@nestjs
 import { APP_GUARD } from "@nestjs/core";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AgencyService } from "./agency/agency";
+import { AiSettingsController } from "./ai/ai-settings.controller";
+import { AiSettingsService } from "./ai/ai-settings.service";
 import { AiController } from "./ai/ai.controller";
 import { AiService } from "./ai/ai.service";
 import { AnalyticsController } from "./analytics/analytics.controller";
@@ -75,6 +77,7 @@ class HealthController {
     InboxController,
     ReviewsController,
     AiController,
+    AiSettingsController,
     IntegrationsController,
     SeoController,
     SocialController,
@@ -98,6 +101,7 @@ class HealthController {
     AnalyticsService,
     SecretsService,
     GoogleReviewsService,
+    AiSettingsService,
     AiService,
     SeoService,
     SeoAgentService,

@@ -747,3 +747,25 @@ body.adm .cms-root .cms-btn-danger-text:hover:not(:disabled) { border-color: var
   .cms-integration-actions > button { flex: 1 1 0; min-width: 0; }
 }
 .cms-integration-actions button:disabled { opacity: 0.55; cursor: not-allowed; }
+
+/* Modèles IA par fonction (sous les clés) */
+.cms-ai-section { display: flex; flex-direction: column; gap: inherit; margin-top: 12px; }
+.cms-ai-title { font-size: 17px; }
+.cms-ai-grid { display: flex; flex-wrap: wrap; gap: 10px 12px; }
+.cms-ai-grid > .cms-field { flex: 1 1 160px; min-width: 0; }
+.cms-ai-grid > .cms-ai-model { flex: 3 1 280px; }
+.cms-ai-check { display: flex; align-items: flex-start; gap: 8px; font-size: 13px; color: var(--adm-text-2); cursor: pointer; }
+.cms-ai-check input { margin-top: 2px; }
+.cms-ai-warn { color: var(--adm-warning-fg); }
+.cms-ai-advanced summary { cursor: pointer; font-size: 12.5px; color: var(--adm-text-2); margin-bottom: 8px; }
+.cms-ai-advanced[open] { display: flex; flex-direction: column; gap: 8px; }
+body.adm .cms-root .cms-ai-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}

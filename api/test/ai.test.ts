@@ -1,8 +1,10 @@
 import { HttpException } from "@nestjs/common";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { AiController } from "../src/ai/ai.controller";
+import { AiSettingsService } from "../src/ai/ai-settings.service";
 import { AI_LIMITS, AiService, parseModelJson } from "../src/ai/ai.service";
 import type { Config } from "../src/config";
+import type { DbService } from "../src/db/db.service";
 import type { SecretName, SecretsService } from "../src/secrets/secrets.service";
 
 const DS_KEY = "sk-deepseek-test-0123456789abcdef";
@@ -19,9 +21,12 @@ const envSecrets = (c: Config) =>
     get: async (name: SecretName) => (name === "DEEPSEEK_API_KEY" ? c.ai.deepseekApiKey : name === "OPENROUTER_API_KEY" ? c.ai.openrouterApiKey : ""),
   }) as unknown as SecretsService;
 
+/** Table ai_settings vide : valeurs par défaut (réglages testés dans ai-settings.test.ts). */
+const noSettings = { query: async () => ({ rows: [], rowCount: 0 }) } as unknown as DbService;
+
 const service = (ai?: Partial<Config["ai"]>) => {
   const c = config(ai);
-  const svc = new AiService(c, envSecrets(c));
+  const svc = new AiService(envSecrets(c), new AiSettingsService(c, noSettings));
   svc.sleep = async () => {};
   return svc;
 };
@@ -95,7 +100,7 @@ describe("AiService.translate", () => {
     const fetch = stubFetch(reply(JSON.stringify({ en: { destination: "Rome" }, ar: { destination: "روما" } })));
     const out = await service().translate({ destination: "Rome" });
 
-    expect(out).toEqual({ en: { destination: "Rome" }, ar: { destination: "روما" }, model: "deepseek-v4-flash" });
+    expect(out).toEqual({ en: { destination: "Rome" }, ar: { destination: "روما" }, model: "deepseek-v4-flash", provider: "deepseek" });
     expect(fetch).toHaveBeenCalledTimes(1);
     expect(fetch.mock.calls[0][0]).toBe("https://api.deepseek.com/chat/completions");
     const init = sentInit(fetch);

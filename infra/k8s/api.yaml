@@ -26,6 +26,9 @@ data:
   # Fiche Google de l'agence (avis de la page d'accueil) ; la clé est dans api-env.
   GOOGLE_PLACE_QUERY: "Follow Me Travel Casablanca"
   GOOGLE_PLACE_CID: "10922541886631090037"
+  # Appels IA : la 1re connexion vers api.deepseek.com expire parfois depuis le cluster ;
+  # délai court → nouvel essai rapide (qui réussit) au lieu d'attendre 15 s.
+  AI_CONNECT_TIMEOUT_MS: "5000"
 ---
 apiVersion: apps/v1
 kind: Deployment

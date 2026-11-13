@@ -336,7 +336,7 @@ export function buildAgentContext(model: SeoModel, keywords: KeywordHit[], maxCh
  * Service : exécutions (asynchrones, en mémoire, suivies en base)
  * ════════════════════════════════════════════════════════════════════ */
 
-export const NO_AI_MESSAGE = "Propositions IA indisponibles : configurez DeepSeek dans Paramètres → Intégrations.";
+export const NO_AI_MESSAGE = "Propositions IA indisponibles : configurez la clé du fournisseur de l'agent SEO (DeepSeek par défaut) dans Paramètres → Intégrations.";
 export const INTERRUPTED_MESSAGE = "Analyse interrompue (redémarrage de l'API) : relancez-la.";
 
 interface RunRow {
@@ -484,7 +484,7 @@ export class SeoAgentService implements OnApplicationBootstrap, BeforeApplicatio
       await this.update(id, { step: "proposals", research });
       const fallback = heuristicOpportunities(r.keywords, model);
 
-      if (!(await this.ai.deepseekConfigured())) {
+      if (!(await this.ai.available("seoAgent"))) {
         await this.update(id, { status: "done", step: "done", opportunities: fallback, error: [...notes, NO_AI_MESSAGE].join(" "), finished: true });
         return;
       }

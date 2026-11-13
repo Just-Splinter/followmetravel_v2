@@ -1,4 +1,6 @@
 import { Inject, Injectable, Logger } from "@nestjs/common";
+import { llmDispatcher } from "../common/network";
+import { describeNetworkError, isTimeoutError } from "../common/net-error";
 import { CONFIG, type Config } from "../config";
 import { DbService } from "../db/db.service";
 import { decryptSecret, deriveEncryptionKey, encryptSecret } from "./secrets.crypto";
@@ -22,12 +24,12 @@ export type SecretName = (typeof SECRET_NAMES)[number];
 export const INTEGRATIONS: Record<SecretName, { label: string; usedFor: string; env: (c: Config) => string }> = {
   DEEPSEEK_API_KEY: {
     label: "DeepSeek",
-    usedFor: "Traduction automatique et agent de l'éditeur",
+    usedFor: "Traduction automatique, agents de l'éditeur et SEO (par défaut)",
     env: (c) => c.ai.deepseekApiKey,
   },
   OPENROUTER_API_KEY: {
     label: "OpenRouter",
-    usedFor: "Import de brochures PDF",
+    usedFor: "Import de brochures PDF et repli des fonctions DeepSeek (par défaut)",
     env: (c) => c.ai.openrouterApiKey,
   },
   GOOGLE_PLACES_API_KEY: {
@@ -166,11 +168,14 @@ export class SecretsService {
     if (!key) return { ok: false, status: 0, message: `Aucune clé ${label} configurée à tester.` };
     let res: Response;
     try {
-      res = await fetch(...this.probe(name, key));
+      const [url, init] = this.probe(name, key);
+      res = await fetch(url, { ...init, dispatcher: llmDispatcher() });
     } catch (e) {
-      const errName = (e as Error)?.name;
-      const timedOut = errName === "TimeoutError" || errName === "AbortError";
-      return { ok: false, status: 0, message: timedOut ? `${label} n'a pas répondu à temps.` : `${label} injoignable depuis l'API.` };
+      if (isTimeoutError(e)) return { ok: false, status: 0, message: `${label} n'a pas répondu à temps (${TEST_TIMEOUT_MS / 1000} s).` };
+      // Cause undici (code, adresse et famille tentées), jamais la clé.
+      const { detail } = describeNetworkError(e, [key]);
+      this.logger.warn(`test de la clé ${name} : ${label} injoignable — ${detail}`);
+      return { ok: false, status: 0, message: `${label} injoignable depuis l'API : ${detail}.` };
     }
     const body = (await res.json().catch(() => ({}))) as Json;
     return interpretProbe(name, res.status, body);
