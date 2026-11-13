@@ -8,7 +8,8 @@ import Header from "./Header";
 import { Footer } from "./Sections";
 import { UpcomingDepartures, TripsShowcase, CustomTrip } from "./HomeSections";
 import NotFoundPage from "./NotFoundPage";
-import { Reveal, Lines, SectionHead, ArrowLink, Arrow, Button } from "./ui";
+import FaqSection from "./FaqSection";
+import { Reveal, Lines, ArrowLink, Arrow, Button } from "./ui";
 import { packageCards, dayLabel } from "./homeData";
 import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
@@ -194,24 +195,7 @@ export default function DestinationPage() {
         />
 
         {/* ── FAQ (accordéon ; le texte reste dans la page pour les moteurs) ── */}
-        {fields.faq?.length > 0 && (
-          <section className="mk-section mk-dst-faq" id="faq">
-            <div className="mk-wrap mk-dst-faq-grid">
-              <SectionHead eyebrow={t("dst_faq_eyebrow")} title={t("dst_faq_title")} />
-              <Reveal className="mk-dst-faq-list" lang="fr">
-                {fields.faq.map((item, i) => (
-                  <details key={i} className="mk-dst-qa" open={i === 0}>
-                    <summary>
-                      <span>{item.q}</span>
-                      <i aria-hidden="true" />
-                    </summary>
-                    <p>{item.a}</p>
-                  </details>
-                ))}
-              </Reveal>
-            </div>
-          </section>
-        )}
+        <FaqSection faq={fields.faq} eyebrow={t("dst_faq_eyebrow")} title={t("dst_faq_title")} />
 
         {/* ── Maillage : autres destinations, Omra, tous les voyages ── */}
         <section className="mk-section mk-dst-links">

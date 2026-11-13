@@ -7421,3 +7421,27 @@ h1.mk-h2 {
 .mk-pk-destlink {
   margin: 36px 0 0;
 }
+
+/* Fiche voyage : « En bref » (intro SEO personnalisée depuis le dashboard) */
+.mk-pk-brief {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  max-width: 64ch;
+  margin: 0 0 36px;
+  padding-block: 2px;
+  padding-inline-start: 20px;
+  border-inline-start: 2px solid var(--accent-deep);
+}
+.mk-pk-brief .mk-eyebrow {
+  margin-bottom: 2px;
+}
+.mk-pk-brief p {
+  margin: 0;
+  font-size: 16px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
+.mk-pk-brief p:first-of-type {
+  color: var(--ink);
+}

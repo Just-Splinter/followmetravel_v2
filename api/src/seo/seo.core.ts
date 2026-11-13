@@ -8,6 +8,12 @@
  */
 import { badRequest } from "../common/errors";
 import { packagePath, slugify } from "../common/slug";
+import {
+  PageKind, VarFacts, emptyVariables, hardcodedFacts, makeFacts, money, resolveFields, token, unknownVariables,
+} from "./seo.vars";
+
+/** Montant lisible : « 13 900 DH » (même format que le site) — défini avec les variables SEO. */
+export { money };
 
 export const SITE_NAME = "Follow Me Travel";
 export const BRAND_SUFFIX = ` | ${SITE_NAME}`;
@@ -224,6 +230,8 @@ export interface OmraInfo {
   minPrice: number;
   titles: string[];
   dates: { from: string; to: string; label: string }[];
+  /** Dates de départ (AAAA-MM-JJ) : « JJ/MM » des programmes complétées par leur année. */
+  starts: string[];
   duration: string;
   updatedAt: string;
 }
@@ -238,9 +246,18 @@ export interface SeoPage {
   label: string;
   image: string;
   lastmod: string | null;
+  /** Type de page pour les variables ({prix}, {dates}…) et leurs valeurs du jour. */
+  kind: PageKind;
+  vars: VarFacts;
+  /** Champs BRUTS (avec variables) : défauts, surcharge, fusion des deux. */
   defaults: SeoFields;
   override: PartialFields | null;
   effective: SeoFields;
+  /** Champs publiés : variables résolues (site, snapshot, contrôles). */
+  rendered: SeoFields;
+  /** Champs personnalisés réellement publiés (surcharge résolue différente du défaut). */
+  custom: FieldName[];
+  /** Titre complet publié (résolu). */
   fullTitle: string;
   updatedAt: string | null;
   updatedBy: string | null;
@@ -283,9 +300,6 @@ export function isPublicPackage(doc: Doc, today: string): boolean {
   if (doc.unpublishAt && String(doc.unpublishAt).slice(0, 10) <= today) return false;
   return true;
 }
-
-/** Montant lisible : « 13 900 DH » (même format que le site). */
-export const money = (n: number) => `${Number(n).toLocaleString("fr-FR").replace(/[  ]/g, " ")} DH`;
 
 /** Texte brut, une ligne, coupé proprement (metaText de seo.js). */
 export function metaText(text: string, max = 155): string {
@@ -339,6 +353,15 @@ export function packageSeo(doc: Doc): PackageInfo {
   };
 }
 
+/** « 2027-02-10 » ou « 10/02 » (+ année du programme) → AAAA-MM-JJ, sinon null. */
+function isoStart(from: unknown, year: number): string | null {
+  const s = String(from ?? "").trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(s)) return s.slice(0, 10);
+  const m = /^(\d{1,2})\/(\d{1,2})$/.exec(s);
+  if (!m || !year) return null;
+  return `${year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
+}
+
 /** Omra (products kind "omra", hors brouillons) — année affichée comme omraYear() du site. */
 export function omraInfo(products: Doc[], today: string): OmraInfo | null {
   const list = products
@@ -356,6 +379,10 @@ export function omraInfo(products: Doc[], today: string): OmraInfo | null {
     minPrice: prices.length ? Math.min(...prices) : 0,
     titles: list.map(({ doc }) => String(doc.title || "")).filter(Boolean),
     dates: list.flatMap(({ data }) => (data.dates || []).filter((d: any) => d?.from).map((d: any) => ({ from: String(d.from), to: String(d.to || ""), label: String(d.label || "") }))),
+    starts: list
+      .flatMap(({ data }) => (data.dates || []).map((d: any) => isoStart(d?.from, Number(data.year) || Number(today.slice(0, 4)))))
+      .filter((d): d is string => !!d)
+      .sort(),
     duration: String(list[0].data.duration || ""),
     updatedAt: list.map(({ doc }) => String(doc.$updatedAt || "")).sort().pop() || "",
   };
@@ -420,20 +447,22 @@ export function packageDescription(p: PackageInfo): string {
   let out = facts;
   if (lead && `${lead} ${out}`.length <= 160) out = `${lead} ${out}`;
   if (steps && `${out} ${steps}`.length <= 160) out = `${out} ${steps}`;
-  return metaText(out, 160);
+  // Longueurs calculées sur le texte réel, puis le prix devient la variable {prix} (même rendu).
+  out = metaText(out, 160);
+  return p.price > 0 ? out.replace(`, dès ${money(p.price)}.`, `, dès ${token("prix")}.`) : out;
 }
 
 function destinationDefaults(d: DestinationInfo, agency: Record<string, any>, today: string): SeoFields {
-  const year = displayYear(d.departures, today);
+  // Année et prix « dès » en variables ({annee}, {prix}) : mêmes valeurs, résolues au rendu.
   const where = inPlace(d.name);
-  const price = d.minPrice > 0 ? `prix dès ${money(d.minPrice)}, ` : "";
+  const price = d.minPrice > 0 ? "prix dès {prix}, " : "";
   const titles = d.packages.map((p) => p.title);
   const upcoming = d.departures.filter((x) => x.start >= today && !x.closed).slice(0, 4);
   const intro = [
     `Follow Me Travel organise vos voyages ${where} au départ de Casablanca : ${titles.length > 1 ? `${titles.length} circuits au programme` : "un circuit au programme"} (${titles.slice(0, 3).join(", ")}${titles.length > 3 ? "…" : ""}), avec vols et hôtels inclus et un conseiller dédié du devis au retour.`,
     [
       upcoming.length ? `Prochains départs : ${upcoming.map((x) => dateFr(x.start)).join(", ")}.` : "Dates de départ communiquées sur demande par nos conseillers.",
-      d.minPrice > 0 ? `Prix à partir de ${money(d.minPrice)} par personne, règlement possible en plusieurs fois.` : "Règlement possible en plusieurs fois.",
+      d.minPrice > 0 ? "Prix à partir de {prix} par personne, règlement possible en plusieurs fois." : "Règlement possible en plusieurs fois.",
     ].join(" "),
   ];
   const deposit = Number(agency.depositPercent) || 0;
@@ -442,7 +471,7 @@ function destinationDefaults(d: DestinationInfo, agency: Record<string, any>, to
   if (d.minPrice > 0) {
     faq.push({
       q: `Quel est le prix d'un voyage organisé ${where} ?`,
-      a: `Nos voyages ${where} sont proposés à partir de ${money(d.minPrice)} par personne au départ de Casablanca. Le prix exact dépend de la date de départ et de la formule d'hôtel choisie.`,
+      a: `Nos voyages ${where} sont proposés à partir de {prix} par personne au départ de Casablanca. Le prix exact dépend de la date de départ et de la formule d'hôtel choisie.`,
     });
   }
   faq.push({
@@ -465,8 +494,8 @@ function destinationDefaults(d: DestinationInfo, agency: Record<string, any>, to
   }
   const name = d.name.toLowerCase();
   return {
-    title: `Voyage organisé ${d.name} au départ du Maroc (${year})`,
-    description: `Circuits et séjours ${where} au départ de Casablanca : départs ${year}, ${price}vols et hôtels inclus, paiement en plusieurs fois.`,
+    title: `Voyage organisé ${d.name} au départ du Maroc ({annee})`,
+    description: `Circuits et séjours ${where} au départ de Casablanca : départs {annee}, ${price}vols et hôtels inclus, paiement en plusieurs fois.`,
     h1: `Voyage organisé ${d.name} au départ du Maroc`,
     intro: intro.join("\n\n"),
     faq,
@@ -522,9 +551,13 @@ export function buildModel(input: CatalogInput): SeoModel {
   const catalogUpdated = latest(...packages.map((p) => p.updatedAt), ...destinations.map((d) => d.updatedAt));
   const noindexAll = comingSoon; // « Bientôt en ligne » : seul / reste indexable
 
-  const raw: Omit<SeoPage, "override" | "effective" | "fullTitle" | "updatedAt" | "updatedBy">[] = [];
+  const raw: Omit<SeoPage, "override" | "effective" | "rendered" | "custom" | "fullTitle" | "updatedAt" | "updatedBy">[] = [];
+  // Faits du catalogue de chaque page → valeurs de ses variables ({prix}, {dates}…).
+  const prices = packages.map((p) => p.price).filter((n) => n > 0);
+  const catalogFacts = (kind: PageKind) =>
+    makeFacts(kind, { price: prices.length ? Math.min(...prices) : 0, departures, today, year: allDepsYear, count: packages.length });
   raw.push({
-    key: "home", type: "static", path: "/", entityId: null, label: "Accueil", image: DEFAULT_IMAGE,
+    key: "home", type: "static", kind: "home", vars: catalogFacts("home"), path: "/", entityId: null, label: "Accueil", image: DEFAULT_IMAGE,
     lastmod: catalogUpdated, priority: "1.0", changefreq: "daily",
     defaults: {
       ...empty(),
@@ -537,11 +570,11 @@ export function buildModel(input: CatalogInput): SeoModel {
     },
   });
   raw.push({
-    key: "search", type: "static", path: "/search", entityId: null, label: "Tous les voyages", image: DEFAULT_IMAGE,
+    key: "search", type: "static", kind: "search", vars: catalogFacts("search"), path: "/search", entityId: null, label: "Tous les voyages", image: DEFAULT_IMAGE,
     lastmod: catalogUpdated, priority: "0.9", changefreq: "daily",
     defaults: {
       ...empty(),
-      title: `Voyages organisés au départ du Maroc : circuits et séjours ${allDepsYear}`,
+      title: "Voyages organisés au départ du Maroc : circuits et séjours {annee}",
       // search_meta_desc du site raccourci à 160 caractères.
       description: "Tous nos circuits et séjours au départ de Casablanca : dates fixes, formules d'hôtels, prix détaillés et places restantes. Règlement en plusieurs fois.",
       h1: "Voyages organisés au départ du Maroc",
@@ -551,24 +584,27 @@ export function buildModel(input: CatalogInput): SeoModel {
     },
   });
   {
-    const base = `Omra ${omraYear} avec Follow Me Travel : Makkah et Madinah, vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.`;
-    const withPrice = omra && omra.minPrice > 0 ? `${base} Dès ${money(omra.minPrice)}.` : base;
+    // Longueur vérifiée sur le texte réel ; année et prix en variables ({annee}, {prix}).
+    const base = "Omra {annee} avec Follow Me Travel : Makkah et Madinah, vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.";
+    const real = base.replace("{annee}", String(omraYear));
+    const fits = !!omra && omra.minPrice > 0 && `${real} Dès ${money(omra.minPrice)}.`.length <= 160;
     raw.push({
-      key: "omra", type: "static", path: "/omra", entityId: null, label: "Omra", image: OMRA_IMAGE,
+      key: "omra", type: "static", kind: "omra", path: "/omra", entityId: null, label: "Omra", image: OMRA_IMAGE,
+      vars: makeFacts("omra", { price: omra?.minPrice, departures: (omra?.starts || []).map((start) => ({ start })), today, year: omraYear, duration: omra?.duration }),
       lastmod: omra?.updatedAt || null, priority: "0.8", changefreq: "weekly",
       defaults: {
         ...empty(),
-        title: `Omra ${omraYear} : prix et programmes au départ de Casablanca`,
-        description: withPrice.length <= 160 ? withPrice : base,
-        h1: `Omra ${omraYear}`,
+        title: "Omra {annee} : prix et programmes au départ de Casablanca",
+        description: fits ? `${base} Dès {prix}.` : base,
+        h1: "Omra {annee}",
         intro: "Makkah et Madinah, préparées avec le soin qu'exige le voyage d'une vie : vols, hôtels, transferts et accompagnement.",
-        keywords: [`omra ${omraYear}`, "prix omra", "omra casablanca"],
+        keywords: ["omra {annee}", "prix omra", "omra casablanca"],
         noindex: noindexAll,
       },
     });
   }
   raw.push({
-    key: "contact", type: "static", path: "/contact", entityId: null, label: "Contact", image: DEFAULT_IMAGE,
+    key: "contact", type: "static", kind: "contact", vars: makeFacts("contact", { today, year }), path: "/contact", entityId: null, label: "Contact", image: DEFAULT_IMAGE,
     lastmod: null, priority: "0.5", changefreq: "monthly",
     defaults: {
       ...empty(),
@@ -582,8 +618,13 @@ export function buildModel(input: CatalogInput): SeoModel {
     },
   });
   for (const p of packages) {
+    const deps = depsByPkg.get(p.id) || [];
+    const dest = destinations.find((d) => d.packages.some((x) => x.id === p.id));
     raw.push({
-      key: `package:${p.id}`, type: "package", path: p.path, entityId: p.id, label: p.title, image: p.image || DEFAULT_IMAGE,
+      key: `package:${p.id}`, type: "package", kind: "package", path: p.path, entityId: p.id, label: p.title, image: p.image || DEFAULT_IMAGE,
+      vars: makeFacts("package", {
+        price: p.price, departures: deps, today, year: displayYear(deps, today), duration: p.duration, destination: dest?.name || p.country, country: p.country,
+      }),
       lastmod: p.updatedAt || null, priority: "0.8", changefreq: "weekly",
       defaults: {
         ...empty(),
@@ -598,7 +639,10 @@ export function buildModel(input: CatalogInput): SeoModel {
   }
   for (const d of destinations) {
     raw.push({
-      key: `destination:${d.id}`, type: "destination", path: d.path, entityId: d.id, label: d.name, image: d.image || DEFAULT_IMAGE,
+      key: `destination:${d.id}`, type: "destination", kind: "destination", path: d.path, entityId: d.id, label: d.name, image: d.image || DEFAULT_IMAGE,
+      vars: makeFacts("destination", {
+        price: d.minPrice, departures: d.departures, today, year: displayYear(d.departures, today), destination: d.name, count: d.packages.length,
+      }),
       lastmod: d.updatedAt || null, priority: "0.8", changefreq: "weekly",
       defaults: { ...destinationDefaults(d, agency, today), noindex: noindexAll },
     });
@@ -608,11 +652,17 @@ export function buildModel(input: CatalogInput): SeoModel {
     const ov = input.overrides.get(p.key) || null;
     const override = ov && Object.keys(compactFields(ov.fields)).length ? compactFields(ov.fields) : null;
     const effective = mergeFields(p.defaults, override);
+    // Défauts résolus d'abord : repli d'un champ personnalisé devenu vide (variable sans valeur).
+    const renderedDefaults = resolveFields(p.defaults, p.vars.values);
+    const rendered = override ? resolveFields(effective, p.vars.values, renderedDefaults) : renderedDefaults;
+    const custom = override ? FIELD_NAMES.filter((n) => !isEmptyValue(override[n]) && !sameValue(rendered[n], renderedDefaults[n])) : [];
     return {
       ...p,
       override,
       effective,
-      fullTitle: fullTitleOf(effective.title),
+      rendered,
+      custom,
+      fullTitle: fullTitleOf(rendered.title),
       updatedAt: ov?.updatedAt ?? null,
       updatedBy: ov?.updatedBy ?? null,
       lastmod: latest(p.lastmod, ov?.updatedAt),
@@ -654,8 +704,14 @@ export function containsKeyword(text: string, keyword: string): boolean {
   return want.length > 0 && want.every((w) => have.has(w));
 }
 
+/** FAQ affichée par le site (et donc FAQPage) : toutes les pages gérées sauf Contact, si la FAQ publiée n'est pas vide. */
+export function showsFaq(page: Pick<SeoPage, "key" | "rendered">): boolean {
+  return page.key !== "contact" && page.rendered.faq.length > 0;
+}
+
+/** Contrôles sur le texte PUBLIÉ (variables résolues), plus l'usage des variables dans la surcharge. */
 export function pageChecks(page: SeoPage, all: SeoPage[], year: number, comingSoon = false): Check[] {
-  const f = page.effective;
+  const f = page.rendered;
   const out: Check[] = [];
   const t = page.fullTitle.length;
   if (!f.title) out.push({ level: "error", message: "Titre vide." });
@@ -686,7 +742,7 @@ export function pageChecks(page: SeoPage, all: SeoPage[], year: number, comingSo
 
   const dup = all.filter((p) => p.key !== page.key && p.fullTitle.toLowerCase() === page.fullTitle.toLowerCase());
   if (dup.length) out.push({ level: "error", message: `Titre identique à : ${dup.map((p) => p.label).join(", ")}.` });
-  const dupDesc = all.filter((p) => p.key !== page.key && f.description && p.effective.description === f.description);
+  const dupDesc = all.filter((p) => p.key !== page.key && f.description && p.rendered.description === f.description);
   if (dupDesc.length) out.push({ level: "warn", message: `Description identique à : ${dupDesc.map((p) => p.label).join(", ")}.` });
 
   if (f.noindex) {
@@ -701,6 +757,26 @@ export function pageChecks(page: SeoPage, all: SeoPage[], year: number, comingSo
   if (page.type === "destination") {
     if (!f.faq.length) out.push({ level: "warn", message: "Pas de FAQ sur cette page destination." });
     if (!f.intro) out.push({ level: "warn", message: "Pas d'introduction sur cette page destination." });
+  }
+
+  const ov = page.override || {};
+  const unknown = unknownVariables(ov, page.vars.values);
+  if (unknown.length) {
+    out.push({ level: "error", message: `Variable inconnue sur cette page : ${unknown.map(token).join(", ")} — la phrase qui la contient n'est pas publiée.` });
+  }
+  const empty = emptyVariables(ov, page.vars.values);
+  if (empty.length) {
+    out.push({
+      level: "warn",
+      message: `Variable sans valeur aujourd'hui : ${empty.map(token).join(", ")} — la phrase concernée est retirée du texte publié (ou la valeur par défaut est utilisée).`,
+    });
+  }
+  const hard = hardcodedFacts(ov);
+  if (hard.length) {
+    out.push({
+      level: "warn",
+      message: `Prix ou date écrits en dur (${hard.slice(0, 4).map((h) => `« ${h} »`).join(", ")}) : utilisez {prix}, {prochain_depart} ou {dates} pour suivre le catalogue.`,
+    });
   }
   return out;
 }

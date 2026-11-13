@@ -239,7 +239,55 @@ describe("comptes, réglages et mesure", () => {
     expect(a).toMatchObject({ displayStatus: "expiring", expiresAt: "2026-11-20T00:00:00.000Z" });
     expect(networkMode("facebook", [a])).toBe("auto");
     expect(networkMode("instagram", [a])).toBe("manual");
-    expect(networkMode("tiktok", [{ network: "tiktok", status: "connected" }])).toBe("manual");
+    // TikTok : publication en direct possible une fois le compte connecté.
+    expect(networkMode("tiktok", [{ network: "tiktok", status: "connected" }])).toBe("auto");
+    expect(networkMode("tiktok", [])).toBe("manual");
+    // YouTube, LinkedIn, X : à la main, ou via Postiz avec un compte choisi.
+    expect(networkMode("youtube", [])).toBe("manual");
+    const viaPostiz = normalizeSettings({ postizApiKeySet: true, providers: { youtube: { provider: "postiz", postizIntegrationId: "i-yt" } } });
+    expect(networkMode("youtube", [], viaPostiz)).toBe("auto");
+    expect(networkMode("youtube", [], viaPostiz, [])).toBe("manual");
+    expect(networkMode("facebook", [a], normalizeSettings({ providers: { facebook: { provider: "manual" } } }))).toBe("manual");
+  });
+
+  it("réglages TikTok et Postiz : secrets jamais renvoyés, valeurs par défaut", () => {
+    const empty = normalizeSettings({});
+    expect(empty).toMatchObject({ tiktokMode: "inbox", tiktokAudited: false, tiktokSupported: false, postizSupported: false, providersSupported: false, postizBaseUrl: "https://api.postiz.com/public/v1" });
+    expect(empty.providers).toMatchObject({ facebook: { provider: "direct" }, tiktok: { provider: "direct" }, youtube: { provider: "manual" }, x: { provider: "manual" } });
+    const s = normalizeSettings({
+      tiktokClientKey: "awx123",
+      tiktokClientSecretSet: true,
+      tiktokClientSecretLast4: "9f3a",
+      tiktokMode: "direct",
+      tiktokAudited: true,
+      postizApiKeySet: true,
+      postizBaseUrl: "https://postiz.agence.ma/api/public/v1",
+      providers: { linkedin: { provider: "postiz", postizIntegrationId: "i-li" }, facebook: { provider: "bizarre" } },
+    });
+    expect(s).toMatchObject({ tiktokClientKey: "awx123", tiktokClientSecretSet: true, tiktokMode: "direct", tiktokAudited: true, tiktokSupported: true, postizSupported: true, providersSupported: true });
+    expect(s.providers.linkedin).toMatchObject({ provider: "postiz", postizIntegrationId: "i-li" });
+    expect(s.providers.facebook.provider).toBe("direct");
+    expect(JSON.stringify(s)).not.toMatch(/tiktokClientSecret"|postizApiKey"/);
+  });
+
+  it("cible TikTok : choix enregistrés et statut « dans l'app TikTok »", () => {
+    const p = normalizePost({
+      id: "p1",
+      status: "published",
+      targets: [{ id: "t1", network: "tiktok", mode: "auto", status: "sent_to_inbox", tiktok: { privacy_level: "SELF_ONLY", disable_comment: false, disable_duet: true, brand_organic_toggle: true, consent: true } }],
+    });
+    const t = p.targets[0];
+    expect(t).toMatchObject({ provider: "direct", status: "sent_to_inbox" });
+    expect(t.tiktok).toMatchObject({ privacyLevel: "SELF_ONLY", allowComment: true, allowDuet: false, allowStitch: false, disclose: true, yourBrand: true, brandedContent: false, consent: true });
+    expect(canMarkPublished(p, t)).toBe(true);
+    const form = postToForm(p);
+    expect(form.tiktok.privacyLevel).toBe("SELF_ONLY");
+    // L'accord est redemandé à chaque ouverture de l'éditeur.
+    expect(form.tiktok.consent).toBe(false);
+    const body = postPayload({ ...form, networks: ["tiktok", "facebook", "youtube"], youtube: { visibility: "unlisted" }, caption: "Bali en vidéo\nSuite" });
+    expect(body.targets[0].options).toEqual({ privacyLevel: "SELF_ONLY", disableComment: false, disableDuet: true, disableStitch: true, brandOrganicToggle: true, brandContentToggle: false, videoCoverTimestampMs: 0, isAigc: false });
+    expect(body.targets[1].options).toBeUndefined();
+    expect(body.targets[2].options).toEqual({ title: "Bali en vidéo", visibility: "unlisted" });
   });
   it("réseaux proposés : ceux activés dans le plan", () => {
     const s = normalizeSettings({ plans: { facebook: { enabled: true, slots: ["12:30"], days: [1] }, x: { enabled: true } }, appDomain: "api.example", metaAppSecretUnreadable: true });

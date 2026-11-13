@@ -4,7 +4,8 @@ import { X } from "lucide-react";
 import { Page } from "../../components/ops/OpsUI";
 import { useAuth } from "../../context/AuthContext";
 import { isAdmin as isAdminUser } from "../../services/roles";
-import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listSocialAccounts, listSocialPosts, listSocialVideos } from "../../services/social";
+import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listPostizIntegrations, listSocialAccounts, listSocialPosts, listSocialVideos } from "../../services/social";
+import { normalizeIntegrations } from "../../services/socialProviders";
 import { casaDayKey, addDays, normalizeAccounts, normalizePosts, normalizeSettings, normalizeStats } from "../../services/socialFormat";
 import { socialSetupSteps } from "../../services/socialSetup";
 import { normalizeVideos } from "../../services/socialVideo";
@@ -40,11 +41,36 @@ const writeFlag = (k, v) => {
   }
 };
 
-/** Réglages, comptes, posts, statistiques (année écoulée) et rendus vidéo, lus ensemble. */
+/**
+ * Comptes connectés dans Postiz, lus seulement quand une clé API est
+ * enregistrée. `integrations` : null tant qu'ils ne sont pas lus (ou si la
+ * route manque) ; `refresh(true)` relit la liste sans le cache de l'API.
+ */
+function usePostizIntegrations(enabled, reloadKey) {
+  const [state, setState] = useState({ integrations: null, error: null, loading: false, available: true });
+  const [force, setForce] = useState(0);
+  const refresh = useCallback(() => setForce((n) => n + 1), []);
+  useEffect(() => {
+    if (!enabled) return undefined;
+    let alive = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- état de chargement de la lecture lancée ici
+    setState((s) => ({ ...s, loading: true }));
+    listPostizIntegrations(force > 0)
+      .then((raw) => alive && setState({ integrations: normalizeIntegrations(raw), error: null, loading: false, available: true }))
+      .catch((e) => alive && setState({ integrations: null, error: isUnavailable(e) ? null : e, loading: false, available: !isUnavailable(e) }));
+    return () => {
+      alive = false;
+    };
+  }, [enabled, reloadKey, force]);
+  return enabled ? { ...state, refresh } : { integrations: null, error: null, loading: false, available: true, refresh };
+}
+
+/** Réglages, comptes, posts, statistiques (année écoulée), rendus vidéo et comptes Postiz, lus ensemble. */
 function useSocialData() {
   const [reloadKey, setReloadKey] = useState(0);
   const [data, setData] = useState({ status: "loading" });
   const reload = useCallback(() => setReloadKey((n) => n + 1), []);
+  const postiz = usePostizIntegrations(!!data.settings?.postizApiKeySet && !data.settings?.postizApiKeyUnreadable, reloadKey);
 
   useEffect(() => {
     let alive = true;
@@ -84,7 +110,15 @@ function useSocialData() {
     };
   }, [reloadKey]);
 
-  return { ...data, reload };
+  return {
+    ...data,
+    reload,
+    integrations: postiz.integrations,
+    integrationsError: postiz.error,
+    integrationsLoading: postiz.loading,
+    integrationsAvailable: postiz.available,
+    refreshIntegrations: postiz.refresh,
+  };
 }
 
 /**
@@ -114,6 +148,8 @@ export default function SocialPage() {
         if (key === TABS[0].key) p.delete("tab");
         else p.set("tab", key);
         p.delete("meta");
+        p.delete("tiktok");
+        p.delete("reason");
         return p;
       }, { replace: true }),
     [setParams]
@@ -153,8 +189,8 @@ export default function SocialPage() {
     () =>
       data.status === "loading"
         ? []
-        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied, videos: data.videos }),
-    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, data.videos, redirectCopied]
+        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied, videos: data.videos, integrations: data.integrations }),
+    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, data.videos, data.integrations, redirectCopied]
   );
 
   const goStep = (step) => {
@@ -181,7 +217,7 @@ export default function SocialPage() {
   return (
     <Page
       title="Réseaux"
-      subtitle="Posts Facebook, Instagram et autres réseaux : préparation, validation par un administrateur, publication programmée et mesure des visites et demandes qu'ils apportent."
+      subtitle="Posts Facebook, Instagram, TikTok et autres réseaux : préparation, validation par un administrateur, publication programmée (en direct, via Postiz ou à la main) et mesure des visites et demandes qu'ils apportent."
     >
       {data.status !== "loading" && <SocialSetup steps={steps} accounts={data.accounts} available={data.available !== false} onGo={goStep} />}
 

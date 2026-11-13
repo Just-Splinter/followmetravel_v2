@@ -13,7 +13,9 @@ import { resolvePlace } from "./geo";
 import { useClickOutside } from "../components/ClickOutSide";
 import { usePageMeta } from "./usePageMeta";
 import { breadcrumbJsonLd, packageHref } from "./seo";
-import { useSeoPage, withSeo } from "../services/seoPages";
+import { seoFaq, useSeoPage, withSeo } from "../services/seoPages";
+import { faqJsonLd } from "./destinations";
+import FaqSection from "./FaqSection";
 import { useEvents } from "../context/EventsContext";
 import "./marketing.css";
 
@@ -61,7 +63,10 @@ export default function SearchPage() {
   const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
 
   const seoPage = useSeoPage("search");
-  usePageMeta(...withSeo(seoPage, t("search_meta_title"), t("search_meta_desc"), { path: "/search", jsonLd: SEARCH_LD }));
+  // FAQ seulement si l'équipe en a défini une (dashboard SEO) : affichée sous les résultats + FAQPage.
+  const faq = useMemo(() => seoFaq(seoPage), [seoPage]);
+  const jsonLd = useMemo(() => [SEARCH_LD, faqJsonLd(faq)].filter(Boolean), [faq]);
+  usePageMeta(...withSeo(seoPage, t("search_meta_title"), t("search_meta_desc"), { path: "/search", jsonLd }));
 
   /* items */
   const items = useMemo(
@@ -565,6 +570,8 @@ export default function SearchPage() {
             </div>
           </div>
         </div>
+
+        <FaqSection faq={faq} />
 
         {/* mobile drawer */}
         {drawer && <div className="mk-sr-overlay" onClick={() => setDrawer(false)} />}

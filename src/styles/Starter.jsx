@@ -58,6 +58,7 @@ const TeamPage           = lazy(() => import("../pages/ops/TeamPage.jsx"));
 const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
 const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
 const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
+const NotificationsPage  = lazy(() => import("../pages/notifications/NotificationsPage.jsx"));
 
 const EXCLUDED_ROUTES = [
   "/dashboard",
@@ -275,6 +276,7 @@ export default function Starter() {
               <Route path="echeancier" element={<ReceivablesPage />} />
               <Route path="pipeline" element={<PipelinePage />} />
               <Route path="relances" element={<FollowupsPage />} />
+              <Route path="notifications" element={<NotificationsPage />} />
               <Route path="equipe" element={<RoleRoute roles={["admin"]}><TeamPage /></RoleRoute>} />
               <Route path="journal" element={<RoleRoute roles={["admin"]}><AuditPage /></RoleRoute>} />
               <Route path="seo" element={<RoleRoute roles={["admin", "agent"]}><SeoPage /></RoleRoute>} />

@@ -14,6 +14,8 @@ export const startSeoAgentRun = () => request("POST", "/v1/seo/agent/runs");
 export const listSeoAgentRuns = () => request("GET", "/v1/seo/agent/runs");
 export const getSeoAgentRun = (id) => request("GET", `/v1/seo/agent/runs/${enc(id)}`);
 export const listSeoProposals = (status = "pending") => request("GET", "/v1/seo/agent/proposals", { query: { status } });
+/** Toutes les propositions (200 plus récentes, tous statuts) : compteurs et filtres côté dashboard. */
+export const listAllSeoProposals = () => request("GET", "/v1/seo/agent/proposals");
 export const acceptSeoProposal = (id, edits) => request("POST", `/v1/seo/agent/proposals/${enc(id)}/accept`, { body: edits ? { edits } : {} });
 export const rejectSeoProposal = (id) => request("POST", `/v1/seo/agent/proposals/${enc(id)}/reject`);
 
@@ -157,4 +159,89 @@ export function breadcrumbUrl(siteUrl, path) {
   const host = String(siteUrl || "https://www.followmetravel.ma").replace(/^https?:\/\//, "").replace(/\/$/, "");
   const parts = String(path || "/").split("?")[0].split("/").filter(Boolean).map(decodeURIComponent);
   return [host, ...parts].join(" › ");
+}
+
+/* ─── Variables ({prix}, {dates}…) : aide, insertion, aperçu résolu ──────── */
+// Miroir de la résolution de l'API (api/src/seo/seo.vars.ts) pour l'aperçu en
+// direct : une variable sans valeur retire sa phrase (description), un champ
+// d'une phrase (titre) sans valeur revient à la valeur par défaut.
+
+const VAR_RE = /\{([a-z_]+)\}/gi;
+const SENTENCE_END = /(?<=[.!?…])\s+/;
+
+/** { prix: "14 900 DH", dates: null, … } depuis `variables` de l'API ([{ name, value }]). */
+export function variableValues(variables) {
+  return Object.fromEntries((Array.isArray(variables) ? variables : []).map((v) => [v.name, v.value ?? null]));
+}
+
+/** Texte rempli, ou null si une variable est inconnue de la page ou sans valeur. */
+export function fillVariables(text, values) {
+  let missing = false;
+  const out = String(text ?? "").replace(VAR_RE, (_, name) => {
+    const v = values?.[name];
+    if (typeof v !== "string" || !v) missing = true;
+    return v || "";
+  });
+  return missing ? null : out;
+}
+
+/** Plusieurs phrases : celles dont une variable est sans valeur sont retirées. */
+export function resolveSentences(text, values) {
+  return String(text ?? "")
+    .split(SENTENCE_END)
+    .map((s) => (s.trim() ? fillVariables(s.trim(), values) : null))
+    .filter(Boolean)
+    .join(" ");
+}
+
+/** Valeur publiée d'un champ texte (aperçu) : saisie résolue, sinon défaut résolu. */
+export function previewText(field, value, defaultValue, values) {
+  const resolve = (s) => (field === "title" || field === "h1" ? fillVariables(s, values) : resolveSentences(s, values));
+  const text = normalizeField(field, value);
+  return (text && resolve(text)) || resolve(normalizeField(field, defaultValue)) || "";
+}
+
+/** Insère `token` à la place de la sélection [start, end] ; renvoie la valeur et la position du curseur. */
+export function insertToken(value, token, start, end) {
+  const s = String(value ?? "");
+  const a = Number.isInteger(start) ? Math.max(0, Math.min(start, s.length)) : s.length;
+  const b = Number.isInteger(end) ? Math.max(a, Math.min(end, s.length)) : a;
+  // Espace ajouté si le jeton touche un mot.
+  const before = a > 0 && /[\p{L}\d]/u.test(s[a - 1]) ? " " : "";
+  const after = b < s.length && /[\p{L}\d]/u.test(s[b]) ? " " : "";
+  const text = `${before}${token}${after}`;
+  return { value: `${s.slice(0, a)}${text}${s.slice(b)}`, caret: a + text.length };
+}
+
+/** Champ d'un formulaire par chemin : « title », « faq.2.a ». */
+export function getFieldPath(form, path) {
+  const [field, i, k] = String(path).split(".");
+  return field === "faq" ? form?.faq?.[Number(i)]?.[k] ?? "" : form?.[field] ?? "";
+}
+
+export function setFieldPath(form, path, value) {
+  const [field, i, k] = String(path).split(".");
+  if (field !== "faq") return { ...form, [field]: value };
+  return { ...form, faq: form.faq.map((x, j) => (j === Number(i) ? { ...x, [k]: value } : x)) };
+}
+
+/** Texte découpé en morceaux { text, variable } (mise en évidence des variables). */
+export function splitVariables(text) {
+  const out = [];
+  let last = 0;
+  const s = String(text ?? "");
+  for (const m of s.matchAll(VAR_RE)) {
+    if (m.index > last) out.push({ text: s.slice(last, m.index), variable: false });
+    out.push({ text: m[0], variable: true });
+    last = m.index + m[0].length;
+  }
+  if (last < s.length) out.push({ text: s.slice(last), variable: false });
+  return out;
+}
+
+/** Libellé du champ visé par l'insertion : « Description », « Réponse 2 »… */
+export function fieldPathLabel(path) {
+  const [field, i, k] = String(path || "").split(".");
+  if (field === "faq") return `${k === "q" ? "Question" : "Réponse"} ${Number(i) + 1}`;
+  return FIELD_LABELS[field] || field;
 }

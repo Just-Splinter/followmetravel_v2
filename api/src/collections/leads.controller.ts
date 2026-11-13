@@ -1,4 +1,4 @@
-import { Body, Controller, Get, HttpCode, Logger, Post, Put, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Logger, Optional, Post, Put, Req } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
 import { AgencyService } from "../agency/agency";
@@ -7,6 +7,7 @@ import { badRequest, unauthorized } from "../common/errors";
 import { uniqueId } from "../common/ids";
 import { DbService } from "../db/db.service";
 import { MailerService } from "../mail/mailer.service";
+import { PushService } from "../push/push.service";
 import { DocumentsService } from "./documents.service";
 
 const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
@@ -34,6 +35,7 @@ export class LeadsController {
     private readonly docs: DocumentsService,
     private readonly mailer: MailerService,
     private readonly agency: AgencyService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   @Post()
@@ -65,7 +67,11 @@ export class LeadsController {
         newsletter: source === "newsletter",
       });
     }
-    if (source !== "newsletter") await this.notifyAgency(source, { name: clip(body.name, 120), email, phone: clip(body.phone, 40), subject: clip(body.subject, 120) }, details, clip(body.message, 1500));
+    if (source !== "newsletter") {
+      await this.notifyAgency(source, { name: clip(body.name, 120), email, phone: clip(body.phone, 40), subject: clip(body.subject, 120) }, details, clip(body.message, 1500));
+      // Push à l'équipe : destination et voyageurs seulement (ni nom, ni email, ni message).
+      void this.push?.notifyStaff("lead_new", { leadKind: source === "quote" ? "quote" : "contact", destination: clip(body.destination, 60), travelers: clip(body.travelers, 20) });
+    }
     // Même réponse que l'email soit nouveau ou connu.
     return { success: true };
   }

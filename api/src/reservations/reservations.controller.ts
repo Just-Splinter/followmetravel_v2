@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Post, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Get, Optional, Param, Post, Query, Req, Res } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { AuditService } from "../audit/audit.service";
@@ -9,6 +9,8 @@ import { badRequest, forbidden, notFound, unauthorized } from "../common/errors"
 import { FinanceService } from "../finance/finance.service";
 import { EmailsService } from "../mail/emails.service";
 import { DOCUMENT_TYPES, DocumentType, PdfService } from "../pdf/pdf.service";
+import { reservationPayload } from "../push/push.core";
+import { PushService } from "../push/push.service";
 import { ReservationsService } from "./reservations.service";
 
 // Ce qu'un client peut télécharger sur son propre dossier, et à partir de quand.
@@ -34,6 +36,7 @@ export class ReservationsController {
     private readonly pdf: PdfService,
     private readonly audit: AuditService,
     private readonly emails: EmailsService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   /** Équipe : tout dossier ; client : seulement le sien (sinon 404, sans révéler l'existence). */
@@ -80,6 +83,7 @@ export class ReservationsController {
     await this.docs.patch("reservations", id, { clientValidatedAt });
     await this.audit.record({ caller, collection: "reservations", documentId: id, action: "update", message: "Fiche de réservation et conditions de vente validées par le client" });
     this.emails.notifyClientValidation(id).catch(() => {});
+    void this.push?.notifyStaff("reservation_validated", { ...reservationPayload(id, data), actorId: caller.id, dedupeKey: `validated:${id}` });
     return { clientValidatedAt };
   }
 

@@ -3,18 +3,21 @@
 // calendrier, actions permises, normalisation des réponses de l'API).
 // Testées dans socialFormat.test.js — aucun appel réseau ici.
 import { isVideoUrl } from "./socialVideo";
+import { POSTIZ_CLOUD_URL, networkRoute, normalizeProviders, providersSupportedIn } from "./socialProviders";
+import { normalizeTiktokOptions, tiktokPayload } from "./socialTiktok";
 
 export const TZ = "Africa/Casablanca";
 
 /**
- * Réseaux de la phase 1. `auto` : publication directe possible (Meta) ;
- * les autres fonctionnent en mode manuel uniquement.
+ * Réseaux du module. `auto` : publication « en direct » possible (Meta,
+ * TikTok) ; tous peuvent aussi passer par Postiz ou être publiés à la main
+ * (socialProviders.js).
  * `limit` : longueur maximale de la légende ; YouTube : titre (1re ligne) 100, description 5000.
  */
 export const NETWORKS = [
   { key: "facebook", label: "Facebook", short: "FB", auto: true, limit: 63206, color: "#1877f2", formats: ["square", "landscape", "portrait"] },
   { key: "instagram", label: "Instagram", short: "IG", auto: true, limit: 2200, color: "#d6249f", formats: ["square", "portrait", "vertical"] },
-  { key: "tiktok", label: "TikTok", short: "TT", auto: false, limit: 2200, color: "#18181b", formats: ["vertical"] },
+  { key: "tiktok", label: "TikTok", short: "TT", auto: true, limit: 2200, color: "#18181b", formats: ["vertical"] },
   { key: "youtube", label: "YouTube", short: "YT", auto: false, limit: 5000, titleLimit: 100, color: "#e00000", formats: ["vertical", "landscape"] },
   { key: "linkedin", label: "LinkedIn", short: "IN", auto: false, limit: 3000, color: "#0a66c2", formats: ["landscape", "square", "portrait"] },
   { key: "x", label: "X", short: "X", auto: false, limit: 280, color: "#18181b", formats: ["landscape", "square"] },
@@ -36,10 +39,12 @@ export const POST_STATUS = {
   scheduled: { label: "Programmé", cls: "info" },
   publishing: { label: "Publication…", cls: "info" },
   published: { label: "Publié", cls: "ok" },
+  /** TikTok, mode brouillon : vidéo envoyée dans la boîte de réception de l'app, à publier depuis l'app. */
+  sent_to_inbox: { label: "Dans l'app TikTok", cls: "info" },
   failed: { label: "Échec", cls: "danger" },
   cancelled: { label: "Annulé", cls: "muted" },
 };
-export const STATUS_ORDER = ["draft", "pending", "scheduled", "approved", "publishing", "published", "failed", "cancelled"];
+export const STATUS_ORDER = ["draft", "pending", "scheduled", "approved", "publishing", "sent_to_inbox", "published", "failed", "cancelled"];
 
 export const ACCOUNT_STATUS = {
   connected: { label: "Connecté", cls: "ok" },
@@ -342,6 +347,17 @@ export function normalizeTarget(t) {
     shortUrl: pick(t, "shortUrl", "short_url") || "",
     shortCode: pick(t, "shortCode", "short_code") || "",
     nextAttemptAt: pick(t, "nextAttemptAt", "next_attempt_at") || null,
+    /** « direct » | « postiz » | « manual » (déduit du mode si l'API ne le donne pas). */
+    provider: pick(t, "provider") || ((pick(t, "mode") || "manual") === "auto" ? "direct" : "manual"),
+    externalPostId: pick(t, "externalPostId", "external_post_id") || "",
+    /** Compte Postiz utilisé (provider « postiz ») : { name, picture }. */
+    postiz: pick(t, "postiz") && typeof pick(t, "postiz") === "object" ? { name: pick(t, "postiz").name || "", picture: pick(t, "postiz").picture || "" } : null,
+    /** Information lisible de l'API (brouillon envoyé dans l'app TikTok, publication privée forcée…). */
+    notice: pick(t, "notice") || "",
+    /** Choix TikTok (confidentialité, interactions, divulgation) enregistrés sur la cible. */
+    tiktok: pick(t, "network") === "tiktok" ? normalizeTiktokOptions(pick(t, "tiktok", "tiktokOptions", "tiktok_options", "options", "postInfo", "post_info")) : null,
+    /** YouTube (via Postiz) : visibilité public | unlisted | private. */
+    youtube: pick(t, "network") === "youtube" ? { visibility: ["public", "unlisted", "private"].includes(pick(t, "options")?.visibility) ? pick(t, "options").visibility : "public" } : null,
   };
 }
 
@@ -392,12 +408,13 @@ export function postActions(post, { isAdmin = false, userId = null } = {}) {
 
 /**
  * « Marquer comme publié » (mêmes règles que l'API) : post validé, et cible
- * manuelle à publier (approved, scheduled, failed) ou cible en échec.
+ * manuelle à publier (approved, scheduled, failed), cible en échec, ou vidéo
+ * TikTok envoyée dans l'app (publiée ensuite depuis l'app).
  */
 export const canMarkPublished = (post, target) =>
   !!target &&
   !["draft", "pending", "cancelled"].includes(post?.status) &&
-  ((target.mode === "manual" && ["approved", "scheduled", "failed"].includes(target.status)) || target.status === "failed");
+  ((target.mode === "manual" && ["approved", "scheduled", "failed"].includes(target.status)) || ["failed", "sent_to_inbox"].includes(target.status));
 
 /** Domaines acceptés pour l'adresse d'un post publié à la main (api/src/social/social.core.ts → NETWORK_HOSTS). */
 export const NETWORK_HOSTS = {
@@ -427,10 +444,13 @@ export function externalUrlError(raw, network) {
   return null;
 }
 
-/** Mode d'un réseau : `auto` si un compte connecté existe (Meta), sinon `manual`. */
-export function networkMode(network, accounts) {
-  if (!networkOf(network).auto) return "manual";
-  return (accounts || []).some((a) => a.network === network && (a.status === "connected" || a.status === "expiring")) ? "auto" : "manual";
+/**
+ * Mode d'un réseau : `auto` (en direct avec un compte connecté, ou via Postiz
+ * avec un compte choisi), sinon `manual`. Sans réglages : en direct pour Meta
+ * et TikTok, à la main pour les autres (socialProviders.js → networkRoute).
+ */
+export function networkMode(network, accounts, settings = null, integrations = null) {
+  return networkRoute(network, { accounts, settings, integrations }).mode;
 }
 
 /**
@@ -492,7 +512,8 @@ export function validatePost(form, { now = new Date(), submit = false } = {}) {
 
 /**
  * Corps du POST / PUT d'un post : { title, scheduledAt (ISO UTC | null), linkUrl,
- * media, caption (commune), targets[{ network, caption, format }] }. Les légendes
+ * media, caption (commune), targets[{ network, caption, format, options? }] } (options :
+ * TikTok — confidentialité, interactions, divulgation ; YouTube via Postiz — titre, visibilité). Les légendes
  * partent sans le lien court : l'API l'insère (ou remet le même à l'édition).
  */
 export function postPayload(form) {
@@ -507,6 +528,8 @@ export function postPayload(form) {
       network: n,
       caption: captionFor(form, n).trim(),
       format: form?.formats?.[n] || networkOf(n).formats[0],
+      ...(n === "tiktok" && form?.tiktok ? { options: tiktokPayload(form.tiktok) } : {}),
+      ...(n === "youtube" && form?.youtube ? { options: { title: splitYoutube(captionFor(form, n)).title.slice(0, 100) || null, visibility: form.youtube.visibility || "public" } } : {}),
     })),
   };
 }
@@ -537,6 +560,9 @@ export function postToForm(post, { duplicate = false } = {}) {
     date: when.date,
     time: when.time,
     source: p?.source || "manual",
+    /** Choix TikTok ; le consentement est redemandé pour une copie. */
+    tiktok: { ...(targets.find((t) => t.network === "tiktok")?.tiktok || normalizeTiktokOptions(null)), consent: false },
+    youtube: { visibility: targets.find((t) => t.network === "youtube")?.youtube?.visibility || "public" },
   };
 }
 
@@ -584,6 +610,9 @@ export function normalizeAccount(a) {
     lastError: pick(a, "lastError", "last_error") || "",
     connectedBy: pick(a, "connectedBy", "connected_by") || "",
     connectedAt: pick(a, "connectedAt", "connected_at") || null,
+    /** TikTok : fin de validité du jeton de rafraîchissement (~1 an) ; le jeton d'accès (24 h) est renouvelé par l'API. */
+    refreshExpiresAt: pick(a, "refreshExpiresAt", "refresh_expires_at", "refreshTokenExpiresAt", "refresh_token_expires_at") || null,
+    scopes: Array.isArray(pick(a, "scopes")) ? pick(a, "scopes") : [],
   };
 }
 export const normalizeAccounts = (raw) => listOf(raw, "accounts").map(normalizeAccount);
@@ -607,6 +636,29 @@ export function normalizeSettings(raw) {
     music: normalizeMusicList(s.music ?? s.musics ?? s.musicLibrary),
     /** L'API en service gère la bibliothèque « Musiques » (clé présente dans les réglages). */
     musicSupported: ["music", "musics", "musicLibrary"].some((k) => Array.isArray(s[k])),
+    // TikTok (application de l'agence) : le Client secret n'est jamais renvoyé.
+    tiktokClientKey: s.tiktokClientKey || "",
+    tiktokClientSecretSet: !!s.tiktokClientSecretSet,
+    tiktokClientSecretLast4: s.tiktokClientSecretLast4 || "",
+    tiktokClientSecretUnreadable: !!s.tiktokClientSecretUnreadable,
+    tiktokRedirectUri: s.tiktokRedirectUri || "",
+    tiktokMode: s.tiktokMode === "direct" ? "direct" : "inbox",
+    tiktokAudited: !!s.tiktokAudited,
+    /** Scope video.list ajouté à l'application TikTok (demandé à la connexion, pour la mesure). */
+    tiktokVideoList: !!s.tiktokVideoList,
+    tiktokWebsiteUrl: s.tiktokWebsiteUrl || "",
+    /** L'API en service gère TikTok (champs présents dans les réglages). */
+    tiktokSupported: ["tiktokClientKey", "tiktokClientSecretSet", "tiktokMode"].some((k) => k in s),
+    // Postiz (fournisseur facultatif) : la clé API n'est jamais renvoyée.
+    postizApiKeySet: !!s.postizApiKeySet,
+    postizApiKeyLast4: s.postizApiKeyLast4 || "",
+    postizApiKeyUnreadable: !!s.postizApiKeyUnreadable,
+    postizBaseUrl: s.postizBaseUrl || POSTIZ_CLOUD_URL,
+    postizAppUrl: s.postizAppUrl || "",
+    postizSupported: ["postizApiKeySet", "postizBaseUrl"].some((k) => k in s),
+    /** Fournisseur de chaque réseau : { provider: "direct" | "postiz" | "manual", postizIntegrationId }. */
+    providers: normalizeProviders(s, NETWORK_KEYS),
+    providersSupported: providersSupportedIn(s),
   };
 }
 
@@ -636,7 +688,8 @@ export const oauthErrorText = (reason) => OAUTH_ERRORS[reason] || "La connexion 
 /* ─── Mesure ────────────────────────────────────────────────────────────── */
 
 const COUNTS = ["posts", "clicks", "visits", "leads", "reservations", "visitsOther", "leadsOther", "reservationsOther"];
-const PLATFORM = ["impressions", "reach", "likes", "comments", "shares", "saves"];
+// `views` : vues des vidéos TikTok (/v2/video/query/), quand le scope video.list est accordé.
+const PLATFORM = ["impressions", "views", "reach", "likes", "comments", "shares", "saves"];
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 
 /** Compteurs d'une ligne de statistiques + métriques plateforme (null si non collectées). */

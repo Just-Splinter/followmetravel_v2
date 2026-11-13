@@ -154,7 +154,8 @@ Vider le cache après un changement urgent : supprimer `~/seo-cache/*.json`.
 
 ## Réseaux sociaux (`/v1/social`, dashboard → Configuration → Réseaux)
 
-Publication programmée (Facebook, Instagram) et mesure des posts, avec
+Publication programmée (Facebook, Instagram, TikTok en direct ; tous les
+réseaux via Postiz, au choix réseau par réseau) et mesure des posts, avec
 validation humaine obligatoire (l'admin valide ; agent : création et
 soumission). Côté API : module `api/src/social/`, migration `006_social.sql`
 (tables `social_accounts`, `social_settings`, `social_posts`,
@@ -275,6 +276,105 @@ Après déploiement, vérifier dans le pod :
 kubectl -n followmetravel exec deploy/api -- ffmpeg -hide_banner -version
 kubectl -n followmetravel top pod -l app=api    # pendant un rendu
 ```
+
+### TikTok (publication directe, dashboard → Réseaux → Connexions)
+
+Module `api/src/social/` (`tiktok.client.ts`), migration
+`009_social_tiktok_postiz.sql` (colonnes `refresh_token_enc`,
+`refresh_expires_at` des comptes ; `provider`, `options`, `notice`,
+`publish_id`, `sent_at` des cibles ; statut `sent_to_inbox`). Aucune variable
+d'environnement : Client key et Client secret saisis dans le dashboard
+(secret chiffré comme l'App Secret Meta, jamais renvoyé). **Sortie HTTP** du
+pod vers `open.tiktokapis.com` et `open-upload.tiktokapis.com`.
+
+- **Vidéo uniquement** (MP4 rendu par le module Vidéos). L'API lit le MP4
+  dans MinIO et l'envoie elle-même (`FILE_UPLOAD`, morceaux de 10 Mo, en
+  mémoire, 300 Mo au plus) : aucune vérification de domaine nécessaire. Le
+  mode photo (exige `PULL_FROM_URL` + domaine vérifié) n'est pas pris en
+  charge.
+- **Mode « Brouillon dans l'app » (`inbox`, défaut)** : la vidéo arrive dans
+  la boîte de réception de l'app TikTok (`video.upload`) ; l'utilisateur la
+  finalise et la publie depuis l'app (la légende n'est pas transmise par
+  TikTok dans ce mode : la copier depuis l'export). Cible en
+  `sent_to_inbox`, puis `published` toute seule quand TikTok signale la
+  publication (suivi 48 h), ou à la main (« marquer publié »). 5 brouillons
+  en attente au plus sur 24 h (limite TikTok).
+- **Mode « Publication directe » (`direct`)** : `video.publish`,
+  `creator_info` relu avant chaque envoi (visibilités permises,
+  interactions désactivées, durée max), visibilité choisie dans l'éditeur
+  (aucune valeur par défaut). **Application non auditée** : visibilité
+  forcée `SELF_ONLY` (avertissement sur la cible), le compte TikTok doit
+  être **privé** (sinon `unaudited_client_can_only_post_to_private_accounts`),
+  nombre d'utilisateurs limité par jour ; « contenu de marque » impossible.
+  Cocher « Audit TikTok accordé » seulement une fois l'audit obtenu.
+- **Jetons** : accès ≈ 2 h (rafraîchi par le planificateur 30 min avant
+  l'expiration), rafraîchissement ≈ 180 jours, renouvelé à chaque fois
+  (TikTok invalide l'ancien : un seul rafraîchissement à la fois, verrou
+  SQL). Refus du rafraîchissement : compte « expiré », à reconnecter. Les
+  durées viennent des réponses de TikTok (`expires_in`,
+  `refresh_expires_in`), jamais codées en dur.
+- **Suivi** : après l'envoi, statut lu quelques secondes puis par le
+  planificateur (30 s → 15 min, 1 h au plus) ; une vidéo acceptée par TikTok
+  n'est jamais renvoyée (pas de doublon) — au-delà d'1 h, échec « à
+  vérifier ».
+
+Portail https://developers.tiktok.com (une fois) :
+
+1. Compte développeur, **Manage apps → Connect an app** (plateforme **Web**) :
+   icône, nom, catégorie, description, **Terms of Service URL** et
+   **Privacy Policy URL** (pages du site), **Web/Desktop URL** =
+   `https://www.followmetravel.ma`.
+2. **Products** : ajouter **Login Kit** et **Content Posting API** (activer
+   « Direct Post » pour le mode direct). Login Kit → **Redirect URI** =
+   `https://api-followmetravel.oneiro-lego.com/v1/social/tiktok/callback`
+   (affichée et copiable dans le dashboard, https, à l'identique, sans
+   paramètre).
+3. **Scopes** : `user.info.basic`, `video.upload`, `video.publish` ;
+   facultatif `video.list` (mesure des vues : cocher aussi « video.list » dans
+   le dashboard avant de connecter).
+4. **Sandbox** (avant l'audit) : ajouter le compte TikTok de l'agence en
+   « Target users » ; copier le Client key / Client secret de la sandbox
+   (ou de production) dans le dashboard.
+5. Dashboard : « Connecter TikTok » → autorisation (accepter toutes les
+   autorisations, sinon `reason=scope`).
+6. Pour publier en public : **Submit for review** (audit Content Posting
+   API) avec une vidéo de démonstration du dashboard : compte publiant
+   affiché, choix de la visibilité sans valeur par défaut, interactions,
+   divulgation du contenu commercial, aperçu, consentement avant l'envoi.
+
+Au passage sur `api.followmetravel.ma` : changer la Redirect URI dans l'app
+TikTok, puis reconnecter.
+
+### Postiz (fournisseur optionnel, réseau par réseau)
+
+Pour chaque réseau, le dashboard choisit **direct** (API de la plateforme :
+Facebook, Instagram, TikTok), **Postiz** (YouTube, LinkedIn et X ne sont
+automatiques que par là) ou **à la main**. Postiz cloud
+(`https://api.postiz.com/public/v1`) ou instance auto-hébergée
+(`https://<domaine>/api/public/v1`, https publique uniquement). Clé API
+(Postiz → Settings → Public API) saisie dans le dashboard, chiffrée, jamais
+renvoyée ni journalisée. **Sortie HTTP** du pod vers l'hôte Postiz.
+
+- Les comptes sociaux se connectent **dans Postiz** ; le dashboard liste les
+  comptes (`GET /integrations`, cache 2 min) et l'admin choisit le compte
+  par réseau.
+- Publication : à l'heure prévue, **notre planificateur** envoie les médias
+  (`POST /upload`, multipart, lus dans MinIO) puis crée le post en
+  `type: "now"`. Choix délibéré (plutôt que `schedule` chez Postiz) : la
+  validation humaine, l'annulation, l'heure et les nouveaux essais restent
+  chez nous. Statut suivi par `GET /posts` (un appel pour tous les posts
+  en attente, toutes les 2 min au moins) : `PUBLISHED` → URL du post
+  (`releaseURL`), `ERROR` → nouvel essai (1, 5, 15, 60 min) avec le message
+  de la plateforme ; sans réponse après 6 h : échec « à vérifier ».
+- TikTok via Postiz : mêmes choix que l'éditeur (visibilité, interactions,
+  divulgation commerciale) ; mode « Brouillon » = `UPLOAD` (Postiz l'annonce
+  « publié » : la cible passe en `sent_to_inbox`, à publier dans l'app sous
+  24 h). L'audit à considérer est celui de l'app TikTok de Postiz.
+- Limites Postiz : ≈ 100 créations de posts par heure en cloud (la
+  spécification OpenAPI annonce même 30 requêtes / heure) ; corps de
+  `/posts` ≤ 50 Mo. Métriques : `GET /analytics/post/{id}` (10 posts par
+  collecte).
+
 
 ## Tâches planifiées (`cronjobs.yaml`, heure de Casablanca)
 

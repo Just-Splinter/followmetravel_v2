@@ -2,25 +2,25 @@ import { useState } from "react";
 import { Plus, Trash2 } from "lucide-react";
 import { Card, Check, Loading } from "../../components/ops/OpsUI";
 import { saveSocialSettings, socialError } from "../../services/social";
-import { DAYS, LANGUAGES, NETWORKS, NETWORK_KEYS, isTime, normalizePlan, normalizeSettings, offsetLabel, planCapacity } from "../../services/socialFormat";
+import { DAYS, LANGUAGES, NETWORK_KEYS, isTime, normalizePlan, normalizeSettings, offsetLabel, planCapacity } from "../../services/socialFormat";
+import { networkRoute, routeShort } from "../../services/socialProviders";
 import { Field, Help, NetworkDot, Unavailable } from "./SocialShared";
 import SocialMusic from "./SocialMusic";
 
-function PlanCard({ network, plan, onChange, ro, locked }) {
+function PlanCard({ network, plan, onChange, ro, locked, route }) {
   const set = (k, v) => onChange({ ...plan, [k]: v });
   const toggleDay = (d) => set("days", plan.days.includes(d) ? plan.days.filter((x) => x !== d) : [...plan.days, d].sort());
   const toggleLang = (l) => set("languages", plan.languages.includes(l) ? plan.languages.filter((x) => x !== l) : [...plan.languages, l]);
   const setSlot = (i, v) => set("slots", plan.slots.map((s, j) => (j === i ? v : s)));
   const capacity = planCapacity(plan);
   const short = plan.enabled && plan.postsPerWeek > capacity;
-  const n = NETWORKS.find((x) => x.key === network);
   const id = `soc-plan-${network}`;
 
   return (
     <article className={`soc-plan ${plan.enabled ? "is-on" : ""}`} aria-labelledby={`${id}-title`}>
       <div className="soc-plan-head">
         <span id={`${id}-title`}><NetworkDot network={network} withLabel /></span>
-        {!n.auto && <span className="soc-mode manual">Manuel</span>}
+        <span className={`soc-mode ${route.mode}`} title={route.issue || undefined}>{routeShort(route)}</span>
         <span className="soc-spacer" />
         <Check bare checked={plan.enabled} onChange={(v) => !locked && set("enabled", v)}>
           <span>{plan.enabled ? "Activé" : "Désactivé"}</span>
@@ -113,12 +113,21 @@ function PlanBody({ data, isAdmin }) {
           <h2 className="soc-h2">Plan de publication</h2>
           <Help label="Aide : plan">
             Activez les réseaux utilisés par l'agence : seuls ceux-là sont proposés dans l'éditeur de post. Pour chacun, fixez le rythme, les jours et
-            les heures de publication. Les réseaux sans connexion automatique (TikTok, YouTube, LinkedIn, X) fonctionnent en mode manuel.
+            les heures de publication. Pastille « Auto » : publication en direct (Facebook, Instagram, TikTok connectés) ; « Postiz » : via Postiz ;
+            « Manuel » : à la main. Le mode de chaque réseau se choisit dans l'onglet Connexions.
           </Help>
         </div>
         <div className="soc-plans">
           {NETWORK_KEYS.map((n) => (
-            <PlanCard key={n} network={n} plan={plans[n]} ro={ro} locked={!isAdmin || busy} onChange={(p) => setPlans((all) => ({ ...all, [n]: p }))} />
+            <PlanCard
+              key={n}
+              network={n}
+              plan={plans[n]}
+              ro={ro}
+              locked={!isAdmin || busy}
+              route={networkRoute(n, { accounts: data.accounts, settings: data.settings, integrations: data.integrations })}
+              onChange={(p) => setPlans((all) => ({ ...all, [n]: p }))}
+            />
           ))}
         </div>
         <div className="soc-row soc-plan-foot">

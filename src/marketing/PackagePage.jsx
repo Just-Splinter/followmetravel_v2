@@ -22,8 +22,9 @@ import { packageFromDoc, bookingPath } from "./packageDoc";
 import { usePageMeta } from "./usePageMeta";
 import { formuleMode } from "../services/formules";
 import { breadcrumbJsonLd, packageJsonLd, packagePath, packageSeo } from "./seo";
-import { destinationPageForPackage, useSeoPages, withSeo } from "../services/seoPages";
-import { inPlace } from "./destinations";
+import { customIntro, destinationPageForPackage, seoFaq, useSeoPages, withSeo } from "../services/seoPages";
+import { faqJsonLd, inPlace, introParagraphs } from "./destinations";
+import FaqSection from "./FaqSection";
 import { roomTypesFor } from "../services/roomTypes";
 import "./marketing.css";
 
@@ -270,12 +271,14 @@ export default function PackagePage({ previewDoc = null }) {
   const seoPages = useSeoPages();
   const seoPage = (seo && seoPages?.byKey.get(`package:${seo.id}`)) || null;
   const destPage = preview ? null : destinationPageForPackage(seoPages, doc);
+  // FAQ gérée depuis le dashboard : affichée en bas de fiche ET décrite en FAQPage (jamais l'un sans l'autre).
+  const faq = useMemo(() => seoFaq(seoPage), [seoPage]);
   const jsonLd = useMemo(() => {
     if (!seo) return null;
     const deps = availability.filter((a) => a.start).map((a) => ({ start: a.start, closed: a.closed, price: seo.price + (Number(a.supplement) || 0) }));
     const crumbs = [["Accueil", "/"], ["Voyages", "/search"], ...(destPage ? [[destPage.label, destPage.path]] : []), [seo.title, seo.path]];
-    return [packageJsonLd(seo, deps), breadcrumbJsonLd(crumbs)];
-  }, [seo, availability, destPage]);
+    return [packageJsonLd(seo, deps), breadcrumbJsonLd(crumbs), faqJsonLd(faq)].filter(Boolean);
+  }, [seo, availability, destPage, faq]);
   // Voyage retiré ou inexistant (l'API ne renvoie que les voyages publiés) : jamais indexé.
   const notFound = !pkg && !loading;
   usePageMeta(...withSeo(notFound ? null : seoPage, notFound ? t("pk_notfound") : pkg?.title || pkg?.destination, seo?.description, {
@@ -389,6 +392,8 @@ export default function PackagePage({ previewDoc = null }) {
   const kicker = [pkg.country, pkg.periodLabel ? `${t("pk_edition")} ${pkg.periodLabel}` : ""].filter(Boolean).join(" · ");
   // Accroche courte sous le titre, seulement si la description longue existe à part (sinon doublon).
   const lede = pkg.description ? String(pkg.tagline || pkg.subtitleItalic || "").trim() : "";
+  // « En bref » : intro SEO personnalisée seulement (l'intro par défaut est l'accroche, déjà affichée).
+  const brief = customIntro(seoPage, [descFull, lede, pkg.tagline, pkg.subtitleItalic]);
   const firstOpen = Math.max(0, dates.findIndex((d) => !availOf(d)?.closed));
   const dateValue = selDate ?? (dates.length ? firstOpen : null);
   const phones = agency.phones?.length ? agency.phones : [];
@@ -457,6 +462,13 @@ export default function PackagePage({ previewDoc = null }) {
                   ))}
                 </dl>
               </header>
+
+              {brief && (
+                <div className="mk-pk-brief" lang="fr">
+                  <span className="mk-eyebrow">{t("seo_brief")}</span>
+                  {introParagraphs(brief).map((p, i) => <p key={i}>{p}</p>)}
+                </div>
+              )}
 
               {chapters.length > 1 && (
                 <nav className="mk-pk-tabs" aria-label={t("pk_toc")}>
@@ -761,6 +773,9 @@ export default function PackagePage({ previewDoc = null }) {
             </aside>
           </div>
         </div>
+
+        {/* Questions fréquentes (dashboard SEO) : pleine largeur, comme les pages destination */}
+        <FaqSection faq={faq} />
 
         {/* mobile CTA bar */}
         <div className="mk-pk-mobilebar">

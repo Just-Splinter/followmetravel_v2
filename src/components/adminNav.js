@@ -46,9 +46,16 @@ export const NAV_GROUPS = [
   },
 ];
 
+// Entrées du compte (bas de la sidebar), hors groupes repliables : fil
+// d'Ariane et palette ⌘K.
+export const ACCOUNT_GROUP = {
+  label: "Mon compte",
+  items: [{ to: "/dashboard/notifications", icon: BellRing, label: "Mes notifications", roles: ALL }],
+};
+
 /** Groupe et entrée correspondant à un chemin (/dashboard/packages/123 → Packages). */
 export function findNav(pathname) {
-  for (const group of NAV_GROUPS) {
+  for (const group of [...NAV_GROUPS, ACCOUNT_GROUP]) {
     for (const item of group.items) {
       if (pathname === item.to || pathname.startsWith(item.to + "/")) return { group, item };
     }

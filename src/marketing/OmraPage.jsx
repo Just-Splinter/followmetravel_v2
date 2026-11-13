@@ -9,7 +9,9 @@ import { Footer } from "./Sections";
 import { Reveal, Arrow } from "./ui";
 import { usePageMeta } from "./usePageMeta";
 import { breadcrumbJsonLd } from "./seo";
-import { useSeoPage, withSeo } from "../services/seoPages";
+import { seoFaq, useSeoPage, withSeo } from "../services/seoPages";
+import { faqJsonLd } from "./destinations";
+import FaqSection from "./FaqSection";
 import "./marketing.css";
 import "./omra.css";
 
@@ -165,10 +167,13 @@ export default function OmraPage() {
 
   const metaYear = omraYear(omraFromPackages(packages));
   const seoPage = useSeoPage("omra");
+  // FAQ seulement si l'équipe en a défini une (dashboard SEO) : affichée avant le dernier appel + FAQPage.
+  const faq = useMemo(() => seoFaq(seoPage), [seoPage]);
+  const jsonLd = useMemo(() => [OMRA_LD, faqJsonLd(faq)].filter(Boolean), [faq]);
   usePageMeta(...withSeo(seoPage, t("om_meta_title").replace("{year}", metaYear), t("om_meta_desc").replace("{year}", metaYear), {
     path: "/omra",
     image: "/omra/hero-makkah.jpg",
-    jsonLd: OMRA_LD,
+    jsonLd,
   }));
 
   const openBooking = (o) => {
@@ -514,6 +519,8 @@ export default function OmraPage() {
             )}
           </div>
         </section>
+
+        <FaqSection faq={faq} />
 
         {/* — Le retour — */}
         <section className="om-cta-sec">

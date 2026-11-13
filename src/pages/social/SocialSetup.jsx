@@ -4,6 +4,11 @@ import { Badge } from "../../components/ops/OpsUI";
 import { STEP_STATE, manualModeOnly, setupProgress } from "../../services/socialSetup";
 
 const KEY = "fmt-social-setup-open";
+/** Parcours facultatifs, affichés sous les étapes principales. */
+const GROUPS = [
+  { key: "tiktok", title: "Parcours facultatif : TikTok en direct", text: "Application TikTok de l'agence : envoi des vidéos en brouillon dans l'app ou en publication directe." },
+  { key: "postiz", title: "Parcours facultatif : via Postiz", text: "Postiz publie à votre place sur les comptes connectés chez lui (YouTube, LinkedIn, X…), réseau par réseau." },
+];
 const lowerFirst = (s) => s.charAt(0).toLowerCase() + s.slice(1);
 const readOpen = () => {
   try {
@@ -33,6 +38,29 @@ export default function SocialSetup({ steps, accounts, available, onGo }) {
   const nextKey = (steps.find((s) => s.state === "todo" && !s.optional) || steps.find((s) => s.state === "todo"))?.key;
   const manual = available && manualModeOnly(accounts);
   const pct = progress.total ? Math.round((progress.done / progress.total) * 100) : 0;
+  const renderStep = (s) => {
+    const st = STEP_STATE[s.state];
+    const n = (s.group ? steps.filter((x) => x.group === s.group) : steps.filter((x) => !x.group)).indexOf(s) + 1;
+    return (
+      <li key={s.key} className={`soc-step is-${s.state} ${s.key === nextKey ? "is-next" : ""}`}>
+        <span className="soc-step-num" aria-hidden="true">
+          {s.state === "done" ? <Check size={13} strokeWidth={2.5} /> : s.state === "blocked" ? <Lock size={12} /> : n}
+        </span>
+        <div className="soc-step-text">
+          <div className="soc-step-top">
+            <b>{s.title}</b>
+            <Badge cls={st.cls}>{st.label}</Badge>
+            {s.manualOptional && manual && s.state !== "done" && <span className="soc-step-opt">facultatif en manuel</span>}
+            {s.optional && !s.group && <span className="soc-step-opt">facultatif</span>}
+          </div>
+          <p>{available && s.state === "blocked" && s.reason ? `${s.reason} ${s.text}` : s.text}</p>
+        </div>
+        <button type="button" className={`res-btn small ${s.key === nextKey ? "primary" : ""}`} onClick={() => onGo(s)} aria-label={`${s.action.label} — ${s.title}`}>
+          {s.action.label}
+        </button>
+      </li>
+    );
+  };
 
   return (
     <section className={`ops-card soc-setup ${open ? "is-open" : ""}`} aria-labelledby="soc-setup-title">
@@ -69,35 +97,21 @@ export default function SocialSetup({ steps, accounts, available, onGo }) {
               </span>
             </p>
           )}
-          <ol className="soc-steps">
-            {steps.map((s, i) => {
-              const st = STEP_STATE[s.state];
-              return (
-                <li key={s.key} className={`soc-step is-${s.state} ${s.key === nextKey ? "is-next" : ""}`}>
-                  <span className="soc-step-num" aria-hidden="true">
-                    {s.state === "done" ? <Check size={13} strokeWidth={2.5} /> : s.state === "blocked" ? <Lock size={12} /> : i + 1}
-                  </span>
-                  <div className="soc-step-text">
-                    <div className="soc-step-top">
-                      <b>{s.title}</b>
-                      <Badge cls={st.cls}>{st.label}</Badge>
-                      {s.manualOptional && manual && s.state !== "done" && <span className="soc-step-opt">facultatif en manuel</span>}
-                      {s.optional && <span className="soc-step-opt">facultatif</span>}
-                    </div>
-                    <p>{available && s.state === "blocked" && s.reason ? `${s.reason} ${s.text}` : s.text}</p>
-                  </div>
-                  <button
-                    type="button"
-                    className={`res-btn small ${s.key === nextKey ? "primary" : ""}`}
-                    onClick={() => onGo(s)}
-                    aria-label={`${s.action.label} — ${s.title}`}
-                  >
-                    {s.action.label}
-                  </button>
-                </li>
-              );
-            })}
-          </ol>
+          <ol className="soc-steps">{steps.filter((s) => !s.group).map(renderStep)}</ol>
+          {GROUPS.map((g) => {
+            const list = steps.filter((s) => s.group === g.key);
+            if (!list.length) return null;
+            const done = list.filter((s) => s.state === "done").length;
+            return (
+              <div key={g.key} className="soc-setup-group">
+                <h3>
+                  {g.title} <span className="soc-step-opt">{done}/{list.length}</span>
+                </h3>
+                <p>{g.text}</p>
+                <ol className="soc-steps">{list.map(renderStep)}</ol>
+              </div>
+            );
+          })}
         </div>
       )}
     </section>

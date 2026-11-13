@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { breadcrumbUrl, diffFields, fullTitleOf, lengthTone, overridePayload, pickFields, stepLabel, toForm, worstLevel } from "./seoAdmin";
+import {
+  breadcrumbUrl, diffFields, fieldPathLabel, fillVariables, fullTitleOf, getFieldPath, insertToken, lengthTone, overridePayload, pickFields, previewText,
+  resolveSentences, setFieldPath, splitVariables, stepLabel, toForm, variableValues, worstLevel,
+} from "./seoAdmin";
+import { resolveSentences as apiResolveSentences } from "../../api/src/seo/seo.vars";
 
 const defaults = {
   title: "Voyage organisé Bali au départ du Maroc (2026)",
@@ -57,5 +61,44 @@ describe("aides d'affichage", () => {
     expect(breadcrumbUrl("https://www.followmetravel.ma", "/voyages-organises/thailande")).toBe("www.followmetravel.ma › voyages-organises › thailande");
     expect(stepLabel({ status: "running", step: "research", progress: { done: 3, total: 12 } })).toBe("Recherche des mots-clés (3/12)");
     expect(stepLabel({ status: "running", step: "proposals" })).toBe("Rédaction des propositions");
+  });
+});
+
+describe("variables : aperçu résolu et insertion", () => {
+  const values = variableValues([
+    { name: "prix", value: "14 900 DH" },
+    { name: "dates", value: "10 janvier et 5 mars 2027" },
+    { name: "prochain_depart", value: null },
+  ]);
+
+  it("même résolution que l'API : phrase retirée si la variable n'a pas de valeur", () => {
+    const text = "Dès {prix} par personne. Prochain départ : {prochain_depart}. Dates : {dates}. Code {inconnue}.";
+    expect(resolveSentences(text, values)).toBe("Dès 14 900 DH par personne. Dates : 10 janvier et 5 mars 2027.");
+    expect(resolveSentences(text, values)).toBe(apiResolveSentences(text, values));
+    expect(fillVariables("Bali dès {prix}", values)).toBe("Bali dès 14 900 DH");
+    expect(fillVariables("Départ le {prochain_depart}", values)).toBeNull();
+  });
+
+  it("aperçu Google : saisie résolue, sinon valeur par défaut résolue", () => {
+    expect(previewText("title", "Bali dès {prix}", "Défaut {dates}", values)).toBe("Bali dès 14 900 DH");
+    expect(previewText("title", "Départ le {prochain_depart}", "Défaut ({dates})", values)).toBe("Défaut (10 janvier et 5 mars 2027)");
+    expect(previewText("description", "", "Circuits dès {prix}.", values)).toBe("Circuits dès 14 900 DH.");
+  });
+
+  it("insertion au curseur, espaces ajoutés au contact d'un mot ; chemins de champs", () => {
+    expect(insertToken("Dès par personne", "{prix}", 4, 4)).toEqual({ value: "Dès {prix} par personne", caret: 11 });
+    expect(insertToken("Départ le", "{prochain_depart}", 9, 9)).toEqual({ value: "Départ le {prochain_depart}", caret: 27 });
+    expect(insertToken("Prix : 14 900 DH.", "{prix}", 7, 16)).toEqual({ value: "Prix : {prix}.", caret: 13 });
+    expect(insertToken("", "{dates}")).toEqual({ value: "{dates}", caret: 7 });
+    const form = toForm({ ...defaults, faq: [{ q: "Q1 ?", a: "R1." }, { q: "Q2 ?", a: "R2." }] });
+    expect(getFieldPath(form, "faq.1.a")).toBe("R2.");
+    expect(setFieldPath(form, "faq.1.a", "Dès {prix}.").faq).toEqual([{ q: "Q1 ?", a: "R1." }, { q: "Q2 ?", a: "Dès {prix}." }]);
+    expect(setFieldPath(form, "title", "T").title).toBe("T");
+    expect(fieldPathLabel("faq.0.q")).toBe("Question 1");
+    expect(fieldPathLabel("description")).toBe("Description");
+  });
+
+  it("variables mises en évidence", () => {
+    expect(splitVariables("Dès {prix}.")).toEqual([{ text: "Dès ", variable: false }, { text: "{prix}", variable: true }, { text: ".", variable: false }]);
   });
 });

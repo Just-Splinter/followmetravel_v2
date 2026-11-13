@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
 import { ExternalLink, FileSearch, Plus, RotateCcw, Trash2, X } from "lucide-react";
 import { Badge, Card, Check, Chips, Empty, ErrorNote, Kpis, Loading, SearchField } from "../../components/ops/OpsUI";
 import { SITE_URL } from "../../marketing/seo";
@@ -7,17 +8,23 @@ import {
   FIELD_LABELS,
   TYPE_LABELS,
   changedFields,
+  fieldPathLabel,
   fullTitleOf,
+  getFieldPath,
   getSeoAdminPages,
+  insertToken,
   isUnavailable,
   normalizeField,
   overridePayload,
+  previewText,
   resetSeoPage,
   saveSeoPage,
+  setFieldPath,
   toForm,
+  variableValues,
   worstLevel,
 } from "../../services/seoAdmin";
-import { Counter, GooglePreview, Unavailable } from "./SeoShared";
+import { Counter, GooglePreview, Unavailable, VariablesHelp } from "./SeoShared";
 
 const TYPE_PLURALS = { static: "Pages fixes", destination: "Destinations", package: "Voyages" };
 
@@ -76,7 +83,10 @@ function SeoEditor({ page, onClose, onSaved }) {
 
   const setFaq = (i, k, v) => setForm((f) => ({ ...f, faq: f.faq.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
   const addFaq = () => setForm((f) => ({ ...f, faq: [...f.faq, { q: "", a: "" }] }));
-  const removeFaq = (i) => setForm((f) => ({ ...f, faq: f.faq.filter((_, j) => j !== i) }));
+  const removeFaq = (i) => {
+    setForm((f) => ({ ...f, faq: f.faq.filter((_, j) => j !== i) }));
+    if (String(target).startsWith("faq.")) setTarget(null); // les index des questions changent
+  };
 
   const save = async () => {
     setBusy("save");
@@ -105,6 +115,30 @@ function SeoEditor({ page, onClose, onSaved }) {
   const fieldProps = { form, defaults, onReset: resetField };
   const issues = (page.checks || []).filter((c) => c.level !== "ok");
 
+  // Variables : dernier champ texte utilisé (data-field), insertion au curseur, aperçu résolu.
+  const targetRef = useRef(null);
+  const [target, setTarget] = useState(null);
+  const onFocusField = (e) => {
+    const path = e.target?.dataset?.field;
+    if (!path) return;
+    targetRef.current = e.target;
+    setTarget(path);
+  };
+  const insert = (token) => {
+    const el = targetRef.current;
+    if (!target || !el) return;
+    const { value, caret } = insertToken(getFieldPath(form, target), token, el.selectionStart, el.selectionEnd);
+    setForm((f) => setFieldPath(f, target, value));
+    requestAnimationFrame(() => {
+      el.focus();
+      el.setSelectionRange?.(caret, caret);
+    });
+  };
+  const values = variableValues(page.variables);
+  const shownTitle = previewText("title", form.title, defaults.title, values);
+  const shownDesc = previewText("description", form.description, defaults.description, values);
+  const usesVariables = /\{[a-z_]+\}/i.test(JSON.stringify([form.title, form.description, defaults.title, defaults.description]));
+
   return (
     <div className="seo-sheet-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
       <aside className="seo-sheet" role="dialog" aria-modal="true" aria-labelledby="seo-sheet-title">
@@ -118,7 +152,7 @@ function SeoEditor({ page, onClose, onSaved }) {
           <button type="button" className="ops-icon-btn" onClick={onClose} aria-label="Fermer" disabled={!!busy}><X size={16} /></button>
         </header>
 
-        <div className="seo-sheet-body">
+        <div className="seo-sheet-body" onFocusCapture={onFocusField}>
           <ErrorNote error={error} />
           {issues.length > 0 && (
             <ul className="seo-checks">
@@ -128,20 +162,23 @@ function SeoEditor({ page, onClose, onSaved }) {
             </ul>
           )}
 
-          <GooglePreview title={fullTitleOf(form.title || defaults.title)} path={page.path} description={form.description || defaults.description} siteUrl={SITE_URL} />
+          <GooglePreview title={fullTitleOf(shownTitle)} path={page.path} description={shownDesc} siteUrl={SITE_URL} />
+          {usesVariables && <p className="seo-preview-note">Aperçu avec les valeurs du jour des variables.</p>}
 
-          <Field label={FIELD_LABELS.title} field="title" {...fieldProps} counter={<Counter field="title" value={form.title} />}
-            hint={`Sans la marque : « | Follow Me Travel » est ajouté si le total tient en 65 caractères.`}>
-            <input className="seo-input" value={form.title} onChange={set("title")} placeholder={defaults.title} />
+          <VariablesHelp variables={page.variables} targetLabel={target ? fieldPathLabel(target) : null} onInsert={insert} />
+
+          <Field label={FIELD_LABELS.title} field="title" {...fieldProps} counter={<Counter field="title" value={shownTitle} />}
+            hint={`Sans la marque : « | Follow Me Travel » est ajouté si le total tient en 65 caractères. Longueur comptée avec les valeurs des variables.`}>
+            <input className="seo-input" data-field="title" value={form.title} onChange={set("title")} placeholder={defaults.title} />
           </Field>
-          <Field label={FIELD_LABELS.description} field="description" {...fieldProps} counter={<Counter field="description" value={form.description} />}>
-            <textarea className="seo-input" rows={3} value={form.description} onChange={set("description")} placeholder={defaults.description} />
+          <Field label={FIELD_LABELS.description} field="description" {...fieldProps} counter={<Counter field="description" value={shownDesc} />}>
+            <textarea className="seo-input" data-field="description" rows={3} value={form.description} onChange={set("description")} placeholder={defaults.description} />
           </Field>
           <Field label={FIELD_LABELS.h1} field="h1" {...fieldProps}>
-            <input className="seo-input" value={form.h1} onChange={set("h1")} placeholder={defaults.h1} />
+            <input className="seo-input" data-field="h1" value={form.h1} onChange={set("h1")} placeholder={defaults.h1} />
           </Field>
           <Field label={FIELD_LABELS.intro} field="intro" {...fieldProps} hint="1 à 3 paragraphes, séparés par une ligne vide. Texte simple, affiché sous le titre de la page.">
-            <textarea className="seo-input" rows={7} value={form.intro} onChange={set("intro")} placeholder={defaults.intro} />
+            <textarea className="seo-input" data-field="intro" rows={7} value={form.intro} onChange={set("intro")} placeholder={defaults.intro} />
           </Field>
 
           <Field label={`${FIELD_LABELS.faq} (${form.faq.length}/8)`} field="faq" {...fieldProps} hint="Affichée sur la page et transmise à Google (données structurées FAQ).">
@@ -152,8 +189,8 @@ function SeoEditor({ page, onClose, onSaved }) {
                     <span className="ops-muted">Question {i + 1}</span>
                     <button type="button" className="ops-icon-btn" onClick={() => removeFaq(i)} aria-label={`Supprimer la question ${i + 1}`}><Trash2 size={14} /></button>
                   </div>
-                  <input className="seo-input" value={x.q} onChange={(e) => setFaq(i, "q", e.target.value)} placeholder="Question" aria-label={`Question ${i + 1}`} />
-                  <textarea className="seo-input" rows={3} value={x.a} onChange={(e) => setFaq(i, "a", e.target.value)} placeholder="Réponse" aria-label={`Réponse ${i + 1}`} />
+                  <input className="seo-input" data-field={`faq.${i}.q`} value={x.q} onChange={(e) => setFaq(i, "q", e.target.value)} placeholder="Question" aria-label={`Question ${i + 1}`} />
+                  <textarea className="seo-input" data-field={`faq.${i}.a`} rows={3} value={x.a} onChange={(e) => setFaq(i, "a", e.target.value)} placeholder="Réponse" aria-label={`Réponse ${i + 1}`} />
                 </div>
               ))}
               {form.faq.length < 8 && (
@@ -203,6 +240,21 @@ export default function SeoPagesTab() {
   const [issuesOnly, setIssuesOnly] = useState(false);
   const [editing, setEditing] = useState(null);
   const [notice, setNotice] = useState(null);
+  const [params, setParams] = useSearchParams();
+
+  // Lien direct ?page=<clé> (mots-clés et opportunités de l'agent IA) : ouvre l'éditeur de la page.
+  const wanted = params.get("page");
+  const linked = wanted ? state.pages.find((p) => p.key === wanted) || null : null;
+  const current = editing || linked;
+  const closeEditor = () => {
+    setEditing(null);
+    if (wanted) {
+      setParams((p) => {
+        p.delete("page");
+        return p;
+      }, { replace: true });
+    }
+  };
 
   useEffect(() => {
     let alive = true;
@@ -252,7 +304,7 @@ export default function SeoPagesTab() {
   const warns = pages.filter((p) => worstLevel(p.checks) === "warn").length;
 
   const onSaved = (updated, message) => {
-    setEditing(null);
+    closeEditor();
     setNotice(message);
     if (updated) setState((s) => ({ ...s, pages: s.pages.map((p) => (p.key === updated.key ? updated : p)) }));
     else setReload((n) => n + 1);
@@ -319,7 +371,7 @@ export default function SeoPagesTab() {
         )}
         <div className="ops-pager"><span><b>{shown.length}</b> page(s) sur {pages.length}</span></div>
       </Card>
-      {editing && <SeoEditor key={editing.key} page={editing} onClose={() => setEditing(null)} onSaved={onSaved} />}
+      {current && <SeoEditor key={current.key} page={current} onClose={closeEditor} onSaved={onSaved} />}
     </>
   );
 }

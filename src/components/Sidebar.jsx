@@ -4,7 +4,7 @@ import styles from '../styles/Sidebar.module.css'
 import { useAuth } from '../context/AuthContext'
 import { hasRole, rolesOf } from '../services/roles'
 import { NAV_GROUPS, ROLE_LABELS } from './adminNav'
-import { ChevronDown, ExternalLink, LogOut } from 'lucide-react'
+import { BellRing, ChevronDown, ExternalLink, LogOut } from 'lucide-react'
 
 function initials(user) {
   const src = (user?.name || user?.email || '?').trim()
@@ -97,6 +97,14 @@ export default function Sidebar({ pending = 0, open = false, onClose }) {
       </nav>
 
       <div className={styles.bottom}>
+        <NavLink
+          to="/dashboard/notifications"
+          onClick={onClose}
+          className={({ isActive }) => `${styles.navItem} ${isActive ? styles.active : ''}`}
+        >
+          <BellRing className={styles.navIcon} size={17} strokeWidth={1.8} aria-hidden="true" />
+          <span className={styles.navLabel}>Mes notifications</span>
+        </NavLink>
         <a href="/" target="_blank" rel="noreferrer" className={styles.navItem}>
           <ExternalLink className={styles.navIcon} size={17} strokeWidth={1.8} aria-hidden="true" />
           <span className={styles.navLabel}>Ouvrir le site</span>

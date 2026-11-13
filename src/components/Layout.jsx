@@ -6,6 +6,7 @@ import Topbar from './Topbar'
 import CommandPalette from './CommandPalette'
 import DetailModalProvider from './detail/DetailModalProvider'
 import { usePendingReservations } from '../context/usePendingReservations'
+import { syncThisDevice } from '../services/push'
 import styles from '../styles/Layout.module.css'
 import '../styles/admin-theme.css'
 
@@ -20,6 +21,12 @@ export default function Layout() {
   useEffect(() => {
     document.body.classList.add('adm')
     return () => document.body.classList.remove('adm')
+  }, [])
+
+  // Notifications push : abonnement de ce navigateur remis à jour côté API
+  // (jamais de demande d'autorisation ici, seulement dans « Mes notifications »).
+  useEffect(() => {
+    syncThisDevice()
   }, [])
 
   // ⌘K / Ctrl+K : palette de recherche, depuis n'importe quel écran.

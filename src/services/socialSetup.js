@@ -3,7 +3,7 @@
 // états sont calculés à partir des réponses réelles des API ; une source
 // absente (404, erreur) vaut `null`.
 import { isFilled } from "./agency";
-import { NETWORK_KEYS } from "./socialFormat";
+import { NETWORK_KEYS, networkOf } from "./socialFormat";
 import { isVideoUrl } from "./socialVideo";
 
 /** États d'une étape. */
@@ -27,9 +27,11 @@ const anyOf = (accounts, network) => (accounts || []).find((a) => a.network === 
  * @param {object|null} d.stats  statistiques normalisées
  * @param {boolean} d.redirectCopied  l'URI de redirection a été copiée depuis ce navigateur
  * @param {Array|null} d.videos  rendus vidéo normalisés (null : routes /v1/social/videos absentes ou illisibles)
- * @returns {Array<{ key, title, text, state, reason?, manualOptional?, optional?, action: { label, tab, anchor? } }>}
+ * @param {Array|null} d.integrations  comptes Postiz normalisés (null : non lus)
+ * @returns {Array<{ key, title, text, state, reason?, manualOptional?, optional?, group?, action: { label, tab, anchor? } }>}
+ * `group` : parcours facultatif (« tiktok » : TikTok en direct ; « postiz » : via Postiz).
  */
-export function socialSetupSteps({ available = true, settings = null, accounts = [], posts = [], stats = null, redirectCopied = false, videos = null } = {}) {
+export function socialSetupSteps({ available = true, settings = null, accounts = [], posts = [], stats = null, redirectCopied = false, videos = null, integrations = null } = {}) {
   const plans = settings?.plans || {};
   const planOn = NETWORK_KEYS.some((n) => plans[n]?.enabled && plans[n]?.slots?.length && plans[n]?.days?.length);
   const appId = !!settings?.metaAppId;
@@ -153,12 +155,142 @@ export function socialSetupSteps({ available = true, settings = null, accounts =
       optional: true,
       action: { label: "Créer une vidéo", tab: "posts", anchor: "new-video" },
     },
+    ...tiktokSteps({ settings, accounts, posts: live }),
+    ...postizSteps({ settings, integrations }),
   ];
 
   if (!available) {
     return steps.map((s) => ({ ...s, state: "blocked", reason: "Disponible après la mise à jour de l'API." }));
   }
   return steps;
+}
+
+const API_LATER = "Disponible après la mise à jour de l'API.";
+const AUTO_DONE = ["published", "sent_to_inbox"];
+
+/** Parcours facultatif « TikTok en direct » : application, identifiants, connexion, mode, première vidéo. */
+function tiktokSteps({ settings, accounts, posts }) {
+  const supported = !!settings?.tiktokSupported;
+  const key = !!settings?.tiktokClientKey;
+  const unreadable = !!settings?.tiktokClientSecretUnreadable;
+  const creds = key && !!settings?.tiktokClientSecretSet && !unreadable;
+  const tt = connectedOf(accounts, "tiktok");
+  const ttAny = anyOf(accounts, "tiktok");
+  const direct = settings?.tiktokMode === "direct";
+  const audited = !!settings?.tiktokAudited;
+  const sent = (posts || []).some((p) => (p.targets || []).some((t) => t.network === "tiktok" && t.mode === "auto" && AUTO_DONE.includes(t.status)));
+  const base = { optional: true, group: "tiktok" };
+  const off = supported ? {} : { state: "blocked", reason: API_LATER };
+  return [
+    {
+      ...base,
+      key: "tiktok-app",
+      title: "Créer l'application TikTok",
+      text: key ? "L'application TikTok existe (Client key enregistrée)." : "Une seule fois : un compte sur developers.tiktok.com, une app Web avec Login Kit et Content Posting API.",
+      state: key ? "done" : "todo",
+      action: { label: "Voir le guide", tab: "connexions", anchor: "tiktok-guide" },
+      ...off,
+    },
+    {
+      ...base,
+      key: "tiktok-keys",
+      title: "Saisir la Client key et le Client secret",
+      text: creds
+        ? `Client key ${settings.tiktokClientKey} et Client secret enregistrés.`
+        : unreadable
+          ? "Le Client secret enregistré est illisible (clé du serveur changée) : ressaisissez-le."
+          : "À copier depuis le portail TikTok : Manage apps → votre app → Credentials.",
+      state: creds ? "done" : "todo",
+      action: { label: "Saisir les identifiants", tab: "connexions", anchor: "tiktok-app" },
+      ...off,
+    },
+    {
+      ...base,
+      key: "tiktok-connect",
+      title: "Connecter le compte TikTok",
+      text: tt
+        ? `Compte TikTok « ${tt.name || tt.username || "TikTok"} » connecté.`
+        : ttAny && ["expired", "error"].includes(ttAny.status)
+          ? "La connexion TikTok a expiré ou échoué : reconnectez le compte."
+          : "Autorisez l'application depuis le compte TikTok de l'agence.",
+      state: tt ? "done" : creds ? "todo" : "blocked",
+      reason: tt || creds ? undefined : "Enregistrez d'abord la Client key et le Client secret.",
+      action: { label: ttAny && !tt ? "Reconnecter" : "Connecter", tab: "connexions", anchor: "tiktok-connect" },
+      ...off,
+    },
+    {
+      ...base,
+      key: "tiktok-mode",
+      title: "Choisir le mode de publication TikTok",
+      text: direct
+        ? audited
+          ? "Publication directe, audit TikTok accordé : la confidentialité choisie dans l'éditeur s'applique."
+          : "Publication directe sans audit : les vidéos restent privées. Demandez l'audit à TikTok, ou passez en « Brouillon dans l'app »."
+        : "Brouillon dans l'app TikTok : la vidéo arrive dans l'app, vous la publiez depuis l'app.",
+      state: direct && !audited ? "todo" : "done",
+      action: { label: "Voir le mode", tab: "connexions", anchor: "tiktok-mode" },
+      ...off,
+    },
+    {
+      ...base,
+      key: "tiktok-first",
+      title: "Envoyer une première vidéo sur TikTok",
+      text: sent ? "Une vidéo est partie sur TikTok." : "Créez un post TikTok avec une vidéo (« Créer une vidéo »), puis faites-le valider.",
+      state: sent ? "done" : tt ? "todo" : "blocked",
+      reason: sent || tt ? undefined : "Connectez d'abord le compte TikTok.",
+      action: { label: "Nouveau post", tab: "posts", anchor: "new" },
+      ...off,
+    },
+  ];
+}
+
+/** Parcours facultatif « via Postiz » : compte et réseaux dans Postiz, clé API, choix du fournisseur. */
+function postizSteps({ settings, integrations }) {
+  const supported = !!settings?.postizSupported;
+  const keySet = !!settings?.postizApiKeySet && !settings?.postizApiKeyUnreadable;
+  const accounts = Array.isArray(integrations) ? integrations : null;
+  const routed = Object.entries(settings?.providers || {}).filter(([, p]) => p.provider === "postiz" && p.postizIntegrationId);
+  const base = { optional: true, group: "postiz" };
+  const off = supported ? {} : { state: "blocked", reason: API_LATER };
+  return [
+    {
+      ...base,
+      key: "postiz-key",
+      title: "Créer un compte Postiz et saisir sa clé API",
+      text: keySet
+        ? `Clé API Postiz enregistrée (··· ${settings.postizApiKeyLast4 || "····"}).`
+        : settings?.postizApiKeyUnreadable
+          ? "La clé API Postiz enregistrée est illisible (clé du serveur changée) : ressaisissez-la."
+          : "Un compte sur postiz.com, puis la clé de l'API publique (Settings → Public API) à coller dans Connexions.",
+      state: keySet ? "done" : "todo",
+      action: { label: "Voir le guide", tab: "connexions", anchor: "postiz-guide" },
+      ...off,
+    },
+    {
+      ...base,
+      key: "postiz-accounts",
+      title: "Connecter les réseaux dans Postiz",
+      text: accounts?.length
+        ? `${accounts.length} compte${accounts.length > 1 ? "s" : ""} connecté${accounts.length > 1 ? "s" : ""} dans Postiz.`
+        : "Dans Postiz, ajoutez les comptes (Add Channel), puis « Actualiser » dans Connexions.",
+      state: accounts?.length ? "done" : keySet ? "todo" : "blocked",
+      reason: accounts?.length || keySet ? undefined : "Enregistrez d'abord la clé API Postiz.",
+      action: { label: "Voir les comptes", tab: "connexions", anchor: "postiz-app" },
+      ...off,
+    },
+    {
+      ...base,
+      key: "postiz-route",
+      title: "Choisir « via Postiz » pour un réseau",
+      text: routed.length
+        ? `Publié via Postiz : ${routed.map(([n]) => networkOf(n).label).join(", ")}.`
+        : "Sur la carte d'un réseau (Connexions), « Publier : via Postiz » puis le compte Postiz à utiliser. YouTube, LinkedIn et X deviennent automatiques.",
+      state: routed.length ? "done" : accounts?.length ? "todo" : "blocked",
+      reason: routed.length || accounts?.length ? undefined : "Connectez d'abord un compte dans Postiz.",
+      action: { label: "Choisir", tab: "connexions", anchor: "soc-netcards" },
+      ...off,
+    },
+  ];
 }
 
 /** Avancement des étapes obligatoires (les étapes facultatives ne comptent pas) : { done, total, finished }. */
@@ -218,7 +350,8 @@ export function globalSetupItems({ integrations = null, indexing = null, socialA
   if (Array.isArray(socialAccounts)) {
     const meta = socialAccounts.filter((a) => a.network === "facebook" || a.network === "instagram");
     const ok = meta.filter((a) => a.status === "connected");
-    const broken = meta.filter((a) => a.status === "expired" || a.status === "error" || a.expiresSoon);
+    // Comptes en direct (Meta, TikTok) à reconnecter.
+    const broken = socialAccounts.filter((a) => ["facebook", "instagram", "tiktok"].includes(a.network)).filter((a) => a.status === "expired" || a.status === "error" || a.expiresSoon);
     if (broken.length) {
       items.push({ key: "social-expired", label: "Réseaux sociaux à reconnecter", hint: broken.map((a) => a.name || a.network).join(", "), to: "/dashboard/reseaux?tab=connexions", tone: "warn" });
     } else if (!ok.length) {

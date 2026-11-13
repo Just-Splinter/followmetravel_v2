@@ -10,6 +10,8 @@ import { getSeoIndexing } from "../../services/seoAdmin";
 import { listSocialAccounts } from "../../services/social";
 import { normalizeAccounts } from "../../services/socialFormat";
 import { globalSetupItems } from "../../services/socialSetup";
+import { listDevices, currentEnvironment } from "../../services/push";
+import { pushSetupItems } from "../../services/pushSetup";
 import "./SetupCard.css";
 
 /** Fiche agence (même lecture que le site : document `products` data.kind = "agency"). */
@@ -24,32 +26,41 @@ const quiet = (p) => p.then((v) => v).catch(() => null);
 const TONE_LABEL = { todo: "À faire", warn: "À corriger", info: "Info" };
 
 /**
- * « Mise en route » (admin) : configurations encore à faire sur le site —
- * clés d'intégration, Search Console, réseaux sociaux, fiche agence, page
- * « Bientôt en ligne ». Masquée quand tout est fait ou pendant la lecture.
+ * « Mise en route » : configurations encore à faire sur le site — clés
+ * d'intégration, Search Console, réseaux sociaux, fiche agence, page
+ * « Bientôt en ligne » (admin) — et, pour chaque membre de l'équipe, les
+ * notifications push sur son téléphone (pushSetup.js). Masquée quand tout
+ * est fait ou pendant la lecture.
  */
 export default function SetupCard({ reloadKey = 0 }) {
   const { user } = useAuth() || {};
   const admin = isAdmin(user);
+  const staff = !!user;
   const [items, setItems] = useState(null);
 
   useEffect(() => {
-    if (!admin) return;
+    if (!staff) return;
     let alive = true;
+    const none = Promise.resolve(null);
     Promise.all([
-      quiet(request("GET", "/v1/settings/integrations").then((r) => (Array.isArray(r?.integrations) ? r.integrations : null))),
-      quiet(getSeoIndexing()),
-      quiet(listSocialAccounts().then(normalizeAccounts)),
-      quiet(loadAgencyDoc()),
-    ]).then(([integrations, indexing, socialAccounts, agency]) => {
-      if (alive) setItems(globalSetupItems({ integrations, indexing, socialAccounts, agency }));
+      admin ? quiet(request("GET", "/v1/settings/integrations").then((r) => (Array.isArray(r?.integrations) ? r.integrations : null))) : none,
+      admin ? quiet(getSeoIndexing()) : none,
+      admin ? quiet(listSocialAccounts().then(normalizeAccounts)) : none,
+      admin ? quiet(loadAgencyDoc()) : none,
+      quiet(listDevices()),
+    ]).then(([integrations, indexing, socialAccounts, agency, devices]) => {
+      if (!alive) return;
+      setItems([
+        ...pushSetupItems({ devices, environment: currentEnvironment() }),
+        ...(admin ? globalSetupItems({ integrations, indexing, socialAccounts, agency }) : []),
+      ]);
     });
     return () => {
       alive = false;
     };
-  }, [admin, reloadKey]);
+  }, [admin, staff, reloadKey]);
 
-  if (!admin || !items?.length) return null;
+  if (!staff || !items?.length) return null;
 
   return (
     <section className="su-root" aria-labelledby="su-title">

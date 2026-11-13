@@ -9,10 +9,11 @@ import { CONFIG, type Config } from "../config";
 import { DbService } from "../db/db.service";
 import { FinanceService } from "../finance/finance.service";
 import {
-  Check, Departure, FIELD_NAMES, OverrideRow, PartialFields, SeoFields, SeoModel, SeoPage,
+  Check, Departure, FIELD_NAMES, FieldName, OverrideRow, PartialFields, SeoFields, SeoModel, SeoPage,
   buildModel, compactFields, isEmptyValue, pageChecks, sameValue, sanitizeFields,
 } from "./seo.core";
 import { Snapshot, renderSitemap, renderSnapshot } from "./seo.render";
+import { SEO_VARIABLES, VarName, token, unknownVariables } from "./seo.vars";
 
 /** Durée du cache mémoire du catalogue SEO (invalidé à chaque écriture SEO). */
 export const SEO_CACHE_MS = 5 * 60_000;
@@ -28,8 +29,19 @@ export interface PublicSeoPage {
   label: string;
   image: string;
   lastmod: string | null;
+  /** Champs publiés : variables ({prix}, {dates}…) résolues avec le catalogue du jour. */
   fields: SeoFields;
   fullTitle: string;
+  /** Champs personnalisés par l'équipe et publiés (ex. intro d'une fiche voyage affichée seulement si personnalisée). */
+  custom: FieldName[];
+}
+
+/** Variable disponible sur une page, avec sa valeur du jour (null = sans valeur, phrase retirée). */
+export interface SeoVariableView {
+  name: VarName;
+  token: string;
+  label: string;
+  value: string | null;
 }
 
 export interface AdminSeoPage {
@@ -39,10 +51,14 @@ export interface AdminSeoPage {
   entityId: string | null;
   label: string;
   image: string;
+  /** Champs bruts (avec variables) : ce que l'équipe édite. */
   defaults: SeoFields;
   override: PartialFields | null;
   effective: SeoFields;
+  /** Champs publiés (variables résolues) : aperçu Google. */
+  rendered: SeoFields;
   fullTitle: string;
+  variables: SeoVariableView[];
   checks: Check[];
   updatedAt: string | null;
   updatedBy: string | null;
@@ -54,6 +70,16 @@ export interface IndexNowPing {
   /** Code HTTP d'IndexNow (200/202 = reçu), ou « timeout » / « erreur réseau ». */
   status: string;
   ok: boolean;
+}
+
+/** Variables d'une page (dans l'ordre de la documentation) et leurs valeurs du jour. */
+export function variablesView(page: SeoPage): SeoVariableView[] {
+  return (Object.keys(page.vars.values) as VarName[]).map((name) => ({
+    name,
+    token: token(name),
+    label: SEO_VARIABLES[name].label,
+    value: page.vars.values[name] ?? null,
+  }));
 }
 
 /**
@@ -142,8 +168,9 @@ export class SeoService {
       label: p.label,
       image: p.image,
       lastmod: p.lastmod,
-      fields: p.effective,
+      fields: p.rendered,
       fullTitle: p.fullTitle,
+      custom: p.custom,
     }));
   }
 
@@ -177,7 +204,9 @@ export class SeoService {
       defaults: page.defaults,
       override: page.override,
       effective: page.effective,
+      rendered: page.rendered,
       fullTitle: page.fullTitle,
+      variables: variablesView(page),
       checks: pageChecks(page, model.pages, model.year, model.comingSoon),
       updatedAt: page.updatedAt,
       updatedBy: page.updatedBy,
@@ -207,6 +236,10 @@ export class SeoService {
     const model = await this.model();
     const page = model.byKey.get(key);
     if (!page) throw notFound("seo_page_not_found", `Page SEO inconnue : ${key}`);
+    const unknown = unknownVariables(patch, page.vars.values);
+    if (unknown.length) {
+      throw badRequest(`Variable inconnue sur cette page : ${unknown.map(token).join(", ")}. Disponibles : ${Object.keys(page.vars.values).map(token).join(", ")}.`);
+    }
 
     const current: PartialFields = page.override || {};
     const next: Record<string, unknown> = { ...current };

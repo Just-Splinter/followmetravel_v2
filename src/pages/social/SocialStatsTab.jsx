@@ -67,6 +67,8 @@ export default function SocialStatsTab({ data }) {
   const chart = nets.map((n) => ({ label: networkOf(n.network).label, clics: n.clicks, visites: n.visits, demandes: n.leads }));
   const daily = (s?.daily || []).map((d) => ({ label: dayLabel(d.day, { day: "numeric", month: "short" }), clics: d.clicks }));
   const hasDaily = daily.some((d) => d.clics > 0);
+  // TikTok (scope video.list) : commentaires et partages des vidéos publiées, quand l'API les collecte.
+  const hasShares = nets.some((n) => n.platform && (n.platform.shares !== null || n.platform.comments !== null));
 
   return (
     <>
@@ -79,7 +81,8 @@ export default function SocialStatsTab({ data }) {
           site arrivées par ce lien. <b>Demandes</b> : demandes de devis et messages de contact envoyés pendant ces visites. <b>Réservations</b> :
           demandes de réservation faites pendant ces visites. <b>Autres visites</b> : visites venues du réseau sans lien de post (bio, partages). Les
           chiffres <b>plateforme</b> (vues, portée, J'aime) viennent de Facebook / Instagram quand les comptes sont connectés, mis à jour toutes les 6
-          heures. Pour vérifier la mesure : ouvrez le lien court d'un post publié, le clic apparaît ici aussitôt.
+          heures ; pour TikTok (vues, J'aime, commentaires, partages), quand l'autorisation « video.list » est accordée. Les réseaux publiés via
+          Postiz ou à la main n'ont que les clics et la suite (l'API publique de Postiz ne documente pas ces chiffres). Pour vérifier la mesure : ouvrez le lien court d'un post publié, le clic apparaît ici aussitôt.
         </Help>
       </div>
       {state.status === "error" && <ErrorNote error={new Error(socialError(state.error, "Chargement de la mesure impossible."))} />}
@@ -109,7 +112,12 @@ export default function SocialStatsTab({ data }) {
                       <tr>
                         <th>Réseau</th><th className="num">Posts</th><th className="num">Clics</th><th className="num">Visites</th><th className="num">Demandes</th><th className="num">Réserv.</th>
                         <th className="num" title="Visites venues du réseau sans lien de post (bio, partages)">Autres visites</th>
-                        {t.hasPlatform && <><th className="num">Vues</th><th className="num">Portée</th><th className="num">J'aime</th></>}
+                        {t.hasPlatform && (
+                          <>
+                            <th className="num" title="Impressions Facebook / Instagram, vues des vidéos TikTok">Vues</th><th className="num">Portée</th><th className="num">J'aime</th>
+                            {hasShares && <><th className="num">Commentaires</th><th className="num">Partages</th></>}
+                          </>
+                        )}
                       </tr>
                     </thead>
                     <tbody>
@@ -124,9 +132,10 @@ export default function SocialStatsTab({ data }) {
                           <td className="num">{nf(n.visitsOther)}</td>
                           {t.hasPlatform && (
                             <>
-                              <td className="num">{pf(n.platform?.impressions)}</td>
+                              <td className="num">{pf(n.platform?.views ?? n.platform?.impressions)}</td>
                               <td className="num">{pf(n.platform?.reach)}</td>
                               <td className="num">{pf(n.platform?.likes)}</td>
+                              {hasShares && <><td className="num">{pf(n.platform?.comments)}</td><td className="num">{pf(n.platform?.shares)}</td></>}
                             </>
                           )}
                         </tr>

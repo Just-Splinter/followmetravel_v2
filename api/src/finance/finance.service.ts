@@ -1,7 +1,9 @@
-import { Injectable, Logger } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { AgencyService } from "../agency/agency";
 import { DocumentsService, Row, toDocument } from "../collections/documents.service";
 import { EmailsService } from "../mail/emails.service";
+import { reservationPayload, type StaffEventPayload } from "../push/push.core";
+import { PushService } from "../push/push.service";
 import { PackageData, parseJSON } from "../reservations/pricing";
 import { daysBetween, nextOccurrence, todayIso, travelPeriod } from "../reservations/travel-dates";
 import { financeOf, reservationTravel } from "./schedule";
@@ -54,6 +56,7 @@ export class FinanceService {
     private readonly docs: DocumentsService,
     private readonly agency: AgencyService,
     private readonly emails: EmailsService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   private async activeReservations(): Promise<Row[]> {
@@ -289,6 +292,9 @@ export class FinanceService {
     const today = todayIso();
     const rows = await this.docs.allRows("reservations", `data->>'status' = ANY($2::text[])`, [DUE_STATUSES]);
     const report: { reservationId: string; ref: unknown; installment: string; kind: string; sent: boolean; reason?: string }[] = [];
+    // Échéances en retard détectées ce matin : notification push à l'équipe
+    // (une par relance, dédoublonnée : la tâche relancée n'en renvoie pas).
+    const overdue: StaffEventPayload[] = [];
 
     for (const row of rows) {
       const r = row.data as Record<string, any>;
@@ -304,6 +310,9 @@ export class FinanceService {
         if (dryRun) {
           report.push({ reservationId: row.id, ref: r.ref, installment: inst.label, kind, sent: false, reason: "dry-run" });
           continue;
+        }
+        if (inst.daysToDue < 0) {
+          overdue.push({ ...reservationPayload(row.id, r), installmentLabel: inst.label, daysLate: -inst.daysToDue, dedupeKey: `overdue:${row.id}:${key}` });
         }
         try {
           const result = await this.emails.sendForReservation("payment_reminder", toDocument(row), {
@@ -321,6 +330,7 @@ export class FinanceService {
       if (newly.length) await this.docs.patch("reservations", row.id, { remindersSent: JSON.stringify([...sent, ...newly]) });
     }
     if (!dryRun) this.logger.log(`relances : ${report.filter((x) => x.sent).length} envoyée(s), ${report.length} candidate(s)`);
+    if (overdue.length) void this.push?.notifyStaffMany("installment_overdue", overdue);
     return { date: today, dryRun, count: report.length, sent: report.filter((x) => x.sent).length, report };
   }
 

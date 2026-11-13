@@ -64,6 +64,26 @@ export function withSeo(page, title, description, options = {}) {
 }
 
 /**
+ * FAQ publiée par l'API pour une page (variables déjà résolues), ou [] :
+ * affichée par la page (FaqSection) ET décrite en FAQPage, jamais l'un sans l'autre.
+ */
+export function seoFaq(page) {
+  return (Array.isArray(page?.fields?.faq) ? page.fields.faq : []).filter((x) => x?.q && x?.a);
+}
+
+/**
+ * Intro SEO d'une fiche voyage, seulement si l'équipe l'a personnalisée
+ * (`custom` de l'API) : l'intro par défaut est l'accroche de la fiche, déjà
+ * affichée. Écartée aussi si elle reprend un texte déjà présent (`shown`).
+ */
+export function customIntro(page, shown = []) {
+  if (!page?.custom?.includes?.("intro")) return "";
+  const intro = String(page.fields?.intro || "").trim();
+  const norm = (s) => String(s || "").replace(/\s+/g, " ").trim().toLowerCase();
+  return intro && !shown.some((s) => norm(s) && norm(s) === norm(intro)) ? intro : "";
+}
+
+/**
  * Page destination d'un voyage : d'après la destination renseignée sur le
  * package (`products.destinations`), sinon d'après son pays. null si l'API
  * ne publie pas de page pour cette destination.

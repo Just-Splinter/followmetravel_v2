@@ -22,6 +22,16 @@ export const selectMetaPage = (pageId) => request("POST", `${BASE}/meta/select`,
 export const listSocialAccounts = () => request("GET", `${BASE}/accounts`);
 export const disconnectSocialAccount = (id) => request("POST", `${BASE}/accounts/${enc(id)}/disconnect`);
 
+// TikTok (Login Kit + Content Posting API) : connexion, infos du créateur pour l'éditeur.
+export const getTiktokConnectUrl = () => request("GET", `${BASE}/tiktok/connect`);
+/** Compte publiant, confidentialités permises, interactions interdites, durée max (cache court côté API). */
+export const getTiktokCreatorInfo = () => request("GET", `${BASE}/tiktok/creator-info`);
+
+// Postiz (fournisseur facultatif) : comptes connectés dans Postiz, test de la clé.
+export const listPostizIntegrations = (refresh = false) => request("GET", `${BASE}/postiz/integrations`, { query: refresh ? { refresh: 1 } : {} });
+/** Vérifie la clé enregistrée, ou `{ apiKey, baseUrl }` saisis avant enregistrement → { ok, integrations, message }. */
+export const testPostiz = (body) => request("POST", `${BASE}/postiz/test`, body ? { body } : {});
+
 // Posts.
 const clean = (q) => Object.fromEntries(Object.entries(q || {}).filter(([, v]) => v !== undefined && v !== null && v !== ""));
 export const listSocialPosts = (query) => request("GET", `${BASE}/posts`, { query: clean(query) });

@@ -8,9 +8,10 @@ import { uniqueId } from "../common/ids";
 import { slugify } from "../common/slug";
 import { DbService } from "../db/db.service";
 import {
-  CONTACT_ADDRESS, FIELD_NAMES, PartialFields, SeoFields, SeoModel, SeoPage, VISA_SENTENCE, compactFields, sameValue, sanitizeFields,
+  CONTACT_ADDRESS, FIELD_NAMES, PartialFields, SeoFields, SeoModel, SeoPage, VISA_SENTENCE, compactFields, isEmptyValue, sameValue, sanitizeFields,
 } from "./seo.core";
-import { AdminSeoPage, SeoService } from "./seo.service";
+import { AdminSeoPage, SeoService, variablesView } from "./seo.service";
+import { convertFields, resolveFields, resolveSentences, token, unknownVariables } from "./seo.vars";
 
 /* ════════════════════════════════════════════════════════════════════
  * Étape 1 — recherche de mots-clés (autocomplétion Google, Maroc)
@@ -222,10 +223,10 @@ function strings(value: unknown, out: string[] = []): string[] {
   return out;
 }
 
-/** Nombres autorisés dans une proposition : contexte réel + champs actuels/par défaut + année en cours et suivante. */
+/** Nombres autorisés dans une proposition : contexte réel + champs actuels/par défaut (publiés) + valeurs des variables + année en cours et suivante. */
 export function allowedNumbers(page: SeoPage, model: SeoModel): Set<string> {
   const set = new Set<string>([String(model.year), String(model.year + 1)]);
-  for (const s of strings([pageContext(page, model), page.effective, page.defaults])) for (const n of numbersIn(s)) set.add(n);
+  for (const s of strings([pageContext(page, model), page.effective, page.rendered, page.vars.values])) for (const n of numbersIn(s)) set.add(n);
   return set;
 }
 
@@ -252,8 +253,11 @@ const str = (v: unknown, max: number) => (typeof v === "string" ? v.replace(/\s+
 
 /**
  * Sortie du modèle → propositions applicables. Écartée : clé inconnue,
- * champs invalides, aucun changement, nombre absent du catalogue de la page,
- * affirmation sur les visas autre que la phrase autorisée.
+ * champs invalides, variable inconnue de la page, aucun changement, nombre
+ * absent du catalogue de la page, affirmation sur les visas autre que la
+ * phrase autorisée. Un prix ou une date du catalogue écrit en dur est d'abord
+ * converti en variable ({prix}, {prochain_depart}, {dates}, {duree}) quand
+ * c'est sans ambiguïté — même conversion que les propositions déjà en base.
  */
 export function validateAgentOutput(raw: unknown, model: SeoModel) {
   const proposals: ValidProposal[] = [];
@@ -280,8 +284,22 @@ export function validateAgentOutput(raw: unknown, model: SeoModel) {
       rejected.push({ key, reason: `champs invalides (${(e as HttpException).message})` });
       continue;
     }
-    if (fields.description && fields.description.length > 160) delete fields.description;
-    for (const name of FIELD_NAMES) if (name in fields && sameValue(fields[name], page.effective[name as keyof SeoFields])) delete fields[name];
+    const unknown = unknownVariables(fields, page.vars.values);
+    if (unknown.length) {
+      rejected.push({ key, reason: `variable inconnue : ${unknown.map(token).join(", ")}` });
+      continue;
+    }
+    fields = convertFields(fields, page.vars);
+    if (fields.description && resolveSentences(fields.description, page.vars.values).length > 160) delete fields.description;
+    for (const name of FIELD_NAMES) {
+      if (!(name in fields)) continue;
+      // Aucun changement : même texte brut, ou (champ non personnalisé) même texte publié —
+      // recopier le défaut avec ses dates en dur le figerait sans rien améliorer.
+      const visible = resolveFields({ ...page.effective, [name]: fields[name] }, page.vars.values, page.rendered)[name as keyof SeoFields];
+      const unchanged = sameValue(fields[name], page.effective[name as keyof SeoFields]) ||
+        (isEmptyValue(page.override?.[name]) && sameValue(visible, page.rendered[name as keyof SeoFields]));
+      if (unchanged) delete fields[name];
+    }
     if (!Object.keys(fields).length) {
       rejected.push({ key, reason: "aucun changement" });
       continue;
@@ -322,7 +340,9 @@ export function buildAgentContext(model: SeoModel, keywords: KeywordHit[], maxCh
       brand: "Follow Me Travel (ajoutée automatiquement au titre)",
       pages: model.pages.slice(0, maxPages).map((p) => {
         const { noindex: _noindex, ...fields } = p.effective;
-        return { key: p.key, type: p.type, path: p.path, label: p.label, fields, context: pageContext(p, model) };
+        // fields : textes bruts (avec variables) ; variables : valeurs du jour (null = sans valeur, phrase retirée).
+        const variables = Object.fromEntries(Object.entries(p.vars.values).map(([n, v]) => [token(n), v]));
+        return { key: p.key, type: p.type, path: p.path, label: p.label, fields, variables, context: pageContext(p, model) };
       }),
       keywords: topByCluster(keywords, perCluster),
     });
@@ -555,6 +575,11 @@ export class SeoAgentService implements OnApplicationBootstrap, BeforeApplicatio
 
   /* ── Propositions ─────────────────────────────────────────────────── */
 
+  /**
+   * Proposition affichée : prix et dates du catalogue écrits en dur (propositions
+   * enregistrées avant les variables) convertis en variables, à l'affichage
+   * comme à l'acceptation — la base n'est pas réécrite.
+   */
   private proposalView(r: ProposalRow, model: SeoModel) {
     const page = model.byKey.get(r.key);
     return {
@@ -563,8 +588,9 @@ export class SeoAgentService implements OnApplicationBootstrap, BeforeApplicatio
       key: r.key,
       path: page?.path ?? "",
       label: page?.label ?? r.key,
-      current: r.current,
-      proposed: r.proposed,
+      current: page ? convertFields(r.current, page.vars) : r.current,
+      proposed: page ? convertFields(r.proposed || {}, page.vars) : r.proposed,
+      variables: page ? variablesView(page) : [],
       rationale: r.rationale,
       targetKeywords: r.target_keywords || [],
       status: r.status,
@@ -599,7 +625,9 @@ export class SeoAgentService implements OnApplicationBootstrap, BeforeApplicatio
   /** Accepter = même chemin qu'un PUT de surcharge, avec les retouches éventuelles de l'équipe. */
   async accept(id: string, edits: unknown, caller: Caller | null): Promise<{ proposal: ReturnType<SeoAgentService["proposalView"]>; page: AdminSeoPage }> {
     const row = await this.pending(id);
-    const fields = { ...(row.proposed || {}), ...sanitizeFields(edits) };
+    const target = (await this.seo.model()).byKey.get(row.key);
+    const proposed = target ? convertFields(row.proposed || {}, target.vars) : row.proposed || {};
+    const fields = { ...proposed, ...sanitizeFields(edits) };
     const page = await this.seo.saveOverride(row.key, fields, caller, "accept");
     const { rows } = await this.db.query<ProposalRow>(
       "UPDATE seo_proposals SET status = 'accepted', decided_at = now(), decided_by = $2 WHERE id = $1 RETURNING *",

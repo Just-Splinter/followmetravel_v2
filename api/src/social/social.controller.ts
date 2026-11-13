@@ -15,7 +15,7 @@ const PRIVATE = "private, no-store";
  *    activés : nécessaires à l'éditeur) et de l'état des comptes.
  *  - Admin seulement : modification des réglages (application Meta),
  *    connexion / déconnexion des comptes, validation et refus des posts.
- *  - Public : lien court /go/:code (compte le clic), retour OAuth de Facebook
+ *  - Public : lien court /go/:code (compte le clic), retours OAuth de Facebook et TikTok
  *    (state signé, à usage unique, lié à l'admin qui a lancé la connexion).
  * Aucune réponse ne contient de jeton ni de secret. Écritures : en-tête
  * X-Fmt-Client exigé par le middleware global (anti-CSRF).
@@ -106,6 +106,60 @@ export class SocialController {
   select(@Req() req: Request, @Body() body: Record<string, unknown>) {
     const caller = this.admin(req);
     return this.social.selectPage(body?.pageId, caller);
+  }
+
+  /* ── Connexion TikTok ─────────────────────────────────────────────── */
+
+  @Get("tiktok/connect")
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  tiktokConnect(@Req() req: Request) {
+    const caller = this.admin(req);
+    return this.social.tiktokConnectUrl(caller, req.get("origin") ?? null);
+  }
+
+  /** Retour de TikTok (navigation pleine page) : toujours une redirection vers le dashboard. */
+  @Get("tiktok/callback")
+  @Throttle({ default: { limit: 20, ttl: 600_000 } })
+  async tiktokCallback(
+    @Req() req: Request,
+    @Res() res: Response,
+    @Query("code") code?: string,
+    @Query("state") state?: string,
+    @Query("error") error?: string,
+    @Query("scopes") scopes?: string,
+  ) {
+    const target = await this.social.handleTikTokCallback({ code, state, error, scopes }, req.user?.id ?? null);
+    res.setHeader("Cache-Control", PRIVATE);
+    res.setHeader("Referrer-Policy", "no-referrer");
+    res.redirect(302, target);
+  }
+
+  /** Options de l'éditeur pour une cible TikTok (compte publiant, visibilités, interactions, durée max). */
+  @Get("tiktok/creator-info")
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 60, ttl: 600_000 } })
+  tiktokCreatorInfo(@Req() req: Request) {
+    this.editor(req);
+    return this.social.tiktokCreatorInfo();
+  }
+
+  /* ── Postiz ───────────────────────────────────────────────────────── */
+
+  @Get("postiz/integrations")
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  postizIntegrations(@Req() req: Request, @Query("refresh") refresh?: string) {
+    this.editor(req);
+    return this.social.postizIntegrations(refresh === "1" || refresh === "true");
+  }
+
+  @Post("postiz/test")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 600_000 } })
+  postizTest(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    this.admin(req);
+    return this.social.testPostiz(body);
   }
 
   /* ── Posts ────────────────────────────────────────────────────────── */

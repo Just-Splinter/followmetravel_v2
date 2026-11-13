@@ -14,7 +14,7 @@ import {
   mergeSeoFields,
   packagesForDestination,
 } from "./destinations";
-import { destinationPageForPackage, indexSeoPages, withSeo } from "../services/seoPages";
+import { customIntro, destinationPageForPackage, indexSeoPages, seoFaq, withSeo } from "../services/seoPages";
 
 const NOW = new Date(2026, 10, 13); // 13 nov. 2026
 
@@ -171,5 +171,22 @@ describe("pages SEO de l'API côté site", () => {
   it("passe le titre complet tel quel à usePageMeta, ou garde les valeurs de la page", () => {
     expect(withSeo(seo.byKey.get("home"), undefined, undefined, { path: "/" })).toEqual(["Accueil | Follow Me Travel", "Desc", { path: "/", exactTitle: true, noindex: false }]);
     expect(withSeo(null, "T", "D", { path: "/x" })).toEqual(["T", "D", { path: "/x" }]);
+  });
+});
+
+describe("FAQ et intro publiées (fiche voyage, Omra, accueil, recherche)", () => {
+  const faq = [{ q: "Q ?", a: "R." }, { q: "Sans réponse ?", a: "" }];
+  it("FAQ de l'API (questions complètes), sinon rien : affichage et FAQPage suivent la même liste", () => {
+    expect(seoFaq({ fields: { faq } })).toEqual([{ q: "Q ?", a: "R." }]);
+    expect(seoFaq(null)).toEqual([]);
+    expect(seoFaq({ fields: {} })).toEqual([]);
+    expect(faqJsonLd(seoFaq({ fields: { faq: [] } }))).toBeNull();
+  });
+  it("intro « En bref » seulement si personnalisée et différente des textes déjà affichés", () => {
+    const page = { custom: ["intro"], fields: { intro: "Bangkok et les îles.\n\nDépart le 10 janvier 2027." } };
+    expect(customIntro(page, ["Autre accroche"])).toBe("Bangkok et les îles.\n\nDépart le 10 janvier 2027.");
+    expect(customIntro({ ...page, custom: [] })).toBe("");
+    expect(customIntro({ custom: ["intro"], fields: { intro: "Accroche" } }, ["  accroche "])).toBe("");
+    expect(customIntro(null)).toBe("");
   });
 });

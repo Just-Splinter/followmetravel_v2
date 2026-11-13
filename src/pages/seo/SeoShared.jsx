@@ -1,8 +1,8 @@
 // Briques de la page SEO du dashboard (aperçu Google, compteur, valeur d'un
-// champ, état « API pas encore à jour »).
+// champ, aide « Variables disponibles », état « API pas encore à jour »).
 import { CloudOff } from "lucide-react";
 import { Badge } from "../../components/ops/OpsUI";
-import { LIMITS, breadcrumbUrl, lengthTone } from "../../services/seoAdmin";
+import { LIMITS, breadcrumbUrl, lengthTone, splitVariables } from "../../services/seoAdmin";
 
 /** L'API en service n'a pas encore les routes SEO (404). */
 export function Unavailable({ children }) {
@@ -50,6 +50,53 @@ export function GooglePreview({ title, path, description, siteUrl }) {
   );
 }
 
+/** Texte avec ses variables mises en évidence ({prix} → pastille). */
+export function WithVariables({ text }) {
+  return splitVariables(text).map((part, i) => (part.variable ? <code key={i} className="seo-var">{part.text}</code> : part.text));
+}
+
+/**
+ * Aide « Variables disponibles » : chaque variable de la page avec sa valeur
+ * du jour ; un clic l'insère au curseur du dernier champ texte utilisé
+ * (`targetLabel`, null tant qu'aucun champ n'a été choisi).
+ */
+export function VariablesHelp({ variables, targetLabel, onInsert }) {
+  const list = Array.isArray(variables) ? variables : [];
+  if (!list.length) return null;
+  return (
+    <details className="seo-vars" open>
+      <summary>
+        <span className="seo-field-label">Variables disponibles</span>
+        <span className="ops-muted">remplacées par les valeurs du catalogue à chaque affichage</span>
+      </summary>
+      <p className="seo-vars-hint" aria-live="polite">
+        {targetLabel ? <>Un clic insère la variable dans <b>{targetLabel}</b>, au curseur.</> : "Cliquez dans un champ de texte, puis sur une variable pour l'insérer."}
+        {" "}Sans valeur aujourd'hui, la phrase qui la contient n'est pas publiée.
+      </p>
+      <ul className="seo-vars-list">
+        {list.map((v) => (
+          <li key={v.name}>
+            <button
+              type="button"
+              className="seo-var-btn"
+              onMouseDown={(e) => e.preventDefault()} // garde le curseur dans le champ
+              onClick={() => onInsert(v.token)}
+              disabled={!targetLabel}
+              aria-label={`Insérer ${v.token} (${v.label})`}
+            >
+              {v.token}
+            </button>
+            <span className="seo-var-meta">
+              <span>{v.label}</span>
+              <b className={v.value ? "" : "is-empty"}>{v.value || "aucune valeur aujourd'hui"}</b>
+            </span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  );
+}
+
 /** Valeur lisible d'un champ SEO (comparaison avant/après). */
 export function FieldValue({ field, value }) {
   if (field === "faq") {
@@ -59,8 +106,8 @@ export function FieldValue({ field, value }) {
       <ol className="seo-faqview">
         {items.map((x, i) => (
           <li key={i}>
-            <b>{x.q}</b>
-            <span>{x.a}</span>
+            <b><WithVariables text={x.q} /></b>
+            <span><WithVariables text={x.a} /></span>
           </li>
         ))}
       </ol>
@@ -73,5 +120,5 @@ export function FieldValue({ field, value }) {
   }
   if (field === "noindex") return <span>{value ? "Oui (masquée de Google)" : "Non (indexée)"}</span>;
   const text = String(value ?? "").trim();
-  return text ? <span className="seo-text" dir="auto">{text}</span> : <span className="ops-muted">Valeur par défaut</span>;
+  return text ? <span className="seo-text" dir="auto"><WithVariables text={text} /></span> : <span className="ops-muted">Valeur par défaut</span>;
 }

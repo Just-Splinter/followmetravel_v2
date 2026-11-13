@@ -9,6 +9,7 @@ import ContactImagesManager from "../components/ContactImagesManager";
 import EmailNotificationsManager from "../components/EmailNotificationsManager";
 import AgencySettingsManager from "../components/AgencySettingsManager";
 import IntegrationsManager from "../components/IntegrationsManager";
+import PushSettingsManager from "../components/PushSettingsManager";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin } from "../services/roles";
 import { parseHeroSlide } from "../services/heroSlides";
@@ -48,6 +49,10 @@ const SCHEMAS = {
   // Clés des services externes : table dédiée de l'API, jamais la collection products.
   integrations: {
     nav: "Intégrations", custom: true, adminOnly: true,
+  },
+  // Notifications push : tables dédiées de l'API (/v1/push), réglages admin.
+  push: {
+    nav: "Notifications push", custom: true, adminOnly: true,
   },
   destinations: {
     nav: "Destinations", title: "Destinations", label: "Destination", one: "une destination",
@@ -125,7 +130,7 @@ const NAV_GROUPS = [
   { label: "Agence", keys: ["agency", "contact", "team"] },
   { label: "Accueil", keys: ["hero", "destinations", "tours", "adventures", "testimonials"] },
   { label: "Offres", keys: ["omra"] },
-  { label: "Système", keys: ["notifications", "integrations"] },
+  { label: "Système", keys: ["notifications", "push", "integrations"] },
 ];
 
 // Libellés et tons des statuts (les valeurs stockées restent en anglais).
@@ -369,6 +374,7 @@ export default function TravelCMS() {
   const renderCustom = () => {
     // Ne dépend pas des documents products : pas d'attente du chargement.
     if (col === "integrations") return <IntegrationsManager />;
+    if (col === "push") return <PushSettingsManager />;
     if (!settingsReady) return <div className="cms-card cms-card-empty">Chargement des réglages…</div>;
     if (col === "agency") return <AgencySettingsManager />;
     if (col === "omra") return <OmraManager />;

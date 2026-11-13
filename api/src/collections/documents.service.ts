@@ -1,4 +1,4 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import { AuditService, diff } from "../audit/audit.service";
 import { ApiError, badRequest, forbidden, notFound, unauthorized } from "../common/errors";
 import { resolveId } from "../common/ids";
@@ -8,6 +8,8 @@ import { Caller, POLICIES, Policy, STAFF, allows, hasFullAccess, hasRole, todayU
 import { ParsedQuery, buildListPlan, cursorCondition } from "./query";
 import { AgencyService } from "../agency/agency";
 import { assertPassports } from "../reservations/passport";
+import { reservationPayload } from "../push/push.core";
+import { PushService } from "../push/push.service";
 
 export interface Row {
   collection: string;
@@ -62,6 +64,7 @@ export class DocumentsService {
     private readonly db: DbService,
     private readonly audit: AuditService,
     private readonly agency: AgencyService,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   policy(collection: string): Policy {
@@ -162,6 +165,10 @@ export class DocumentsService {
     if (collection === "reservations") payload = normalizeReservation(payload, {}, new Date());
     const doc = await this.insert(collection, id, payload);
     if (this.audited(policy)) await this.audit.record({ caller, collection, documentId: id, action: "create" });
+    // Réservation saisie dans le dashboard : les autres membres sont prévenus (push, sans attendre).
+    if (collection === "reservations") {
+      void this.push?.notifyStaff("reservation_new", { ...reservationPayload(id, payload), source: "dashboard", actorId: caller?.id ?? null, dedupeKey: `reservation:${id}` });
+    }
     return this.present(policy, await this.findRow(collection, id), caller);
   }
 
@@ -207,6 +214,8 @@ export class DocumentsService {
       }
     }
     const updated = await this.patch(collection, id, patch);
+    // Annulation par le client, paiement enregistré : notification push à l'équipe (sans attendre).
+    if (collection === "reservations") this.push?.notifyReservationChange(id, row.data, patch, caller);
     if (this.audited(policy)) {
       const changes = diff(row.data, patch);
       if (Object.keys(changes).length) await this.audit.record({ caller, collection, documentId: id, action: "update", changes });

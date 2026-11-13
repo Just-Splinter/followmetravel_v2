@@ -1,24 +1,26 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { Bot, Check as CheckIcon, ExternalLink, Inbox, Lightbulb, Play, X } from "lucide-react";
-import { Badge, Card, Chips, Empty, ErrorNote, Loading } from "../../components/ops/OpsUI";
-import { SITE_URL } from "../../marketing/seo";
+// Dashboard → SEO → Agent IA : tableau de bord de l'analyse (en-tête compact,
+// chiffres clés, sous-onglets ?tab=agent&view=…). Sur ordinateur, la zone des
+// sous-onglets prend la hauteur restante de l'écran : ce sont les tableaux et
+// les listes qui défilent, pas la page.
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useSearchParams } from "react-router-dom";
+import { Play, X } from "lucide-react";
+import { Badge, Card, ErrorNote, Kpis, Loading } from "../../components/ops/OpsUI";
 import { dateFr } from "../../services/opsFormat";
 import {
-  AGENT_STEPS,
-  FIELD_LABELS,
-  acceptSeoProposal,
-  diffFields,
   getSeoAgentRun,
   isUnavailable,
+  listAllSeoProposals,
   listSeoAgentRuns,
-  listSeoProposals,
-  pickFields,
   rejectSeoProposal,
   startSeoAgentRun,
   stepLabel,
-  toForm,
 } from "../../services/seoAdmin";
-import { Counter, FieldValue, Unavailable } from "./SeoShared";
+import { fetchSeoPages } from "../../services/seoPages";
+import { agentKpis, clusterTotals, proposalSummary, rankKeywords, rankOpportunities } from "../../services/seoAgentDash";
+import { Unavailable } from "./SeoShared";
+import { KeywordsView, OpportunitiesView, Overview } from "./SeoAgentInsights";
+import ProposalsView, { AcceptModal } from "./SeoAgentProposals";
 
 const POLL_MS = 3000;
 const RUN_STATUS = {
@@ -27,6 +29,7 @@ const RUN_STATUS = {
   failed: { cls: "danger", label: "Échec" },
 };
 const when = (iso) => (iso ? dateFr(iso, { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" }) : "—");
+const nf = new Intl.NumberFormat("fr-FR");
 
 const agentError = (e) => {
   if (e?.code === 409) return new Error("Une analyse est déjà en cours : attendez qu'elle se termine.");
@@ -34,279 +37,130 @@ const agentError = (e) => {
   return e;
 };
 
-/* ─── Exécution : lancement, état, étapes ───────────────────────────────── */
-function RunCard({ run, runs, onSelect, onStart, starting }) {
+/**
+ * Hauteur disponible sous l'élément jusqu'au bas de l'écran (ordinateur
+ * seulement : en dessous de 1100 px de large ou 620 px de haut, la page défile normalement).
+ */
+function useFitHeight(deps) {
+  const ref = useRef(null);
+  const [height, setHeight] = useState(null);
+  useLayoutEffect(() => {
+    const fit = () => {
+      const el = ref.current;
+      if (!el || !window.matchMedia("(min-width: 1100px) and (min-height: 620px)").matches) return setHeight(null);
+      setHeight(Math.max(440, Math.floor(window.innerHeight - el.getBoundingClientRect().top - 28)));
+    };
+    fit();
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  return [ref, height];
+}
+
+/* ─── En-tête compact : statut, historique, lancement, progression ─────── */
+function AgentHeader({ run, runs, onSelect, onStart, starting }) {
   const status = run ? RUN_STATUS[run.status] || { cls: "muted", label: run.status } : null;
   const running = run?.status === "running";
-  const stepIndex = run ? (run.status === "done" ? AGENT_STEPS.length - 1 : Math.max(0, AGENT_STEPS.findIndex((s) => s.key === run.step))) : -1;
   const progress = running && run.step === "research" && run.progress?.total > 0 ? Math.round((run.progress.done / run.progress.total) * 100) : null;
   const rejected = Array.isArray(run?.rejected) ? run.rejected : [];
   return (
-    <Card label="Analyse">
-      <div className="seo-run">
-        <div className="seo-run-text">
-          <h2 className="seo-h2">Analyse SEO par l'agent IA</h2>
-          <p className="seo-p">
-            L'agent étudie les recherches Google liées au catalogue (voyages organisés, destinations, Omra), repère les opportunités et
-            propose des textes. Rien n'est publié sans validation de l'équipe.
-          </p>
-        </div>
-        <button type="button" className="res-btn primary" onClick={onStart} disabled={starting || running}>
-          <Play size={14} /> {running ? "Analyse en cours…" : starting ? "Lancement…" : "Lancer une analyse"}
-        </button>
-      </div>
-      {run ? (
-        <div className="seo-run-status">
-          <div className="seo-run-line">
-            <Badge cls={status.cls}>{status.label}</Badge>
-            {running && <span className="res-spinner" style={{ width: 14, height: 14 }} aria-hidden="true" />}
-            {running && <span className="seo-run-step" aria-live="polite">{stepLabel(run) || "Démarrage…"}</span>}
-          </div>
-          {run.status !== "failed" && (
-            <ol className="seo-steps" aria-label="Étapes de l'analyse">
-              {AGENT_STEPS.map((s, i) => {
-                const state = run.status === "done" || i < stepIndex ? "done" : i === stepIndex ? "current" : "todo";
-                return (
-                  <li key={s.key} className={state} aria-current={state === "current" ? "step" : undefined}>
-                    <i aria-hidden="true">{state === "done" ? <CheckIcon size={12} strokeWidth={2.4} /> : i + 1}</i>
-                    <span>{s.label}</span>
-                    {state === "current" && s.key === "research" && progress !== null && (
-                      <span className="seo-steps-bar" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100}><b style={{ width: `${progress}%` }} /></span>
-                    )}
-                  </li>
-                );
-              })}
-            </ol>
-          )}
-          <dl className="seo-run-meta">
-            <div><dt>Lancée</dt><dd>{when(run.startedAt)}{run.createdBy ? ` · ${run.createdBy}` : ""}</dd></div>
-            <div><dt>Terminée</dt><dd>{running ? "—" : when(run.finishedAt)}</dd></div>
-            {runs.length > 1 && (
-              <div>
-                <dt>Historique</dt>
-                <dd>
-                  <label className="ops-select">
-                    <select value={run.id} onChange={(e) => onSelect(e.target.value)} aria-label="Analyses précédentes">
-                      {runs.map((r) => (
-                        <option key={r.id} value={r.id}>{when(r.startedAt)} — {RUN_STATUS[r.status]?.label || r.status}</option>
-                      ))}
-                    </select>
-                  </label>
-                </dd>
-              </div>
-            )}
-          </dl>
-          {run.error && <div className={`ops-alert ${run.status === "failed" ? "danger" : "warn"}`} style={{ margin: 0 }}>{run.error}</div>}
+    <section className="ops-card seo-agent-head" aria-label="Analyse">
+      <div className="seo-agent-head-line">
+        <div className="seo-agent-head-info">
+          <h2 className="seo-h2" title="L'agent étudie les recherches Google liées au catalogue, repère les opportunités et propose des textes. Rien n'est publié sans validation de l'équipe.">
+            Analyse SEO
+          </h2>
+          {status ? <Badge cls={status.cls}>{status.label}</Badge> : <Badge cls="muted">Aucune analyse</Badge>}
+          <span className="ops-muted seo-agent-when">
+            {run ? `${running ? "Lancée" : "Dernière analyse"} le ${when(run.startedAt)}${run.createdBy ? ` · ${run.createdBy}` : ""}` : "L'agent propose, l'équipe valide : rien n'est publié sans vous."}
+          </span>
           {rejected.length > 0 && (
-            <details className="seo-rejected">
-              <summary>{rejected.length} proposition(s) écartée(s) par les contrôles automatiques</summary>
-              <ul>
-                {rejected.map((r, i) => (
-                  <li key={i}><span className="seo-mono">{r.key}</span> — {r.reason}</li>
-                ))}
-              </ul>
+            <details className="seo-rej">
+              <summary title="Propositions écartées par les contrôles automatiques">
+                <Badge cls="muted">{rejected.length} écartée{rejected.length > 1 ? "s" : ""}</Badge>
+              </summary>
+              <div className="seo-rej-pop" role="dialog" aria-label="Propositions écartées">
+                <p>Écartées par les contrôles automatiques (chiffre absent du catalogue, variable inconnue, visa…) :</p>
+                <ul>
+                  {rejected.map((r, i) => (
+                    <li key={i}><span className="seo-mono">{r.key}</span> — {r.reason}</li>
+                  ))}
+                </ul>
+              </div>
             </details>
           )}
         </div>
-      ) : (
-        <p className="seo-p" style={{ marginTop: 12 }}>Aucune analyse pour l'instant.</p>
-      )}
-    </Card>
-  );
-}
-
-/* ─── Mots-clés par cluster, opportunités ───────────────────────────────── */
-function Research({ run }) {
-  const clusters = useMemo(() => {
-    const map = new Map();
-    for (const k of run?.research?.keywords || []) {
-      const c = k.cluster || "Autres";
-      map.set(c, [...(map.get(c) || []), k]);
-    }
-    return [...map.entries()]
-      .map(([name, kws]) => [name, [...kws].sort((a, b) => (Number(b.score) || 0) - (Number(a.score) || 0))])
-      .sort((a, b) => b[1].length - a[1].length);
-  }, [run]);
-  const max = Math.max(1, ...clusters.flatMap(([, kws]) => kws.map((k) => Number(k.score) || 0)));
-  const opps = run?.opportunities || [];
-  if (!clusters.length && !opps.length) return null;
-
-  return (
-    <div className="ops-grid-2 seo-research">
-      {clusters.length > 0 && (
-        <Card label="Mots-clés">
-          <h2 className="seo-h2">Mots-clés trouvés <span className="ops-muted">· {clusters.reduce((n, [, k]) => n + k.length, 0)}</span></h2>
-          <div className="seo-clusters">
-            {clusters.map(([name, kws]) => (
-              <section key={name} className="seo-cluster">
-                <h3>{name} <span className="ops-muted">{kws.length}</span></h3>
-                <ul>
-                  {kws.map((k) => (
-                    <li key={`${k.query}-${k.lang}`}>
-                      <span className="seo-kw" dir="auto">{k.query}</span>
-                      {k.lang && <span className="seo-lang">{String(k.lang).toUpperCase()}</span>}
-                      <span className="seo-score" title={`Score ${k.score}`}><i style={{ width: `${Math.round(((Number(k.score) || 0) / max) * 100)}%` }} /></span>
-                    </li>
-                  ))}
-                </ul>
-              </section>
-            ))}
-          </div>
-        </Card>
-      )}
-      {opps.length > 0 && (
-        <Card label="Opportunités">
-          <h2 className="seo-h2">Opportunités</h2>
-          <ol className="seo-opps">
-            {opps.map((o, i) => (
-              <li key={i}>
-                <Lightbulb size={15} strokeWidth={1.8} aria-hidden="true" />
-                <div>
-                  <b>{o.title}</b>
-                  {o.detail && <p>{o.detail}</p>}
-                </div>
-              </li>
-            ))}
-          </ol>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-/* ─── Accepter avec édition ─────────────────────────────────────────────── */
-function AcceptModal({ proposal, onClose, onDone }) {
-  const keys = diffFields(proposal.current, proposal.proposed).map((d) => d.field);
-  const [form, setForm] = useState(() => toForm({ ...proposal.current, ...proposal.proposed }));
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState(null);
-  const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.type === "checkbox" ? e.target.checked : e.target.value }));
-  const setFaq = (i, k, v) => setForm((f) => ({ ...f, faq: f.faq.map((x, j) => (j === i ? { ...x, [k]: v } : x)) }));
-
-  const apply = async () => {
-    setBusy(true);
-    setError(null);
-    try {
-      const edited = pickFields(form, keys);
-      const original = pickFields(toForm({ ...proposal.current, ...proposal.proposed }), keys);
-      const changed = JSON.stringify(edited) !== JSON.stringify(original);
-      await acceptSeoProposal(proposal.id, changed ? edited : undefined);
-      onDone(changed ? "Proposition modifiée puis appliquée." : "Proposition appliquée.");
-    } catch (e) {
-      setError(e);
-      setBusy(false);
-    }
-  };
-
-  return (
-    <div className="res-modal-backdrop" onMouseDown={(e) => e.target === e.currentTarget && !busy && onClose()}>
-      <div className="res-modal seo-accept" role="dialog" aria-modal="true" aria-labelledby="seo-accept-title">
-        <div className="res-modal-header">
-          <div className="res-modal-title" id="seo-accept-title"><CheckIcon size={18} />Appliquer la proposition</div>
-          <button className="res-modal-close" onClick={onClose} aria-label="Fermer" disabled={busy}><X size={16} /></button>
-        </div>
-        <div className="res-modal-body">
-          <p className="seo-p" style={{ marginTop: 0 }}>
-            {proposal.label} · <span className="seo-mono">{proposal.path}</span> — relisez et ajustez le texte avant de l'appliquer.
-          </p>
-          <ErrorNote error={error} />
-          {keys.map((k) => (
-            <div key={k} className="seo-field">
-              <div className="seo-field-top">
-                <span className="seo-field-label">{FIELD_LABELS[k]}</span>
-                {(k === "title" || k === "description") && <Counter field={k} value={form[k]} />}
-              </div>
-              {k === "faq" ? (
-                <div className="seo-faq-edit">
-                  {form.faq.map((x, i) => (
-                    <div key={i} className="seo-faq-row">
-                      <input className="seo-input" value={x.q} onChange={(e) => setFaq(i, "q", e.target.value)} aria-label={`Question ${i + 1}`} />
-                      <textarea className="seo-input" rows={3} value={x.a} onChange={(e) => setFaq(i, "a", e.target.value)} aria-label={`Réponse ${i + 1}`} />
-                    </div>
-                  ))}
-                </div>
-              ) : k === "noindex" ? (
-                <label className="ops-check"><input type="checkbox" checked={form.noindex} onChange={set("noindex")} /> Masquer de Google</label>
-              ) : k === "intro" || k === "description" ? (
-                <textarea className="seo-input" rows={k === "intro" ? 7 : 3} value={form[k]} onChange={set(k)} />
-              ) : (
-                <input className="seo-input" value={form[k]} onChange={set(k)} />
-              )}
-            </div>
-          ))}
-          <div className="res-modal-actions">
-            <button className="res-btn" onClick={onClose} disabled={busy}>Annuler</button>
-            <button className="res-btn primary" onClick={apply} disabled={busy || !keys.length}>{busy ? "Application…" : "Appliquer"}</button>
-          </div>
+        <div className="seo-agent-head-actions">
+          {runs.length > 1 && (
+            <label className="ops-select">
+              <select value={run?.id || ""} onChange={(e) => onSelect(e.target.value)} aria-label="Analyses précédentes">
+                {runs.map((r) => (
+                  <option key={r.id} value={r.id}>{when(r.startedAt)} — {RUN_STATUS[r.status]?.label || r.status}</option>
+                ))}
+              </select>
+            </label>
+          )}
+          <button type="button" className="res-btn primary" onClick={onStart} disabled={starting || running}>
+            <Play size={14} /> {running ? "Analyse en cours…" : starting ? "Lancement…" : "Lancer une analyse"}
+          </button>
         </div>
       </div>
-    </div>
+      {running && (
+        <div className="seo-agent-progress" aria-live="polite">
+          <span className="res-spinner" style={{ width: 14, height: 14 }} aria-hidden="true" />
+          <span>{stepLabel(run) || "Démarrage…"}</span>
+          {progress !== null && (
+            <span className="seo-steps-bar" role="progressbar" aria-valuenow={progress} aria-valuemin={0} aria-valuemax={100} aria-label="Avancement de la recherche">
+              <b style={{ width: `${progress}%` }} />
+            </span>
+          )}
+        </div>
+      )}
+      {run?.error && <div className={`ops-alert ${run.status === "failed" ? "danger" : "warn"} seo-agent-alert`}>{run.error}</div>}
+    </section>
   );
 }
 
-/* ─── Propositions ──────────────────────────────────────────────────────── */
-function ProposalCard({ p, onAccept, onReject, busy }) {
-  const diffs = diffFields(p.current, p.proposed);
-  return (
-    <article className="ops-card seo-prop">
-      <header className="seo-prop-head">
-        <div style={{ minWidth: 0 }}>
-          <h3>{p.label}</h3>
-          <a className="seo-path" href={`${SITE_URL}${p.path}`} target="_blank" rel="noreferrer">{p.path} <ExternalLink size={12} aria-hidden="true" /></a>
-        </div>
-        {p.status === "pending" ? (
-          <div className="seo-prop-actions">
-            <button type="button" className="res-btn" onClick={() => onReject(p)} disabled={busy}>Refuser</button>
-            <button type="button" className="res-btn primary" onClick={() => onAccept(p)} disabled={busy}>Accepter…</button>
-          </div>
-        ) : (
-          <span className="seo-prop-decided">
-            <Badge cls={p.status === "accepted" ? "ok" : "muted"}>{p.status === "accepted" ? "Acceptée" : "Refusée"}</Badge>
-            <span className="ops-muted">{when(p.decidedAt)}{p.decidedBy ? ` · ${p.decidedBy}` : ""}</span>
-          </span>
-        )}
-      </header>
-      {(p.targetKeywords || []).length > 0 && (
-        <div className="seo-prop-kws">
-          <span className="ops-muted">Mots-clés visés</span>
-          <span className="ops-tags">{p.targetKeywords.map((k) => <Badge key={k} cls="muted">{k}</Badge>)}</span>
-        </div>
-      )}
-      {p.rationale && <p className="seo-prop-why">{p.rationale}</p>}
-      {diffs.length ? (
-        <div className="seo-diff" role="table" aria-label="Comparaison avant / après">
-          <div className="seo-diff-head" role="row">
-            <span role="columnheader">Champ</span><span role="columnheader">Avant</span><span role="columnheader">Après</span>
-          </div>
-          {diffs.map((d) => (
-            <div key={d.field} className="seo-diff-row" role="row">
-              <span className="seo-diff-field" role="rowheader">{d.label}</span>
-              <div className="seo-diff-before" role="cell"><em>Avant</em><FieldValue field={d.field} value={d.before} /></div>
-              <div className="seo-diff-after" role="cell"><em>Après</em><FieldValue field={d.field} value={d.after} /></div>
-            </div>
-          ))}
-        </div>
-      ) : (
-        <p className="ops-muted">Aucun changement par rapport aux textes actuels.</p>
-      )}
-    </article>
-  );
-}
+const VIEWS = [
+  { key: "overview", label: "Vue d'ensemble" },
+  { key: "keywords", label: "Mots-clés" },
+  { key: "opportunites", label: "Opportunités" },
+  { key: "propositions", label: "Propositions" },
+];
 
 /* ─── Onglet Agent IA ───────────────────────────────────────────────────── */
 export default function SeoAgentTab() {
+  const [params, setParams] = useSearchParams();
+  const view = VIEWS.find((v) => v.key === params.get("view"))?.key || "overview";
+  const selectedId = params.get("p");
   const [status, setStatus] = useState("loading"); // loading | ready | unavailable | error
   const [error, setError] = useState(null);
   const [runs, setRuns] = useState([]);
   const [runId, setRunId] = useState(null);
   const [run, setRun] = useState(null);
-  const [filter, setFilter] = useState("pending");
   const [proposals, setProposals] = useState(null);
+  const [pages, setPages] = useState([]);
   const [starting, setStarting] = useState(false);
   const [accepting, setAccepting] = useState(null);
   const [busyId, setBusyId] = useState(null);
   const [notice, setNotice] = useState(null);
   const [tick, setTick] = useState(0); // recharge les listes
+
+  const go = useCallback(
+    (next, extra = {}) =>
+      setParams((p) => {
+        p.set("tab", "agent");
+        if (next === "overview") p.delete("view");
+        else p.set("view", next);
+        if ("p" in extra) {
+          if (extra.p) p.set("p", extra.p);
+          else p.delete("p");
+        }
+        return p;
+      }, { replace: true }),
+    [setParams],
+  );
 
   // Exécutions récentes (la plus récente est affichée par défaut).
   useEffect(() => {
@@ -328,6 +182,15 @@ export default function SeoAgentTab() {
       alive = false;
     };
   }, [tick]);
+
+  // Pages publiques (une requête par visite) : couverture des mots-clés.
+  useEffect(() => {
+    let alive = true;
+    fetchSeoPages().then((d) => alive && setPages(d?.pages || []));
+    return () => {
+      alive = false;
+    };
+  }, []);
 
   // Détail de l'exécution choisie.
   useEffect(() => {
@@ -359,11 +222,11 @@ export default function SeoAgentTab() {
     };
   }, [running, run]);
 
-  // Propositions du filtre choisi.
+  // Toutes les propositions (compteurs, filtres par statut côté écran).
   useEffect(() => {
     if (status !== "ready") return undefined;
     let alive = true;
-    listSeoProposals(filter)
+    listAllSeoProposals()
       .then((list) => alive && setProposals(Array.isArray(list) ? list : []))
       .catch((e) => {
         if (!alive) return;
@@ -373,7 +236,15 @@ export default function SeoAgentTab() {
     return () => {
       alive = false;
     };
-  }, [filter, status, tick]);
+  }, [status, tick]);
+
+  const keywords = useMemo(() => rankKeywords(run?.research?.keywords, pages), [run, pages]);
+  const clusters = useMemo(() => clusterTotals(keywords), [keywords]);
+  const opportunities = useMemo(() => rankOpportunities(run?.opportunities, keywords), [run, keywords]);
+  const summaries = useMemo(() => (proposals || []).map(proposalSummary), [proposals]);
+  const pending = useMemo(() => summaries.filter((p) => p.status === "pending"), [summaries]);
+  const kpis = useMemo(() => agentKpis({ keywords, opportunities, proposals: summaries }), [keywords, opportunities, summaries]);
+  const [fitRef, height] = useFitHeight([view, status, running, !!notice, !!error, !!run?.error, (run?.rejected || []).length, runs.length]);
 
   const start = async () => {
     setStarting(true);
@@ -381,7 +252,7 @@ export default function SeoAgentTab() {
     try {
       const { id } = await startSeoAgentRun();
       setRunId(id);
-      setRun({ id, status: "running", step: "Démarrage…", startedAt: new Date().toISOString() });
+      setRun({ id, status: "running", step: "research", startedAt: new Date().toISOString() });
       setRuns((list) => [{ id, status: "running", startedAt: new Date().toISOString() }, ...list.filter((r) => r.id !== id)]);
     } catch (e) {
       setError(agentError(e));
@@ -395,8 +266,8 @@ export default function SeoAgentTab() {
     setBusyId(p.id);
     setError(null);
     try {
-      await rejectSeoProposal(p.id);
-      setProposals((list) => (list || []).filter((x) => x.id !== p.id));
+      const updated = await rejectSeoProposal(p.id);
+      setProposals((list) => (list || []).map((x) => (x.id === p.id ? { ...x, ...(updated?.id ? updated : { status: "rejected" }) } : x)));
       setNotice("Proposition refusée.");
     } catch (e) {
       setError(e);
@@ -415,58 +286,104 @@ export default function SeoAgentTab() {
     );
   }
 
-  const pendingCount = filter === "pending" && proposals ? proposals.length : undefined;
+  const counts = { propositions: kpis.pending };
+  const body =
+    view === "keywords" ? (
+      <KeywordsView keywords={keywords} clusters={clusters} />
+    ) : view === "opportunites" ? (
+      <OpportunitiesView opportunities={opportunities} />
+    ) : view === "propositions" ? (
+      proposals ? (
+        <ProposalsView
+          proposals={summaries}
+          selectedId={selectedId}
+          onSelect={(id) => go("propositions", { p: id })}
+          onAccept={setAccepting}
+          onReject={reject}
+          busyId={busyId}
+        />
+      ) : (
+        <Card><Loading /></Card>
+      )
+    ) : (
+      <Overview
+        keywords={keywords}
+        clusters={clusters}
+        opportunities={opportunities}
+        pending={pending}
+        onView={(v) => go(v)}
+        onOpenProposal={(id) => go("propositions", { p: id })}
+      />
+    );
 
   return (
-    <>
+    <div className="seo-agent">
       <ErrorNote error={error} />
       {notice && (
-        <div className="ops-alert ok">
+        <div className="ops-alert ok seo-agent-alert">
           <div style={{ flex: 1 }}>{notice}</div>
           <button className="ops-icon-btn" style={{ width: 24, height: 24 }} onClick={() => setNotice(null)} aria-label="Fermer"><X size={14} /></button>
         </div>
       )}
-      <RunCard run={run} runs={runs} onSelect={setRunId} onStart={start} starting={starting} />
-      <Research run={run} />
+      <AgentHeader run={run} runs={runs} onSelect={setRunId} onStart={start} starting={starting} />
 
-      <Card flush label="Propositions">
-        <div className="ops-card-bar">
-          <h2 className="seo-h2" style={{ margin: 0 }}>Propositions</h2>
-          <span className="ops-spacer" />
-          <Chips
-            value={filter}
-            onChange={setFilter}
-            options={[
-              { key: "pending", label: "En attente", count: pendingCount },
-              { key: "accepted", label: "Acceptées" },
-              { key: "rejected", label: "Refusées" },
-            ]}
-          />
-        </div>
-        <div className="seo-props">
-          {!proposals ? (
-            <Loading />
-          ) : proposals.length === 0 ? (
-            <Empty icon={filter === "pending" ? Bot : Inbox} title={filter === "pending" ? "Aucune proposition en attente" : "Aucune proposition"}>
-              {filter === "pending" ? "Lancez une analyse : l'agent proposera des titres, descriptions et FAQ à valider ici." : null}
-            </Empty>
-          ) : (
-            proposals.map((p) => <ProposalCard key={p.id} p={p} busy={busyId === p.id} onAccept={setAccepting} onReject={reject} />)
-          )}
-        </div>
-      </Card>
+      <div className="seo-agent-kpis">
+        <Kpis
+          items={[
+            { label: "Mots-clés trouvés", value: nf.format(kpis.keywords), hint: kpis.keywords ? `FR ${kpis.fr} · AR ${kpis.ar}` : "Aucune analyse terminée" },
+            { label: "Thématiques", value: kpis.clusters, hint: clusters[0] ? `En tête : ${clusters[0].cluster}` : "—" },
+            {
+              label: "Couverts par le site",
+              value: `${kpis.covered} / ${kpis.keywords}`,
+              hint: kpis.keywords ? `${kpis.uncovered} non couvert${kpis.uncovered > 1 ? "s" : ""} · ${kpis.coverageRate} %` : "—",
+              hintTone: kpis.uncovered ? "warn" : "ok",
+            },
+            { label: "Opportunités", value: kpis.opportunities, hint: opportunities[0] ? `Priorité max ${nf.format(opportunities[0].priority)}` : "—" },
+            { label: "Propositions en attente", value: kpis.pending, hint: `${kpis.accepted} acceptée${kpis.accepted > 1 ? "s" : ""} · ${kpis.rejected} refusée${kpis.rejected > 1 ? "s" : ""}` },
+          ]}
+        />
+      </div>
+
+      <div className="seo-subtabs" role="tablist" aria-label="Vues de l'analyse">
+        {VIEWS.map((v) => (
+          <button
+            key={v.key}
+            type="button"
+            role="tab"
+            id={`seo-view-${v.key}`}
+            aria-selected={view === v.key}
+            aria-controls="seo-agent-view"
+            className={view === v.key ? "is-active" : ""}
+            onClick={() => go(v.key, { p: null })}
+          >
+            {v.label}
+            {counts[v.key] > 0 && <span className="n">{counts[v.key]}</span>}
+          </button>
+        ))}
+      </div>
+
+      <div
+        id="seo-agent-view"
+        role="tabpanel"
+        aria-labelledby={`seo-view-${view}`}
+        ref={fitRef}
+        className={`seo-agent-view ${height ? "is-fit" : ""}`}
+        style={height ? { height } : undefined}
+      >
+        {body}
+      </div>
 
       {accepting && (
         <AcceptModal
           proposal={accepting}
           onClose={() => setAccepting(null)}
           onDone={(msg) => {
-            setProposals((list) => (list || []).filter((x) => x.id !== accepting.id));
             setAccepting(null);
             setNotice(msg);
+            setTick((n) => n + 1);
           }}
         />
       )}
-    </>
+    </div>
   );
 }

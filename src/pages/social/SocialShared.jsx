@@ -1,9 +1,10 @@
 // Briques du module Réseaux : état « API pas encore à jour », aide
 // contextuelle, champ avec aide, pastilles réseau, statut, fenêtre de saisie.
 import { useEffect, useId, useState } from "react";
-import { CloudOff, X } from "lucide-react";
+import { CloudOff, Copy, X } from "lucide-react";
 import { Badge } from "../../components/ops/OpsUI";
 import { POST_STATUS, networkOf } from "../../services/socialFormat";
+import { copyText } from "../../services/social";
 
 /** L'API en service n'a pas encore les routes /v1/social (404). */
 export function Unavailable({ children }) {
@@ -97,5 +98,38 @@ export function Dialog({ title, children, onClose, footer, busy }) {
         {footer && <footer>{footer}</footer>}
       </div>
     </div>
+  );
+}
+
+/** Valeur à recopier dans un portail développeur, avec bouton Copier. */
+export function CopyValue({ value, label, onCopied }) {
+  const [done, setDone] = useState(false);
+  const copy = async () => {
+    const ok = await copyText(value);
+    setDone(ok);
+    if (ok && onCopied) onCopied();
+    setTimeout(() => setDone(false), 1800);
+  };
+  return (
+    <span className="soc-copy">
+      <code>{value}</code>
+      <button type="button" className="res-btn small" onClick={copy} aria-label={`Copier ${label}`}>
+        <Copy size={13} /> {done ? "Copié" : "Copier"}
+      </button>
+    </span>
+  );
+}
+
+/** Compte publiant : avatar (ou initiale), nom, @identifiant. */
+export function AccountChip({ name, username, avatar, sub }) {
+  const label = name || username || "Compte";
+  return (
+    <span className="soc-account-chip">
+      {avatar ? <img src={avatar} alt="" className="soc-acc-avatar" /> : <span className="soc-pv-avatar" aria-hidden="true">{label[0]?.toUpperCase()}</span>}
+      <span className="soc-account-chip-text">
+        <b>{label}</b>
+        {(username && username !== name) || sub ? <span>{[username && username !== name ? `@${username}` : "", sub].filter(Boolean).join(" · ")}</span> : null}
+      </span>
+    </span>
   );
 }

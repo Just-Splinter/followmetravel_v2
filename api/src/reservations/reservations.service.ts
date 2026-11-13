@@ -1,4 +1,4 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { AgencyService } from "../agency/agency";
 import { AuditService } from "../audit/audit.service";
 import { CONFIG, Config } from "../config";
@@ -9,6 +9,8 @@ import { DbService } from "../db/db.service";
 import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { EmailsService } from "../mail/emails.service";
+import { reservationPayload } from "../push/push.core";
+import { PushService } from "../push/push.service";
 import type { UserRow } from "../auth/users";
 import type { Caller } from "../collections/policies";
 import { assertPassports } from "./passport";
@@ -42,6 +44,7 @@ export class ReservationsService {
     private readonly audit: AuditService,
     private readonly agency: AgencyService,
     @Inject(CONFIG) private readonly config: Config,
+    @Optional() private readonly push?: PushService,
   ) {}
 
   private async verifyCaptcha(token: unknown) {
@@ -192,6 +195,8 @@ export class ReservationsService {
         .sendForReservation(trigger, reservation)
         .catch((err: Error) => this.logger.error(`email ${trigger} échoué : ${err.message}`));
     }
+    // Notification push à l'équipe : même principe, jamais attendue.
+    void this.push?.notifyStaff("reservation_new", { ...reservationPayload(id, data), source: "site", dedupeKey: `reservation:${id}` });
 
     return { success: true, reservation, events: event ? [event.$id] : [] };
   }

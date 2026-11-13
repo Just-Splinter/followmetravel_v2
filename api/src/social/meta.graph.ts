@@ -37,9 +37,12 @@ export interface MetaApp {
 /**
  * auth : jeton expiré / révoqué (codes 190, 102) → compte « expired », pas de nouvel essai.
  * permission : droit manquant (10, 200-299) → échec définitif.
+ * rejected : contenu ou demande refusé pour de bon (TikTok : spam_risk,
+ *   durée, format… ; Postiz : 400 / 404) → échec définitif.
  * rate / transient / invalid : nouvel essai.
+ * Partagé par les clients Meta, TikTok et Postiz.
  */
-export type GraphErrorKind = "auth" | "permission" | "rate" | "invalid" | "transient";
+export type GraphErrorKind = "auth" | "permission" | "rate" | "invalid" | "transient" | "rejected";
 
 export class GraphError extends Error {
   constructor(

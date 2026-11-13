@@ -14,13 +14,16 @@ const TABS = [
 /**
  * Dashboard → SEO (admin + conseiller) : textes SEO des pages publiques,
  * propositions de l'agent IA à valider, sitemap / IndexNow / Search Console.
- * Onglet dans l'URL (?tab=agent) pour les liens directs.
+ * Onglet dans l'URL (?tab=agent, ?tab=agent&view=keywords) pour les liens directs ;
+ * ?page=<clé> ouvre l'éditeur d'une page (liens de l'agent IA).
  */
 export default function SeoPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.key === params.get("tab")) || TABS[0];
   const select = (key) =>
     setParams((p) => {
+      // Sous-vue et sélection de l'onglet quitté (?view=, ?p=, ?page=) : sans objet ailleurs.
+      for (const k of ["view", "p", "page"]) p.delete(k);
       if (key === TABS[0].key) p.delete("tab");
       else p.set("tab", key);
       return p;

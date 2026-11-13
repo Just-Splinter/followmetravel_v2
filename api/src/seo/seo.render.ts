@@ -9,7 +9,7 @@
  */
 import {
   DEFAULT_DESCRIPTION, DEFAULT_IMAGE, Departure, DestinationInfo, FaqItem, PackageInfo, SITE_NAME, SeoModel, SeoPage,
-  fullTitleOf, inPlace, money,
+  fullTitleOf, inPlace, money, showsFaq,
 } from "./seo.core";
 
 type Json = Record<string, any>;
@@ -280,8 +280,9 @@ export function renderSnapshot(model: SeoModel, rawPath: unknown, siteUrl: strin
 
   const page = pageForPath(model, path);
   if (!page) return notFound();
-  const f = page.effective;
-  const faqLd = f.faq.length ? [kit.faqJsonLd(f.faq)] : [];
+  const f = page.rendered; // variables résolues
+  // FAQPage seulement là où la FAQ est affichée (le site comme ce rendu) : jamais sur Contact.
+  const faqLd = showsFaq(page) ? [kit.faqJsonLd(f.faq)] : [];
   const head = (jsonLd: Json[], extra: { ogType?: string } = {}) =>
     headTags(kit, { path: page.path, fullTitle: page.fullTitle, description: f.description, image: page.image, jsonLd: [...jsonLd, ...faqLd], noindex: f.noindex, ...extra });
   const h1 = `<h1>${esc(f.h1 || page.label)}</h1>${paragraphs(f.intro)}`;

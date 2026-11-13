@@ -13,6 +13,8 @@ import {
   createSocialPost,
   downloadImage,
   exportTarget,
+  getTiktokCreatorInfo,
+  isUnavailable,
   markTargetPublished,
   rejectSocialPost,
   socialError,
@@ -32,7 +34,6 @@ import {
   enabledNetworks,
   formatCasa,
   mediaWarnings,
-  networkMode,
   networkOf,
   nextSlots,
   offsetLabel,
@@ -44,8 +45,11 @@ import {
   withLink,
 } from "../../services/socialFormat";
 import { VIDEO_FORMATS, VIDEO_STATUS, formatSeconds, isActiveVideo, isVideoUrl } from "../../services/socialVideo";
+import { PROVIDERS, integrationLabel, networkRoute, routeShort } from "../../services/socialProviders";
+import { normalizeCreatorInfo, tiktokAccount, tiktokErrors, tiktokMode, tiktokPayload, tiktokWarnings } from "../../services/socialTiktok";
 import { Dialog, Field, Help, NetworkDot, PostStatus } from "./SocialShared";
 import SocialVideoWizard from "./SocialVideoWizard";
+import SocialTiktokPanel, { TiktokConsent } from "./SocialTiktokPanel";
 
 /** Lien court d'exemple (code de 7 caractères, comme l'API) : le définitif est créé à l'enregistrement. */
 const SHORT_PREVIEW = `${SITE_URL}/go/${SAMPLE_SHORT_URL.split("/go/")[1]}`;
@@ -117,7 +121,7 @@ function PreviewImage({ media, format, dark }) {
 
 const Avatar = () => <span className="soc-pv-avatar" aria-hidden="true">F</span>;
 
-function NetworkPreview({ network, caption, media, format, linkUrl }) {
+function NetworkPreview({ network, caption, media, format, linkUrl, account, route }) {
   const host = linkUrl ? linkUrl.replace(/^https?:\/\//, "").split("/")[0] : "";
   if (network === "instagram") {
     return (
@@ -168,11 +172,19 @@ function NetworkPreview({ network, caption, media, format, linkUrl }) {
       <div className="soc-pv-video-frame" style={{ aspectRatio: String(FORMATS[format]?.ratio || 9 / 16) }}>
         {media[0] ? isVideoUrl(media[0]) ? <PreviewVideo src={media[0]} /> : <img src={media[0]} alt="" /> : null}
         <div className="soc-pv-video-text">
-          <b>@{HANDLE}</b>
+          <b>@{(network === "tiktok" && account?.username) || HANDLE}</b>
           {yt ? <><strong>{yt.title || "Titre…"}</strong><span className="clamp">{yt.description}</span></> : <span className="clamp">{caption || "Légende…"}</span>}
         </div>
       </div>
-      <p className="soc-hint">{network === "youtube" ? "YouTube : 1re ligne = titre, la suite = description. Publication manuelle d'une vidéo (Shorts ou classique)." : "TikTok : publication manuelle depuis l'application (vidéo ou carrousel photo)."}</p>
+      <p className="soc-hint">
+        {network === "youtube"
+          ? `YouTube : 1re ligne = titre, la suite = description. ${route?.mode === "auto" ? "Publication automatique via Postiz" : "Publication manuelle"} d'une vidéo (Shorts ou classique).`
+          : route?.mode === "auto"
+            ? route.inbox
+              ? `TikTok : la vidéo est envoyée en brouillon ${route.provider === "postiz" ? "via Postiz " : ""}dans l'app TikTok du compte ${account?.name || account?.username ? `« ${account.name || account.username} »` : "connecté"} ; la légende se colle dans l'app.`
+              : `TikTok : la vidéo et cette légende sont publiées ${route.provider === "postiz" ? "via Postiz" : "en direct"} sur le compte ${account?.name || account?.username ? `« ${account.name || account.username} »` : "TikTok connecté"}.`
+            : "TikTok : publication manuelle depuis l'application (vidéo ou carrousel photo)."}
+      </p>
     </div>
   );
 }
@@ -185,7 +197,7 @@ function ManualTools({ post, form, onChanged }) {
   const [marking, setMarking] = useState(null);
   const [url, setUrl] = useState("");
   // Cibles manuelles, et cibles automatiques en échec (publication à la main possible).
-  const targets = post.targets.filter((t) => t.mode === "manual" || t.status === "failed");
+  const targets = post.targets.filter((t) => t.mode === "manual" || t.status === "failed" || t.status === "sent_to_inbox");
   if (!targets.length) return null;
 
   const exportOf = async (t) => {
@@ -262,6 +274,7 @@ function ManualTools({ post, form, onChanged }) {
             <NetworkDot network={t.network} withLabel />
             <PostStatus status={t.status} />
             {t.externalUrl && <a className="soc-ext" href={t.externalUrl} target="_blank" rel="noreferrer">Voir le post <ExternalLink size={12} aria-hidden="true" /></a>}
+            {t.notice && <span className="soc-hint soc-manual-notice">{t.notice}</span>}
             <span className="soc-manual-btns">
               <button type="button" className="res-btn small" onClick={() => download(t)} disabled={!!busy}><Download size={14} /> {busy === `${t.network}:dl` ? "…" : post.media.some((u) => isVideoUrl(u)) ? "Télécharger la vidéo" : "Télécharger le visuel"}</button>
               <button type="button" className="res-btn small" onClick={() => copy(t)} disabled={!!busy}><Copy size={14} /> {busy === `${t.network}:copy` ? "…" : "Copier la légende"}</button>
@@ -384,6 +397,9 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
   const [reason, setReason] = useState("");
   const [types, setTypes] = useState({}); // type MIME des images envoyées depuis ce navigateur (url → type)
   const [wizard, setWizard] = useState(() => !!openVideo && data.available !== false && data.videosAvailable !== false);
+  const [creator, setCreator] = useState({ status: "idle", info: null, error: "" });
+  const [creatorKey, setCreatorKey] = useState(0);
+  const [measured, setMeasured] = useState({}); // durée mesurée des vidéos (url → secondes)
   const fileRef = useRef(null);
   const links = useLinkOptions();
   const unavailable = data.available === false;
@@ -396,6 +412,28 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
   const offered = NETWORK_KEYS.filter((n) => enabled.includes(n) || form.networks.includes(n));
   const networks = form.networks;
   const shown = networks.includes(active) ? active : networks[0];
+  const routeOf = (n) => networkRoute(n, { accounts, settings, integrations: data.integrations });
+  // TikTok publié automatiquement (en direct ou via Postiz) : exigences d'interface de TikTok.
+  const ttTarget = post?.targets.find((t) => t.network === "tiktok") || null;
+  const ttRoute = routeOf("tiktok");
+  const ttAuto = networks.includes("tiktok") && (editable ? ttRoute.mode === "auto" : ttTarget?.mode === "auto");
+  const ttDirect = ttAuto && ttRoute.provider === "direct";
+  const ttMode = tiktokMode(settings);
+  const ttAudited = !!settings?.tiktokAudited;
+
+  // Infos du créateur TikTok relues à chaque ouverture (règle de TikTok) : compte, visibilités permises, interactions, durée max.
+  useEffect(() => {
+    if (!ttDirect || !editable || !settings?.tiktokSupported) return undefined;
+    let alive = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect -- état de chargement de la lecture lancée ici
+    setCreator((c) => ({ ...c, status: "loading", error: "" }));
+    getTiktokCreatorInfo()
+      .then((raw) => alive && setCreator({ status: "ready", info: normalizeCreatorInfo(raw), error: "" }))
+      .catch((e) => alive && setCreator({ status: "error", info: null, error: isUnavailable(e) ? "infos du compte disponibles après la mise à jour de l'API." : socialError(e, "lecture du compte TikTok impossible : réessayez.") }));
+    return () => {
+      alive = false;
+    };
+  }, [ttDirect, editable, settings?.tiktokSupported, creatorKey]);
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && !busy && !rejecting && !wizard && onClose();
@@ -404,6 +442,7 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
   }, [busy, rejecting, wizard, onClose]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const setTiktok = (o) => setForm((f) => ({ ...f, tiktok: o }));
   const toggleNetwork = (n) =>
     setForm((f) => ({ ...f, networks: f.networks.includes(n) ? f.networks.filter((x) => x !== n) : [...f.networks, n].sort((a, b) => offered.indexOf(a) - offered.indexOf(b)) }));
   const setCaption = (n, v) => setForm((f) => ({ ...f, captions: { ...f.captions, [n]: v } }));
@@ -460,9 +499,25 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
   const warnings = mediaWarnings(form.media, networks, types);
   if (form.media.some((u) => !inMediaStore(u))) warnings.push("Une image ne vient pas du stockage du site : l'API la refusera. Envoyez-la ici ou choisissez-la dans le catalogue.");
   const knownLink = links.groups.some((g) => g.items.some((i) => i.url === form.linkUrl));
+  const moduleVideo = videoUrl ? (data.videos || []).find((v) => v.videoUrl === videoUrl) || null : null;
+  const durationSec = moduleVideo?.duration || (videoUrl ? measured[videoUrl] : null) || null;
+  const ttCtx = {
+    provider: ttRoute.provider,
+    mode: ttMode,
+    audited: ttAudited,
+    creator: ttDirect ? creator.info : null,
+    creatorError: ttDirect && creator.status === "error" ? creator.error : "",
+    hasVideo: !!videoUrl,
+    hasImages: form.media.some((u) => !isVideoUrl(u, types)),
+    durationSec,
+    moduleVideo: !videoUrl || !Array.isArray(data.videos) ? null : !!moduleVideo,
+  };
+  const ttWarnings = ttAuto ? tiktokWarnings(ttCtx) : [];
+  const ttAccount = tiktokAccount(ttRoute, ttDirect ? creator : null);
 
   const save = async (submit) => {
     const errs = validatePost(form, { submit });
+    if (submit && ttAuto) errs.push(...tiktokErrors(form.tiktok, ttCtx));
     if (errs.length) {
       setError(new Error(errs.join(" ")));
       return;
@@ -481,9 +536,20 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
     }
   };
   const approve = async () => {
+    // TikTok : l'administrateur qui valide déclenche l'envoi, il donne aussi l'accord ; les choix modifiés sont enregistrés d'abord.
+    if (ttAuto && post.status === "pending") {
+      const errs = tiktokErrors(form.tiktok, ttCtx);
+      if (errs.length) {
+        setError(new Error(errs.join(" ")));
+        return;
+      }
+    }
     setBusy("approve");
     setError(null);
     try {
+      if (ttAuto && post.status === "pending" && JSON.stringify(tiktokPayload(form.tiktok)) !== JSON.stringify(tiktokPayload(ttTarget?.tiktok))) {
+        await updateSocialPost(post.id, postPayload(form));
+      }
       const res = await approveSocialPost(post.id);
       onSaved(approvalMessage(res || post));
     } catch (e) {
@@ -540,8 +606,9 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
             label="Réseaux"
             help={
               <>
-                <b>Auto</b> : publié tout seul à l'heure prévue (Facebook et Instagram, une fois la Page connectée dans Connexions). <b>Manuel</b> : vous publiez
-                vous-même depuis l'application du réseau, avec le visuel et la légende préparés ici. Seuls les réseaux activés dans l'onglet Plan sont proposés.
+                <b>Auto</b> : publié tout seul à l'heure prévue par l'application de l'agence (Facebook, Instagram, TikTok, une fois le compte connecté
+                dans Connexions). <b>Postiz</b> : publié tout seul via Postiz, avec le compte choisi dans Connexions. <b>Manuel</b> : vous publiez vous-même
+                depuis l'application du réseau, avec le visuel et la légende préparés ici. Seuls les réseaux activés dans l'onglet Plan sont proposés.
               </>
             }
           >
@@ -551,11 +618,13 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
             <div className="soc-net-pick" role="group" aria-label="Réseaux du post">
               {offered.map((n) => {
                 const on = networks.includes(n);
-                const mode = networkMode(n, accounts);
+                const r = routeOf(n);
+                const who = r.account ? integrationLabel({ name: r.account.name, profile: r.account.username }) : "";
+                const title = r.mode === "manual" ? `${networkOf(n).label} : publication à la main` : `${networkOf(n).label} : ${r.provider === "postiz" ? `via Postiz${who ? ` (compte ${who})` : ""}` : `en direct${who ? ` (${who})` : ""}`}`;
                 return (
-                  <button key={n} type="button" className="soc-net-toggle" aria-pressed={on} onClick={() => toggleNetwork(n)} disabled={ro}>
+                  <button key={n} type="button" className="soc-net-toggle" aria-pressed={on} onClick={() => toggleNetwork(n)} disabled={ro} title={title}>
                     <NetworkDot network={n} withLabel />
-                    <span className={`soc-mode ${mode}`}>{mode === "auto" ? "Auto" : "Manuel"}</span>
+                    <span className={`soc-mode ${r.mode}`}>{routeShort(r)}</span>
                   </button>
                 );
               })}
@@ -565,11 +634,21 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
           {videoUrl ? (
             <Field
               label="Vidéo du post"
-              help="La vidéo est publiée en Reel sur Instagram et comme vidéo de la Page sur Facebook ; pour les autres réseaux (mode manuel), téléchargez le MP4 et publiez-le depuis l'application. Un post contient soit une vidéo, soit des images."
+              help="La vidéo est publiée en Reel sur Instagram, comme vidéo de la Page sur Facebook et sur TikTok (une fois le compte connecté) ; pour les réseaux en mode manuel, téléchargez le MP4 et publiez-le depuis l'application. Un post contient soit une vidéo, soit des images."
               hint={editable ? "Retirez la vidéo pour revenir à des images." : undefined}
             >
               <div className="soc-post-video">
-                <video src={videoUrl} controls playsInline preload="metadata" aria-label="Vidéo du post" />
+                <video
+                  src={videoUrl}
+                  controls
+                  playsInline
+                  preload="metadata"
+                  aria-label="Vidéo du post"
+                  onLoadedMetadata={(e) => {
+                    const d = e.currentTarget.duration;
+                    if (Number.isFinite(d) && d > 0) setMeasured((m) => (m[videoUrl] === d ? m : { ...m, [videoUrl]: d }));
+                  }}
+                />
                 {editable && (
                   <div className="soc-row">
                     <button type="button" className="res-btn small" onClick={() => toggleMedia(videoUrl)} disabled={ro}><Trash2 size={14} /> Retirer la vidéo</button>
@@ -663,6 +742,23 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
                   </button>
                 ))}
               </div>
+              {(() => {
+                const r = routeOf(shown);
+                const t = post?.targets.find((x) => x.network === shown);
+                const provider = t && !editable ? t.provider : r.provider;
+                const auto = t && !editable ? t.mode === "auto" : r.mode === "auto";
+                const who = t && !editable && t.postiz?.name ? t.postiz.name : r.account ? integrationLabel({ name: r.account.name, profile: r.account.username }) : "";
+                return (
+                  <p className="soc-route-line">
+                    {auto
+                      ? provider === "postiz"
+                        ? <>Publication automatique <b>via Postiz</b>{who ? <> (compte {who})</> : null}.</>
+                        : <>Publication automatique <b>en direct</b>{who ? <> sur {who}</> : null}.</>
+                      : <>Publication <b>à la main</b> depuis l'application {networkOf(shown).label}{r.issue && editable ? ` — ${r.issue}` : ""}.</>}
+                    {" "}<span className="ops-muted">({PROVIDERS[provider]?.hint || ""})</span>
+                  </p>
+                );
+              })()}
               <div className="soc-net-grid">
                 <div className="soc-net-edit">
                   <Field
@@ -701,14 +797,51 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
                       {networkOf(shown).formats.map((k) => <option key={k} value={k}>{FORMATS[k].label}</option>)}
                     </select>
                   </Field>
+                  {shown === "youtube" && routeOf("youtube").provider === "postiz" && (
+                    <Field label="Visibilité YouTube" htmlFor="soc-yt-vis" help="Visibilité de la vidéo publiée via Postiz. Le titre est la 1re ligne de la légende (100 caractères au plus).">
+                      <select id="soc-yt-vis" className="soc-input" value={form.youtube?.visibility || "public"} onChange={(e) => setForm((f) => ({ ...f, youtube: { ...f.youtube, visibility: e.target.value } }))} disabled={ro}>
+                        <option value="public">Publique</option>
+                        <option value="unlisted">Non répertoriée</option>
+                        <option value="private">Privée</option>
+                      </select>
+                    </Field>
+                  )}
                 </div>
                 <div className="soc-net-preview">
                   <span className="soc-field-label">Aperçu</span>
-                  <NetworkPreview network={shown} caption={finalCaption(shown)} media={form.media} format={fmt} linkUrl={form.linkUrl} />
+                  <NetworkPreview
+                    network={shown}
+                    caption={finalCaption(shown)}
+                    media={form.media}
+                    format={fmt}
+                    linkUrl={form.linkUrl}
+                    account={shown === "tiktok" ? ttAccount : null}
+                    route={shown === "tiktok" && ttAuto ? { mode: "auto", provider: ttRoute.provider, inbox: ttMode === "inbox" } : routeOf(shown)}
+                  />
                   {form.linkUrl && !post?.targets.some((t) => t.shortUrl) && <p className="soc-hint">Lien court d'exemple : le vrai est créé à l'enregistrement.</p>}
                 </div>
               </div>
             </section>
+          )}
+
+          {ttAuto && (
+            <SocialTiktokPanel
+              opts={form.tiktok}
+              onChange={setTiktok}
+              route={editable ? ttRoute : { ...ttRoute, provider: ttTarget?.provider || ttRoute.provider }}
+              mode={ttMode}
+              audited={ttAudited}
+              creator={ttDirect ? creator : null}
+              onReloadCreator={() => setCreatorKey((k) => k + 1)}
+              ro={ro}
+              videoUrl={videoUrl}
+              durationSec={durationSec}
+              canCreateVideo={editable && !unavailable && data.videosAvailable !== false}
+              onCreateVideo={() => setWizard(true)}
+              target={ttTarget}
+              warnings={ttWarnings}
+              caption={finalCaption("tiktok")}
+            />
           )}
 
           <Field
@@ -738,6 +871,8 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
           </Field>
 
           {post && !duplicate && <ManualTools post={post} form={form} onChanged={(m) => { setNotice(m); }} />}
+
+          {ttAuto && editable && <TiktokConsent opts={form.tiktok} onChange={setTiktok} mode={ttMode} account={ttAccount} ro={ro} />}
         </div>
 
         <footer className="soc-sheet-foot">

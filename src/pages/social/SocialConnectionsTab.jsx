@@ -12,9 +12,13 @@ import {
   selectMetaPage,
   socialError,
 } from "../../services/social";
-import { ACCOUNT_STATUS, NETWORKS, formatCasa, networkMode, oauthErrorText } from "../../services/socialFormat";
+import { ACCOUNT_STATUS, NETWORKS, formatCasa, oauthErrorText } from "../../services/socialFormat";
+import { PROVIDERS, integrationLabel, integrationsFor, networkRoute, providersFor, providersPatch } from "../../services/socialProviders";
+import { tiktokOauthErrorText, tiktokRedirectFallback } from "../../services/socialTiktok";
 import { API_URL } from "../../services/api";
-import { Field, Help, NetworkDot, Unavailable } from "./SocialShared";
+import { CopyValue, Field, Help, NetworkDot, Unavailable } from "./SocialShared";
+import { TiktokCard, TiktokGuide } from "./SocialTiktokCard";
+import { PostizCard, PostizGuide } from "./SocialPostizCard";
 
 const SITE_HOST = "followmetravel.ma";
 const apiHost = () => API_URL.replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
@@ -23,53 +27,94 @@ const fallbackRedirect = () => `${API_URL}/v1/social/meta/callback`;
 const EXPIRY_HELP =
   "Facebook donne à l'application un accès valable environ 60 jours. « Expire bientôt » : il reste moins de 10 jours. Cliquez sur « Reconnecter » et validez à nouveau dans la fenêtre Facebook : rien n'est perdu, les posts programmés restent en place. Si l'accès expire, les publications automatiques échouent jusqu'à la reconnexion (le mode manuel continue de marcher).";
 
-/** État affiché d'un réseau : connecté, expire bientôt, expiré, non connecté, mode manuel. */
-function networkState(n, accounts) {
-  if (!n.auto) return { label: "Mode manuel", cls: "muted", note: "Connexion automatique bientôt disponible" };
+/** État affiché d'un réseau selon son fournisseur : en direct (compte), via Postiz (compte Postiz), à la main. */
+function networkState(n, route, accounts) {
+  if (route.provider === "manual") return { label: "À la main", cls: "muted", note: "Publication manuelle depuis l'application du réseau" };
+  if (route.provider === "postiz") {
+    if (route.mode === "manual") return { label: "Via Postiz", cls: "warn", note: route.issue };
+    return { label: "Via Postiz", cls: route.issue ? "warn" : "ok", note: route.issue || (route.account ? integrationLabel({ name: route.account.name, profile: route.account.username }) : "Compte Postiz choisi") };
+  }
   const list = accounts.filter((a) => a.network === n.key);
   const best = list.find((a) => a.displayStatus === "connected") || list.find((a) => a.displayStatus === "expiring") || list[0];
   if (!best) return { label: "Non connecté", cls: "muted", note: "Mode manuel en attendant la connexion" };
   const s = ACCOUNT_STATUS[best.displayStatus] || ACCOUNT_STATUS.disconnected;
-  return { label: s.label, cls: s.cls, note: best.name || "", account: best };
+  return { label: s.label, cls: s.cls, note: best.name || best.username || "" };
 }
 
-function NetworkCards({ accounts }) {
-  return (
-    <div className="soc-netcards">
-      {NETWORKS.map((n) => {
-        const st = networkState(n, accounts);
-        const mode = networkMode(n.key, accounts);
-        return (
-          <article key={n.key} className="soc-netcard">
-            <div className="soc-netcard-top">
-              <NetworkDot network={n.key} withLabel />
-              <Badge cls={st.cls}>{st.label}</Badge>
-            </div>
-            <p>{st.note}</p>
-            <span className={`soc-mode ${mode}`}>{mode === "auto" ? "Publication automatique" : "Publication manuelle"}</span>
-          </article>
-        );
-      })}
-    </div>
-  );
-}
-
-/** Valeur à recopier dans Meta, avec bouton Copier. */
-function CopyValue({ value, label, onCopied }) {
-  const [done, setDone] = useState(false);
-  const copy = async () => {
-    const ok = await copyText(value);
-    setDone(ok);
-    if (ok && onCopied) onCopied();
-    setTimeout(() => setDone(false), 1800);
+/**
+ * Cartes des réseaux : état et choix « Publier : en direct / via Postiz / à
+ * la main » (admin), avec le compte Postiz à utiliser. Enregistré aussitôt.
+ */
+function NetworkCards({ data, isAdmin, unavailable, setMsg }) {
+  const settings = data.settings;
+  const accounts = data.accounts || [];
+  const [busy, setBusy] = useState(null);
+  // « via Postiz » choisi, compte Postiz pas encore choisi : rien n'est enregistré avant (l'API exige le compte).
+  const [pending, setPending] = useState({});
+  const canEdit = isAdmin && !unavailable && !!settings?.providersSupported;
+  const change = async (network, patch) => {
+    const body = providersPatch(settings.providers, network, patch);
+    if (!body) {
+      setPending((p) => ({ ...p, [network]: patch.provider }));
+      return;
+    }
+    setBusy(network);
+    setMsg(null);
+    try {
+      await saveSocialSettings(body);
+      setPending((p) => ({ ...p, [network]: undefined }));
+      setMsg({ tone: "ok", text: "Mode de publication enregistré." });
+      data.reload();
+    } catch (e) {
+      setMsg({ tone: "danger", text: socialError(e, "Enregistrement impossible.") });
+    } finally {
+      setBusy(null);
+    }
   };
   return (
-    <span className="soc-copy">
-      <code>{value}</code>
-      <button type="button" className="res-btn small" onClick={copy} aria-label={`Copier ${label}`}>
-        <Copy size={13} /> {done ? "Copié" : "Copier"}
-      </button>
-    </span>
+    <section id="soc-netcards" className="soc-anchor" aria-label="Réseaux et mode de publication">
+      {!unavailable && settings && !settings.providersSupported && (
+        <p className="soc-inline-msg warn soc-netcards-note">Choix « en direct / via Postiz / à la main » par réseau : disponible après la mise à jour de l'API.</p>
+      )}
+      <div className="soc-netcards">
+        {NETWORKS.map((n) => {
+          const route = networkRoute(n.key, { accounts, settings, integrations: data.integrations });
+          const st = networkState(n, route, accounts);
+          const saved = settings?.providers?.[n.key] || { provider: route.provider, postizIntegrationId: "" };
+          const conf = pending[n.key] ? { ...saved, provider: pending[n.key] } : saved;
+          const choices = integrationsFor(data.integrations, n.key);
+          const selId = `soc-prov-${n.key}`;
+          return (
+            <article key={n.key} className="soc-netcard">
+              <div className="soc-netcard-top">
+                <NetworkDot network={n.key} withLabel />
+                <Badge cls={st.cls}>{st.label}</Badge>
+              </div>
+              <p>{st.note}</p>
+              <span className={`soc-mode ${route.mode}`}>{route.mode === "auto" ? (route.provider === "postiz" ? "Automatique via Postiz" : "Publication automatique") : "Publication manuelle"}</span>
+              <div className="soc-netcard-prov">
+                <label className="soc-field-label" htmlFor={selId}>Publier</label>
+                <select id={selId} className="soc-input soc-select-sm" value={conf.provider} disabled={!canEdit || !!busy} onChange={(e) => change(n.key, { provider: e.target.value })}>
+                  {providersFor(n.key).map((p) => <option key={p} value={p}>{PROVIDERS[p].label.charAt(0).toLowerCase() + PROVIDERS[p].label.slice(1)}</option>)}
+                </select>
+              </div>
+              {conf.provider === "postiz" && (
+                <div className="soc-netcard-prov">
+                  <label className="soc-field-label" htmlFor={`${selId}-acc`}>Compte Postiz</label>
+                  <select id={`${selId}-acc`} className="soc-input soc-select-sm" value={conf.postizIntegrationId} disabled={!canEdit || !!busy || !choices.length} onChange={(e) => change(n.key, { provider: "postiz", postizIntegrationId: e.target.value })}>
+                    <option value="">{choices.length ? "Choisir…" : Array.isArray(data.integrations) ? `Aucun compte ${n.label} dans Postiz` : "Comptes Postiz non lus"}</option>
+                    {conf.postizIntegrationId && !choices.some((i) => i.id === conf.postizIntegrationId) && <option value={conf.postizIntegrationId}>Compte enregistré ({conf.postizIntegrationId.slice(0, 8)}…)</option>}
+                    {choices.map((i) => <option key={i.id} value={i.id}>{integrationLabel(i)}{i.disabled ? " — désactivé" : i.refreshNeeded ? " — à reconnecter" : ""}</option>)}
+                  </select>
+                </div>
+              )}
+              {pending[n.key] === "postiz" && <span className="soc-hint">Choisissez le compte Postiz pour enregistrer.</span>}
+              {busy === n.key && <span className="soc-hint">Enregistrement…</span>}
+            </article>
+          );
+        })}
+      </div>
+    </section>
   );
 }
 
@@ -190,7 +235,8 @@ function PageChooser({ onDone }) {
 export default function SocialConnectionsTab(props) {
   if (props.data.status === "loading") return <Card><Loading /></Card>;
   // Formulaire initialisé avec les réglages lus (remonté s'ils changent).
-  return <ConnectionsBody key={`${props.data.settings?.metaAppId}|${props.data.settings?.graphVersion}`} {...props} />;
+  const s = props.data.settings;
+  return <ConnectionsBody key={[s?.metaAppId, s?.graphVersion, s?.tiktokClientKey, s?.tiktokMode, s?.tiktokAudited, s?.tiktokVideoList, s?.postizBaseUrl].join("|")} {...props} />;
 }
 
 function ConnectionsBody({ data, isAdmin, setRedirectCopied }) {
@@ -204,6 +250,8 @@ function ConnectionsBody({ data, isAdmin, setRedirectCopied }) {
   const [msg, setMsg] = useState(null);
   const choosing = params.get("meta") === "choose";
   const metaError = params.get("meta") === "error" ? oauthErrorText(params.get("reason")) : null;
+  const tiktokError = params.get("tiktok") === "error" ? tiktokOauthErrorText(params.get("reason")) : null;
+  const tiktokOk = params.get("tiktok") === "connected";
 
   const unavailable = data.status === "unavailable";
   const redirectUri = settings?.redirectUri || fallbackRedirect();
@@ -298,9 +346,11 @@ function ConnectionsBody({ data, isAdmin, setRedirectCopied }) {
         <div className="ops-alert warn">L'App Secret enregistré est illisible (clé de chiffrement du serveur changée) : ressaisissez-le ci-dessous, puis reconnectez Facebook / Instagram.</div>
       )}
       {metaError && <div className="ops-alert danger">{metaError}</div>}
+      {tiktokError && <div className="ops-alert danger">{tiktokError}</div>}
+      {tiktokOk && !msg && <div className="ops-alert ok" role="status">Compte TikTok connecté. Choisissez le mode de publication ci-dessous, puis créez un post TikTok avec une vidéo.</div>}
       {msg && <div className={`ops-alert ${msg.tone}`} role="status">{msg.text}</div>}
 
-      <NetworkCards accounts={accounts} />
+      <NetworkCards data={data} isAdmin={isAdmin} unavailable={unavailable} setMsg={setMsg} />
 
       {choosing && !unavailable && <PageChooser onDone={closeChooser} />}
 
@@ -433,15 +483,22 @@ function ConnectionsBody({ data, isAdmin, setRedirectCopied }) {
 
       <MetaGuide redirectUri={redirectUri} appDomain={settings?.appDomain} onCopiedRedirect={() => setRedirectCopied(true)} />
 
-      <Card label="Autres réseaux">
+      <TiktokCard data={data} isAdmin={isAdmin} unavailable={unavailable} setMsg={setMsg} />
+      <TiktokGuide redirectUri={settings?.tiktokRedirectUri || tiktokRedirectFallback(API_URL)} />
+
+      <PostizCard data={data} isAdmin={isAdmin} unavailable={unavailable} setMsg={setMsg} />
+      <PostizGuide />
+
+      <Card label="Publication à la main">
         <div className="soc-section-head">
-          <h2 className="soc-h2">TikTok, YouTube, LinkedIn et X</h2>
-          <Badge cls="muted">Connexion automatique bientôt disponible</Badge>
+          <h2 className="soc-h2">Publication à la main</h2>
+          <Badge cls="muted">Tous les réseaux</Badge>
         </div>
         <p className="soc-p">
-          Ces réseaux fonctionnent en mode manuel : préparez le post ici, faites-le valider, puis utilisez « Télécharger le visuel » et « Copier la
-          légende » dans l'éditeur, publiez depuis l'application du réseau et marquez le post comme publié en collant son adresse. Les clics du lien
-          court sont mesurés comme pour Facebook et Instagram.
+          YouTube, LinkedIn et X se publient à la main, ou automatiquement via Postiz. Tout réseau réglé « à la main » (ou dont le compte n'est pas
+          connecté) fonctionne ainsi : préparez le post ici, faites-le valider, puis utilisez « Télécharger le visuel » et « Copier la légende » dans
+          l'éditeur, publiez depuis l'application du réseau et marquez le post comme publié en collant son adresse. Les clics du lien court sont
+          mesurés de la même façon.
         </p>
         <p className="soc-p">
           <a className="soc-ext" href="https://developers.facebook.com/apps/" target="_blank" rel="noreferrer">Ouvrir mes apps Meta <ExternalLink size={12} aria-hidden="true" /></a>

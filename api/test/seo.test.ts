@@ -6,12 +6,14 @@ import { packagePath, slugify } from "../src/common/slug";
 import type { Config } from "../src/config";
 import {
   BRAND_SUFFIX, CatalogInput, Departure, Doc, MAX_FULL_TITLE, OverrideRow, VISA_SENTENCE, buildModel, containsKeyword, fullTitleOf,
-  mergeFields, packageSeo, packageTitle, pageChecks, sanitizeFields,
+  mergeFields, packageSeo, packageTitle, pageChecks, sanitizeFields, showsFaq,
 } from "../src/seo/seo.core";
+import { convertFields, convertText, dateList, makeFacts, resolveSentences } from "../src/seo/seo.vars";
+import { SEO_AGENT_PROMPT } from "../src/ai/prompts";
 import { ldKit, renderSitemap, renderSnapshot } from "../src/seo/seo.render";
 import { INDEXNOW_URL, SeoService } from "../src/seo/seo.service";
 import {
-  NO_AI_MESSAGE, SeoAgentService, clusterOf, numbersIn, placesOf, researchSeeds, scoreSuggestions, validateAgentOutput,
+  NO_AI_MESSAGE, SeoAgentService, buildAgentContext, clusterOf, numbersIn, placesOf, researchSeeds, scoreSuggestions, validateAgentOutput,
 } from "../src/seo/seo.agent";
 import { SeoController } from "../src/seo/seo.controller";
 
@@ -100,35 +102,35 @@ describe("valeurs par défaut", () => {
   it("titres : marque ajoutée seulement si le total tient en 65 caractères", () => {
     for (const p of model.pages) {
       if (p.fullTitle.endsWith(BRAND_SUFFIX)) expect(p.fullTitle.length).toBeLessThanOrEqual(MAX_FULL_TITLE);
-      else expect(`${p.effective.title}${BRAND_SUFFIX}`.length).toBeGreaterThan(MAX_FULL_TITLE);
+      else expect(`${p.rendered.title}${BRAND_SUFFIX}`.length).toBeGreaterThan(MAX_FULL_TITLE);
     }
     expect(fullTitleOf("Contact")).toBe("Contact | Follow Me Travel");
-    expect(page("home").effective.title).toBe("Agence de voyage à Casablanca : voyages organisés, circuits et Omra");
-    expect(page("home").fullTitle).toBe(page("home").effective.title); // 67 caractères : pas de marque
+    expect(page("home").rendered.title).toBe("Agence de voyage à Casablanca : voyages organisés, circuits et Omra");
+    expect(page("home").fullTitle).toBe(page("home").rendered.title); // 67 caractères : pas de marque
   });
 
   it("années : prochain départ (recherche, destination), année Omra", () => {
-    expect(page("search").effective.title).toBe("Voyages organisés au départ du Maroc : circuits et séjours 2026");
-    expect(page("omra").effective.title).toBe("Omra 2027 : prix et programmes au départ de Casablanca");
-    expect(page("destination:dest-thai").effective.title).toBe("Voyage organisé Thaïlande au départ du Maroc (2027)");
-    expect(page("destination:dest-bali").effective.description).toBe(
+    expect(page("search").rendered.title).toBe("Voyages organisés au départ du Maroc : circuits et séjours 2026");
+    expect(page("omra").rendered.title).toBe("Omra 2027 : prix et programmes au départ de Casablanca");
+    expect(page("destination:dest-thai").rendered.title).toBe("Voyage organisé Thaïlande au départ du Maroc (2027)");
+    expect(page("destination:dest-bali").rendered.description).toBe(
       "Circuits et séjours à Bali au départ de Casablanca : départs 2026, prix dès 13 900 DH, vols et hôtels inclus, paiement en plusieurs fois.",
     );
   });
 
   it("package : titre avec pays (sans répétition), description avec départ Casablanca et prix « dès »", () => {
-    expect(page("package:pkg-thai").effective.title).toBe("Grand Tour de Thaïlande — voyage organisé");
+    expect(page("package:pkg-thai").rendered.title).toBe("Grand Tour de Thaïlande — voyage organisé");
     // « Java Volcans : voyage organisé Indonésie au départ de Casablanca » dépasse 60 caractères → forme courte.
-    expect(page("package:pkg-java").effective.title).toBe("Java Volcans — voyage organisé Indonésie");
+    expect(page("package:pkg-java").rendered.title).toBe("Java Volcans — voyage organisé Indonésie");
     expect(packageTitle({ ...model.packages[0], title: "Kerala", country: "Inde" })).toBe("Kerala : voyage organisé Inde au départ de Casablanca");
-    const desc = page("package:pkg-thai").effective.description;
+    const desc = page("package:pkg-thai").rendered.description;
     expect(desc).toContain("Départ Casablanca, dès 14 900 DH.");
     expect(desc.startsWith("Bangkok, Chiang Mai et les îles du Sud.")).toBe(true);
-    for (const p of model.pages) expect(p.effective.description.length, `${p.key} : ${p.effective.description}`).toBeLessThanOrEqual(160);
+    for (const p of model.pages) expect(p.rendered.description.length, `${p.key} : ${p.rendered.description}`).toBeLessThanOrEqual(160);
   });
 
   it("destination : intro et FAQ factuelles, visa jamais affirmé", () => {
-    const f = page("destination:dest-thai").effective;
+    const f = page("destination:dest-thai").rendered;
     expect(f.h1).toBe("Voyage organisé Thaïlande au départ du Maroc");
     expect(f.intro.split("\n\n")).toHaveLength(2);
     expect(f.intro).toContain("10 janvier 2027");
@@ -198,7 +200,7 @@ describe("checks", () => {
   it("destination sans FAQ ; « Bientôt en ligne » expliqué", () => {
     const model = buildModel(input({ agency: { ...AGENCY, comingSoon: true } }));
     const d = model.byKey.get("destination:dest-thai")!;
-    const page = { ...d, effective: { ...d.effective, faq: [] } };
+    const page = { ...d, rendered: { ...d.rendered, faq: [] } };
     expect(levels(pageChecks(page, model.pages, 2026, true), /FAQ/)).toEqual(["warn"]);
     expect(pageChecks(d, model.pages, 2026, true).find((c) => /Bientôt en ligne/.test(c.message))?.level).toBe("warn");
     expect(model.byKey.get("home")!.effective.noindex).toBe(false);
@@ -384,7 +386,8 @@ describe("agent — validation de la sortie LLM", () => {
     expect(out.proposals.map((p) => p.key)).toEqual(["destination:dest-thai", "package:pkg-thai"]);
     expect(out.proposals[0].proposed).toEqual({
       title: "Voyage organisé Thaïlande 2027 depuis Casablanca",
-      description: "Circuit Thaïlande dès 14 900 DH, 10 jours, départ le 10 janvier 2027.",
+      // Prix et date réels du catalogue convertis en variables (l'année n'est jamais convertie).
+      description: "Circuit Thaïlande dès {prix}, 10 jours, départ le {prochain_depart}.",
     });
     expect(out.proposals[0].targetKeywords).toEqual(["voyage organisé thaïlande"]);
     const reasons = Object.fromEntries(out.rejected.map((r) => [r.key, r.reason]));
@@ -399,6 +402,233 @@ describe("agent — validation de la sortie LLM", () => {
 
   it("sortie illisible : rien n'est proposé", () => {
     expect(validateAgentOutput("pas un objet", model)).toEqual({ proposals: [], opportunities: [], rejected: [] });
+  });
+});
+
+/* ── Variables ({prix}, {dates}…) ───────────────────────────────────── */
+
+describe("variables — résolution par type de page", () => {
+  const model = buildModel(input());
+  const values = (key: string) => model.byKey.get(key)!.vars.values;
+
+  it("valeurs du jour selon le type de page", () => {
+    expect(values("package:pkg-thai")).toEqual({
+      prix: "14 900 DH", prochain_depart: "10 janvier 2027", dates: "10 janvier et 5 mars 2027", nb_departs: "2",
+      duree: "10 jours / 9 nuits", destination: "Thaïlande", pays: "Thaïlande", annee: "2027",
+    });
+    expect(values("destination:dest-bali")).toEqual({
+      prix: "13 900 DH", prochain_depart: "20 décembre 2026", dates: "20 décembre 2026", nb_departs: "1", destination: "Bali", annee: "2026", nb_voyages: "1",
+    });
+    expect(values("home")).toEqual({
+      prix: "6 990 DH", prochain_depart: "20 décembre 2026", dates: "20 décembre 2026, 10 janvier et 5 mars 2027", nb_departs: "3", annee: "2026", nb_voyages: "4",
+    });
+    expect(values("search")).toEqual(values("home"));
+    // Omra : dates « JJ/MM » ou ISO des programmes, année du programme.
+    expect(values("omra")).toMatchObject({ prix: "18 500 DH", prochain_depart: "10 février 2027", nb_departs: "1", annee: "2027", duree: null });
+    expect(values("contact")).toEqual({ annee: "2026" });
+    expect(Object.keys(values("package:pkg-java"))).not.toContain("nb_voyages");
+  });
+
+  it("listes de dates : même mois, mois différents, années différentes", () => {
+    expect(dateList(["2027-11-05", "2027-11-12"])).toBe("5 et 12 novembre 2027");
+    expect(dateList(["2027-11-05", "2027-11-12", "2027-11-19"])).toBe("5, 12 et 19 novembre 2027");
+    expect(dateList(["2027-11-28", "2027-12-05"])).toBe("28 novembre et 5 décembre 2027");
+    expect(dateList(["2026-12-20", "2027-01-10"])).toBe("20 décembre 2026 et 10 janvier 2027");
+    expect(dateList(["2027-03-01"])).toBe("1 mars 2027");
+  });
+
+  it("valeurs par défaut en variables, rendu identique ; surcharge brute pour l'équipe, résolue pour le site", () => {
+    const m = buildModel(input({
+      overrides: overrides({ "package:pkg-thai": { intro: "Deux départs sont prévus : {dates}, à partir de {prix}.\n\nDurée : {duree}." } }),
+    }));
+    const thai = m.byKey.get("package:pkg-thai")!;
+    expect(thai.defaults.description).toContain("dès {prix}.");
+    expect(thai.rendered.description).toContain("dès 14 900 DH.");
+    expect(m.byKey.get("destination:dest-thai")!.defaults.title).toBe("Voyage organisé Thaïlande au départ du Maroc ({annee})");
+    expect(m.byKey.get("omra")!.defaults.keywords[0]).toBe("omra {annee}");
+    expect(m.byKey.get("omra")!.rendered.keywords[0]).toBe("omra 2027");
+    expect(thai.effective.intro).toBe("Deux départs sont prévus : {dates}, à partir de {prix}.\n\nDurée : {duree}.");
+    expect(thai.rendered.intro).toBe("Deux départs sont prévus : 10 janvier et 5 mars 2027, à partir de 14 900 DH.\n\nDurée : 10 jours / 9 nuits.");
+    expect(thai.custom).toEqual(["intro"]);
+    // Les dates suivent le catalogue : un départ complet disparaît du texte publié.
+    const later = buildModel(input({
+      overrides: overrides({ "package:pkg-thai": { intro: "Deux départs sont prévus : {dates}, à partir de {prix}." } }),
+      departures: DEPARTURES.map((d) => (d.start === "2027-01-10" ? { ...d, closed: true } : d)),
+    }));
+    expect(later.byKey.get("package:pkg-thai")!.rendered.intro).toBe("Deux départs sont prévus : 5 mars 2027, à partir de 14 900 DH.");
+  });
+});
+
+describe("variables — valeur manquante", () => {
+  const model = buildModel(input({
+    overrides: overrides({
+      // Java : aucun départ à venir.
+      "package:pkg-java": {
+        title: "Java : départ le {prochain_depart}",
+        description: "Volcans de Java au départ de Casablanca. Prochain départ le {prochain_depart}. Dès {prix} par personne.",
+        intro: "Java Volcans part de Casablanca. Prochains départs : {dates}.\n\nDates : {dates}.",
+        faq: [{ q: "Quand partir ({prochain_depart}) ?", a: "Bientôt." }, { q: "Quel prix ?", a: "Dès {prix}. Départs : {dates}." }],
+        h1: "{nb_voyages} voyages",
+      },
+    }),
+  }));
+  const java = model.byKey.get("package:pkg-java")!;
+
+  it("phrase retirée ; champ d'une seule phrase → valeur par défaut ; question retirée", () => {
+    expect(java.vars.values.prochain_depart).toBeNull();
+    expect(java.rendered.description).toBe("Volcans de Java au départ de Casablanca. Dès 15 800 DH par personne.");
+    expect(java.rendered.title).toBe(java.defaults.title); // repli
+    expect(java.fullTitle).toBe("Java Volcans — voyage organisé Indonésie | Follow Me Travel");
+    expect(java.rendered.intro).toBe("Java Volcans part de Casablanca.");
+    expect(java.rendered.faq).toEqual([{ q: "Quel prix ?", a: "Dès 15 800 DH." }]);
+    expect(java.rendered.h1).toBe("Java Volcans"); // variable inconnue sur une fiche voyage → défaut
+  });
+
+  it("jamais de {…} ni d'« undefined » dans un texte publié (site et snapshot)", () => {
+    for (const p of model.pages) {
+      const text = JSON.stringify(p.rendered) + p.fullTitle;
+      expect(text, p.key).not.toMatch(/\{[a-z_]+\}|undefined|null/);
+    }
+    for (const path of ["/", "/search", "/omra", "/contact", java.path, "/voyages-organises/thailande"]) {
+      const snap = renderSnapshot(model, path, SITE);
+      expect(`${snap.head}${snap.body}`, path).not.toMatch(/\{(prix|dates|prochain_depart|nb_voyages)\}|undefined/);
+    }
+  });
+
+  it("contrôles : variable sans valeur, variable inconnue", () => {
+    const checks = pageChecks(java, model.pages, 2026);
+    expect(checks.find((c) => /sans valeur/.test(c.message))).toMatchObject({ level: "warn", message: expect.stringContaining("{prochain_depart}, {dates}") });
+    expect(checks.find((c) => /inconnue/.test(c.message))).toMatchObject({ level: "error", message: expect.stringContaining("{nb_voyages}") });
+  });
+});
+
+describe("variables — snapshot et contrôles sur le texte résolu", () => {
+  it("valeurs du catalogue échappées dans le HTML et le JSON-LD", () => {
+    const products = [...PRODUCTS, pkgDoc("pkg-evil", { title: "Évasion", country: 'Pays <img src=x onerror="alert(1)">', basePrice: 9900 }, {})];
+    const model = buildModel(input({
+      products,
+      overrides: overrides({ "package:pkg-evil": { h1: "Voyage {pays}", intro: "Destination : {destination}, dès {prix}.", description: "Circuit {pays} au départ de Casablanca, dès {prix} par personne, vols et hôtels inclus, paiement en plusieurs fois." } }),
+    }));
+    const snap = renderSnapshot(model, model.byKey.get("package:pkg-evil")!.path, SITE);
+    expect(snap.body).toContain("<h1>Voyage Pays &lt;img src=x onerror=&quot;alert(1)&quot;&gt;</h1>");
+    expect(snap.body).toContain("<p>Destination : Pays &lt;img src=x onerror=&quot;alert(1)&quot;&gt;, dès 9 900 DH.</p>");
+    expect(snap.body).not.toContain("<img src=x");
+    expect(snap.head).toContain('content="Circuit Pays &lt;img src=x onerror=&quot;alert(1)&quot;&gt; au départ de Casablanca, dès 9 900 DH');
+    for (const m of snap.head.matchAll(/data-ld="page">([\s\S]*?)<\/script>/g)) expect(m[1]).not.toMatch(/<\//);
+  });
+
+  it("longueurs mesurées sur le texte résolu ; prix écrit en dur signalé", () => {
+    const desc = "Circuits en Thaïlande au départ de Casablanca, vols et hôtels inclus, paiement en plusieurs fois, conseiller dédié du devis au retour : {dates}.";
+    expect(desc.length).toBeLessThanOrEqual(160);
+    const model = buildModel(input({
+      overrides: overrides({
+        "package:pkg-thai": { title: "Voyage {pays} dès {prix}", description: desc },
+        "package:pkg-bali": { description: "Bali Évasion : 9 jours au départ de Casablanca, dès 13 900 DH par personne, départ le 20 décembre 2026, vols et hôtels inclus." },
+      }),
+    }));
+    const thai = model.byKey.get("package:pkg-thai")!;
+    expect(thai.effective.title.length).toBeLessThan(30);
+    expect(thai.fullTitle).toBe("Voyage Thaïlande dès 14 900 DH | Follow Me Travel");
+    const checks = pageChecks(thai, model.pages, 2026);
+    expect(checks.find((c) => /Longueur du titre correcte/.test(c.message))?.message).toContain("49 caractères");
+    expect(checks.find((c) => /Description trop longue/.test(c.message))?.level).toBe("error");
+    expect(checks.some((c) => /en dur/.test(c.message))).toBe(false);
+    const bali = pageChecks(model.byKey.get("package:pkg-bali")!, model.pages, 2026).find((c) => /en dur/.test(c.message));
+    expect(bali).toMatchObject({ level: "warn", message: expect.stringContaining("« 13 900 DH », « 20 décembre 2026 »") });
+  });
+});
+
+describe("variables — conversion des chiffres écrits en dur", () => {
+  const facts = makeFacts("package", {
+    price: 6990, today: TODAY, year: 2027, duration: "8 jours / 7 nuits",
+    departures: [{ start: "2027-11-05" }, { start: "2027-11-12" }, { start: "2027-11-19", closed: true }],
+  });
+
+  it("prix et dates exacts → variables ; le rendu suit ensuite le catalogue", () => {
+    const text = "Deux départs sont prévus : 5 novembre 2027 et 12 novembre 2027, à 6 990 DH.";
+    expect(convertText(text, facts)).toBe("Deux départs sont prévus : {dates}, à {prix}.");
+    expect(resolveSentences(convertText(text, facts), facts.values)).toBe("Deux départs sont prévus : 5 et 12 novembre 2027, à 6 990 DH.");
+    expect(convertText("Départ le 5 novembre 2027, 8 jours / 7 nuits.", facts)).toBe("Départ le {prochain_depart}, {duree}.");
+    expect(convertText("Les 5 et 12 novembre 2027 dès 6990 DH, ou 6.990 dirhams.", facts)).toBe("Les {dates} dès {prix}, ou {prix}.");
+    expect(convertText("Dès 7 490 DH.", facts)).toBe("Dès 7 490 DH."); // autre prix : laissé tel quel
+    expect(convertText("Ouverture le 3 mars 2028, dès 6 990 DH.", facts)).toBe("Ouverture le 3 mars 2028, dès {prix}."); // date hors catalogue
+  });
+
+  it("ambiguïté : liste partielle ou date d'un départ précis → texte laissé tel quel", () => {
+    for (const text of [
+      "Départs : 5 novembre 2027 (6 990 DH), 12 novembre 2027 (7 490 DH).",
+      "Départ le 12 novembre 2027 à 6 990 DH.",
+      "Le 5 novembre 2027 puis le 19 novembre 2027 (complet).",
+      "Départ le 12/11/2027, dès 6 990 DH.",
+    ]) {
+      expect(convertText(text, facts), text).toBe(text);
+    }
+  });
+
+  it("champs entiers : titre, intro par paragraphe, FAQ ; mots-clés intacts", () => {
+    expect(convertFields({ title: "Bali dès 6 990 DH", intro: "Le 5 novembre 2027.\n\nDépart le 12 novembre 2027.", faq: [{ q: "Prix ?", a: "6 990 DH." }], keywords: ["bali 6990 dh"] }, facts))
+      .toEqual({ title: "Bali dès {prix}", intro: "Le {prochain_depart}.\n\nDépart le 12 novembre 2027.", faq: [{ q: "Prix ?", a: "{prix}." }], keywords: ["bali 6990 dh"] });
+  });
+});
+
+describe("agent — variables dans les propositions", () => {
+  const model = buildModel(input());
+
+  it("variables connues acceptées, inconnues écartées, chiffres inventés toujours écartés, chiffres réels convertis", () => {
+    const out = validateAgentOutput({
+      proposals: [
+        { key: "package:pkg-thai", fields: { description: "Grand Tour de Thaïlande dès {prix} : {duree}, départ le 10 janvier 2027 de Casablanca, vols et hôtels inclus." } },
+        { key: "package:pkg-bali", fields: { intro: "Bali Évasion : {nb_voyages} voyages au programme." } },
+        { key: "package:pkg-java", fields: { h1: "Java dès {tarif}" } },
+        { key: "destination:dest-bali", fields: { description: "Voyage organisé à Bali dès 9 900 DH, départ de Casablanca le {prochain_depart}, vols et hôtels inclus." } },
+        { key: "destination:dest-thai", fields: { intro: "{nb_voyages} circuit au départ de Casablanca, dès 14 900 DH, prochains départs : 10 janvier 2027 et 5 mars 2027." } },
+      ],
+    }, model);
+    const reasons = Object.fromEntries(out.rejected.map((r) => [r.key, r.reason]));
+    expect(reasons["package:pkg-bali"]).toBe("variable inconnue : {nb_voyages}");
+    expect(reasons["package:pkg-java"]).toBe("variable inconnue : {tarif}");
+    expect(reasons["destination:dest-bali"]).toBe("nombre absent du catalogue : 9900");
+    expect(Object.fromEntries(out.proposals.map((p) => [p.key, p.proposed]))).toEqual({
+      "package:pkg-thai": { description: "Grand Tour de Thaïlande dès {prix} : {duree}, départ le {prochain_depart} de Casablanca, vols et hôtels inclus." },
+      "destination:dest-thai": { intro: "{nb_voyages} circuit au départ de Casablanca, dès {prix}, prochains départs : {dates}." },
+    });
+  });
+
+  it("recopier le texte publié d'un champ par défaut (année, dates en dur) n'est pas un changement", () => {
+    const thai = model.byKey.get("destination:dest-thai")!;
+    const out = validateAgentOutput({ proposals: [{ key: thai.key, fields: { title: thai.rendered.title, faq: thai.rendered.faq } }] }, model);
+    expect(out.rejected).toEqual([{ key: thai.key, reason: "aucun changement" }]);
+  });
+
+  it("contexte envoyé au modèle : textes bruts et valeurs des variables ; prompt avec la liste par type", () => {
+    const ctx = JSON.parse(buildAgentContext(model, []));
+    const thai = ctx.pages.find((p: { key: string }) => p.key === "destination:dest-thai");
+    expect(thai.fields.title).toBe("Voyage organisé Thaïlande au départ du Maroc ({annee})");
+    expect(thai.variables).toMatchObject({ "{prix}": "14 900 DH", "{dates}": "10 janvier et 5 mars 2027", "{nb_voyages}": "1" });
+    expect(SEO_AGENT_PROMPT).toContain("{prochain_depart}");
+    expect(SEO_AGENT_PROMPT).toContain("fiche voyage (package:…) : {prix}, {prochain_depart}, {dates}, {nb_departs}, {duree}, {destination}, {pays}, {annee}");
+    expect(SEO_AGENT_PROMPT).not.toContain("${");
+  });
+});
+
+describe("FAQ visible et données FAQPage", () => {
+  const faq = [{ q: "Faut-il un visa ?", a: VISA_SENTENCE }];
+  const model = buildModel(input({ overrides: overrides({ contact: { faq }, "package:pkg-bali": { faq }, omra: { faq } }) }));
+  const ldTypes = (path: string) =>
+    [...renderSnapshot(model, path, SITE).head.matchAll(/data-ld="page">([\s\S]*?)<\/script>/g)].map((m) => JSON.parse(m[1])["@type"]);
+
+  it("FAQPage seulement sur les pages qui affichent la FAQ", () => {
+    expect(showsFaq(model.byKey.get("package:pkg-bali")!)).toBe(true);
+    expect(showsFaq(model.byKey.get("contact")!)).toBe(false); // le site n'affiche pas de FAQ sur Contact
+    expect(showsFaq(model.byKey.get("home")!)).toBe(false); // pas de FAQ par défaut
+    expect(ldTypes(model.byKey.get("package:pkg-bali")!.path)).toContain("FAQPage");
+    expect(renderSnapshot(model, model.byKey.get("package:pkg-bali")!.path, SITE).body).toContain("<h2>Questions fréquentes</h2><h3>Faut-il un visa ?</h3>");
+    expect(ldTypes("/omra")).toContain("FAQPage");
+    expect(ldTypes("/contact")).not.toContain("FAQPage");
+    expect(renderSnapshot(model, "/contact", SITE).body).not.toContain("Questions fréquentes");
+    expect(ldTypes("/")).not.toContain("FAQPage");
+    expect(ldTypes("/voyages/pkg-thai/grand-tour-de-thailande")).not.toContain("FAQPage");
+    expect(ldTypes("/voyages-organises/thailande")).toContain("FAQPage"); // FAQ par défaut des destinations
   });
 });
 
@@ -574,7 +804,7 @@ describe("SeoService", () => {
     const pages = await seo.publicPages();
     expect(pages.find((p) => p.key === "home")!.fields.noindex).toBe(false);
     expect(pages.filter((p) => p.key !== "home").every((p) => p.fields.noindex)).toBe(true);
-    expect(Object.keys(pages[0]).sort()).toEqual(["entityId", "fields", "fullTitle", "image", "key", "label", "lastmod", "path", "type"]);
+    expect(Object.keys(pages[0]).sort()).toEqual(["custom", "entityId", "fields", "fullTitle", "image", "key", "label", "lastmod", "path", "type"]);
     await expect(seo.snapshot("relatif")).rejects.toMatchObject({ status: 400 });
   });
 });
@@ -628,12 +858,12 @@ describe("SeoAgentService", () => {
     expect(pending.map((p) => p.key).sort()).toEqual(["destination:dest-bali", "package:pkg-java"]);
     const bali = pending.find((p) => p.key === "destination:dest-bali")!;
     expect(bali).toMatchObject({ runId: id, path: "/voyages-organises/bali", label: "Bali", status: "pending" });
-    expect(bali.current.title).toBe("Voyage organisé Bali au départ du Maroc (2026)");
+    expect(bali.current.title).toBe("Voyage organisé Bali au départ du Maroc ({annee})"); // textes bruts, avec variables
 
     const accepted = await agent.accept(bali.id, { title: "Voyage organisé Bali : départ Casablanca" }, { id: "u2", name: "Karim", roles: ["agent"], isAdmin: false, isStaff: true });
     expect(accepted.proposal).toMatchObject({ status: "accepted", decidedBy: "Karim" });
     expect(accepted.page.effective.title).toBe("Voyage organisé Bali : départ Casablanca");
-    expect(db.overrides.get("destination:dest-bali")!.fields.description).toMatch(/^Bali dès 13 900 DH/);
+    expect(db.overrides.get("destination:dest-bali")!.fields.description).toMatch(/^Bali dès {prix} au départ/);
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ action: "accept", documentId: "destination:dest-bali", changes: { fields: ["title", "description"] } }));
     expect(await seo.lastPing).toMatchObject({ ok: true });
     await expect(agent.accept(bali.id, undefined, null)).rejects.toMatchObject({ status: 409 });
@@ -709,5 +939,45 @@ describe("droits des routes /v1/seo", () => {
     expect(seo.snapshot).toHaveBeenCalledWith("/");
     await expect(ctrl.indexNowKey("abc.txt")).rejects.toMatchObject({ status: 404 });
     expect(agent.accept).toHaveBeenCalledWith("p", {}, expect.objectContaining({ roles: ["agent"] }));
+  });
+});
+
+/* ── Variables côté services : PUT, vues équipe et publique, propositions en base ── */
+
+describe("variables — services", () => {
+  it("PUT : texte brut enregistré, variable inconnue refusée ; vue équipe brute + rendu + variables ; vue publique résolue", async () => {
+    const { seo, db } = makeSeo();
+    await expect(seo.saveOverride("package:pkg-thai", { intro: "Dès {tarif}." }, null)).rejects.toMatchObject({ status: 400 });
+    await expect(seo.saveOverride("package:pkg-thai", { intro: "{nb_voyages} voyages." }, null)).rejects.toMatchObject({ status: 400 });
+    const view = await seo.saveOverride("package:pkg-thai", { intro: "Prochains départs : {dates}, dès {prix}." }, null);
+    expect(db.overrides.get("package:pkg-thai")!.fields).toEqual({ intro: "Prochains départs : {dates}, dès {prix}." });
+    expect(view.override).toEqual({ intro: "Prochains départs : {dates}, dès {prix}." });
+    expect(view.effective.intro).toBe("Prochains départs : {dates}, dès {prix}.");
+    expect(view.rendered.intro).toBe("Prochains départs : 10 janvier et 5 mars 2027, dès 14 900 DH.");
+    expect(view.variables.find((v) => v.name === "prix")).toEqual({ name: "prix", token: "{prix}", label: "Prix « à partir de » réel", value: "14 900 DH" });
+    expect(view.variables.map((v) => v.name)).not.toContain("nb_voyages");
+    const pub = (await seo.publicPages()).find((p) => p.key === "package:pkg-thai")!;
+    expect(pub.fields.intro).toBe("Prochains départs : 10 janvier et 5 mars 2027, dès 14 900 DH.");
+    expect(pub.custom).toEqual(["intro"]);
+    expect((await seo.publicPages()).find((p) => p.key === "package:pkg-bali")!.custom).toEqual([]);
+  });
+
+  it("propositions déjà en base : chiffres convertis à l'affichage et à l'acceptation, sans réécrire la base", async () => {
+    const s = makeSeo();
+    const ai = { available: vi.fn(async () => true), seoAgent: vi.fn() };
+    const agent = new SeoAgentService(s.db as never, s.seo, ai as never, s.audit as never);
+    const proposed = { intro: "Deux départs sont prévus : 10 janvier 2027 et 5 mars 2027, à 14 900 DH." };
+    s.db.proposals.set("old-1", {
+      id: "old-1", run_id: "r0", key: "package:pkg-thai", current: (await s.seo.adminPage("package:pkg-thai")).rendered, proposed,
+      rationale: "", target_keywords: [], status: "pending", created_at: new Date(), decided_at: null, decided_by: null,
+    });
+    const [view] = await agent.listProposals("pending");
+    expect(view.proposed).toEqual({ intro: "Deux départs sont prévus : {dates}, à {prix}." });
+    expect(view.current.description).toContain("dès {prix}.");
+    expect(view.variables.find((v) => v.name === "dates")?.value).toBe("10 janvier et 5 mars 2027");
+    expect(s.db.proposals.get("old-1")!.proposed).toEqual(proposed); // base inchangée
+    const { page } = await agent.accept("old-1", undefined, null);
+    expect(s.db.overrides.get("package:pkg-thai")!.fields).toEqual({ intro: "Deux départs sont prévus : {dates}, à {prix}." });
+    expect(page.rendered.intro).toBe("Deux départs sont prévus : 10 janvier et 5 mars 2027, à 14 900 DH.");
   });
 });

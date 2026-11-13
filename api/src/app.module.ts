@@ -16,6 +16,9 @@ import { FinanceService } from "./finance/finance.service";
 import { OperationsController } from "./finance/operations.controller";
 import { PlanningExportService } from "./finance/planning-export";
 import { PdfService } from "./pdf/pdf.service";
+import { PushController } from "./push/push.controller";
+import { PushSender, PushTransport } from "./push/push.sender";
+import { PushService } from "./push/push.service";
 import { AuthService } from "./auth/auth.service";
 import { SessionMiddleware } from "./auth/session.middleware";
 import { DocumentsController } from "./collections/documents.controller";
@@ -38,9 +41,11 @@ import { SeoService } from "./seo/seo.service";
 import { IntegrationsController } from "./secrets/integrations.controller";
 import { SecretsService } from "./secrets/secrets.service";
 import { MetaGraphClient } from "./social/meta.graph";
+import { PostizClient } from "./social/postiz.client";
 import { SocialController } from "./social/social.controller";
 import { SocialPublisher } from "./social/social.publisher";
 import { SocialService } from "./social/social.service";
+import { TikTokClient } from "./social/tiktok.client";
 import { VideoController } from "./social/video/video.controller";
 import { VideoRenderer } from "./social/video/video.renderer";
 import { VideoService } from "./social/video/video.service";
@@ -85,6 +90,7 @@ class HealthController {
     SeoController,
     SocialController,
     VideoController,
+    PushController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -110,10 +116,15 @@ class HealthController {
     SeoService,
     SeoAgentService,
     MetaGraphClient,
+    TikTokClient,
+    PostizClient,
     SocialService,
     SocialPublisher,
     VideoRenderer,
     VideoService,
+    PushTransport,
+    PushSender,
+    PushService,
   ],
 })
 export class AppModule implements NestModule {

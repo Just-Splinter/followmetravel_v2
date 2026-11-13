@@ -14,7 +14,9 @@ import { packageCards, packageHeroSlides } from "./homeData";
 import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
 import { agencyJsonLd, websiteJsonLd } from "./seo";
-import { useSeoPage, withSeo } from "../services/seoPages";
+import { seoFaq, useSeoPage, withSeo } from "../services/seoPages";
+import { faqJsonLd } from "./destinations";
+import FaqSection from "./FaqSection";
 import "./marketing.css";
 
 const MAX_SLIDES = 6;
@@ -25,10 +27,12 @@ export default function LandingPage() {
   const agency = useAgency();
   const [departures, setDepartures] = useState([]);
 
-  // Titre et description par défaut du site + l'agence en données structurées.
-  const jsonLd = useMemo(() => [agencyJsonLd(agency), websiteJsonLd()], [agency]);
   // Titre et description gérés depuis le dashboard (SEO) quand l'API les fournit.
   const seoPage = useSeoPage("home");
+  // FAQ seulement si l'équipe en a défini une : affichée avant le dernier appel + FAQPage.
+  const faq = useMemo(() => seoFaq(seoPage), [seoPage]);
+  // Titre et description par défaut du site + l'agence en données structurées.
+  const jsonLd = useMemo(() => [agencyJsonLd(agency), websiteJsonLd(), faqJsonLd(faq)].filter(Boolean), [agency, faq]);
   usePageMeta(...withSeo(seoPage, undefined, undefined, { path: "/", jsonLd }));
 
   // Dates réelles (places restantes) — sans elles, la home reste complète
@@ -85,6 +89,7 @@ export default function LandingPage() {
         <Testimonials testimonials={testimonials} agency={agency} />
         <DestinationsBand destinations={destinations} cards={cards} />
         <CustomTrip agency={agency} />
+        <FaqSection faq={faq} />
         <CtaBand />
       </main>
       <Footer />

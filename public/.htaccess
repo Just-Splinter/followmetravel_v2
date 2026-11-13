@@ -75,17 +75,28 @@ DirectorySlash Off
   <Files "stale-asset.js">
     Header set Cache-Control "no-store"
   </Files>
+  # Service worker des notifications push : toujours revalidé (une nouvelle
+  # version est prise au chargement suivant), jamais « immutable ».
+  <Files "sw.js">
+    Header set Cache-Control "no-cache"
+  </Files>
   # Images de public/ : même nom si remplacées → 7 jours
   <FilesMatch "\.(avif|webp|jpe?g|png|svg|ico)$">
     Header set Cache-Control "public, max-age=604800"
   </FilesMatch>
-  <FilesMatch "\.(html|xml|txt|json)$">
+  <FilesMatch "\.(html|xml|txt|json|webmanifest)$">
     Header set Cache-Control "no-cache"
   </FilesMatch>
   Header always set X-Content-Type-Options "nosniff"
   Header always set Referrer-Policy "strict-origin-when-cross-origin"
 </IfModule>
 
+# Manifeste de l'application installable (sw.js garde le type JavaScript
+# d'Apache, accepté pour un service worker).
+<IfModule mod_mime.c>
+  AddType application/manifest+json .webmanifest
+</IfModule>
+
 <IfModule mod_deflate.c>
-  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json image/svg+xml application/xml text/plain
+  AddOutputFilterByType DEFLATE text/html text/css application/javascript application/json application/manifest+json image/svg+xml application/xml text/plain
 </IfModule>
