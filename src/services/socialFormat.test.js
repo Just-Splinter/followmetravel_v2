@@ -162,13 +162,21 @@ describe("posts", () => {
   });
   it("actions selon le statut et le rôle (règles de l'API)", () => {
     expect(postActions({ status: "draft" })).toEqual(["edit", "submit", "duplicate", "delete"]);
+    // Suppression : jamais publiés pour tous ; publiés pour l'admin ; en cours jamais.
+    expect(postActions({ status: "cancelled" })).toContain("delete");
+    expect(postActions({ status: "failed" })).toContain("delete");
+    expect(postActions({ status: "published" })).not.toContain("delete");
+    expect(postActions({ status: "published" }, { isAdmin: true })).toContain("delete");
+    expect(postActions({ status: "sent_to_inbox" }, { isAdmin: true })).toContain("delete");
+    expect(postActions({ status: "scheduled" }, { isAdmin: true })).not.toContain("delete");
+    expect(postActions({ status: "approved" }, { isAdmin: true })).not.toContain("delete");
     expect(postActions({ status: "pending" })).toEqual(["edit", "duplicate"]);
     expect(postActions({ status: "pending", createdById: "u1" }, { userId: "u1" })).toEqual(["edit", "cancel", "duplicate"]);
     expect(postActions({ status: "scheduled", createdById: "u1" }, { userId: "u1" })).toEqual(["duplicate"]);
     expect(postActions({ status: "pending" }, { isAdmin: true })).toEqual(["edit", "approve", "reject", "cancel", "duplicate"]);
-    expect(postActions({ status: "failed" }, { isAdmin: true })).toEqual(["retry", "cancel", "duplicate"]);
+    expect(postActions({ status: "failed" }, { isAdmin: true })).toEqual(["retry", "cancel", "duplicate", "delete"]);
     expect(postActions({ status: "scheduled" }, { isAdmin: true })).toEqual(["cancel", "duplicate"]);
-    expect(postActions({ status: "published" }, { isAdmin: true })).toEqual(["duplicate"]);
+    expect(postActions({ status: "published" }, { isAdmin: true })).toEqual(["duplicate", "delete"]);
     const p = normalizePost(raw);
     expect(canMarkPublished(p, p.targets[1])).toBe(false); // pas encore validé
     const approved = { ...p, status: "approved", targets: [p.targets[0], { ...p.targets[1], status: "approved" }] };

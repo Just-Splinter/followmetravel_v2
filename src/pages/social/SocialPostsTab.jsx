@@ -232,7 +232,13 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
       setReason("");
       return setRejecting(post);
     }
-    if (action === "delete" && !window.confirm(`Supprimer le brouillon « ${post.title} » ?`)) return;
+    if (action === "delete") {
+      const published = ["published", "sent_to_inbox"].includes(post.status);
+      const msg = published
+        ? `Supprimer « ${post.title} » du dashboard ?\n\nLe post reste en ligne sur les réseaux : seule sa trace ici (statistiques, liens courts) est effacée.`
+        : `Supprimer « ${post.title} » ?\n\nCette suppression est définitive.`;
+      if (!window.confirm(msg)) return;
+    }
     if (action === "cancel" && !window.confirm(`Annuler « ${post.title} » ?\n\nLe post ne sera pas publié (les réseaux déjà publiés restent en ligne).`)) return;
     setBusy(`${post.id}:${action}`);
     setError(null);
@@ -248,7 +254,7 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
           approve: approvalMessage(res || post),
           retry: `Nouvel essai lancé pour les réseaux en échec. ${approvalMessage(res || post)}`,
           cancel: "Post annulé : il ne sera pas publié.",
-          delete: "Brouillon supprimé.",
+          delete: "Post supprimé.",
         }[action]
       );
       data.reload();

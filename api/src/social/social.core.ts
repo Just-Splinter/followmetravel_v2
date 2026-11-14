@@ -213,13 +213,20 @@ export type PostAction = "edit" | "delete" | "submit" | "approve" | "reject" | "
 /** Statuts du post depuis lesquels chaque action est permise. */
 export const ALLOWED_FROM: Record<PostAction, readonly PostStatus[]> = {
   edit: ["draft", "pending"],
-  delete: ["draft"],
+  // Jamais publiés : brouillon, annulé, en échec. Un post publié (ou envoyé
+  // dans l'app TikTok) ne se supprime que par un admin (DELETE_ADMIN_ONLY) :
+  // seule la trace du dashboard disparaît, pas la publication sur le réseau.
+  // En cours (en attente, validé, programmé, en publication) : annuler d'abord.
+  delete: ["draft", "cancelled", "failed", "published", "sent_to_inbox"],
   submit: ["draft"],
   // « failed » : relance des cibles en échec (après reconnexion du compte, par ex.).
   approve: ["pending", "failed"],
   reject: ["pending"],
   cancel: ["pending", "approved", "scheduled", "failed"],
 };
+
+/** Statuts supprimables seulement par un admin (déjà publiés). */
+export const DELETE_ADMIN_ONLY: readonly PostStatus[] = ["published", "sent_to_inbox"];
 
 export const canTransition = (action: PostAction, from: string) => (ALLOWED_FROM[action] as readonly string[]).includes(from);
 

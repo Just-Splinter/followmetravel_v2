@@ -15,7 +15,7 @@ import { PostizClient, type PostizConfig, type PostizIntegration } from "./posti
 import {
   AUTO_NETWORKS, CAPTION_LIMITS, DAY_MS, DEFAULT_FORMAT, DEFAULT_GRAPH_VERSION, DEFAULT_TIMEZONE, DIRECT_NETWORKS, EXPIRES_SOON_MS, FORMATS,
   MAX_MEDIA, NETWORKS, NETWORK_LABELS, OAUTH_STATE_TTL_MS, POSTIZ_CLOUD_URL, SHORT_CODE_PATTERN, BOT_UA, TIKTOK_MODES,
-  aggregateStatus, campaignCode, canTransition, captionWithLink, checkExternalUrl, defaultPlans, defaultProvider, deriveSocialKey, hashVisitor,
+  DELETE_ADMIN_ONLY, aggregateStatus, campaignCode, canTransition, captionWithLink, checkExternalUrl, defaultPlans, defaultProvider, deriveSocialKey, hashVisitor,
   isGraphVersion, isMetaAppId, isNetwork, isPostStatus, isPostizId, isProvider, isTikTokClientKey, isValidTimezone, isVideoUrl, mediaIdOf,
   networkOfPostiz, normalizeLinkUrl, normalizePostizUrl, postizAppUrl, readAgentSetting, referrerOrigin, sanitizeAgentSetting, sanitizePlan, sanitizeTargetOptions, tiktokOptionsOf,
   scrub, shortCode, shortUrl, signState, verifyState, withUtm, REELS_MAX_S, REELS_MIN_S,
@@ -1836,15 +1836,22 @@ export class SocialService {
 
   async deletePost(id: string, caller: Caller) {
     const post = await this.postRow(id);
-    if (!canTransition("delete", post.status)) throw conflict("Seuls les brouillons se suppriment (annulez un post validé).");
+    if (!canTransition("delete", post.status)) {
+      throw conflict("Ce post est en cours (en attente, validé, programmé ou en publication) : annulez-le avant de le supprimer.");
+    }
+    if (DELETE_ADMIN_ONLY.includes(post.status as PostStatus) && !caller.isAdmin) {
+      throw forbidden("Un post déjà publié ne peut être supprimé que par un administrateur.");
+    }
     await this.db.transaction(async (client) => {
-      const [deleted] = await run(client, deleteSql("social_posts", { id, status: "draft" }));
+      // Statut vérifié dans la même requête : un post qui vient de changer n'est pas supprimé.
+      const [deleted] = await run(client, deleteSql("social_posts", { id, status: post.status }));
       if (!deleted) throw conflict("Le post vient de changer de statut : rechargez la page.");
       // Cascade en base ; explicite pour la lisibilité (et la base des tests).
       await run(client, deleteSql("social_post_targets", { post_id: id }));
       await run(client, deleteSql("social_links", { post_id: id }));
     });
-    await this.audit.record({ caller, collection: "social", documentId: `post:${id}`, action: "delete", message: `Brouillon supprimé : « ${post.title} »` });
+    const what = post.status === "draft" ? "Brouillon" : DELETE_ADMIN_ONLY.includes(post.status as PostStatus) ? "Post publié (trace du dashboard)" : "Post";
+    await this.audit.record({ caller, collection: "social", documentId: `post:${id}`, action: "delete", message: `${what} supprimé : « ${post.title} »` });
     return { ok: true };
   }
 

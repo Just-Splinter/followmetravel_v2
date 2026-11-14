@@ -404,7 +404,8 @@ export function postActions(post, { isAdmin = false, userId = null } = {}) {
   const own = !!userId && post?.createdById === userId;
   if ((isAdmin && ["pending", "approved", "scheduled", "failed"].includes(s)) || (!isAdmin && own && s === "pending")) a.push("cancel");
   a.push("duplicate");
-  if (s === "draft") a.push("delete");
+  // Mêmes règles que l'API : jamais publiés → équipe ; déjà publiés → admin.
+  if (["draft", "cancelled", "failed"].includes(s) || (isAdmin && ["published", "sent_to_inbox"].includes(s))) a.push("delete");
   return a;
 }
 

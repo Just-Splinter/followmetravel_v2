@@ -313,6 +313,27 @@ describe("posts : création, liens courts, machine à états", () => {
     await expect(env.social.getPost(d.id)).rejects.toMatchObject({ status: 404 });
   });
 
+  it("suppression : annulé par l'équipe, en cours jamais (annuler d'abord), publié par l'admin seulement", async () => {
+    const env = setup();
+    // Annulé : supprimable par un conseiller, avec ses liens courts.
+    const p1 = await draft(env);
+    await env.social.submit(p1.id, agent);
+    expect((await env.social.cancel(p1.id, agent)).status).toBe("cancelled");
+    await expect(env.social.deletePost(p1.id, agent)).resolves.toEqual({ ok: true });
+    await expect(env.social.getPost(p1.id)).rejects.toMatchObject({ status: 404 });
+    expect(env.db.t("social_links").filter((l) => l.post_id === p1.id)).toHaveLength(0);
+
+    // Validé (en cours) : refusé, même pour l'admin.
+    const p2 = await approved(env, { networks: ["instagram"] });
+    await expect(env.social.deletePost(p2.id, admin)).rejects.toMatchObject({ status: 409 });
+
+    // Publié : interdit au conseiller, permis à l'admin (trace du dashboard).
+    await env.social.markPublished(p2.targets[0].id, { externalUrl: "https://www.instagram.com/p/ABC/" }, admin);
+    await expect(env.social.deletePost(p2.id, agent)).rejects.toMatchObject({ status: 403 });
+    await expect(env.social.deletePost(p2.id, admin)).resolves.toEqual({ ok: true });
+    expect(auditText(env)).toContain("Post publié (trace du dashboard) supprimé");
+  });
+
   it("validation : programmé si date future (auto), publication immédiate sinon ; annulation", async () => {
     const env = setup();
     await connectMeta(env);
