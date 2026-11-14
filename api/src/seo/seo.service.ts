@@ -140,7 +140,9 @@ export class SeoService {
       products: products.map(toDocument),
       destinations: destinations.map(toDocument),
       departures: departures.map(
-        (d): Departure => ({ packageId: d.packageId, title: d.title, start: d.start, end: d.end, price: d.price, closed: d.closed, remaining: d.remaining }),
+        (d): Departure => ({
+          packageId: d.packageId, title: d.title, start: d.start, end: d.end, price: d.price, closed: d.closed, remaining: d.remaining, guaranteed: d.guaranteed,
+        }),
       ),
       agency: agency as unknown as Record<string, any>,
       overrides,

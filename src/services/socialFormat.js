@@ -375,6 +375,8 @@ export function normalizePost(p) {
     approvedAt: pick(p, "approvedAt", "approved_at") || null,
     rejectReason: pick(p, "rejectionReason", "rejection_reason", "rejectReason") || "",
     source: pick(p, "source") || "manual",
+    /** Agent Réseaux : pourquoi ce sujet a été proposé. */
+    rationale: pick(p, "rationale", "aiRationale", "ai_rationale") || "",
     linkUrl: pick(p, "linkUrl", "link_url") || "",
     media: (Array.isArray(media) ? media : []).map((m) => (typeof m === "string" ? m : m?.url)).filter(Boolean),
     campaign: pick(p, "campaign", "campaignCode", "campaign_code") || "",
@@ -567,11 +569,13 @@ export function postToForm(post, { duplicate = false } = {}) {
 }
 
 /** Filtre de la liste des posts. */
-export function filterPosts(posts, { status = "", network = "", q = "" } = {}) {
+export function filterPosts(posts, { status = "", network = "", q = "", origin = "" } = {}) {
   const needle = q.trim().toLowerCase();
   return posts.filter(
     (p) =>
       (!status || p.status === status) &&
+      // « ai » : brouillons proposés par l'Agent Réseaux (source « agent:<runId> »).
+      (!origin || (origin === "ai") === /^agent(:|$)/.test(String(p.source || ""))) &&
       (!network || p.targets.some((t) => t.network === network)) &&
       (!needle || `${p.title} ${p.targets.map((t) => t.caption).join(" ")}`.toLowerCase().includes(needle))
   );
@@ -659,6 +663,8 @@ export function normalizeSettings(raw) {
     /** Fournisseur de chaque réseau : { provider: "direct" | "postiz" | "manual", postizIntegrationId }. */
     providers: normalizeProviders(s, NETWORK_KEYS),
     providersSupported: providersSupportedIn(s),
+    /** Agent Réseaux : { autoWeekly, day, hour } (null : API pas encore à jour) — voir socialAi.js → normalizeAgentSettings. */
+    socialAgent: s.socialAgent && typeof s.socialAgent === "object" ? { ...s.socialAgent } : null,
   };
 }
 

@@ -375,6 +375,63 @@ renvoyée ni journalisée. **Sortie HTTP** du pod vers l'hôte Postiz.
   `/posts` ≤ 50 Mo. Métriques : `GET /analytics/post/{id}` (10 posts par
   collecte).
 
+### IA pour créer les posts (`/v1/social/ai/compose`, `/v1/social/agent/runs`)
+
+Deux usages, équipe (admin + agent), **jamais de publication sans
+validation humaine** :
+
+- **« Créer avec l'IA »** (éditeur de post) : `POST /v1/social/ai/compose`
+  à partir d'un package (et d'un départ précis), d'une destination, de
+  l'Omra ou d'un texte libre → légendes par réseau (FR, AR ou bilingue FR
+  puis AR), hashtags, photos du catalogue, faits utilisés, créneau libre
+  suggéré, pré-remplissage vidéo. Rien n'est enregistré.
+- **Agent Réseaux** (onglet Posts) : `POST /v1/social/agent/runs` (202, une
+  exécution à la fois, suivie dans `GET /v1/social/agent/runs[/:id]`)
+  choisit les sujets de la semaine (départs dans 7 à 60 jours, priorité aux
+  places restantes faibles et aux départs garantis, Omra selon la saison,
+  nouveautés, destinations peu mises en avant ; jamais un sujet publié ou
+  programmé depuis moins de 14 jours), rédige comme « Créer avec l'IA » et
+  crée des **brouillons** (`source = agent:<id>`, justification, créneaux du
+  plan répartis sur 7 jours). Nombre de posts = plan (posts/semaine des
+  réseaux activés, regroupés en posts multi-réseaux).
+
+Côté API : `api/src/social/social.ai.ts` (règles pures), `social.agent.ts`,
+`social.agent.controller.ts`, migration `012_social_agent.sql` (table
+`social_agent_runs`, colonne `social_posts.rationale`). Aucune variable
+d'environnement à ajouter.
+
+- **Modèle** : fonction « Agent Réseaux » (`socialAgent`) dans Paramètres →
+  Intégrations → Modèles IA (DeepSeek `deepseek-chat` par défaut, repli
+  `deepseek/deepseek-chat` via OpenRouter ; `AI_AGENT_MODEL` sert de défaut
+  comme pour l'agent SEO). Sans clé : 503 « configurez un modèle dans
+  Paramètres → Intégrations ». Sortie HTTP déjà ouverte (DeepSeek,
+  OpenRouter).
+- **Chiffres vérifiés** : prix « à partir de », dates, places restantes,
+  durée, inclusions viennent du catalogue (mêmes calculs que le SEO et le
+  pré-remplissage vidéo) ; tout nombre d'une légende doit figurer dans ces
+  faits (ou être l'année en cours / suivante, chiffres arabes compris),
+  aucune promesse de visa, « dernières places » seulement si le départ a
+  **au plus 6 places restantes** (capacité saisie dans le package moins les
+  réservations actives). Légende rejetée : une seule nouvelle rédaction,
+  puis avertissement (compose) ou réseau écarté du brouillon (agent).
+- **Lancement automatique** : réglage `socialAgent: { autoWeekly, day,
+  hour }` de `PUT /v1/social/settings` (admin ; heure du fuseau des
+  réglages, Maroc par défaut ; défaut : désactivé, dimanche 18:00). Le
+  planificateur Réseaux (chaque minute) lance l'exécution à l'heure — une
+  seule fois par semaine, même avec deux pods (`week_key` unique) ;
+  rattrapage dans les 24 h si l'API était arrêtée. Ensuite notification
+  push « Posts proposés à valider » (`social_drafts_ready`, activée par
+  défaut pour admin et agent). `SOCIAL_SCHEDULER=off` coupe aussi ce
+  lancement.
+- **Redémarrage** pendant une exécution : passée en « échec » (à relancer),
+  les brouillons déjà créés restent.
+
+Ordre de mise en production : 1) API (migration 012 au démarrage), 2)
+dashboard. Avant l'API, le dashboard affiche « Disponible après la mise à
+jour de l'API » (404). Après le déploiement : Paramètres → Intégrations →
+Modèles IA → « Agent Réseaux » → Tester, puis un « Créer avec l'IA » sur un
+package avec départs et relecture des légendes FR et AR.
+
 
 ## Tâches planifiées (`cronjobs.yaml`, heure de Casablanca)
 

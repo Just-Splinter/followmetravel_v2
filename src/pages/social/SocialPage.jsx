@@ -4,11 +4,12 @@ import { X } from "lucide-react";
 import { Page } from "../../components/ops/OpsUI";
 import { useAuth } from "../../context/AuthContext";
 import { isAdmin as isAdminUser } from "../../services/roles";
-import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listPostizIntegrations, listSocialAccounts, listSocialPosts, listSocialVideos } from "../../services/social";
+import { getSocialSettings, getSocialStats, isForbidden, isUnavailable, listPostizIntegrations, listSocialAccounts, listSocialAgentRuns, listSocialPosts, listSocialVideos } from "../../services/social";
 import { normalizeIntegrations } from "../../services/socialProviders";
 import { casaDayKey, addDays, normalizeAccounts, normalizePosts, normalizeSettings, normalizeStats } from "../../services/socialFormat";
 import { socialSetupSteps } from "../../services/socialSetup";
 import { normalizeVideos } from "../../services/socialVideo";
+import { normalizeAgentRuns } from "../../services/socialAi";
 import SocialSetup from "./SocialSetup";
 import SocialPostsTab from "./SocialPostsTab";
 import SocialPostEditor from "./SocialPostEditor";
@@ -25,6 +26,8 @@ const TABS = [
 ];
 
 const COPIED_KEY = "fmt-social-redirect-copied";
+/** Une génération « Créer avec l'IA » a réussi depuis ce navigateur (étape facultative de la mise en route). */
+const AI_TRIED_KEY = "fmt-social-ai-tried";
 const readFlag = (k) => {
   try {
     return localStorage.getItem(k) === "1";
@@ -81,11 +84,12 @@ function useSocialData() {
       listSocialPosts(),
       getSocialStats({ from: addDays(today, -365), to: addDays(today, 1) }),
       listSocialVideos(),
-    ]).then(([s, a, p, st, v]) => {
+      listSocialAgentRuns(),
+    ]).then(([s, a, p, st, v, ar]) => {
       if (!alive) return;
       const missing = [s, a, p].filter((r) => r.status === "rejected" && isUnavailable(r.reason)).length;
       if (missing === 3 || (p.status === "rejected" && isUnavailable(p.reason))) {
-        setData({ status: "unavailable", available: false, settings: null, accounts: [], posts: [], stats: null, videos: null, videosAvailable: false });
+        setData({ status: "unavailable", available: false, settings: null, accounts: [], posts: [], stats: null, videos: null, videosAvailable: false, agentRuns: null, aiAvailable: false });
         return;
       }
       const hardError = [a, p].find((r) => r.status === "rejected")?.reason;
@@ -103,6 +107,10 @@ function useSocialData() {
         videos: v.status === "fulfilled" ? normalizeVideos(v.value) : null,
         videosAvailable: !(v.status === "rejected" && isUnavailable(v.reason)),
         videosError: v.status === "rejected" && !isUnavailable(v.reason) ? v.reason : null,
+        // IA (Créer avec l'IA, Agent Réseaux) : routes ajoutées après les vidéos (404 tant que l'API n'est pas à jour).
+        agentRuns: ar.status === "fulfilled" ? normalizeAgentRuns(ar.value) : null,
+        aiAvailable: ar.status === "fulfilled" ? true : isUnavailable(ar.reason) ? false : null,
+        agentRunsError: ar.status === "rejected" && !isUnavailable(ar.reason) ? ar.reason : null,
       });
     });
     return () => {
@@ -133,13 +141,18 @@ export default function SocialPage() {
   const [params, setParams] = useSearchParams();
   const tab = TABS.find((t) => t.key === params.get("tab")) || TABS[0];
   const data = useSocialData();
-  const [editor, setEditor] = useState(null); // { post, duplicate } | { post: null, preset?, openVideo? }
+  const [editor, setEditor] = useState(null); // { post, duplicate } | { post: null, preset?, openVideo?, openAi? }
   const [anchor, setAnchor] = useState(null);
   const [notice, setNotice] = useState(null);
   const [redirectCopied, setRedirectCopiedState] = useState(() => readFlag(COPIED_KEY));
   const setRedirectCopied = useCallback((v) => {
     writeFlag(COPIED_KEY, v);
     setRedirectCopiedState(v);
+  }, []);
+  const [aiTried, setAiTriedState] = useState(() => readFlag(AI_TRIED_KEY));
+  const markAiTried = useCallback(() => {
+    writeFlag(AI_TRIED_KEY, true);
+    setAiTriedState(true);
   }, []);
 
   const select = useCallback(
@@ -189,15 +202,15 @@ export default function SocialPage() {
     () =>
       data.status === "loading"
         ? []
-        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied, videos: data.videos, integrations: data.integrations }),
-    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, data.videos, data.integrations, redirectCopied]
+        : socialSetupSteps({ available: data.available !== false, settings: data.settings, accounts: data.accounts, posts: data.posts, stats: data.stats, redirectCopied, videos: data.videos, integrations: data.integrations, aiAvailable: data.aiAvailable ?? null, aiTried }),
+    [data.status, data.available, data.settings, data.accounts, data.posts, data.stats, data.videos, data.integrations, data.aiAvailable, redirectCopied, aiTried]
   );
 
   const goStep = (step) => {
     const { tab: t, anchor: a } = step.action;
-    if (a === "new" || a === "new-video") {
+    if (a === "new" || a === "new-video" || a === "new-ai") {
       select("posts");
-      setEditor({ post: null, openVideo: a === "new-video" });
+      setEditor({ post: null, openVideo: a === "new-video", openAi: a === "new-ai" });
       return;
     }
     select(t);
@@ -263,6 +276,8 @@ export default function SocialPage() {
           duplicate={!!editor.duplicate}
           preset={editor.preset || null}
           openVideo={!!editor.openVideo}
+          openAi={!!editor.openAi}
+          onAiUsed={markAiTried}
           data={data}
           isAdmin={isAdmin}
           onClose={() => setEditor(null)}

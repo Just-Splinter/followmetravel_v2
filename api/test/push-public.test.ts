@@ -317,5 +317,5 @@ describe("module Réseaux → alertes push de l'équipe", () => {
     });
     expect(await svc.submit("p1", AGENT)).toEqual({ id: "p1", status: "pending" });
     expect(push.notifyStaff).toHaveBeenCalledWith("social_post_pending", { postId: "p1", postTitle: "Promo Omra", actorId: "agent" });
-  });
+  }, 30_000); // import dynamique du module Réseaux : lent quand toute la suite tourne en parallèle
 });

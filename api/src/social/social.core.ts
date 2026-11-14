@@ -158,6 +158,45 @@ export function isValidTimezone(tz: unknown): tz is string {
 export const isGraphVersion = (v: unknown): v is string => typeof v === "string" && /^v\d{1,2}\.\d$/.test(v);
 export const isMetaAppId = (v: unknown): v is string => typeof v === "string" && /^\d{5,25}$/.test(v);
 
+/* ── Agent Réseaux : lancement automatique hebdomadaire ───────────────── */
+
+export interface AgentSetting {
+  autoWeekly: boolean;
+  /** 1 = lundi … 7 = dimanche (heure du Maroc). */
+  day: number;
+  /** « HH:MM », heure du Maroc. */
+  hour: string;
+}
+
+export const DEFAULT_AGENT_SETTING: AgentSetting = { autoWeekly: false, day: 7, hour: "18:00" };
+
+/** Réglage saisi → réglage propre, ou { error }. Valeurs absentes : celles d'avant. */
+export function sanitizeAgentSetting(raw: unknown, before: AgentSetting = DEFAULT_AGENT_SETTING): AgentSetting | { error: string } {
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) return { error: "Agent Réseaux : objet { autoWeekly, day, hour } attendu." };
+  const r = raw as Record<string, unknown>;
+  const out: AgentSetting = { ...before };
+  if (r.autoWeekly !== undefined) {
+    if (typeof r.autoWeekly !== "boolean") return { error: "Agent Réseaux : « autoWeekly » doit être vrai ou faux." };
+    out.autoWeekly = r.autoWeekly;
+  }
+  if (r.day !== undefined) {
+    const n = Number(r.day);
+    if (!Number.isInteger(n) || n < 1 || n > 7) return { error: "Agent Réseaux : jour de 1 (lundi) à 7 (dimanche)." };
+    out.day = n;
+  }
+  if (r.hour !== undefined) {
+    const m = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(String(r.hour).trim());
+    if (!m) return { error: "Agent Réseaux : heure HH:MM attendue." };
+    out.hour = `${m[1].padStart(2, "0")}:${m[2]}`;
+  }
+  return out;
+}
+
+export const readAgentSetting = (raw: unknown): AgentSetting => {
+  const s = sanitizeAgentSetting(raw ?? {}, DEFAULT_AGENT_SETTING);
+  return "error" in s ? { ...DEFAULT_AGENT_SETTING } : s;
+};
+
 /* ── Machine à états des posts ────────────────────────────────────────── */
 
 /**
@@ -410,6 +449,12 @@ export function referrerOrigin(raw: unknown): string | null {
 }
 
 /* ── Divers ───────────────────────────────────────────────────────────── */
+
+/**
+ * Seule formulation arabe autorisée sur les visas dans une légende rédigée
+ * par l'IA (équivalent de VISA_SENTENCE du SEO) : jamais de promesse.
+ */
+export const VISA_SENTENCE_AR = "يزودكم مستشارونا بإجراءات التأشيرة المحدّثة لحاملي جواز السفر المغربي.";
 
 /**
  * Message d'erreur sans jeton (Meta : « EAA… » ; TikTok : « act.… »,

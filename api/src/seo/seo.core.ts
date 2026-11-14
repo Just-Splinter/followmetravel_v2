@@ -178,6 +178,8 @@ export interface Departure {
   price: number;
   closed: boolean;
   remaining: number | null;
+  /** Départ garanti (case de l'éditeur de package) — facultatif. */
+  guaranteed?: boolean;
 }
 
 export interface OverrideRow {
@@ -211,6 +213,8 @@ export interface PackageInfo {
   days: { title: string; activities?: { label?: string }[] }[];
   included: string[];
   updatedAt: string;
+  /** Ajout au catalogue (« nouveautés » de l'Agent Réseaux). */
+  createdAt: string;
   destinationId: string;
 }
 
@@ -349,6 +353,7 @@ export function packageSeo(doc: Doc): PackageInfo {
     days,
     included,
     updatedAt: String(doc.$updatedAt || doc.$createdAt || ""),
+    createdAt: String(doc.$createdAt || ""),
     destinationId: String(dest ?? ""),
   };
 }

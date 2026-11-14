@@ -172,9 +172,10 @@ export class SocialController {
     @Query("from") from?: string,
     @Query("to") to?: string,
     @Query("network") network?: string,
+    @Query("source") source?: string,
   ) {
     this.editor(req);
-    return this.social.listPosts({ status, from, to, network });
+    return this.social.listPosts({ status, from, to, network, source: source || undefined });
   }
 
   @Get("posts/:id")

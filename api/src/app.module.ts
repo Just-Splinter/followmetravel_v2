@@ -43,6 +43,8 @@ import { IntegrationsController } from "./secrets/integrations.controller";
 import { SecretsService } from "./secrets/secrets.service";
 import { MetaGraphClient } from "./social/meta.graph";
 import { PostizClient } from "./social/postiz.client";
+import { SocialAgentService } from "./social/social.agent";
+import { SocialAgentController } from "./social/social.agent.controller";
 import { SocialController } from "./social/social.controller";
 import { SocialPublisher } from "./social/social.publisher";
 import { SocialService } from "./social/social.service";
@@ -90,6 +92,7 @@ class HealthController {
     IntegrationsController,
     SeoController,
     SocialController,
+    SocialAgentController,
     VideoController,
     PushController,
   ],
@@ -123,6 +126,7 @@ class HealthController {
     SocialPublisher,
     VideoRenderer,
     VideoService,
+    SocialAgentService,
     PushTransport,
     PushSender,
     PushService,

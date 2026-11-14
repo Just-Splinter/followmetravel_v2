@@ -138,14 +138,19 @@ function SafeFrame({ format, image, title, subtitle, language }) {
  * Assistant « Créer une vidéo » de l'éditeur de post : source et modèle,
  * images (2 à 10, ordre), textes, réglages, puis rendu par l'API avec
  * suivi de la progression. « Utiliser dans le post » remplace les images
- * du post par la vidéo.
+ * du post par la vidéo. `prefill` (facultatif) : textes et photos déjà
+ * proposés (« Créer la vidéo » de « Créer avec l'IA », même format que
+ * POST /videos/prefill) — appliqués à l'ouverture, sans relire le catalogue.
  */
-export default function SocialVideoWizard({ form, postId, links, music, isMediaUrl, onUse, onClose }) {
+export default function SocialVideoWizard({ form, postId, links, music, isMediaUrl, prefill: given = null, onUse, onClose }) {
   const titleId = useId();
-  const [state, setState] = useState(() => initialVideoState(form));
+  const [state, setState] = useState(() => {
+    const s = initialVideoState(form);
+    return given ? applyPrefill(s, normalizePrefill(given), { isMediaUrl }) : s;
+  });
   const [step, setStep] = useState(0);
   const [errors, setErrors] = useState([]);
-  const [prefill, setPrefill] = useState(() => ({ status: form.linkUrl ? "loading" : "idle" }));
+  const [prefill, setPrefill] = useState(() => (given ? { status: "done", data: normalizePrefill(given) } : { status: form.linkUrl ? "loading" : "idle" }));
   const [uploaded, setUploaded] = useState([]);
   const [busy, setBusy] = useState(null);
   const [job, setJob] = useState(null);
@@ -160,7 +165,7 @@ export default function SocialVideoWizard({ form, postId, links, music, isMediaU
   const setText = (k, v) => setState((s) => ({ ...s, texts: { ...s.texts, [k]: v } }));
 
   // Pré-remplissage depuis la page liée du post, une fois à l'ouverture.
-  const linkAtOpen = useRef(form.linkUrl);
+  const linkAtOpen = useRef(given ? "" : form.linkUrl);
   useEffect(() => {
     const url = linkAtOpen.current;
     if (!url) return;

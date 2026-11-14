@@ -46,6 +46,7 @@ const UNIQUE: Record<string, string[][]> = {
   social_accounts: [["id"], ["network", "external_id"]],
   social_posts: [["id"], ["campaign"]],
   social_post_targets: [["id"], ["post_id", "network"]],
+  social_agent_runs: [["id"], ["week_key"]],
 };
 const DEFAULTS: Record<string, Row> = {
   social_posts: { approved_by: null, approved_at: null, rejection_reason: null },
@@ -137,7 +138,8 @@ export class FakeDb {
         }
       }
       for (const keys of UNIQUE[table] ?? []) {
-        if (rows.some((r) => keys.every((k) => norm(r[k]) === norm(row[k])))) throw Object.assign(new Error(`doublon ${table}`), { code: "23505" });
+        // Comme PostgreSQL : NULL ne viole jamais une contrainte UNIQUE.
+        if (rows.some((r) => keys.every((k) => row[k] !== null && row[k] !== undefined && norm(r[k]) === norm(row[k])))) throw Object.assign(new Error(`doublon ${table}`), { code: "23505" });
       }
       rows.push(row);
       return [copy(row)];

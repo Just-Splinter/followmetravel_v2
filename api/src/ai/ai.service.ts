@@ -13,11 +13,11 @@ import {
   type ModelRef,
   type Provider,
 } from "./ai-settings.service";
-import { PACKAGE_AGENT_PROMPT, PDF_PACKAGE_PROMPT, SEO_AGENT_PROMPT, TRANSLATE_PROMPT } from "./prompts";
+import { PACKAGE_AGENT_PROMPT, PDF_PACKAGE_PROMPT, SEO_AGENT_PROMPT, SOCIAL_AGENT_PROMPT, TRANSLATE_PROMPT } from "./prompts";
 
 /**
  * Appels LLM du dashboard (traduction EN/AR, import PDF → package, agent de
- * l'éditeur, agent SEO). Les clés DeepSeek / OpenRouter (Paramètres →
+ * l'éditeur, agent SEO, agent Réseaux). Les clés DeepSeek / OpenRouter (Paramètres →
  * Intégrations, sinon variables d'environnement — voir SecretsService) ne
  * quittent jamais l'API : le navigateur n'envoie que des données, les prompts
  * sont fixés ici. Fournisseur, modèle, repli et plafonds de sortie de chaque
@@ -67,6 +67,11 @@ export const AI_LIMITS = {
   seoMaxTokens: FEATURES.seoAgent.defaults.maxTokens,
   seoCallMs: 240_000,
   seoBudgetMs: 300_000,
+  /** Agent Réseaux : faits du catalogue d'un sujet, construits par l'API (src/social/social.ai.ts). */
+  socialContextChars: 40_000,
+  socialMaxTokens: FEATURES.socialAgent.defaults.maxTokens,
+  socialCallMs: 90_000,
+  socialBudgetMs: 120_000,
 } as const;
 
 /** Attentes avant les nouveaux essais d'un même appel (erreur réseau, 429, 5xx). */
@@ -287,6 +292,46 @@ export class AiService {
         }
       },
       next: modelRejected,
+      info: `${context.length} car.`,
+    });
+    return { json: out.value, model: out.model, provider: out.provider };
+  }
+
+  /* ── Agent Réseaux (légendes d'un post, un appel) ─────────────────────── */
+
+  /**
+   * Contexte JSON construit par l'API (faits du catalogue, réseaux, ton,
+   * langues — jamais un texte libre du navigateur comme instruction) →
+   * réponse JSON du modèle, non validée (validation : src/social/social.ai.ts).
+   */
+  async socialAgent(context: string): Promise<{ json: Json; model: string; provider: Provider }> {
+    if (typeof context !== "string" || !context.trim()) throw badRequest("Contexte du post manquant.");
+    if (context.length > AI_LIMITS.socialContextChars) {
+      throw badRequest(`Contexte du post trop long (${context.length} caractères, maximum ${AI_LIMITS.socialContextChars}).`);
+    }
+    const out = await this.run("socialAgent", {
+      tag: "social-agent",
+      unavailable: "Agent Réseaux indisponible",
+      failure: () => "Agent Réseaux en erreur",
+      callMs: AI_LIMITS.socialCallMs,
+      budgetMs: AI_LIMITS.socialBudgetMs,
+      body: (s) => ({
+        ...this.sampling(s),
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: SOCIAL_AGENT_PROMPT },
+          { role: "user", content: context },
+        ],
+      }),
+      accept: (reply) => {
+        try {
+          return parseModelJson(reply);
+        } catch {
+          // JSON tronqué ou bruité : une seconde tentative du même modèle, puis le suivant
+          throw new UpstreamError("réponse de l'agent Réseaux illisible (JSON invalide)", 200, true, 1000);
+        }
+      },
+      next: (err) => err.nextModel,
       info: `${context.length} car.`,
     });
     return { json: out.value, model: out.model, provider: out.provider };

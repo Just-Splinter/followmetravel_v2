@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
-  Bookmark, Check as CheckIcon, Copy, Download, ExternalLink, Film, Globe, Heart, Images, MessageCircle, Repeat2, Send, ThumbsUp, Trash2, Upload, X,
+  Bookmark, Check as CheckIcon, Copy, Download, ExternalLink, Film, Globe, Heart, Images, MessageCircle, Repeat2, Send, Sparkles, ThumbsUp, Trash2, Upload, X,
 } from "lucide-react";
 import { Badge, ErrorNote } from "../../components/ops/OpsUI";
 import { useTravelDataOptional } from "../../context/TravelDataContext";
@@ -47,9 +47,11 @@ import {
 import { VIDEO_FORMATS, VIDEO_STATUS, formatSeconds, isActiveVideo, isVideoUrl } from "../../services/socialVideo";
 import { PROVIDERS, integrationLabel, networkRoute, routeShort } from "../../services/socialProviders";
 import { normalizeCreatorInfo, tiktokAccount, tiktokErrors, tiktokMode, tiktokPayload, tiktokWarnings } from "../../services/socialTiktok";
+import { applyCompose, isAgentPost } from "../../services/socialAi";
 import { Dialog, Field, Help, NetworkDot, PostStatus } from "./SocialShared";
 import SocialVideoWizard from "./SocialVideoWizard";
 import SocialTiktokPanel, { TiktokConsent } from "./SocialTiktokPanel";
+import SocialAiComposer from "./SocialAiComposer";
 
 /** Lien court d'exemple (code de 7 caractères, comme l'API) : le définitif est créé à l'enregistrement. */
 const SHORT_PREVIEW = `${SITE_URL}/go/${SAMPLE_SHORT_URL.split("/go/")[1]}`;
@@ -384,7 +386,7 @@ function VideoBlock({ form, data, editable, ro, unavailable, onCreate, onUse }) 
   );
 }
 
-export default function SocialPostEditor({ post, duplicate, preset, openVideo, data, isAdmin, onClose, onSaved }) {
+export default function SocialPostEditor({ post, duplicate, preset, openVideo, openAi, onAiUsed, data, isAdmin, onClose, onSaved }) {
   const settings = data.settings;
   const accounts = useMemo(() => data.accounts || [], [data.accounts]);
   const [form, setForm] = useState(() => initialForm(post, duplicate, settings, preset));
@@ -397,6 +399,8 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
   const [reason, setReason] = useState("");
   const [types, setTypes] = useState({}); // type MIME des images envoyées depuis ce navigateur (url → type)
   const [wizard, setWizard] = useState(() => !!openVideo && data.available !== false && data.videosAvailable !== false);
+  const [wizardPrefill, setWizardPrefill] = useState(null); // textes et photos de la vidéo proposés par l'IA
+  const [ai, setAi] = useState(() => !!openAi && (!post || !!duplicate || ["draft", "pending"].includes(post.status)));
   const [creator, setCreator] = useState({ status: "idle", info: null, error: "" });
   const [creatorKey, setCreatorKey] = useState(0);
   const [measured, setMeasured] = useState({}); // durée mesurée des vidéos (url → secondes)
@@ -436,10 +440,10 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
   }, [ttDirect, editable, settings?.tiktokSupported, creatorKey]);
 
   useEffect(() => {
-    const onKey = (e) => e.key === "Escape" && !busy && !rejecting && !wizard && onClose();
+    const onKey = (e) => e.key === "Escape" && !busy && !rejecting && !wizard && !ai && onClose();
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [busy, rejecting, wizard, onClose]);
+  }, [busy, rejecting, wizard, ai, onClose]);
 
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
   const setTiktok = (o) => setForm((f) => ({ ...f, tiktok: o }));
@@ -465,6 +469,20 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
     setWizard(false);
     setPicker(false);
     setNotice(`Vidéo ajoutée au post${hadImages ? " à la place des images" : ""}. Enregistrez le post pour la garder.`);
+  };
+
+  /** « Utiliser » du panneau IA : titre, lien, médias, légendes par réseau et créneau reportés dans le post. */
+  const applyAi = (result, { edits, media, useSlot, openVideo: video }) => {
+    setForm((f) => applyCompose(f, result, { edits, media, useSlot }));
+    if (result.networks[0]) setActive(result.networks[0]);
+    setAi(false);
+    setPicker(false);
+    setError(null);
+    setNotice("Proposition de l'IA reportée dans le post : relisez les légendes et les chiffres, puis enregistrez le brouillon.");
+    if (video && !unavailable && data.videosAvailable !== false) {
+      setWizardPrefill(result.video.prefill || null);
+      setWizard(true);
+    }
   };
 
   const upload = async (files) => {
@@ -597,6 +615,25 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
           {!editable && <p className="soc-inline-msg info">Post {post.status === "published" ? "publié" : "validé"} : il n'est plus modifiable. Dupliquez-le pour en faire une nouvelle version.</p>}
           {notice && <p className="soc-inline-msg ok" role="status">{notice}</p>}
           <ErrorNote error={error} />
+
+          {post && !duplicate && isAgentPost(post) && (
+            <p className="soc-inline-msg info soc-ai-why">
+              <Sparkles size={13} aria-hidden="true" />
+              <span><b>Proposé par l'IA</b>{post.rationale ? ` : ${post.rationale}` : " (Agent Réseaux)"}. Vérifiez les légendes, les chiffres et les images avant de soumettre.</span>
+            </p>
+          )}
+          {editable && (
+            <div className="soc-ai-bar">
+              <button type="button" className="res-btn small soc-ai-btn" onClick={() => setAi(true)} disabled={ro}>
+                <Sparkles size={14} aria-hidden="true" /> Créer avec l'IA
+              </button>
+              <span className="soc-hint">
+                {data.aiAvailable === false
+                  ? "Disponible après la mise à jour de l'API."
+                  : "Choisissez un voyage, une destination ou l'Omra : légendes par réseau, hashtags et photos proposés à partir du catalogue réel."}
+              </span>
+            </div>
+          )}
 
           <Field label="Titre interne" htmlFor="soc-title" help="Visible seulement par l'équipe, dans la liste et le calendrier. Il n'est jamais publié." hint="Ex. : Bali — départ du 12 décembre">
             <input id="soc-title" className="soc-input" value={form.title} onChange={(e) => set("title", e.target.value)} disabled={ro} maxLength={160} />
@@ -906,12 +943,30 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, d
         {wizard && (
           <SocialVideoWizard
             form={form}
+            prefill={wizardPrefill}
             postId={form.id}
             links={links}
             music={settings?.music || []}
             isMediaUrl={inMediaStore}
             onUse={applyVideo}
-            onClose={() => setWizard(false)}
+            onClose={() => {
+              setWizard(false);
+              setWizardPrefill(null);
+            }}
+          />
+        )}
+
+        {ai && (
+          <SocialAiComposer
+            editorForm={form}
+            offered={offered}
+            plans={settings?.plans || {}}
+            links={links}
+            available={!unavailable && data.aiAvailable !== false}
+            isMediaUrl={inMediaStore}
+            onUse={applyAi}
+            onClose={() => setAi(false)}
+            onGenerated={onAiUsed}
           />
         )}
 

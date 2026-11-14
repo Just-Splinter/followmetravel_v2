@@ -17,9 +17,9 @@ import {
   MAX_MEDIA, NETWORKS, NETWORK_LABELS, OAUTH_STATE_TTL_MS, POSTIZ_CLOUD_URL, SHORT_CODE_PATTERN, BOT_UA, TIKTOK_MODES,
   aggregateStatus, campaignCode, canTransition, captionWithLink, checkExternalUrl, defaultPlans, defaultProvider, deriveSocialKey, hashVisitor,
   isGraphVersion, isMetaAppId, isNetwork, isPostStatus, isPostizId, isProvider, isTikTokClientKey, isValidTimezone, isVideoUrl, mediaIdOf,
-  networkOfPostiz, normalizeLinkUrl, normalizePostizUrl, postizAppUrl, referrerOrigin, sanitizePlan, sanitizeTargetOptions, tiktokOptionsOf,
+  networkOfPostiz, normalizeLinkUrl, normalizePostizUrl, postizAppUrl, readAgentSetting, referrerOrigin, sanitizeAgentSetting, sanitizePlan, sanitizeTargetOptions, tiktokOptionsOf,
   scrub, shortCode, shortUrl, signState, verifyState, withUtm, REELS_MAX_S, REELS_MIN_S,
-  type Format, type Network, type Plan, type PostAction, type PostStatus, type Provider, type TikTokMode,
+  type AgentSetting, type Format, type Network, type Plan, type PostAction, type PostStatus, type Provider, type TikTokMode,
 } from "./social.core";
 import { deleteSql, insertSql, run, selectSql, updateSql, type Queryable } from "./social.sql";
 import { TIKTOK_SCOPES, TikTokClient, TikTokError, type CreatorInfo, type TikTokApp, type TikTokTokens } from "./tiktok.client";
@@ -61,6 +61,8 @@ export interface PostRow {
   link_url: string | null;
   media: string[];
   campaign: string;
+  /** Post proposé par l'Agent Réseaux (source « agent:<exécution> ») : pourquoi ce sujet (migration 012). */
+  rationale?: string | null;
   created_at: Date;
   updated_at: Date;
 }
@@ -437,6 +439,8 @@ export class SocialService {
       /** Bibliothèque « Musiques » des vidéos (l'équipe doit avoir les droits d'utilisation). */
       music: this.musicOf(map),
       timezone: isValidTimezone(map.get("timezone")) ? (map.get("timezone") as string) : DEFAULT_TIMEZONE,
+      /** Agent Réseaux : lancement automatique chaque semaine (jour 1 = lundi … 7 = dimanche, heure du Maroc). Brouillons uniquement. */
+      socialAgent: readAgentSetting(map.get("social_agent")),
       redirectUri: this.redirectUri,
       /** Domaine à déclarer dans l'application Meta (« Domaines de l'app ») et TikTok. */
       appDomain: new URL(this.config.apiPublicUrl).hostname,
@@ -654,6 +658,15 @@ export class SocialService {
       if (JSON.stringify(next) !== JSON.stringify(before)) {
         changes.music = [before.length, next.length];
         await this.putSetting("music", next, by);
+      }
+    }
+    if (b.socialAgent !== undefined) {
+      const before = readAgentSetting(map.get("social_agent"));
+      const next = sanitizeAgentSetting(b.socialAgent, before);
+      if ("error" in next) throw badRequest(next.error);
+      if (JSON.stringify(next) !== JSON.stringify(before)) {
+        changes.socialAgent = [before, next];
+        await this.putSetting("social_agent", next, by);
       }
     }
     if (b.timezone !== undefined) {
@@ -1359,6 +1372,8 @@ export class SocialService {
       approvedAt: iso(p.approved_at),
       rejectionReason: p.rejection_reason,
       source: p.source,
+      /** Justification du sujet (posts proposés par l'Agent Réseaux), sinon null. */
+      rationale: p.rationale ?? null,
       linkUrl: p.link_url,
       media: p.media ?? [],
       /** « video » : une vidéo MP4 (Reels / vidéo Facebook), « images », ou « none ». */
@@ -1411,7 +1426,7 @@ export class SocialService {
   }
 
   /** GET /v1/social/posts?status=&from=&to=&network= (from/to : date ISO, sur scheduled_at). */
-  async listPosts(filter: { status?: string; from?: string; to?: string; network?: string }) {
+  async listPosts(filter: { status?: string; from?: string; to?: string; network?: string; source?: string }) {
     const where: Record<string, unknown> = {};
     if (filter.status) {
       const statuses = filter.status.split(",").map((s) => s.trim()).filter(Boolean);
@@ -1423,12 +1438,106 @@ export class SocialService {
     const range = [...(from ? [{ op: ">=" as const, value: from }] : []), ...(to ? [{ op: "<" as const, value: to }] : [])];
     if (range.length) where.scheduled_at = { ops: range };
     if (filter.network && !isNetwork(filter.network)) throw badRequest("Réseau inconnu.");
+    if (filter.source && !["agent", "manual"].includes(filter.source)) throw badRequest("source : agent (proposés par l'IA) ou manual.");
     let posts = await run<PostRow>(this.db, selectSql("social_posts", where, { order: "created_at", desc: true, limit: MAX_POSTS_LIST }));
     const ids = posts.map((p) => p.id);
     const [targets, links, thumbs, map] = await Promise.all([this.targetsOf(ids), this.linksOf(ids), this.videoThumbs(posts.flatMap((p) => p.media ?? [])), this.settingsMap()]);
     if (filter.network) posts = posts.filter((p) => targets.some((t) => t.post_id === p.id && t.network === filter.network));
+    if (filter.source) posts = posts.filter((p) => (filter.source === "agent" ? String(p.source).startsWith("agent:") : !String(p.source).startsWith("agent:")));
     const providers = this.providersOf(map);
     return { total: posts.length, posts: posts.map((p) => this.postView(p, targets, links, thumbs, providers)) };
+  }
+
+  /* ── IA pour créer les posts : lectures (SocialAgentService) ─────── */
+
+  async timezone(map?: Map<string, any>): Promise<string> {
+    const tz = (map ?? (await this.settingsMap())).get("timezone");
+    return isValidTimezone(tz) ? tz : DEFAULT_TIMEZONE;
+  }
+
+  async agentSetting(map?: Map<string, any>): Promise<AgentSetting> {
+    return readAgentSetting((map ?? (await this.settingsMap())).get("social_agent"));
+  }
+
+  /** Réglage du lancement hebdomadaire et fuseau, en une lecture (planificateur, chaque minute). */
+  async agentSchedule(): Promise<{ setting: AgentSetting; timezone: string }> {
+    const map = await this.settingsMap();
+    return { setting: await this.agentSetting(map), timezone: await this.timezone(map) };
+  }
+
+  /** Heures (ms) des posts non annulés programmés sur ce réseau entre deux dates : créneaux déjà pris. */
+  async scheduledTimes(network: Network, from: Date, to: Date): Promise<number[]> {
+    const posts = await run<PostRow>(this.db, selectSql("social_posts", { scheduled_at: { ops: [{ op: ">=", value: from }, { op: "<", value: to }] } }));
+    const live = posts.filter((p) => p.status !== "cancelled" && p.scheduled_at);
+    const targets = await this.targetsOf(live.map((p) => p.id));
+    return live
+      .filter((p) => targets.some((t) => t.post_id === p.id && t.network === network && t.status !== "cancelled"))
+      .map((p) => new Date(p.scheduled_at!).getTime());
+  }
+
+  /** Posts non annulés créés depuis `since` : page liée et date (programmation, sinon création) — non-répétition des sujets. */
+  async recentPosts(since: Date): Promise<{ linkUrl: string | null; at: number }[]> {
+    const posts = await run<PostRow>(this.db, selectSql("social_posts", { created_at: { op: ">=", value: since } }, { order: "created_at", desc: true, limit: MAX_POSTS_LIST }));
+    return posts
+      .filter((p) => p.status !== "cancelled")
+      .map((p) => ({ linkUrl: p.link_url, at: new Date(p.scheduled_at ?? p.created_at).getTime() }));
+  }
+
+  /**
+   * Photos du catalogue utilisables telles quelles par ces réseaux : fichiers
+   * image du stockage du site, aux formats de la publication directe
+   * (Instagram : JPEG uniquement). Les autres sont écartées (comptées).
+   */
+  async usableMedia(urls: string[], networks: Network[]): Promise<{ urls: string[]; dropped: number }> {
+    const out: string[] = [];
+    let dropped = 0;
+    for (const url of [...new Set(urls)].slice(0, MAX_MEDIA)) {
+      const id = mediaIdOf(url, this.config.s3.publicUrl);
+      if (!id || isVideoUrl(url)) {
+        dropped++;
+        continue;
+      }
+      let mime = "";
+      try {
+        const stat = await this.storage.stat(id);
+        mime = String(stat.metaData?.["content-type"] ?? stat.metaData?.["Content-Type"] ?? "");
+      } catch {
+        dropped++;
+        continue;
+      }
+      if (!/^image\//.test(mime) || networks.some((n) => AUTO_MIME[n] && !AUTO_MIME[n]!.test(mime))) {
+        dropped++;
+        continue;
+      }
+      out.push(url);
+    }
+    return { urls: out, dropped };
+  }
+
+  /**
+   * Réseaux d'un brouillon proposé par l'agent : activés dans le plan et dont
+   * les contraintes de publication sont remplies avec ces médias (TikTok et
+   * YouTube automatiques : une vidéo ; Instagram : une image). Les autres sont
+   * écartés, avec la raison (le brouillon reste créé sur les réseaux restants).
+   */
+  async draftNetworks(networks: Network[], media: string[]): Promise<{ ok: Network[]; skipped: { network: Network; reason: string }[] }> {
+    const [plans, ctx] = await Promise.all([this.plans(), this.modeContext()]);
+    const ok: Network[] = [];
+    const skipped: { network: Network; reason: string }[] = [];
+    for (const n of networks) {
+      if (!plans[n].enabled) {
+        skipped.push({ network: n, reason: `${NETWORK_LABELS[n]} est désactivé (onglet Plan).` });
+        continue;
+      }
+      if (n === "instagram" && !media.length) {
+        skipped.push({ network: n, reason: "Instagram : au moins une image (ou une vidéo) est obligatoire." });
+        continue;
+      }
+      const req = this.autoRequirement(n, this.modeFor(n, ctx), media);
+      if (req) skipped.push({ network: n, reason: req });
+      else ok.push(n);
+    }
+    return { ok, skipped };
   }
 
   /* ── Posts : saisie ───────────────────────────────────────────────── */
@@ -1633,7 +1742,12 @@ export class SocialService {
     }
   }
 
-  async createPost(body: Record<string, unknown> | undefined, caller: Caller) {
+  /**
+   * Création d'un brouillon. `origin` (interne, jamais lu dans le corps de la
+   * requête) : post proposé par l'Agent Réseaux — source « agent:<exécution> »
+   * et justification du sujet.
+   */
+  async createPost(body: Record<string, unknown> | undefined, caller: Caller, origin?: { source: string; rationale: string | null }) {
     const input = await this.parseInput(body);
     const ctx = await this.modeContext();
     const id = await this.retryOnCollision(() =>
@@ -1648,10 +1762,11 @@ export class SocialService {
           scheduled_at: input.scheduledAt,
           created_by: caller.id,
           created_by_name: caller.name ?? null,
-          source: "manual",
+          source: origin?.source ?? "manual",
           link_url: input.linkUrl,
           media: input.media,
           campaign,
+          ...(origin ? { rationale: origin.rationale } : {}),
           created_at: now,
           updated_at: now,
         }));
@@ -1664,7 +1779,7 @@ export class SocialService {
       collection: "social",
       documentId: `post:${id}`,
       action: "create",
-      message: `Post créé : « ${input.title} » (${input.targets.map((t) => NETWORK_LABELS[t.network]).join(", ")})`,
+      message: `${origin ? "Brouillon proposé par l'Agent Réseaux" : "Post créé"} : « ${input.title} » (${input.targets.map((t) => NETWORK_LABELS[t.network]).join(", ")})`,
     });
     return this.getPost(id);
   }

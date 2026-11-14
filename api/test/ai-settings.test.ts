@@ -448,7 +448,7 @@ describe("AiSettingsController", () => {
     routeFetch(catalog());
     const { ctrl } = setup({ deepseek: DS_KEY });
     const out = await ctrl.list(admin);
-    expect(out.features.map((f) => f.key)).toEqual(["translate", "packageAgent", "seoAgent", "pdfText", "pdfVision"]);
+    expect(out.features.map((f) => f.key)).toEqual(["translate", "packageAgent", "seoAgent", "socialAgent", "pdfText", "pdfVision"]);
     expect(out.features[0]).toMatchObject({
       key: "translate",
       label: "Traduction EN/AR",
@@ -458,7 +458,14 @@ describe("AiSettingsController", () => {
       defaults: { provider: "deepseek", model: "deepseek-v4-flash" },
       source: "default",
     });
-    expect(out.features[4]).toMatchObject({ vision: true });
+    expect(out.features.find((f) => f.key === "pdfVision")).toMatchObject({ vision: true });
+    expect(out.features.find((f) => f.key === "socialAgent")).toMatchObject({
+      label: "Agent Réseaux",
+      provider: "deepseek",
+      model: "deepseek-chat",
+      fallback: { provider: "openrouter", model: "deepseek/deepseek-chat" },
+      vision: false,
+    });
     expect(out.providers).toEqual([
       expect.objectContaining({ name: "deepseek", configured: true, modelsError: null }),
       expect.objectContaining({ name: "openrouter", configured: false, modelsError: null }),

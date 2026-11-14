@@ -19,7 +19,8 @@ export type StaffEvent =
   | "reservation_cancelled"
   | "reservation_validated"
   | "social_post_pending"
-  | "social_publish_failed";
+  | "social_publish_failed"
+  | "social_drafts_ready";
 
 export interface StaffEventDef {
   key: StaffEvent;
@@ -55,6 +56,7 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "installment_overdue", label: "Échéance en retard", description: "Détectée chaque matin par la tâche des relances.", group: "Paiements", status: "live", defaultRoles: MONEY, scoped: true, urgency: "normal", ttl: 2 * DAY },
   { key: "social_post_pending", label: "Post à valider", description: "Un post du module Réseaux attend une validation.", group: "Réseaux", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: DAY },
   { key: "social_publish_failed", label: "Publication en échec", description: "Une publication programmée n'a pas pu partir.", group: "Réseaux", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
+  { key: "social_drafts_ready", label: "Posts proposés à valider", description: "L'Agent Réseaux a préparé les brouillons de la semaine (lancement automatique) : à relire, modifier et soumettre.", group: "Réseaux", status: "live", defaultRoles: SALES, scoped: false, urgency: "normal", ttl: 2 * DAY },
 ];
 
 export const isStaffEvent = (v: unknown): v is StaffEvent => STAFF_EVENTS.some((e) => e.key === v);
@@ -91,6 +93,8 @@ export interface StaffEventPayload {
   postId?: string | null;
   postTitle?: string | null;
   network?: string | null;
+  /** social_drafts_ready : nombre de brouillons proposés. */
+  count?: number | null;
   /** Un même événement (même clé) n'est notifié qu'une fois. */
   dedupeKey?: string | null;
 }
@@ -177,6 +181,15 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
       return { title: "Message d'un client", body: join(trip, dossier) || "Nouveau message", url: reservationUrl(p.reservationId), tag };
     case "social_post_pending":
       return { title: "Post à valider", body: safe(p.postTitle, 80) || "Un post attend votre validation", url: "/dashboard/reseaux", tag };
+    case "social_drafts_ready": {
+      const n = Math.max(0, Math.floor(Number(p.count) || 0));
+      return {
+        title: "Posts proposés à valider",
+        body: n ? `${plural(n, "brouillon proposé", "brouillons proposés")} par l'Agent Réseaux` : "Brouillons de la semaine proposés par l'Agent Réseaux",
+        url: "/dashboard/reseaux",
+        tag,
+      };
+    }
     case "social_publish_failed":
       return {
         title: "Publication en échec",

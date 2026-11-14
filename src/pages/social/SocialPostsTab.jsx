@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Film, ImageOff, Megaphone, X } from "lucide-react";
+import { AlertTriangle, CalendarDays, ChevronLeft, ChevronRight, Film, ImageOff, Megaphone, Sparkles, X } from "lucide-react";
 import { Badge, Card, Chips, Empty, ErrorNote, Loading, SearchField } from "../../components/ops/OpsUI";
 import {
   approveSocialPost,
@@ -28,8 +28,10 @@ import {
   weekKeys,
 } from "../../services/socialFormat";
 import { isVideoUrl } from "../../services/socialVideo";
+import { isAgentPost } from "../../services/socialAi";
 import { Dialog, Help, NetworkDots, PostStatus, Unavailable } from "./SocialShared";
 import SocialVideos from "./SocialVideos";
+import SocialAgentCard from "./SocialAgentCard";
 
 const ACTION_LABELS = {
   edit: "Modifier",
@@ -68,8 +70,9 @@ function PostRow({ post, isAdmin, userId, busy, onAction }) {
   const failed = post.targets.find((t) => t.lastError);
   const caption = post.targets[0]?.caption || "";
   const when = post.scheduledAt ? formatCasa(post.scheduledAt) : post.status === "published" ? formatCasa(calendarDate(post)) : "Dès validation";
+  const byAi = isAgentPost(post);
   return (
-    <li className="soc-post">
+    <li className={`soc-post ${byAi ? "is-ai" : ""}`}>
       <button type="button" className="soc-post-open" onClick={() => onAction(post, "edit")} aria-label={`Ouvrir « ${post.title} »`}>
         <Thumb src={post.media[0]} />
         <span className="soc-post-main">
@@ -78,6 +81,7 @@ function PostRow({ post, isAdmin, userId, busy, onAction }) {
           <span className="soc-post-meta">
             <NetworkDots networks={nets} />
             <span>{when}</span>
+            {byAi && <Badge cls="info"><Sparkles size={11} aria-hidden="true" /> Proposé par l'IA</Badge>}
             {manual > 0 && <Badge cls="muted">Manuel{nets.length > 1 ? ` · ${manual}/${nets.length}` : ""}</Badge>}
             {post.media.some((u) => isVideoUrl(u)) ? <span className="ops-muted">Vidéo</span> : post.media.length > 1 && <span className="ops-muted">{post.media.length} images</span>}
           </span>
@@ -85,6 +89,7 @@ function PostRow({ post, isAdmin, userId, busy, onAction }) {
             <span className="soc-post-error"><AlertTriangle size={13} aria-hidden="true" /> {networkOf(failed.network).label} : {failed.lastError}</span>
           )}
           {post.status === "draft" && post.rejectReason && <span className="soc-post-error">Refusé : {post.rejectReason}</span>}
+          {byAi && post.rationale && <span className="soc-post-why"><b>Pourquoi :</b> {post.rationale}</span>}
         </span>
       </button>
       <div className="soc-post-side">
@@ -177,6 +182,7 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
   const [status, setStatus] = useState("");
   const [network, setNetwork] = useState("");
   const [q, setQ] = useState("");
+  const [origin, setOrigin] = useState(""); // "" | "ai" (proposés par l'Agent Réseaux)
   const today = casaDayKey(new Date());
   const [anchor, setAnchor] = useState(today);
   const [busy, setBusy] = useState(null);
@@ -189,16 +195,17 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
   const counts = useMemo(() => {
     const c = { "": posts.length };
     for (const p of posts) c[p.status] = (c[p.status] || 0) + 1;
+    c.ai = posts.filter((p) => isAgentPost(p) && p.status !== "cancelled").length;
     return c;
   }, [posts]);
   const shown = useMemo(
     () =>
-      filterPosts(posts, { status, network, q }).sort(
+      filterPosts(posts, { status, network, q, origin }).sort(
         (a, b) =>
           (a.status === "cancelled") - (b.status === "cancelled") ||
           String(calendarDate(b) || b.createdAt || "").localeCompare(String(calendarDate(a) || a.createdAt || ""))
       ),
-    [posts, status, network, q]
+    [posts, status, network, q, origin]
   );
   const dated = useMemo(() => shown.filter((p) => calendarDate(p)), [shown]);
   const byDay = useMemo(() => groupByDay(dated.map((p) => ({ ...p, scheduledAt: calendarDate(p) }))), [dated]);
@@ -295,6 +302,16 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
         </div>
       )}
 
+      <SocialAgentCard
+        data={data}
+        agentCount={counts.ai}
+        onShowProposed={() => {
+          setOrigin("ai");
+          setStatus("");
+          setView("list");
+        }}
+      />
+
       <Card flush label="Posts">
         <div className="ops-card-bar soc-bar">
           <div className="ops-seg" role="group" aria-label="Affichage">
@@ -326,6 +343,14 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
               ...STATUS_ORDER.filter((s) => counts[s]).map((s) => ({ key: s, label: POST_STATUS[s].label, count: counts[s] })),
             ]}
           />
+          {(counts.ai > 0 || origin) && (
+            <>
+              <span className="soc-chip-sep" aria-hidden="true" />
+              <button type="button" className="ops-chip soc-chip-ai" aria-pressed={origin === "ai"} onClick={() => setOrigin(origin === "ai" ? "" : "ai")}>
+                <Sparkles size={12} aria-hidden="true" /> Proposés par l'IA <span className="n">{counts.ai}</span>
+              </button>
+            </>
+          )}
         </div>
 
         {view !== "list" && (

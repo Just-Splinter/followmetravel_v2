@@ -74,7 +74,8 @@ type Outcome =
 /**
  * Planificateur interne (replicas = 1) : toutes les 60 s, rafraîchit les
  * jetons TikTok qui vont expirer, publie les cibles automatiques arrivées à
- * échéance et suit les envois acceptés (TikTok, Postiz) ; toutes les 6 h,
+ * échéance, suit les envois acceptés (TikTok, Postiz) et lance à l'heure
+ * réglée la proposition hebdomadaire de l'Agent Réseaux (onTick) ; toutes les 6 h,
  * collecte les métriques des posts publiés depuis moins de 30 jours ; une
  * fois par jour, vérifie les jetons Meta. Une seule exécution à la fois dans
  * le processus, et les verrous SQL protègent d'un second processus (pendant
@@ -105,6 +106,13 @@ export class SocialPublisher implements OnApplicationBootstrap, BeforeApplicatio
     /** Alertes push de l'équipe (publication en échec) — facultatif, jamais bloquant. */
     @Optional() private readonly push?: PushService,
   ) {}
+
+  /**
+   * Appelé à chaque passage : branché par SocialAgentService (lancement
+   * automatique hebdomadaire de l'Agent Réseaux, verrou SQL par semaine).
+   * Ne lève jamais, n'attend pas la fin de l'exécution lancée.
+   */
+  onTick: () => Promise<unknown> = async () => null;
 
   onApplicationBootstrap() {
     if (!schedulerEnabled()) return;
@@ -138,6 +146,8 @@ export class SocialPublisher implements OnApplicationBootstrap, BeforeApplicatio
           await this.publishDue();
         } while (this.again);
         await this.followUp();
+        // Agent Réseaux : proposition automatique de la semaine (lancée sans attendre ; verrou SQL par semaine).
+        await this.onTick();
         const now = this.now();
         if (now - this.lastMetricsAt >= METRICS_EVERY_MS) {
           this.lastMetricsAt = now;

@@ -18,6 +18,7 @@ describe("mise en route du module Réseaux", () => {
       validate: "blocked",
       measure: "blocked",
       "first-video": "blocked",
+      "try-ai": "todo",
       // Parcours facultatifs : l'API en service ne gère ni TikTok ni Postiz.
       "tiktok-app": "blocked",
       "tiktok-keys": "blocked",

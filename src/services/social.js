@@ -62,6 +62,14 @@ export const prefillSocialVideo = (linkUrl, language = "fr") => request("POST", 
 export const isUnknownPage = (e) => e?.code === 404 && e?.type === "social_video_prefill_unknown";
 export const deleteSocialVideo = (id) => request("DELETE", `${BASE}/videos/${enc(id)}`);
 
+// IA : légendes proposées à partir du catalogue (socialAi.js), et Agent Réseaux (brouillons de la semaine).
+/** Légendes par réseau, hashtags, médias, faits du catalogue et créneau suggérés (rien n'est enregistré). */
+export const composeSocialPost = (body) => request("POST", `${BASE}/ai/compose`, { body });
+/** → 202 { id } : une exécution à la fois ; suivre GET /agent/runs/:id. */
+export const startSocialAgentRun = () => request("POST", `${BASE}/agent/runs`);
+export const listSocialAgentRuns = () => request("GET", `${BASE}/agent/runs`);
+export const getSocialAgentRun = (id) => request("GET", `${BASE}/agent/runs/${enc(id)}`);
+
 /** Message lisible d'une erreur d'API. */
 export function socialError(e, fallback = "Action impossible.") {
   if (isUnavailable(e)) return "Disponible après la mise à jour de l'API.";

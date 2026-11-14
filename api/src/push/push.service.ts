@@ -142,7 +142,8 @@ interface Delivery {
  * donnée sensible (voir push.core.ts).
  *
  * Module Réseaux (branché) : SocialService.submit → "social_post_pending" ;
- * SocialPublisher (échec définitif d'une publication) → "social_publish_failed".
+ * SocialPublisher (échec définitif d'une publication) → "social_publish_failed" ;
+ * SocialAgentService (brouillons de la semaine, lancement automatique) → "social_drafts_ready".
  *
  * Clients (phase 2) : `notifyClient(userId, event, payload)` — notifications
  * de service de leurs dossiers (confirmation, documents, échéance, message).

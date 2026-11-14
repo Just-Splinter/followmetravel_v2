@@ -28,10 +28,12 @@ const anyOf = (accounts, network) => (accounts || []).find((a) => a.network === 
  * @param {boolean} d.redirectCopied  l'URI de redirection a été copiée depuis ce navigateur
  * @param {Array|null} d.videos  rendus vidéo normalisés (null : routes /v1/social/videos absentes ou illisibles)
  * @param {Array|null} d.integrations  comptes Postiz normalisés (null : non lus)
+ * @param {boolean|null} d.aiAvailable  routes IA présentes (false : 404 ; null : inconnu)
+ * @param {boolean} d.aiTried  une génération IA a déjà réussi depuis ce navigateur
  * @returns {Array<{ key, title, text, state, reason?, manualOptional?, optional?, group?, action: { label, tab, anchor? } }>}
  * `group` : parcours facultatif (« tiktok » : TikTok en direct ; « postiz » : via Postiz).
  */
-export function socialSetupSteps({ available = true, settings = null, accounts = [], posts = [], stats = null, redirectCopied = false, videos = null, integrations = null } = {}) {
+export function socialSetupSteps({ available = true, settings = null, accounts = [], posts = [], stats = null, redirectCopied = false, videos = null, integrations = null, aiAvailable = null, aiTried = false } = {}) {
   const plans = settings?.plans || {};
   const planOn = NETWORK_KEYS.some((n) => plans[n]?.enabled && plans[n]?.slots?.length && plans[n]?.days?.length);
   const appId = !!settings?.metaAppId;
@@ -48,6 +50,8 @@ export function socialSetupSteps({ available = true, settings = null, accounts =
   const doneVideos = (videos || []).filter((v) => v.status === "done").length;
   const videoInPost = live.some((p) => (p.media || []).some((u) => isVideoUrl(u)));
   const hasVideo = doneVideos > 0 || videoInPost;
+  const agentPosts = live.filter((p) => /^agent(:|$)/.test(String(p.source || ""))).length;
+  const aiDone = aiTried || agentPosts > 0;
 
   const steps = [
     {
@@ -154,6 +158,19 @@ export function socialSetupSteps({ available = true, settings = null, accounts =
       reason: hasVideo || videos ? undefined : "Disponible après la mise à jour de l'API.",
       optional: true,
       action: { label: "Créer une vidéo", tab: "posts", anchor: "new-video" },
+    },
+    {
+      key: "try-ai",
+      title: "Essayer la création avec l'IA",
+      text: aiDone
+        ? agentPosts
+          ? `${agentPosts} brouillon${agentPosts > 1 ? "s" : ""} proposé${agentPosts > 1 ? "s" : ""} par l'Agent Réseaux.`
+          : "Une légende a déjà été générée à partir du catalogue."
+        : "Choisissez un voyage, une destination ou l'Omra : l'IA rédige les légendes de chaque réseau à partir des prix et des dates réels. Rien n'est publié sans validation.",
+      state: aiDone ? "done" : aiAvailable === false ? "blocked" : "todo",
+      reason: aiDone || aiAvailable !== false ? undefined : API_LATER,
+      optional: true,
+      action: { label: "Créer avec l'IA", tab: "posts", anchor: "new-ai" },
     },
     ...tiktokSteps({ settings, accounts, posts: live }),
     ...postizSteps({ settings, integrations }),

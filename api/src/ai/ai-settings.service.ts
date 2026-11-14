@@ -23,7 +23,7 @@ export const isProvider = (v: unknown): v is Provider => PROVIDERS.includes(v as
 export const PROVIDER_LABEL: Record<Provider, string> = { deepseek: "DeepSeek", openrouter: "OpenRouter" };
 export const PROVIDER_SECRET = { deepseek: "DEEPSEEK_API_KEY", openrouter: "OPENROUTER_API_KEY" } as const;
 
-export const AI_FEATURES = ["translate", "packageAgent", "seoAgent", "pdfText", "pdfVision"] as const;
+export const AI_FEATURES = ["translate", "packageAgent", "seoAgent", "socialAgent", "pdfText", "pdfVision"] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 export const isAiFeature = (v: unknown): v is AiFeature => AI_FEATURES.includes(v as AiFeature);
 
@@ -93,6 +93,15 @@ export const FEATURES: Record<AiFeature, FeatureDef> = {
     advice: "Contexte long (catalogue, mots-clés) : préférez un modèle à grande fenêtre de contexte.",
     vision: false,
     defaults: { provider: "deepseek", model: "deepseek-chat", fallback: DEEPSEEK_VIA_OPENROUTER, maxTokens: 8000, temperature: 0.3 },
+    alternates: [],
+    env: (c) => c.ai.agentModel,
+  },
+  socialAgent: {
+    label: "Agent Réseaux",
+    usedFor: "Légendes des posts (« Créer avec l'IA ») et propositions de posts de la semaine (Réseaux → Posts).",
+    advice: "Rédaction courte en français et en arabe, JSON strict : un modèle généraliste rapide convient. Les chiffres sont vérifiés par l'API.",
+    vision: false,
+    defaults: { provider: "deepseek", model: "deepseek-chat", fallback: DEEPSEEK_VIA_OPENROUTER, maxTokens: 4000, temperature: 0.6 },
     alternates: [],
     env: (c) => c.ai.agentModel,
   },

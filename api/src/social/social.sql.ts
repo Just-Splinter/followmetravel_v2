@@ -10,7 +10,7 @@ export interface Queryable {
 }
 
 /** Colonnes jsonb : valeur sérialisée et typée explicitement. */
-const JSONB = new Set(["meta", "value", "params", "options"]);
+const JSONB = new Set(["meta", "value", "params", "options", "summary", "errors"]);
 
 export type Op = "=" | "<>" | "<" | "<=" | ">" | ">=";
 export type Cond = unknown | { op: Op; value: unknown } | { ops: { op: Op; value: unknown }[] };

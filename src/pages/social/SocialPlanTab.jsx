@@ -1,9 +1,10 @@
 import { useState } from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus, Sparkles, Trash2 } from "lucide-react";
 import { Card, Check, Loading } from "../../components/ops/OpsUI";
 import { saveSocialSettings, socialError } from "../../services/social";
-import { DAYS, LANGUAGES, NETWORK_KEYS, isTime, normalizePlan, normalizeSettings, offsetLabel, planCapacity } from "../../services/socialFormat";
+import { DAYS, LANGUAGES, NETWORK_KEYS, formatCasa, isTime, normalizePlan, normalizeSettings, offsetLabel, planCapacity } from "../../services/socialFormat";
 import { networkRoute, routeShort } from "../../services/socialProviders";
+import { agentSettingsErrors, agentSettingsPayload, agentWeeklyVolume, dayName, nextAgentRun, normalizeAgentSettings } from "../../services/socialAi";
 import { Field, Help, NetworkDot, Unavailable } from "./SocialShared";
 import SocialMusic from "./SocialMusic";
 
@@ -56,7 +57,7 @@ function PlanCard({ network, plan, onChange, ro, locked, route }) {
               )}
             </div>
           </Field>
-          <Field label="Langues" help="Langues dans lesquelles les légendes de ce réseau sont rédigées (rappel pour l'équipe ; la génération automatique viendra plus tard).">
+          <Field label="Langues" help="Langues dans lesquelles les légendes de ce réseau sont rédigées (« Créer avec l'IA » reprend ce choix par défaut).">
             <div className="soc-row">
               {LANGUAGES.map((l) => (
                 <Check key={l.key} checked={plan.languages.includes(l.key)} onChange={() => toggleLang(l.key)}>{l.label}</Check>
@@ -140,11 +141,88 @@ function PlanBody({ data, isAdmin }) {
   );
 }
 
+/** Agent Réseaux : lancement automatique chaque semaine (jour + heure du Maroc). */
+function AgentSettings({ data, isAdmin }) {
+  const initial = normalizeAgentSettings({ socialAgent: data.settings?.socialAgent });
+  const [a, setA] = useState(initial);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState(null);
+  const ro = !isAdmin || !initial.supported || busy;
+  const dirty = a.autoWeekly !== initial.autoWeekly || a.day !== initial.day || a.hour !== initial.hour;
+  const errs = agentSettingsErrors(a);
+  const volume = agentWeeklyVolume(data.settings?.plans || {});
+  const next = nextAgentRun(a);
+
+  const save = async () => {
+    setBusy(true);
+    setMsg(null);
+    try {
+      await saveSocialSettings(agentSettingsPayload(a));
+      setMsg({ tone: "ok", text: a.autoWeekly ? "Lancement automatique enregistré." : "Lancement automatique désactivé." });
+      data.reload();
+    } catch (e) {
+      setMsg({ tone: "danger", text: socialError(e, "Enregistrement impossible.") });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  return (
+    <Card label="Agent Réseaux">
+      <div id="agent-reseaux" className="soc-section-head soc-anchor">
+        <h2 className="soc-h2"><Sparkles size={15} aria-hidden="true" className="soc-h2-icon" /> Agent Réseaux</h2>
+        <Help label="Aide : Agent Réseaux">
+          Chaque semaine, l'agent choisit les sujets (départs proches, dernières places, nouveautés, Omra), rédige les légendes à partir du catalogue
+          réel et crée des <b>brouillons</b> sur les créneaux de ce plan. L'équipe (administrateurs et conseillers) reçoit la notification « Posts
+          proposés à valider ». Il se lance aussi à la main depuis l'onglet Posts. Le modèle IA utilisé se choisit dans Paramètres → Intégrations →
+          Modèles IA (« Agent Réseaux »).
+        </Help>
+      </div>
+      <p className="soc-p">
+        <b>Rien n'est publié sans validation</b> : l'agent ne fait que proposer des brouillons ; chacun doit être relu, soumis puis approuvé par un
+        administrateur.{volume.posts ? ` Avec le plan actuel : environ ${volume.posts} post${volume.posts > 1 ? "s" : ""} par semaine (${volume.publications} publication${volume.publications > 1 ? "s" : ""}).` : ""}
+      </p>
+      {!initial.supported ? (
+        <p className="soc-inline-msg warn soc-agent-set-msg">Disponible après la mise à jour de l'API : le lancement automatique se réglera ici.</p>
+      ) : (
+        <>
+          {!isAdmin && <p className="soc-hint soc-agent-set-msg">Réglage modifiable par l'administrateur.</p>}
+          {msg && <p className={`soc-inline-msg ${msg.tone} soc-agent-set-msg`} role="status">{msg.text}</p>}
+          <div className="soc-agent-set">
+            <Check checked={a.autoWeekly} onChange={(v) => !ro && setA((x) => ({ ...x, autoWeekly: v }))}>
+              <span>Proposer automatiquement les posts chaque semaine</span>
+            </Check>
+            <Field label="Jour" htmlFor="soc-agent-day">
+              <select id="soc-agent-day" className="soc-input" value={a.day} onChange={(e) => setA((x) => ({ ...x, day: Number(e.target.value) }))} disabled={ro || !a.autoWeekly}>
+                {DAYS.map((d) => <option key={d.n} value={d.n}>{d.label}</option>)}
+              </select>
+            </Field>
+            <Field label={`Heure (heure du Maroc, ${offsetLabel(new Date())})`} htmlFor="soc-agent-hour">
+              <input id="soc-agent-hour" type="time" className="soc-input soc-time" value={a.hour} step={300} onChange={(e) => setA((x) => ({ ...x, hour: e.target.value }))} disabled={ro || !a.autoWeekly} />
+            </Field>
+          </div>
+          <p className="soc-hint">
+            {a.autoWeekly
+              ? `Chaque ${dayName(a.day).toLowerCase()} à ${a.hour}${next ? ` — prochain lancement le ${formatCasa(next, { weekday: "long", day: "numeric", month: "long", hour: "2-digit", minute: "2-digit" })}` : ""}. Les brouillons sont répartis sur les créneaux libres des jours suivants.`
+              : "Désactivé : l'agent ne se lance qu'à la main (onglet Posts → « Proposer les posts de la semaine »)."}
+          </p>
+          <div className="soc-row soc-plan-foot">
+            <button type="button" className="res-btn primary" onClick={save} disabled={ro || !dirty || errs.length > 0}>{busy ? "Enregistrement…" : "Enregistrer"}</button>
+            {dirty && !ro && <span className="ops-muted">Modifications non enregistrées</span>}
+            {errs.length > 0 && <span className="ops-danger-text">{errs.join(" ")}</span>}
+          </div>
+        </>
+      )}
+    </Card>
+  );
+}
+
 export default function SocialPlanTab(props) {
   if (props.data.status === "loading") return <Card><Loading /></Card>;
   return (
     <>
       <PlanBody key={JSON.stringify(props.data.settings?.plans || null)} {...props} />
+      {props.data.status !== "unavailable" && props.data.settings && <AgentSettings key={JSON.stringify(props.data.settings.socialAgent || null)} data={props.data} isAdmin={props.isAdmin} />}
       {props.data.status !== "unavailable" && <SocialMusic data={props.data} isAdmin={props.isAdmin} />}
     </>
   );
