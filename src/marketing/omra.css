@@ -498,27 +498,6 @@
 .om-packs-head .om-kicker {
   color: var(--om-gold-deep);
 }
-.om-packs-list {
-  display: grid;
-  gap: clamp(28px, 4vw, 44px);
-}
-.om-pack {
-  position: relative;
-  background: #ffffff;
-  border: 1px solid rgba(164, 129, 61, 0.4);
-  outline: 1px solid rgba(164, 129, 61, 0.18);
-  outline-offset: 5px;
-  border-radius: 6px;
-  padding: clamp(26px, 4vw, 44px);
-  display: grid;
-  gap: clamp(26px, 4vw, 46px);
-}
-@media (min-width: 900px) {
-  .om-pack {
-    grid-template-columns: 1.35fr 1fr;
-    align-items: start;
-  }
-}
 .om-pack-year {
   position: absolute;
   top: 0;
@@ -532,16 +511,6 @@
   padding: 7px 18px 8px;
   border-radius: 999px;
   border: 1px solid var(--om-gold-line);
-}
-.om-pack h3 {
-  font-family: var(--serif, serif);
-  font-weight: 400;
-  font-size: clamp(26px, 3.4vw, 34px);
-  letter-spacing: -0.01em;
-  margin: 6px 0 2px;
-}
-[dir="rtl"] .om .om-pack h3 {
-  font-weight: 600;
 }
 .om-pack-ar {
   display: block;
@@ -587,41 +556,6 @@
 .om-pack-meta dd b {
   font-weight: 600;
 }
-.om-stars-inline {
-  color: var(--om-gold-deep);
-  letter-spacing: 2px;
-}
-.om-pack-dates {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 4px;
-}
-.om-pack-date {
-  border: 1px solid rgba(164, 129, 61, 0.4);
-  border-radius: 8px;
-  padding: 9px 14px;
-  font-size: 13.5px;
-}
-.om-pack-date b {
-  font-family: var(--serif, serif);
-  font-weight: 500;
-  font-size: 15px;
-  display: block;
-}
-.om-pack-date span {
-  display: block;
-  font-size: 10.5px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--om-gold-deep);
-  margin-top: 2px;
-}
-[dir="rtl"] .om .om-pack-date span {
-  letter-spacing: 0;
-  text-transform: none;
-  font-size: 12px;
-}
 .om-pack-inc {
   list-style: none;
   margin: 18px 0 0;
@@ -648,67 +582,6 @@
 }
 
 /* the jewel — night pricing panel */
-.om-pack-price {
-  background: linear-gradient(160deg, var(--om-night-2), var(--om-night));
-  color: var(--om-cream);
-  border-radius: 6px;
-  padding: clamp(22px, 3vw, 30px);
-  border: 1px solid rgba(201, 169, 97, 0.3);
-}
-.om-pack-price-cap {
-  display: block;
-  font-size: 10.5px;
-  font-weight: 600;
-  letter-spacing: 0.2em;
-  text-transform: uppercase;
-  color: var(--om-gold);
-  margin-bottom: 14px;
-}
-[dir="rtl"] .om .om-pack-price-cap {
-  letter-spacing: 0;
-  text-transform: none;
-  font-size: 12.5px;
-}
-.om-price-row {
-  display: flex;
-  align-items: baseline;
-  justify-content: space-between;
-  gap: 14px;
-  padding: 11px 0;
-  border-bottom: 1px solid rgba(201, 169, 97, 0.16);
-}
-.om-price-row:last-of-type {
-  border-bottom: 0;
-}
-.om-price-row .l {
-  font-size: 13.5px;
-  color: var(--om-cream-2);
-}
-.om-price-row .l em {
-  font-style: normal;
-  font-family: var(--om-arabic);
-  color: var(--om-cream-2);
-  margin-inline-start: 8px;
-  font-size: 14px;
-}
-.om-price-row b {
-  font-family: var(--serif, serif);
-  font-weight: 500;
-  font-size: 19px;
-  color: var(--om-gold);
-  white-space: nowrap;
-}
-.om-price-row b i {
-  font-style: normal;
-  font-size: 11.5px;
-  color: var(--om-cream-2);
-  margin-inline-start: 4px;
-}
-.om-price-note {
-  font-size: 11.5px;
-  color: var(--om-cream-2);
-  margin: 10px 0 16px;
-}
 .mk .om-book-btn {
   width: 100%;
   border: 0;
@@ -959,19 +832,19 @@
   font-family: inherit;
   transition: border-color 250ms ease, background 250ms ease;
 }
-.mk .om-bk-date b {
+.mk .om-bk-date > b {
   font-family: var(--serif, serif);
   font-weight: 500;
   font-size: 15.5px;
   display: block;
 }
-.mk .om-bk-date span {
+.mk .om-bk-date > span:not(.om-stays) {
   font-size: 10.5px;
   letter-spacing: 0.08em;
   text-transform: uppercase;
   color: var(--om-gold-deep);
 }
-[dir="rtl"] .mk .om-bk-date span {
+[dir="rtl"] .mk .om-bk-date > span:not(.om-stays) {
   letter-spacing: 0;
   text-transform: none;
   font-size: 12px;
@@ -1436,15 +1309,8 @@
   animation-range: entry 20% cover 55%;
 }
 
-/* illuminated manuscript corners + lift on the package tickets */
-.om-pack {
-  transition: transform 600ms var(--ease, ease), box-shadow 600ms var(--ease, ease);
-}
-.om-pack:hover {
-  transform: translateY(-3px);
-  box-shadow: 0 30px 60px rgba(27, 23, 19, 0.09);
-}
-.om-pack::after {
+/* illuminated manuscript corners on the programme sheets */
+.om-prog::after {
   content: "";
   position: absolute;
   inset: -6px;
@@ -1461,14 +1327,6 @@
   background-repeat: no-repeat;
   opacity: 0.75;
 }
-/* pricing rows settle one after the other once the ticket is in view */
-.om-pack.is-in .om-price-row {
-  animation: omFadeUp 700ms var(--ease, ease) both;
-}
-.om-pack.is-in .om-price-row:nth-child(2) { animation-delay: 120ms; }
-.om-pack.is-in .om-price-row:nth-child(3) { animation-delay: 220ms; }
-.om-pack.is-in .om-price-row:nth-child(4) { animation-delay: 320ms; }
-.om-pack.is-in .om-price-row:nth-child(5) { animation-delay: 420ms; }
 
 /* inclusion icons draw their own line-work */
 .om-inc-cell svg path {
@@ -1500,7 +1358,6 @@
 .mk--flat .om-arch-img img,
 .mk--flat .om-arch figcaption span,
 .mk--flat .om-arch figcaption em,
-.mk--flat .om-pack.is-in .om-price-row,
 .mk--flat .om-inc-grid.is-in .om-inc-cell path {
   animation: none;
 }
@@ -1520,7 +1377,6 @@
   .om-arch-img img,
   .om-arch figcaption span,
   .om-arch figcaption em,
-  .om-pack.is-in .om-price-row,
   .om-inc-grid.is-in .om-inc-cell path {
     animation: none;
   }
@@ -1754,15 +1610,6 @@
 .om-packs-head {
   margin-bottom: 40px;
 }
-.om-packs-list {
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: 32px;
-}
-@media (min-width: 900px) {
-  .om-packs-list:has(> :nth-child(2)) .om-pack {
-    grid-template-columns: 1fr;
-  }
-}
 
 /* ── Appel final en panneau ── */
 .om-cta-sec {
@@ -1828,4 +1675,631 @@
 
 [dir="ltr"] .om-hero-grid .om-talbiyah {
   text-align: left;
+}
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   PROGRAMMES v2 — une feuille par programme, lue comme le flyer : départs,
+   tableau formules × chambres regroupé par gamme, vols, inclus, remarques.
+   Sur téléphone (≤ 720px) les tableaux deviennent des cartes empilées.
+   ═══════════════════════════════════════════════════════════════════════════ */
+.om-progs {
+  display: grid;
+  gap: clamp(44px, 6vw, 64px);
+}
+.om-prog {
+  position: relative;
+  min-width: 0;
+  background: #ffffff;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  outline: 1px solid rgba(164, 129, 61, 0.18);
+  outline-offset: 5px;
+  border-radius: 6px;
+  padding: clamp(34px, 4vw, 50px) clamp(16px, 4vw, 48px) clamp(22px, 3vw, 34px);
+  display: grid;
+  gap: clamp(24px, 3vw, 34px);
+}
+.om-prog > * {
+  min-width: 0;
+}
+[dir="rtl"] .om .om-pack-year {
+  letter-spacing: 0;
+}
+
+/* titre + « à partir de » */
+.om-prog-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 36px;
+}
+.om-prog-titles {
+  min-width: 0;
+  flex: 1 1 320px;
+}
+.om-prog h3 {
+  font-family: var(--serif, serif);
+  font-weight: 400;
+  font-size: clamp(26px, 3.4vw, 36px);
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+[dir="rtl"] .om .om-prog h3 {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+.om-prog .om-pack-ar {
+  margin: 6px 0 0;
+}
+.om-prog-sub {
+  margin: 8px 0 0;
+  color: var(--ink-2, #6b6259);
+  font-size: 15px;
+  line-height: 1.6;
+}
+.om-prog-from {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  text-align: end;
+}
+.om-prog-from span {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--om-gold-deep);
+}
+.om-prog-from b {
+  font-family: var(--serif, serif);
+  font-weight: 400;
+  font-size: clamp(28px, 3.4vw, 36px);
+  line-height: 1.1;
+  white-space: nowrap;
+}
+.om-prog-from i {
+  font-style: normal;
+  font-size: 12px;
+  color: var(--ink-2, #6b6259);
+}
+.om-prog .om-prog-meta {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+}
+.om-prog .om-prog-meta > div {
+  flex: 1 1 150px;
+}
+
+/* sous-titres de rubrique */
+.om-prog-cap {
+  margin: 0 0 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+  color: var(--om-gold-deep);
+}
+[dir="rtl"] .om-prog-cap,
+[dir="rtl"] .om-prog-from span,
+[dir="rtl"] .om-dep-label {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 13px;
+}
+
+/* départs */
+.om-deps {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 270px), 1fr));
+  gap: 12px;
+}
+.om-dep {
+  display: grid;
+  gap: 6px;
+  align-content: start;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  border-radius: 8px;
+  padding: 13px 16px 14px;
+}
+.om-dep > b {
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: 17px;
+}
+.om-dep-label {
+  font-size: 10.5px;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--om-gold-deep);
+}
+.om-stays {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 4px 8px;
+  font-size: 13.5px;
+  color: var(--ink-2, #6b6259);
+}
+.om-stay b {
+  color: var(--ink, #1b1713);
+  font-weight: 600;
+}
+.om-seq {
+  display: inline-block;
+  color: var(--om-gold-deep);
+}
+[dir="rtl"] .om-seq {
+  transform: scaleX(-1);
+}
+
+/* tableau formules × chambres */
+.om-ftable-wrap {
+  overflow-x: auto;
+  border: 1px solid rgba(164, 129, 61, 0.38);
+  border-radius: 8px;
+}
+.om-ftable {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+.om-ftable thead th {
+  background: var(--om-night-2);
+  color: var(--om-gold);
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+  text-transform: uppercase;
+  text-align: start;
+  vertical-align: bottom;
+  padding: 13px 16px;
+}
+.om-ftable thead th.om-ftable-price {
+  text-align: center;
+}
+.om-ftable thead th i {
+  display: block;
+  font-style: normal;
+  font-weight: 400;
+  letter-spacing: 0.06em;
+  text-transform: none;
+  color: var(--om-cream-2);
+  margin-top: 3px;
+}
+[dir="rtl"] .om-ftable thead th {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 13px;
+}
+.om-ftable-tier th {
+  background: rgba(201, 169, 97, 0.15);
+  color: var(--om-gold-deep);
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: 17px;
+  text-align: center;
+  padding: 10px 16px;
+  border-top: 1px solid rgba(164, 129, 61, 0.35);
+}
+[dir="rtl"] .om-ftable-tier th {
+  font-weight: 600;
+}
+.om-ftable td {
+  padding: 15px 16px;
+  border-top: 1px solid rgba(164, 129, 61, 0.2);
+  vertical-align: middle;
+}
+.om-ftable td + td {
+  border-inline-start: 1px solid rgba(164, 129, 61, 0.14);
+}
+.om-ftable td.om-ftable-hotel {
+  min-width: 190px;
+}
+.om-ftable td.om-ftable-price {
+  text-align: center;
+  white-space: nowrap;
+}
+.om-ftable td.om-ftable-price b {
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: 18px;
+}
+.om-ftable .om-na {
+  color: var(--ink-2, #6b6259);
+  opacity: 0.6;
+}
+.om-ftable-row:hover td {
+  background: rgba(201, 169, 97, 0.06);
+}
+
+/* hôtel */
+.om-hotel {
+  display: grid;
+  gap: 4px;
+  justify-items: start;
+}
+.om-hotel-name {
+  font-weight: 600;
+  font-size: 14.5px;
+  line-height: 1.35;
+}
+.om-hotel-stars {
+  color: var(--om-gold-deep);
+  letter-spacing: 2px;
+  font-size: 12px;
+  line-height: 1;
+}
+.om-hotel-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 8px;
+  font-size: 11.5px;
+  color: var(--ink-2, #6b6259);
+}
+.om-hotel-tags:empty {
+  display: none;
+}
+.om-meal {
+  border: 1px solid rgba(164, 129, 61, 0.45);
+  color: var(--om-gold-deep);
+  border-radius: 999px;
+  padding: 1px 9px;
+}
+.om-oreq {
+  font-style: italic;
+}
+[dir="rtl"] .om-oreq {
+  font-style: normal;
+}
+
+.om-prog-small {
+  margin: 10px 0 0;
+  font-size: 12.5px;
+  color: var(--ink-2, #6b6259);
+}
+.om-prog-extra {
+  margin: 12px 0 0;
+  padding: 9px 14px;
+  border-inline-start: 2px solid var(--om-gold-deep);
+  background: rgba(201, 169, 97, 0.09);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+/* vols | inclus + remarques */
+.om-prog-cols {
+  display: grid;
+  gap: 28px;
+}
+@media (min-width: 900px) {
+  .om-prog-cols:has(> :nth-child(2)) {
+    grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr);
+    gap: 44px;
+  }
+}
+.om-fl {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13.5px;
+}
+.om-fl th {
+  text-align: start;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2, #6b6259);
+  padding: 0 10px 8px;
+  border-bottom: 1px solid var(--om-gold-line);
+}
+[dir="rtl"] .om-fl th {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12.5px;
+}
+.om-fl td {
+  padding: 10px;
+  border-bottom: 1px solid rgba(164, 129, 61, 0.16);
+}
+.om-fl th:first-child,
+.om-fl td:first-child {
+  padding-inline-start: 0;
+}
+.om-fl-number {
+  font-weight: 600;
+  white-space: nowrap;
+}
+.om-prog .om-prog-inc {
+  margin: 0 0 22px;
+}
+.om-prog-notes {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.om-prog-notes li {
+  position: relative;
+  padding-inline-start: 16px;
+  font-size: 13.5px;
+  line-height: 1.65;
+  color: var(--ink-2, #6b6259);
+}
+.om-prog-notes li::before {
+  content: "";
+  position: absolute;
+  inset-inline-start: 0;
+  top: 0.8em;
+  width: 7px;
+  height: 1px;
+  background: var(--om-gold-deep);
+}
+
+/* pied : rappel + réserver */
+.om-prog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 28px;
+  padding-top: 20px;
+  border-top: 1px solid rgba(164, 129, 61, 0.3);
+}
+.om-prog-foot p {
+  margin: 0;
+  max-width: 48ch;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--ink-2, #6b6259);
+}
+.om-prog-foot-act {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 12px 20px;
+}
+.om-prog-foot-from {
+  font-size: 12.5px;
+  color: var(--ink-2, #6b6259);
+}
+.om-prog-foot-from b {
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: 21px;
+  color: var(--ink, #1b1713);
+  margin-inline-start: 4px;
+  white-space: nowrap;
+}
+.mk .om-prog .om-book-btn {
+  width: auto;
+  padding: 15px 34px;
+}
+
+/* téléphone : formules et vols en cartes */
+@media (max-width: 720px) {
+  .om-ftable-wrap {
+    overflow: visible;
+    border: 0;
+    border-radius: 0;
+  }
+  .om-ftable,
+  .om-ftable tbody {
+    display: block;
+  }
+  .om-ftable thead {
+    display: none;
+  }
+  .om-ftable tbody + tbody {
+    margin-top: 22px;
+  }
+  .om-ftable-tier {
+    display: block;
+  }
+  .om-ftable-tier th {
+    display: block;
+    border: 0;
+    border-radius: 8px;
+  }
+  .om-ftable-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 1px;
+    margin-top: 10px;
+    background: rgba(164, 129, 61, 0.22);
+    border: 1px solid rgba(164, 129, 61, 0.38);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  .om-ftable-row::before {
+    content: attr(data-n);
+    flex: 1 1 100%;
+    background: var(--om-night-2);
+    color: var(--om-gold);
+    font-size: 11px;
+    font-weight: 600;
+    letter-spacing: 0.14em;
+    text-transform: uppercase;
+    padding: 8px 14px;
+  }
+  [dir="rtl"] .om-ftable-row::before {
+    letter-spacing: 0;
+    font-size: 13px;
+  }
+  .om-ftable .om-ftable-row td {
+    display: block;
+    flex: 1 1 calc(50% - 1px);
+    min-width: 0;
+    background: #ffffff;
+    border: 0;
+    padding: 11px 14px 12px;
+  }
+  .om-ftable .om-ftable-row td.om-ftable-hotel {
+    flex-basis: 100%;
+  }
+  .om-ftable .om-ftable-row td.om-ftable-price {
+    text-align: start;
+  }
+  .om-ftable-row:hover td {
+    background: #ffffff;
+  }
+  .om-ftable td::before,
+  .om-fl td::before {
+    content: attr(data-label);
+    display: block;
+    margin-bottom: 4px;
+    font-size: 10px;
+    font-weight: 600;
+    letter-spacing: 0.12em;
+    text-transform: uppercase;
+    color: var(--ink-2, #6b6259);
+    white-space: normal;
+  }
+  [dir="rtl"] .om-ftable td::before,
+  [dir="rtl"] .om-fl td::before {
+    letter-spacing: 0;
+    font-size: 12px;
+  }
+
+  .om-fl,
+  .om-fl tbody {
+    display: block;
+  }
+  .om-fl thead {
+    display: none;
+  }
+  .om-fl tr {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px 14px;
+    padding: 12px 0;
+    border-bottom: 1px solid rgba(164, 129, 61, 0.2);
+  }
+  .om-fl td {
+    padding: 0;
+    border: 0;
+  }
+  .om-fl td.om-fl-route {
+    grid-column: 1 / -1;
+    font-weight: 600;
+  }
+
+  .om-prog-foot-act,
+  .mk .om-prog .om-book-btn {
+    width: 100%;
+  }
+  .om-prog-from {
+    align-items: flex-start;
+    text-align: start;
+  }
+}
+
+/* ── Réservation v2 : départs avec séjours, formules groupées par gamme ── */
+.mk .om-bk-date > span:not(.om-stays) {
+  display: block;
+  margin-top: 2px;
+}
+.mk .om-bk-date .om-stays {
+  margin-top: 6px;
+  font-size: 12.5px;
+}
+.om-bk-formulas {
+  display: grid;
+  gap: 18px;
+}
+.om-bk-fgroup {
+  display: grid;
+  gap: 10px;
+}
+.om-bk-tier {
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: 15.5px;
+  color: var(--om-gold-deep);
+  padding-bottom: 6px;
+  border-bottom: 1px solid rgba(164, 129, 61, 0.3);
+}
+.mk .om-bk-formula {
+  display: grid;
+  gap: 12px;
+  width: 100%;
+  text-align: start;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  background: #ffffff;
+  color: var(--ink, #1b1713);
+  border-radius: 10px;
+  padding: 14px 16px;
+  cursor: pointer;
+  font-family: inherit;
+  transition: border-color 250ms ease, background 250ms ease;
+}
+.mk .om-bk-formula:hover {
+  border-color: var(--om-gold-deep);
+}
+.mk .om-bk-formula.is-on {
+  border-color: var(--om-gold-deep);
+  background: rgba(201, 169, 97, 0.12);
+  box-shadow: inset 0 0 0 1px var(--om-gold-deep);
+}
+.om-bk-fhotels {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: 10px 18px;
+}
+.om-bk-fhotel {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.om-bk-fhotel i {
+  font-style: normal;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  text-transform: uppercase;
+  color: var(--ink-2, #6b6259);
+}
+.om-bk-fhotel b {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+.om-bk-fhotel small {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  font-size: 11.5px;
+  color: var(--ink-2, #6b6259);
+}
+.om-bk-fprices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding-top: 10px;
+  border-top: 1px dashed rgba(164, 129, 61, 0.35);
+}
+.om-bk-fprices > span {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  border-radius: 999px;
+  background: rgba(201, 169, 97, 0.12);
+  padding: 4px 11px;
+  font-size: 12px;
+}
+.om-bk-fprices i {
+  font-style: normal;
+  color: var(--ink-2, #6b6259);
+}
+.om-bk-fprices b {
+  font-weight: 600;
+  white-space: nowrap;
+}
+[dir="rtl"] .om-bk-fhotel i {
+  letter-spacing: 0;
+  text-transform: none;
+  font-size: 12px;
 }

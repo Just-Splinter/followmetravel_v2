@@ -3412,6 +3412,178 @@ body:has(.mk) .grecaptcha-badge {
   margin: 12px 2px 0;
 }
 
+/* hotel cards (Formules & hôtels) — une carte par hôtel de la formule */
+.mk-pk-hotels {
+  display: grid;
+  gap: 14px;
+  grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+}
+.mk-pk-hcard {
+  display: flex;
+  flex-direction: column;
+  background: #ffffff;
+  border: 1px solid var(--line-soft);
+  border-radius: 12px;
+  overflow: hidden;
+  transition: box-shadow 0.2s ease, transform 0.2s ease;
+}
+.mk-pk-hcard:hover {
+  box-shadow: 0 10px 28px rgba(20, 20, 20, 0.08);
+  transform: translateY(-2px);
+}
+.mk-pk-hcard-img {
+  position: relative;
+  aspect-ratio: 16 / 10;
+  background: var(--line-soft);
+  display: grid;
+  place-items: center;
+}
+.mk-pk-hcard-img img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.mk-pk-hcard-img span {
+  font-family: var(--serif);
+  font-size: 40px;
+  color: var(--ink-2);
+  opacity: 0.4;
+}
+.mk-pk-hcard-step {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  font-style: normal;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  background: rgba(255, 255, 255, 0.92);
+  color: var(--ink);
+  padding: 4px 9px;
+  border-radius: 999px;
+}
+.mk-pk-hcard-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px 16px;
+  flex: 1;
+}
+.mk-pk-hcard-stars {
+  color: #e0a526;
+  font-size: 13px;
+  letter-spacing: 2px;
+}
+.mk-pk-hcard-stars i {
+  font-style: normal;
+  color: var(--line);
+}
+.mk-pk-hcard-name {
+  font-family: var(--serif);
+  font-size: 18px;
+  font-weight: 500;
+  color: var(--ink);
+  margin: 0;
+  line-height: 1.25;
+}
+.mk-pk-hcard-meta {
+  font-size: 13px;
+  color: var(--ink-2);
+  margin: 0;
+}
+.mk-pk-hcard-prices {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 8px 0 0;
+  border-top: 1px solid var(--line-soft);
+  display: grid;
+  gap: 4px;
+}
+.mk-pk-hcard-prices li {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.mk-pk-hcard-prices b {
+  color: var(--ink);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mk-pk-hcard-foot {
+  margin-top: auto;
+  padding-top: 12px;
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 10px;
+}
+.mk-pk-hcard-from {
+  display: flex;
+  flex-direction: column;
+  line-height: 1.2;
+}
+.mk-pk-hcard-from em {
+  font-style: normal;
+  font-size: 10.5px;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.mk-pk-hcard-from b {
+  font-size: 19px;
+  color: var(--ink);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.mk-pk-hcard-from small {
+  font-size: 11px;
+  color: var(--ink-2);
+}
+[dir="rtl"] .mk-pk-hcard-from em,
+[dir="rtl"] .mk-pk-hcard-step {
+  letter-spacing: 0;
+  text-transform: none;
+}
+.mk .mk-pk-hcard-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  border: none;
+  border-radius: 999px;
+  background: var(--ink);
+  color: var(--paper);
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  padding: 10px 16px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.mk .mk-pk-hcard-cta:hover {
+  background: #2b241d;
+}
+.mk .mk-pk-hcard-cta:focus-visible {
+  outline: 2px solid var(--ink);
+  outline-offset: 2px;
+}
+[dir="rtl"] .mk-pk-hcard-cta svg {
+  transform: scaleX(-1);
+}
+@media (max-width: 480px) {
+  .mk-pk-sheet:has(.mk-pk-hotels) {
+    padding: 14px 12px 12px;
+  }
+  .mk-pk-hotels {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* departure tickets */
 .mk-pk-tickets {
   display: grid;

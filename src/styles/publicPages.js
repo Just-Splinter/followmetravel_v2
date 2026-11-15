@@ -1,0 +1,44 @@
+// Pages publiques chargées à la demande : seule l'accueil (et la page Omra,
+// importée par l'accueil pour son encart) reste dans le bundle d'entrée.
+// Avant, toutes les pages publiques y étaient — dont react-markdown (~150 Ko,
+// pages légales seulement) et le tunnel de réservation (reCAPTCHA) — soit un
+// bundle d'entrée de ~700 Ko sur le chemin critique de chaque visite.
+//
+// main.jsx précharge la page demandée avant le premier rendu
+// (preloadPublicRoute) : pas d'écran « Chargement… » à l'arrivée. Entre deux
+// pages, React Router (transitions) garde la page affichée pendant le chargement.
+import { lazyPage } from "../services/lazyPage";
+
+export const MarketingContactPage = lazyPage(() => import("../marketing/ContactPage.jsx"));
+export const SearchPage = lazyPage(() => import("../marketing/SearchPage.jsx"));
+export const PackagePage = lazyPage(() => import("../marketing/PackagePage.jsx"));
+export const DestinationPage = lazyPage(() => import("../marketing/DestinationPage.jsx"));
+export const BookingPage = lazyPage(() => import("../marketing/BookingPage.jsx"));
+export const OmraBookingPage = lazyPage(() => import("../marketing/OmraBookingPage.jsx"));
+export const ProfilePage = lazyPage(() => import("../marketing/ProfilePage.jsx"));
+export const LegalPage = lazyPage(() => import("../marketing/LegalPage.jsx"));
+export const NotFoundPage = lazyPage(() => import("../marketing/NotFoundPage.jsx"));
+export const PushManagePage = lazyPage(() => import("../marketing/PushManagePage.jsx"));
+
+/** Page publique de `pathname` (mêmes chemins que les routes de Starter.jsx), ou null. */
+export function publicPageFor(pathname) {
+  const p = pathname.replace(/\/+$/, "") || "/";
+  if (p === "/" || p === "/omra") return null; // dans le bundle d'entrée
+  if (/^\/(dashboard|login|auth)(\/|$)/.test(p)) return null; // écrans de l'équipe (chargés à part)
+  if (/^\/voyages\/[^/]+(\/[^/]+)?$/.test(p) || p === "/packages/view") return PackagePage;
+  if (/^\/reserver\/[^/]+$/.test(p)) return BookingPage;
+  if (/^\/omra\/reserver\/[^/]+$/.test(p)) return OmraBookingPage;
+  if (p === "/search") return SearchPage;
+  if (p === "/contact") return MarketingContactPage;
+  if (/^\/voyages-organises\/[^/]+$/.test(p)) return DestinationPage;
+  if (p === "/profil") return ProfilePage;
+  if (/^\/legal\/[^/]+$/.test(p)) return LegalPage;
+  if (p === "/notifications") return PushManagePage;
+  return NotFoundPage;
+}
+
+/** Charge la page de `pathname` avant le premier rendu (erreurs ignorées : <Suspense> prend le relais). */
+export function preloadPublicRoute(pathname) {
+  const page = publicPageFor(pathname);
+  return page ? page.preload().then(() => {}, () => {}) : Promise.resolve();
+}

@@ -8,13 +8,18 @@ import { useLocale } from "./i18n";
 import Header from "./Header";
 import { Footer } from "./Sections";
 import { Arrow } from "./ui";
+import { cityLabel, formulasByTier, hotelName, mealLabel, OMRA_ROOMS, omraTitle, omraTotal, roomLabel, tierLabel } from "../services/omra";
+import { formulaHotelsLabel, omraRoomLines, starsOf, stayCities } from "./omraView";
+import { DepartureDates, StaysChain } from "./OmraProgram";
+import { useOmraMoney } from "./useOmraMoney";
 
 /**
- * Omra reservation — occupancy-based per-person pricing (quad/triple/double),
- * optional child fare. The payload sent to POST /v1/reservations is the exact
- * legacy reservation contract (same keys as BookingFlow): the occupancy
- * selection is expressed as one synthetic "hotel" whose rooms are the
- * occupancy lines, so admin/profile UIs render it unchanged.
+ * Réservation Omra (modèle v2) : départ → formule (hôtels, groupée par gamme)
+ * → pèlerins par type de chambre (+ enfants si tarif) → pèlerins/contact.
+ * Le payload POST /v1/reservations garde le contrat historique : la sélection
+ * est un « hôtel » synthétique { hotelId: formule.id, rooms: [{ type: quad|
+ * triple|double|single|child, qty }] } — l'API recalcule le prix à partir de
+ * la formule (hotelId) et de ces lignes, comme omraTotal().
  *
  * Page à part (route /omra/reserver/:id) — plus de fenêtre modale.
  * onClose : retour à la page Omra.
@@ -26,18 +31,17 @@ export default function OmraBooking({ pkg, onClose }) {
   const { createReservation } = useReservation();
   const { trackPayment, trackAbandon, trackBookingStep } = useEvents();
   const { executeRecaptcha } = useGoogleReCaptcha();
-  const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
-  const fmt = (n) => `${nf.format(n)} DH`;
+  const fmt = useOmraMoney();
+  const trackLabel = omraTitle(pkg, "fr");
 
-  const dates = useMemo(() => (pkg.dates || []).filter((d) => d.from), [pkg]);
-  const pricing = useMemo(
-    () => (pkg.pricing || []).filter((p) => Number(p.price) > 0),
-    [pkg]
-  );
+  const dates = useMemo(() => (pkg.departures || []).filter((d) => d.from), [pkg]);
+  const groups = useMemo(() => formulasByTier(pkg), [pkg]);
+  const cities = useMemo(() => stayCities(pkg), [pkg]);
   const childPrice = Number(pkg.childPrice) || 0;
 
   const [dateIdx, setDateIdx] = useState(dates.length === 1 ? 0 : null);
-  const [qty, setQty] = useState({}); // {occKey: persons}
+  const [formulaId, setFormulaId] = useState(pkg.formulas?.length === 1 ? pkg.formulas[0].id : null);
+  const [qty, setQty] = useState({}); // { quad: pèlerins, double: … }
   const [children, setChildren] = useState(0);
   const [step, setStep] = useState(1);
   const [participants, setParticipants] = useState([{}]);
@@ -52,20 +56,25 @@ export default function OmraBooking({ pkg, onClose }) {
   useEffect(() => {
     return () => {
       if (!doneRef.current) {
-        trackAbandon({ targetId: pkg.$id, label: pkg.title, page: "/omra" });
+        trackAbandon({ targetId: pkg.$id, label: trackLabel, page: "/omra" });
       }
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const lines = pricing
-    .map((p) => ({ ...p, n: qty[p.key || p.label] || 0, subtotal: (qty[p.key || p.label] || 0) * Number(p.price) }))
+  const formula = (pkg.formulas || []).find((f) => f.id === formulaId) || null;
+  // Chambres proposées par la formule choisie (prix > 0) ; les autres saisies sont ignorées.
+  const rooms = formula ? OMRA_ROOMS.filter((r) => formula.prices[r.key] > 0) : [];
+  const roomQty = Object.fromEntries(rooms.map((r) => [r.key, qty[r.key] || 0]));
+  const kids = childPrice > 0 ? children : 0;
+  const lines = rooms
+    .map((r) => ({ key: r.key, n: roomQty[r.key], subtotal: roomQty[r.key] * formula.prices[r.key] }))
     .filter((l) => l.n > 0);
-  const adultPax = lines.reduce((a, l) => a + l.n, 0);
-  const childTotal = children * childPrice;
-  const totalPax = adultPax + children;
-  const grandTotal = lines.reduce((a, l) => a + l.subtotal, 0) + childTotal;
-  const canContinue = dateIdx !== null && adultPax > 0;
+  const childTotal = kids * childPrice;
+  const quote = omraTotal(pkg, formulaId, roomQty, kids);
+  const totalPax = quote.pax;
+  const grandTotal = quote.total;
+  const canContinue = dateIdx !== null && quote.valid;
 
   /* pilgrim rows derived from the pax count — state only stores what was typed */
   // Pèlerin 1 (contact principal) : nom et email du compte connecté par défaut.
@@ -89,28 +98,21 @@ export default function OmraBooking({ pkg, onClose }) {
     if (!leadValid || sending) return;
     setSending(true);
     setError(null);
-    trackBookingStep({ targetId: pkg.$id, label: pkg.title, step: "submit", data: { totalPax } });
+    trackBookingStep({ targetId: pkg.$id, label: trackLabel, step: "submit", data: { totalPax } });
     try {
       const d = dates[dateIdx];
-      const roomLines = lines.map((l) => ({ type: l.label, qty: l.n }));
-      if (children > 0) roomLines.push({ type: t("om_pk_child"), qty: children });
-      const packageTitle = pkg.title || `Omra ${pkg.year || ""}`.trim();
-      // See the matching comment in BookingFlow.jsx's submit(): totalEstimate
-      // (grandTotal) below is client-computed; the API recomputes the price
-      // server-side (api/src/reservations/pricing.ts).
+      const packageTitle = trackLabel;
+      // totalEstimate (grandTotal) est calculé ici ; l'API recalcule le prix
+      // côté serveur à partir de hotelId (formule) et des lignes rooms.
       const result = await createReservation({
         packageId: pkg.$id,
         packageTitle,
         category: "Omra",
         hotels: JSON.stringify([
           {
-            name: [
-              pkg.makkahHotel?.name && `Makkah — ${pkg.makkahHotel.name}`,
-              pkg.madinahHotel?.name && `Madinah — ${pkg.madinahHotel.name}`,
-            ]
-              .filter(Boolean)
-              .join(" · ") || "Omra",
-            rooms: roomLines,
+            hotelId: formula.id,
+            name: formulaHotelsLabel(formula),
+            rooms: omraRoomLines(roomQty, kids),
             subtotal: grandTotal,
             pax: totalPax,
           },
@@ -129,11 +131,11 @@ export default function OmraBooking({ pkg, onClose }) {
       });
       if (!result?.success) {
         setError(result?.message || t("bk_err"));
-        trackBookingStep({ targetId: pkg.$id, label: pkg.title, step: "error", data: { message: result?.message || "" } });
+        trackBookingStep({ targetId: pkg.$id, label: trackLabel, step: "error", data: { message: result?.message || "" } });
         return;
       }
       setDone(result.reservation || {});
-      trackBookingStep({ targetId: pkg.$id, label: pkg.title, step: "success", data: { totalEstimate: grandTotal, totalPax } });
+      trackBookingStep({ targetId: pkg.$id, label: trackLabel, step: "success", data: { totalEstimate: grandTotal, totalPax } });
       trackPayment({
         targetId: pkg.$id,
         label: packageTitle,
@@ -141,7 +143,7 @@ export default function OmraBooking({ pkg, onClose }) {
       });
     } catch (err) {
       setError(err?.message === "AUTH_REQUIRED" ? t("bk_auth_t") : err?.message || t("bk_err"));
-      trackBookingStep({ targetId: pkg.$id, label: pkg.title, step: "error", data: { message: err?.message || "" } });
+      trackBookingStep({ targetId: pkg.$id, label: trackLabel, step: "error", data: { message: err?.message || "" } });
     } finally {
       setSending(false);
     }
@@ -159,8 +161,8 @@ export default function OmraBooking({ pkg, onClose }) {
         <div className="om om-bk om-bk--page">
           <div className="om-bk-head">
             <h1>
-              {pkg.title}
-              <em lang="ar">{pkg.titleAr || "عُمْرَة"}</em>
+              {omraTitle(pkg, locale)}
+              {locale !== "ar" && pkg.text?.ar?.title && <em lang="ar">{pkg.text.ar.title}</em>}
             </h1>
           </div>
           {children}
@@ -204,17 +206,21 @@ export default function OmraBooking({ pkg, onClose }) {
       <div className="om-bk-recap-rows">
         <div>
           <span>{t("bk_date")}</span>
-          <b>{dateIdx !== null ? `${dates[dateIdx].from} → ${dates[dateIdx].to}` : "—"}</b>
+          <b>{dateIdx !== null ? <DepartureDates departure={dates[dateIdx]} /> : "—"}</b>
+        </div>
+        <div>
+          <span>{t("om_bk_formula_lbl")}</span>
+          <b>{(formula && cities.map((c) => hotelName(formula[c], locale)).filter(Boolean).join(" · ")) || "—"}</b>
         </div>
         {lines.map((l) => (
-          <div key={l.key || l.label}>
-            <span>{l.n} × {l.label}</span>
+          <div key={l.key}>
+            <span>{l.n} × {roomLabel(l.key, locale)}</span>
             <b>{fmt(l.subtotal)}</b>
           </div>
         ))}
-        {children > 0 && (
+        {kids > 0 && (
           <div>
-            <span>{children} × {t("om_pk_child")}</span>
+            <span>{kids} × {t("om_pk_child")}</span>
             <b>{fmt(childTotal)}</b>
           </div>
         )}
@@ -232,7 +238,7 @@ export default function OmraBooking({ pkg, onClose }) {
           <button className="om-bk-ghost" onClick={() => setStep(1)}>{t("bk_back")}</button>
         )}
         {step === 1 ? (
-          <button className="om-bk-next" disabled={!canContinue} onClick={() => { setStep(2); trackBookingStep({ targetId: pkg.$id, label: pkg.title, step: "travelers", data: { totalPax } }); }}>
+          <button className="om-bk-next" disabled={!canContinue} onClick={() => { setStep(2); trackBookingStep({ targetId: pkg.$id, label: trackLabel, step: "travelers", data: { totalPax } }); }}>
             {t("bk_continue")}
           </button>
         ) : (
@@ -251,58 +257,100 @@ export default function OmraBooking({ pkg, onClose }) {
       <div className="om-bk-main">
         {step === 1 ? (
           <>
-            <span className="om-bk-cap">{t("bk_date")}</span>
+            <span className="om-bk-cap">{t("om_bk_departure")}</span>
             {dates.length === 0 ? (
               <p style={{ color: "var(--ink-2)", fontSize: 14 }}>{t("bk_no_dates")}</p>
             ) : (
               <div className="om-bk-dates">
                 {dates.map((d, i) => (
                   <button
-                    key={i}
+                    key={d.id || i}
                     className={`om-bk-date ${i === dateIdx ? "is-on" : ""}`}
                     onClick={() => setDateIdx(i)}
+                    aria-pressed={i === dateIdx}
                   >
-                    <b>{d.from} → {d.to}</b>
+                    <b><DepartureDates departure={d} /></b>
                     {d.label && <span>{d.label}</span>}
+                    <StaysChain departure={d} />
                   </button>
                 ))}
               </div>
             )}
 
-            <span className="om-bk-cap">{t("om_bk_occ")}</span>
-            <div className="om-bk-occ">
-              {pricing.map((p) => {
-                const k = p.key || p.label;
-                return (
-                  <div className="om-bk-occ-row" key={k}>
+            <span className="om-bk-cap">{t("om_bk_formula")}</span>
+            <div className="om-bk-formulas">
+              {groups.map((g, gi) => (
+                <div className="om-bk-fgroup" key={g.tier?.id || `loose-${gi}`}>
+                  {g.tier && <span className="om-bk-tier">{tierLabel(g.tier, locale)}</span>}
+                  {g.formulas.map((f) => (
+                    <button
+                      key={f.id}
+                      className={`om-bk-formula ${f.id === formulaId ? "is-on" : ""}`}
+                      onClick={() => setFormulaId(f.id)}
+                      aria-pressed={f.id === formulaId}
+                    >
+                      <span className="om-bk-fhotels">
+                        {cities.map((c) =>
+                          hotelName(f[c], locale) ? (
+                            <span className="om-bk-fhotel" key={c}>
+                              <i>{cityLabel(c, locale)}</i>
+                              <b>{hotelName(f[c], locale)}</b>
+                              <small>
+                                {f[c].stars > 0 && <span className="om-hotel-stars">{starsOf(f[c].stars)}</span>}
+                                {f[c].meals && <span>{mealLabel(f[c].meals, locale)}</span>}
+                                {f[c].orEquivalent && <span>{t("om_or_eq")}</span>}
+                              </small>
+                            </span>
+                          ) : null
+                        )}
+                      </span>
+                      <span className="om-bk-fprices">
+                        {OMRA_ROOMS.filter((r) => f.prices[r.key] > 0).map((r) => (
+                          <span key={r.key}>
+                            <i>{roomLabel(r.key, locale)}</i>
+                            <b>{fmt(f.prices[r.key])}</b>
+                          </span>
+                        ))}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              ))}
+            </div>
+
+            <span className="om-bk-cap">{t("om_bk_travelers")}</span>
+            {!formula ? (
+              <p style={{ color: "var(--ink-2)", fontSize: 14 }}>{t("om_bk_pick_formula")}</p>
+            ) : (
+              <div className="om-bk-occ">
+                {rooms.map((r) => (
+                  <div className="om-bk-occ-row" key={r.key}>
                     <div className="info">
-                      <b>
-                        {p.label} {p.labelAr && <em lang="ar">{p.labelAr}</em>}
-                      </b>
-                      <span>{fmt(Number(p.price))} / {t("om_pk_pp")}</span>
+                      <b>{roomLabel(r.key, locale)}</b>
+                      <span>{fmt(formula.prices[r.key])} / {t("om_pk_pp")}</span>
                     </div>
                     <div className="om-bk-step">
-                      <button onClick={() => bump(k, -1)} disabled={!qty[k]} aria-label="−">−</button>
-                      <b>{qty[k] || 0}</b>
-                      <button onClick={() => bump(k, 1)} aria-label="+">+</button>
+                      <button onClick={() => bump(r.key, -1)} disabled={!roomQty[r.key]} aria-label="−">−</button>
+                      <b>{roomQty[r.key]}</b>
+                      <button onClick={() => bump(r.key, 1)} aria-label="+">+</button>
                     </div>
                   </div>
-                );
-              })}
-              {childPrice > 0 && (
-                <div className="om-bk-occ-row">
-                  <div className="info">
-                    <b>{t("om_pk_child")} <em lang="ar">طِفْل</em></b>
-                    <span>{fmt(childPrice)} / {t("om_pk_pp")}</span>
+                ))}
+                {childPrice > 0 && (
+                  <div className="om-bk-occ-row">
+                    <div className="info">
+                      <b>{t("om_pk_child")}</b>
+                      <span>{fmt(childPrice)} / {t("om_pk_pp")}</span>
+                    </div>
+                    <div className="om-bk-step">
+                      <button onClick={() => setChildren((c) => Math.max(0, c - 1))} disabled={!children} aria-label="−">−</button>
+                      <b>{children}</b>
+                      <button onClick={() => setChildren((c) => c + 1)} aria-label="+">+</button>
+                    </div>
                   </div>
-                  <div className="om-bk-step">
-                    <button onClick={() => setChildren((c) => Math.max(0, c - 1))} disabled={!children} aria-label="−">−</button>
-                    <b>{children}</b>
-                    <button onClick={() => setChildren((c) => c + 1)} aria-label="+">+</button>
-                  </div>
-                </div>
-              )}
-            </div>
+                )}
+              </div>
+            )}
           </>
         ) : (
           <>

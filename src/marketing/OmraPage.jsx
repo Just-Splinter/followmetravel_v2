@@ -3,7 +3,11 @@ import { useNavigate } from "react-router-dom";
 import { useTravelData } from "../context/TravelDataContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
-import { omraFromPackages, omraYear } from "../services/omra";
+import usePageDefaultLocale from "./usePageDefaultLocale";
+import { cityLabel, nextDeparture, omraFromPackages, omraMinPrice, omraTitle, omraYear } from "../services/omra";
+import OmraProgram, { DepartureDates } from "./OmraProgram";
+import { useOmraMoney } from "./useOmraMoney";
+import { departureStays, nightsWord } from "./omraView";
 import Header from "./Header";
 import { Footer } from "./Sections";
 import { Reveal, Arrow } from "./ui";
@@ -134,8 +138,6 @@ function IncIcon({ k }) {
   );
 }
 
-const starsOf = (n) => "★".repeat(Math.max(0, Math.min(5, Number(n) || 0)));
-
 /* ─── Landing teaser — the gold doorway on the home page ─────────────────── */
 export function OmraTeaser({ packages }) {
   const { t, locale } = useLocale();
@@ -162,6 +164,7 @@ export function OmraTeaser({ packages }) {
 
 export default function OmraPage() {
   const { t, locale } = useLocale();
+  usePageDefaultLocale("ar"); // Omra : arabe par défaut, sauf langue choisie par le visiteur
   const { packages } = useTravelData();
   const navigate = useNavigate();
   const { trackReserve } = useEvents();
@@ -178,7 +181,7 @@ export default function OmraPage() {
   }));
 
   const openBooking = (o) => {
-    trackReserve({ targetId: o.$id ?? o.id, label: o.title, page: "/omra" });
+    trackReserve({ targetId: o.$id ?? o.id, label: omraTitle(o, "fr"), page: "/omra" });
     navigate(`/omra/reserver/${encodeURIComponent(o.$id ?? o.id)}`);
   };
 
@@ -222,7 +225,8 @@ export default function OmraPage() {
 
   const list = useMemo(() => omraFromPackages(packages), [packages]);
   const year = omraYear(list);
-  const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
+  const hijri = list.find((o) => o.hijriYear)?.hijriYear || "";
+  const money = useOmraMoney();
   const flat = new URLSearchParams(window.location.search).has("flat");
 
   const incs = [
@@ -234,12 +238,12 @@ export default function OmraPage() {
     { k: "ziyarat", label: t("om_inc_ziyarat") },
   ];
 
-  // Carte « Prochain départ » du hero : premier forfait publié, sa première date, son prix « dès ».
+  // Carte « Prochain départ » du hero : premier programme publié, son prochain départ, son prix « dès ».
   const next = list[0] || null;
-  const nextDate = next ? (next.dates || []).find((d) => d.from) : null;
-  const nextPrice = next
-    ? Math.min(...(next.pricing || []).map((p) => Number(p.price)).filter((n) => n > 0), Infinity)
-    : Infinity;
+  const nextDate = next ? nextDeparture(next) : null;
+  const nextStays = departureStays(nextDate);
+  const nextPrice = next ? omraMinPrice(next) : 0;
+  const nextAr = next && locale !== "ar" ? next.text?.ar?.title : "";
 
   const goPacks = () =>
     document.getElementById("om-forfaits")?.scrollIntoView({ behavior: "smooth" });
@@ -284,21 +288,27 @@ export default function OmraPage() {
             {next && (
               <button className="om-hero-card" onClick={() => openBooking(next)}>
                 <span className="om-kicker">{t("trips_next")}</span>
-                <b className="om-hero-card-ttl">{next.title}</b>
-                {next.titleAr && <em lang="ar">{next.titleAr}</em>}
+                <b className="om-hero-card-ttl">{omraTitle(next, locale)}</b>
+                {nextAr && <em lang="ar">{nextAr}</em>}
                 {nextDate && (
                   <span className="om-hero-card-date">
-                    {nextDate.from} → {nextDate.to}{nextDate.label ? ` · ${nextDate.label}` : ""}
+                    <DepartureDates departure={nextDate} />
+                    {nextDate.label ? ` · ${nextDate.label}` : ""}
                   </span>
                 )}
-                <span className="om-hero-card-nights">
-                  <span><b>{next.nightsMakkah ?? "—"}</b> {t("om_pk_n_mk")}</span>
-                  <span><b>{next.nightsMadinah ?? "—"}</b> {t("om_pk_n_md")}</span>
-                </span>
+                {nextStays.length > 0 && (
+                  <span className="om-hero-card-nights">
+                    {nextStays.map((st, i) => (
+                      <span key={i}>
+                        <b>{st.nights}</b> {nightsWord(st.nights, locale)} · {cityLabel(st.city, locale)}
+                      </span>
+                    ))}
+                  </span>
+                )}
                 <span className="om-hero-card-foot">
                   <span>
-                    {Number.isFinite(nextPrice) && (
-                      <>{t("trips_from")} <b>{nf.format(nextPrice)} DH</b></>
+                    {nextPrice > 0 && (
+                      <>{t("om_from")} <b>{money(nextPrice)}</b></>
                     )}
                   </span>
                   <span className="mk-roundgo" aria-hidden="true"><Arrow size={14} /></span>
@@ -400,7 +410,7 @@ export default function OmraPage() {
               <OmThread />
               <span className="om-kicker">{t("om_pk_kicker")}</span>
               <span className="om-word" lang="ar" style={{ color: "var(--om-gold-deep)" }}>
-                عُمْرَة {year}
+                عُمْرَة {hijri ? `${hijri} هـ` : year}
               </span>
               <h2 className="om-chap-latin" style={{ marginBottom: 0 }}>
                 {t("om_pk_title")}
@@ -419,102 +429,9 @@ export default function OmraPage() {
                 </div>
               </Reveal>
             ) : (
-              <div className="om-packs-list">
-                {list.map((o, i) => (
-                  <Reveal as="article" key={o.$id} className="om-pack" delay={(i % 2) * 90}>
-                    <span className="om-pack-year">{t("om_title")} {o.year || year}</span>
-                    <div>
-                      <h3>{o.title}</h3>
-                      {o.titleAr && <span className="om-pack-ar" lang="ar">{o.titleAr}</span>}
-
-                      <dl className="om-pack-meta">
-                        {o.duration && (
-                          <div>
-                            <dt>{t("om_pk_duration")}</dt>
-                            <dd><b>{o.duration}</b></dd>
-                          </div>
-                        )}
-                        <div>
-                          <dt>{t("om_pk_route")}</dt>
-                          <dd>
-                            <b>{o.nightsMakkah ?? "—"}</b> {t("om_pk_n_mk")} · <b>{o.nightsMadinah ?? "—"}</b> {t("om_pk_n_md")}
-                          </dd>
-                        </div>
-                        {o.makkahHotel?.name && (
-                          <div>
-                            <dt>{t("om_pk_hotel_mk")}</dt>
-                            <dd>
-                              {o.makkahHotel.name} <span className="om-stars-inline">{starsOf(o.makkahHotel.stars)}</span>
-                              {o.makkahHotel.distance && <><br />{o.makkahHotel.distance}</>}
-                            </dd>
-                          </div>
-                        )}
-                        {o.madinahHotel?.name && (
-                          <div>
-                            <dt>{t("om_pk_hotel_md")}</dt>
-                            <dd>
-                              {o.madinahHotel.name} <span className="om-stars-inline">{starsOf(o.madinahHotel.stars)}</span>
-                              {o.madinahHotel.distance && <><br />{o.madinahHotel.distance}</>}
-                            </dd>
-                          </div>
-                        )}
-                        {o.departureCity && (
-                          <div>
-                            <dt>{t("om_pk_departure")}</dt>
-                            <dd><b>{o.departureCity}</b></dd>
-                          </div>
-                        )}
-                      </dl>
-
-                      {(o.dates || []).filter((d) => d.from).length > 0 && (
-                        <div className="om-pack-dates">
-                          {o.dates.filter((d) => d.from).map((d, j) => (
-                            <div className="om-pack-date" key={j}>
-                              <b>{d.from} → {d.to}</b>
-                              {d.label && <span>{d.label}</span>}
-                            </div>
-                          ))}
-                        </div>
-                      )}
-
-                      {(o.includes || []).length > 0 && (
-                        <ul className="om-pack-inc">
-                          {o.includes.map((inc, j) => (
-                            <li key={j}>{inc}</li>
-                          ))}
-                        </ul>
-                      )}
-                    </div>
-
-                    <aside className="om-pack-price">
-                      <span className="om-pack-price-cap">{t("om_pk_pricing")}</span>
-                      {(o.pricing || [])
-                        .filter((p) => Number(p.price) > 0)
-                        .map((p) => (
-                          <div className="om-price-row" key={p.key || p.label}>
-                            <span className="l">
-                              {p.label}
-                              {p.labelAr && <em lang="ar">{p.labelAr}</em>}
-                            </span>
-                            <b>
-                              {nf.format(Number(p.price))} DH<i>/{t("om_pk_pp")}</i>
-                            </b>
-                          </div>
-                        ))}
-                      {Number(o.childPrice) > 0 && (
-                        <div className="om-price-row">
-                          <span className="l">{t("om_pk_child")}</span>
-                          <b>
-                            {nf.format(Number(o.childPrice))} DH<i>/{t("om_pk_pp")}</i>
-                          </b>
-                        </div>
-                      )}
-                      <p className="om-price-note">{t("om_pk_note")}</p>
-                      <button className="om-book-btn" onClick={() => openBooking(o)}>
-                        {t("om_pk_book")}
-                      </button>
-                    </aside>
-                  </Reveal>
+              <div className="om-progs">
+                {list.map((o) => (
+                  <OmraProgram key={o.$id} o={o} onBook={openBooking} />
                 ))}
               </div>
             )}

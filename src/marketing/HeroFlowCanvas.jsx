@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import gsap from "gsap";
 import { slideBg } from "../services/heroSlides";
+import { markVariantMissing, mediaVariant } from "../services/mediaVariants";
 
 /**
  * WebGL hero — the photography flows like liquid under the cursor while a
@@ -169,12 +170,14 @@ export default function HeroFlow({ slides, active, onReady, onFail }) {
     // requests, and that cache entry (no ACAO stored) poisons CORS loads.
     const loader = new THREE.TextureLoader();
     loader.setCrossOrigin("anonymous");
+    // Copie WebP 1920 px quand le stockage en a une (services/mediaVariants), sinon l'original.
+    const glxUrl = (u) => (/^https?:/.test(u) ? u + (u.includes("?") ? "&" : "?") + "glx=1" : u);
     slides.forEach((s, i) => {
-      let src = slideBg(s);
-      if (!src) return;
-      if (/^https?:/.test(src)) src += (src.includes("?") ? "&" : "?") + "glx=1";
-      loader.load(
-        src,
+      const orig = slideBg(s);
+      if (!orig) return;
+      const variant = mediaVariant(orig, 1920);
+      const load = (src, fallback) => loader.load(
+        glxUrl(src),
         (tex) => {
           if (dead) return;
           tex.colorSpace = THREE.SRGBColorSpace;
@@ -193,8 +196,14 @@ export default function HeroFlow({ slides, active, onReady, onFail }) {
           }
         },
         undefined,
-        () => { if (!st.ready && i === st.current) onFail?.(); }
+        () => {
+          if (fallback) {
+            markVariantMissing(orig);
+            load(fallback, null);
+          } else if (!st.ready && i === st.current) onFail?.();
+        }
       );
+      load(variant || orig, variant ? orig : null);
     });
 
     // pointer → smoothed position, velocity from the smoothed motion

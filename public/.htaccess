@@ -68,8 +68,8 @@ DirectorySlash Off
 
 # Cache : HTML toujours revalidé, assets selon leur nature.
 <IfModule mod_headers.c>
-  # js/css : noms hachés par Vite (assets/) → immuables
-  <FilesMatch "\.(js|css)$">
+  # js/css/polices : noms hachés par Vite (assets/) → immuables
+  <FilesMatch "\.(js|mjs|css|woff2?)$">
     Header set Cache-Control "public, max-age=31536000, immutable"
   </FilesMatch>
   <Files "stale-asset.js">
@@ -80,9 +80,12 @@ DirectorySlash Off
   <Files "sw.js">
     Header set Cache-Control "no-cache"
   </Files>
-  # Images de public/ : même nom si remplacées → 7 jours
-  <FilesMatch "\.(avif|webp|jpe?g|png|svg|ico)$">
-    Header set Cache-Control "public, max-age=604800"
+  # Images : 1 an (PageSpeed signalait 7 jours). Celles de assets/ sont hachées ;
+  # celles de public/ gardent leur nom : pour REMPLACER une image de public/,
+  # lui donner un NOUVEAU nom (ex. hero-makkah-v2.jpg), sinon les visiteurs
+  # déjà venus garderaient l'ancienne jusqu'à un an.
+  <FilesMatch "\.(avif|webp|jpe?g|png|gif|svg|ico)$">
+    Header set Cache-Control "public, max-age=31536000"
   </FilesMatch>
   <FilesMatch "\.(html|xml|txt|json|webmanifest)$">
     Header set Cache-Control "no-cache"
@@ -95,6 +98,11 @@ DirectorySlash Off
 # d'Apache, accepté pour un service worker).
 <IfModule mod_mime.c>
   AddType application/manifest+json .webmanifest
+  # Types parfois absents des Apache mutualisés (polices hébergées, images AVIF/WebP).
+  AddType font/woff2 .woff2
+  AddType image/avif .avif
+  AddType image/webp .webp
+  AddType text/javascript .mjs
 </IfModule>
 
 <IfModule mod_deflate.c>

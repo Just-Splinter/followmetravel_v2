@@ -18,19 +18,23 @@ import WhatsAppButton from "../marketing/WhatsAppButton.jsx";
 
 import { ToastContainer, toast } from 'react-toastify';
 
-// Public marketing pages are the first paint — keep them in the entry chunk.
+// Accueil (et page Omra, dont l'accueil affiche l'encart) : dans le bundle
+// d'entrée. Les autres pages publiques se chargent à la demande, la page
+// d'arrivée étant préchargée avant le premier rendu (main.jsx, publicPages.js).
 import LandingPage from "../marketing/LandingPage.jsx";
-import MarketingContactPage from "../marketing/ContactPage.jsx";
-import SearchPage from "../marketing/SearchPage.jsx";
 import OmraPage from "../marketing/OmraPage.jsx";
-import PackagePage from "../marketing/PackagePage.jsx";
-import DestinationPage from "../marketing/DestinationPage.jsx";
-import BookingPage from "../marketing/BookingPage.jsx";
-import OmraBookingPage from "../marketing/OmraBookingPage.jsx";
-import ProfilePage from "../marketing/ProfilePage.jsx";
-import LegalPage from "../marketing/LegalPage.jsx";
-import NotFoundPage from "../marketing/NotFoundPage.jsx";
-import PushManagePage from "../marketing/PushManagePage.jsx";
+import {
+  MarketingContactPage,
+  SearchPage,
+  PackagePage,
+  DestinationPage,
+  BookingPage,
+  OmraBookingPage,
+  ProfilePage,
+  LegalPage,
+  NotFoundPage,
+  PushManagePage,
+} from "./publicPages";
 import ComingSoonGate from "../marketing/ComingSoonGate.jsx";
 import { reloadIfOutdated } from "../services/appVersion";
 
@@ -45,6 +49,7 @@ const AuthRecovery = lazy(() => import("../communs/AuthRecovery.jsx"));
 // recharts alone (AnalyticsDashboard) is a few hundred kB.
 const AnalyticsDashboard = lazy(() => import("../pages/Analyticsdashboard.jsx"));
 const PackagesManager    = lazy(() => import("../pages/PackagesPage.jsx"));
+const OmraAdminPage      = lazy(() => import("../pages/omra/OmraAdminPage.jsx"));
 const TravelCMS          = lazy(() => import("../pages/TravelCMS.jsx"));
 const ReservationsManager = lazy(() => import("../components/ReservationsManager.jsx"));
 const ClientsManager     = lazy(() => import("../components/ClientsManager.jsx"));
@@ -172,8 +177,8 @@ function PublicShell() {
 }
 
 /**
- * Nested layout route for the two back-office pages that need the CMS data
- * layer: TravelCMS directly, and PackagesManager through CreatePackageModal.
+ * Nested layout route for the back-office pages that need the CMS data
+ * layer: TravelCMS, OmraAdminPage, and PackagesManager through CreatePackageModal.
  *
  * Deliberately *not* hoisted onto /dashboard itself — TravelDataProvider
  * bootstraps six collection fetches on mount, and the analytics, hotels, ads
@@ -330,6 +335,7 @@ export default function Starter() {
               <Route element={<RoleRoute roles={["admin", "agent"]}><CmsShell /></RoleRoute>}>
                 <Route path="settings" element={<TravelCMS />} />
                 <Route path="packages" element={<PackagesManager />} />
+                <Route path="omra" element={<OmraAdminPage />} />
               </Route>
 
               <Route path="*" element={<Navigate to="/dashboard/home" replace />} />

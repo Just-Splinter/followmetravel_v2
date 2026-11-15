@@ -1,10 +1,9 @@
 import { useState, useEffect, useRef } from "react";
-import { useSearchParams } from "react-router-dom";
+import { Navigate, useSearchParams } from "react-router-dom";
 import { Image as ImageIcon, Pencil, Trash2, Search, Plus, X, ImageOff } from "lucide-react";
 import { toast } from "react-toastify";
 import { useTravelData } from "../context/TravelDataContext";
 import HeroSlidesManager from "../components/HeroSlidesManager";
-import OmraManager from "../components/OmraManager";
 import ContactImagesManager from "../components/ContactImagesManager";
 import EmailNotificationsManager from "../components/EmailNotificationsManager";
 import AgencySettingsManager from "../components/AgencySettingsManager";
@@ -13,7 +12,6 @@ import PushSettingsManager from "../components/PushSettingsManager";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin } from "../services/roles";
 import { parseHeroSlide } from "../services/heroSlides";
-import { parseOmra } from "../services/omra";
 import { emailSettingsFromPackages, EMAIL_TRIGGERS } from "../services/emailSettings";
 import StorageService from "../services/storage";
 import "../styles/Analyticsdashboard.css";
@@ -34,10 +32,6 @@ const SCHEMAS = {
   hero: {
     nav: "Slides du hero", custom: true, dataKey: "packages",
     countOf: (docs) => (docs || []).filter((d) => parseHeroSlide(d)).length,
-  },
-  omra: {
-    nav: "Omra", custom: true, dataKey: "packages",
-    countOf: (docs) => (docs || []).filter((d) => parseOmra(d)).length,
   },
   notifications: {
     nav: "Notifications", custom: true, dataKey: "packages",
@@ -129,7 +123,6 @@ const SCHEMAS = {
 const NAV_GROUPS = [
   { label: "Agence", keys: ["agency", "contact", "team"] },
   { label: "Accueil", keys: ["hero", "destinations", "tours", "adventures", "testimonials"] },
-  { label: "Offres", keys: ["omra"] },
   { label: "Système", keys: ["notifications", "push", "integrations"] },
 ];
 
@@ -278,7 +271,7 @@ function FormModal({ schema, record, onSave, onClose }) {
 }
 
 // ─── Confirmation de suppression ─────────────────────────────────────────────
-function DeleteModal({ onConfirm, onClose }) {
+function DeleteModal({ onConfirm, onClose, note }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const confirm = async () => {
@@ -299,6 +292,7 @@ function DeleteModal({ onConfirm, onClose }) {
         <p className="em-confirm-text">
           Cette action est irréversible : l'élément sera retiré définitivement de la base.
         </p>
+        {note && <p className="em-confirm-text">{note}</p>}
         {error && <p className="cms-status-bar error" role="alert">{error}</p>}
         <div className="em-confirm-actions">
           <button className="em-btn-secondary" onClick={onClose} disabled={busy}>Annuler</button>
@@ -377,11 +371,13 @@ export default function TravelCMS() {
     if (col === "push") return <PushSettingsManager />;
     if (!settingsReady) return <div className="cms-card cms-card-empty">Chargement des réglages…</div>;
     if (col === "agency") return <AgencySettingsManager />;
-    if (col === "omra") return <OmraManager />;
     if (col === "contact") return <ContactImagesManager />;
     if (col === "notifications") return <EmailNotificationsManager />;
     return <HeroSlidesManager />;
   };
+
+  // Ancienne rubrique (Paramètres › Omra) : la gestion est dans Catalogue → Omra.
+  if (fromUrl === "omra") return <Navigate to="/dashboard/omra" replace />;
 
   return (
     <div className="cms-root">
@@ -529,6 +525,9 @@ export default function TravelCMS() {
       )}
       {delId && (
         <DeleteModal
+          note={col === "destinations"
+            ? "Partent avec elle : les réglages SEO de sa page, les propositions de l'agent SEO en attente et les posts des réseaux pas encore publiés qui y mènent. Les posts déjà publiés restent en ligne ; leurs liens mènent désormais à la liste des voyages."
+            : null}
           onConfirm={handleDelete}
           onClose={() => setDelId(null)}
         />

@@ -2,7 +2,8 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLocale } from "./i18n";
 import { Arrow } from "./ui";
-import { slideBg, slideCard } from "../services/heroSlides";
+import { slideBg } from "../services/heroSlides";
+import { resolveMediaImage } from "../services/mediaVariants";
 import { FEW_SEATS, dayLabel } from "./homeData";
 import HeroFlow from "./HeroFlow";
 
@@ -62,14 +63,25 @@ export default function Hero({ slides }) {
     return () => clearTimeout(timer.current);
   }, [active, goTo, N]);
 
-  // Preload
+  // Images de fond : la diapositive affichée et la suivante seulement (avant,
+  // toutes les images — jusqu'à ~2 Mo chacune — partaient au chargement, en
+  // concurrence avec la première). Copie WebP à la taille de l'écran quand le
+  // stockage en a une (services/mediaVariants), sinon l'original.
+  const [bgs, setBgs] = useState({}); // URL d'origine → URL chargée
   useEffect(() => {
-    slides.forEach((s) => {
-      [slideBg(s), slideCard(s)].forEach((src) => {
-        if (src) { const im = new Image(); im.src = src; }
+    if (N === 0) return;
+    // Fond « cover » : plus large que l'écran sur un écran en hauteur (photo ~3:2).
+    // Taille de l'écran (window.screen) : la lire ne force pas de calcul de mise en page.
+    const cssWidth = Math.max(window.screen?.width || 1280, (window.screen?.height || 800) * 1.5);
+    const wanted = N > 1 ? [active, (active + 1) % N] : [active];
+    wanted.forEach((i) => {
+      const src = slides[i] && slideBg(slides[i]);
+      if (!src) return;
+      resolveMediaImage(src, cssWidth).then((url) => {
+        if (url) setBgs((m) => (m[src] ? m : { ...m, [src]: url }));
       });
     });
-  }, [slides]);
+  }, [slides, active, N]);
 
   // Touch / pointer swipe
   const drag = useRef(null);
@@ -112,7 +124,7 @@ export default function Hero({ slides }) {
           <div
             key={sl.$id}
             className={`mk-hero-img ${i === active ? "is-active" : ""}`}
-            style={{ backgroundImage: `url(${slideBg(sl)})` }}
+            style={bgs[slideBg(sl)] ? { backgroundImage: `url(${bgs[slideBg(sl)]})` } : undefined}
           />
         ))}
         {glWanted && (

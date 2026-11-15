@@ -36,7 +36,15 @@ export function watchAppVersion() {
   } catch {
     // URL non modifiable : sans incidence
   }
-  check();
+  // Première vérification hors du chemin critique : après le chargement de la
+  // page, quand le navigateur est inactif (PageSpeed comptait /version.json
+  // dans la chaîne de requêtes critiques).
+  const firstCheck = () => {
+    if (typeof window.requestIdleCallback === "function") window.requestIdleCallback(() => check(), { timeout: 5000 });
+    else setTimeout(check, 2000);
+  };
+  if (document.readyState === "complete") firstCheck();
+  else window.addEventListener("load", firstCheck, { once: true });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "visible") check();
   });

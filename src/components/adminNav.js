@@ -2,7 +2,7 @@
 // d'Ariane de la barre du haut et la palette de recherche (⌘K).
 import {
   Mail, Settings, LayoutDashboard, Plane, ClipboardList, Hotel, Users,
-  CalendarDays, Wallet, KanbanSquare, BellRing, UserCog, ScrollText, SearchCheck, Megaphone, Send,
+  CalendarDays, Wallet, KanbanSquare, BellRing, UserCog, ScrollText, SearchCheck, Megaphone, Send, Moon,
 } from "lucide-react";
 
 const ALL = ["admin", "agent", "accounting"];
@@ -30,6 +30,7 @@ export const NAV_GROUPS = [
     label: "Catalogue",
     items: [
       { to: "/dashboard/packages", icon: Plane, label: "Packages", roles: EDITORS, create: { label: "Nouveau package", to: "/dashboard/packages?new=1", roles: EDITORS } },
+      { to: "/dashboard/omra", icon: Moon, label: "Omra", roles: EDITORS, create: { label: "Nouveau programme Omra", to: "/dashboard/omra?new=1", roles: EDITORS } },
       { to: "/dashboard/hotel", icon: Hotel, label: "Hôtels", roles: EDITORS, create: { label: "Nouvel hôtel", to: "/dashboard/hotel?new=1", roles: EDITORS } },
     ],
   },

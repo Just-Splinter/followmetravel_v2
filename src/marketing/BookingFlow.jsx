@@ -100,7 +100,12 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
   // pour chaque étape du circuit (le même groupe passe par tous les hôtels).
   // {roomKey: qty} — pré-rempli d'après le nombre de voyageurs choisi sur la fiche.
   const [rooms, setRooms] = useState(() => (perPerson ? {} : suggestRooms(categories[catIdx], prefill?.adults, roomBlocked)));
-  const [hotelIdx, setHotelIdx] = useState(0); // séjour : hôtel choisi parmi les alternatives
+  // séjour : hôtel choisi parmi les alternatives (?hotel=n depuis une carte de la fiche)
+  const [hotelIdx, setHotelIdx] = useState(() => {
+    const n = Number(prefill?.hotel);
+    const count = (categories[catIdx]?.hotels || []).length;
+    return prefill?.hotel != null && prefill.hotel !== "" && Number.isInteger(n) && n >= 0 && n < count ? n : 0;
+  });
   const [pax, setPax] = useState(() => Math.max(1, Number(prefill?.adults) || 2)); // per-person mode
   const [supp, setSupp] = useState({}); // {key: nombre de voyageurs}
   const [step, setStep] = useState(1);

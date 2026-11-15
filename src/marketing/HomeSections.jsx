@@ -14,6 +14,7 @@ import { destinationPagePath, useSeoPages } from "../services/seoPages";
 import { submitLead } from "../services/operations";
 import { useEvents } from "../context/EventsContext";
 import { useAuth } from "../context/AuthContext";
+import MediaImg from "./MediaImg";
 
 const useMoney = () => {
   const { locale } = useLocale();
@@ -66,7 +67,7 @@ export function UpcomingDepartures({ departures, head }) {
                 onClick={(e) => { e.preventDefault(); open(d); }}
               >
                 <span className="mk-depc-fig">
-                  {d.image ? <img src={d.image} alt="" loading="lazy" /> : <span className="mk-depc-fallback" aria-hidden="true">{(d.title || "—").charAt(0)}</span>}
+                  {d.image ? <MediaImg src={d.image} sizes="(min-width: 1100px) 290px, min(80vw, 290px)" loading="lazy" /> : <span className="mk-depc-fallback" aria-hidden="true">{(d.title || "—").charAt(0)}</span>}
                   <span className="mk-dep-date">
                     <b>{dayLabel(d.start, locale, { day: "numeric" })}</b>
                     <span>{dayLabel(d.start, locale, { month: "short" })}</span>
@@ -141,7 +142,7 @@ export function TripsShowcase({ cards, max = 9, head, id = "trips" }) {
             <Reveal as="article" key={p.id} delay={(i % 3) * 80} className="mk-trip" onClick={() => open(p)} style={{ cursor: "pointer" }}>
               <figure>
                 {p.img ? (
-                  <img src={p.img} alt={p.title} loading="lazy" />
+                  <MediaImg src={p.img} alt={p.title} sizes="(min-width: 1100px) 400px, (min-width: 700px) 50vw, 100vw" loading="lazy" />
                 ) : (
                   <span className="mk-trip-fallback" aria-hidden="true">{(p.title || "—").charAt(0)}</span>
                 )}
@@ -284,7 +285,7 @@ export function DestinationsBand({ destinations, cards }) {
         <Reveal className="mk-destband-tiles" delay={80}>
           {chips.map((c) => (
             <a key={c.key} href={c.to} className="mk-desttile" onClick={(e) => { e.preventDefault(); navigate(c.to); }}>
-              {c.img ? <img src={c.img} alt="" loading="lazy" /> : <span className="mk-desttile-fallback" aria-hidden="true">{c.name.charAt(0)}</span>}
+              {c.img ? <MediaImg src={c.img} sizes="240px" loading="lazy" /> : <span className="mk-desttile-fallback" aria-hidden="true">{c.name.charAt(0)}</span>}
               <span className="mk-desttile-txt">
                 <b>{c.name}</b>
                 {c.count && <span>{c.count}</span>}

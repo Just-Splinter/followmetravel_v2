@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, HttpCode, Param, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Logger, Param, Post, Req, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import { toCaller } from "../auth/users";
@@ -53,6 +53,8 @@ function requireEditor(req: Request) {
 /** Mêmes chemins que l'API Appwrite `storage`, sans l'id de bucket. */
 @Controller("v1/storage/files")
 export class StorageController {
+  private readonly logger = new Logger(StorageController.name);
+
   constructor(private readonly storage: StorageService) {}
 
   @Post()
@@ -66,6 +68,12 @@ export class StorageController {
     if (!id) throw badRequest("fileId invalide.");
 
     await this.storage.put(id, { ...file, mimetype: checked.mime });
+    // Copies WebP 640/1280/1920 px pour le site (image-variants.ts). Un échec
+    // n'annule pas l'envoi : le site retombe alors sur l'original.
+    const variants = await this.storage.putVariants(id, file.buffer, checked.mime).catch((err: Error) => {
+      this.logger.warn(`copies optimisées de ${id} non générées : ${err.message}`);
+      return [] as number[];
+    });
     const now = new Date().toISOString();
     return {
       $id: id,
@@ -79,6 +87,7 @@ export class StorageController {
       chunksTotal: 1,
       chunksUploaded: 1,
       url: this.storage.publicUrl(id),
+      variants,
     };
   }
 

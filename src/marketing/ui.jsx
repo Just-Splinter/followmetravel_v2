@@ -5,31 +5,43 @@ import { useAuth } from "../context/AuthContext";
 import { useFavorites } from "../context/FavoritesContext";
 
 /* ─── Reveal: adds .is-in when scrolled into view ──────────────────────────── */
+// Un seul IntersectionObserver pour tous les Reveal. Sa première observation
+// (toujours livrée, juste après le calcul de la mise en page) révèle aussi un
+// élément déjà dans l'écran, même à peine (chargement, saut instantané) — comme
+// l'ancienne lecture getBoundingClientRect() au montage, mais sans forcer un
+// calcul de mise en page par élément (« forced reflow » de PageSpeed).
+let revealIo = null;
+const revealSeen = new WeakSet();
+function revealObserver() {
+  if (revealIo) return revealIo;
+  revealIo = new IntersectionObserver(
+    (entries) => {
+      const vh = window.innerHeight; // lu avant toute écriture
+      const shown = entries.filter((e) => {
+        const first = !revealSeen.has(e.target);
+        revealSeen.add(e.target);
+        if (e.isIntersecting) return true;
+        const r = e.boundingClientRect;
+        return first && r.top < vh && r.bottom > 0;
+      });
+      shown.forEach((e) => {
+        e.target.classList.add("is-in");
+        revealIo.unobserve(e.target);
+      });
+    },
+    { threshold: 0.15, rootMargin: "0px 0px -8% 0px" }
+  );
+  return revealIo;
+}
+
 export function Reveal({ as: Tag = "div", delay = 0, className = "", children, ...rest }) {
   const ref = useRef(null);
   useEffect(() => {
     const el = ref.current;
     if (!el) return;
-    // If the element is already inside the viewport (initial paint, instant
-    // jumps), reveal synchronously instead of waiting an observer frame.
-    const r = el.getBoundingClientRect();
-    if (r.top < window.innerHeight && r.bottom > 0) {
-      el.classList.add("is-in");
-      return;
-    }
-    const io = new IntersectionObserver(
-      (entries) => {
-        entries.forEach((e) => {
-          if (e.isIntersecting) {
-            e.target.classList.add("is-in");
-            io.unobserve(e.target);
-          }
-        });
-      },
-      { threshold: 0.15, rootMargin: "0px 0px -8% 0px" }
-    );
+    const io = revealObserver();
     io.observe(el);
-    return () => io.disconnect();
+    return () => io.unobserve(el);
   }, []);
   return (
     <Tag ref={ref} className={`mk-rv ${className}`} style={{ "--rv-delay": `${delay}ms` }} {...rest}>
@@ -83,7 +95,8 @@ export function Rail({ as: Tag = "ul", className = "", children }) {
       const next = pos < max - 4;
       setEdges((e) => (e.prev === prev && e.next === next ? e : { prev, next }));
     };
-    update();
+    // Pas de lecture au montage : le ResizeObserver appelle update() une
+    // première fois après le calcul de la mise en page, sans le forcer.
     el.addEventListener("scroll", update, { passive: true });
     const ro = new ResizeObserver(update);
     ro.observe(el);

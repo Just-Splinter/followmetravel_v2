@@ -56,7 +56,7 @@ export const DEFAULT_HERO_SLIDES = [
     dots: 4,
     order: 1,
     status: "published",
-    bgLocal: "/hero/indonesia.jpg",
+    bgLocal: "/hero/indonesia-bg.avif", // copie allégée de indonesia.jpg (image Open Graph)
     cardLocal: "/hero/indonesia2.avif",
   },
   {

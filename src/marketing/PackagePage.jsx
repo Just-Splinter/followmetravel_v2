@@ -20,14 +20,14 @@ import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc, bookingPath } from "./packageDoc";
 import { usePageMeta } from "./usePageMeta";
-import { formuleMode } from "../services/formules";
 import { breadcrumbJsonLd, packageJsonLd, packagePath, packageSeo } from "./seo";
 import { customIntro, destinationPageForPackage, seoFaq, useSeoPages, withSeo } from "../services/seoPages";
 import { faqJsonLd, inPlace, introParagraphs, packageDestinationId } from "./destinations";
 import FaqSection from "./FaqSection";
 import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
-import { roomTypesFor } from "../services/roomTypes";
+import db, { Collections } from "../services/database";
+import { catalogHotelIds, hotelCards } from "./packageHotels";
 import "./marketing.css";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -191,6 +191,21 @@ export default function PackagePage({ previewDoc = null }) {
     return [...new Set(list)];
   }, [pkg]);
 
+  // Hôtels du catalogue liés aux formules : photo, étoiles, ville des cartes.
+  const [hotelDocs, setHotelDocs] = useState({});
+  const hotelIdsKey = catalogHotelIds(pkg?.hotelCategories).join(",");
+  useEffect(() => {
+    if (!hotelIdsKey) return;
+    let alive = true;
+    Promise.allSettled(hotelIdsKey.split(",").map((id) => db.get(Collections.HOTELS, id))).then((results) => {
+      if (!alive) return;
+      const map = {};
+      for (const r of results) if (r.status === "fulfilled" && r.value?.$id) map[r.value.$id] = r.value;
+      setHotelDocs(map);
+    });
+    return () => { alive = false; };
+  }, [hotelIdsKey]);
+
   // route timeline — a compass marker travels the dotted route as you scroll
   const routeRef = useRef(null);
   const markerRef = useRef(null);
@@ -337,6 +352,7 @@ export default function PackagePage({ previewDoc = null }) {
       adults: opts.adults ?? searchParams.get("adults"),
       date: searchParams.get("date"),
       formule: opts.formule,
+      hotel: opts.hotel,
     }));
   };
   const goCh = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -382,7 +398,7 @@ export default function PackagePage({ previewDoc = null }) {
   const priceFrom = pkg.basePrice || parsePrice(cats[0]?.basePrice);
   // Same derivation the booking wizard uses, so the price sheet and the
   // steppers can never show a different set of room columns.
-  const catRoomTypes = roomTypesFor(cats[catTab]);
+  const formula = hotelCards(cats[catTab], { catalog: hotelDocs, fallbackImages: images });
   let chapN = 0;
 
   /* The package's long description. `description` is the editor's dedicated
@@ -591,39 +607,57 @@ export default function PackagePage({ previewDoc = null }) {
                     <div className="mk-pk-sheet">
                       <em className="mk-pk-sheet-cap">
                         {t("pk_table_note")}
-                        {(cats[catTab].hotels || []).length > 1 && ` · ${t(formuleMode(cats[catTab]) === "circuit" ? "pk_circuit_note" : "pk_sejour_note")}`}
+                        {formula.cards.length > 1 && ` · ${t(formula.mode === "circuit" ? "pk_circuit_note" : "pk_sejour_note")}`}
                       </em>
-                      <div className="mk-pk-tablewrap">
-                        <table className="mk-pk-table">
-                          <thead>
-                            <tr>
-                              {(cats[catTab].tableHeaders || ["Hôtel", "Ville", "Nuits", "★"]).slice(0, 4).map((h) => <th key={h}>{h}</th>)}
-                              {/* Price columns come from the formule itself, so a custom
-                                  room type added in the editor ("Baby 1-2") shows up here. */}
-                              {catRoomTypes.map((rt) => <th key={rt.key}>{rt.label}</th>)}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {(cats[catTab].hotels || []).map((h, i) => (
-                              <tr key={h.id ?? i}>
-                                <td>{h.name}</td>
-                                <td>{h.city || "—"}</td>
-                                <td>{h.nights || "—"}</td>
-                                <td>{h.stars ? `${h.stars}★` : "—"}</td>
-                                {catRoomTypes.map((rt) => (
-                                  <td key={rt.key} className="mk-pk-price-cell">
-                                    {parsePrice(h.cols?.[rt.colIdx]) ? (
-                                      <>
-                                        {nf.format(parsePrice(h.cols[rt.colIdx]))}
-                                        <em className="mk-pk-price-pp">{t("sr_per_person")}</em>
-                                      </>
-                                    ) : "—"}
-                                  </td>
-                                ))}
-                              </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                      {/* Une carte par hôtel : photo, étoiles, nuits, prix par personne
+                          selon la chambre (colonnes de la formule, y compris
+                          personnalisées) et réservation directe. */}
+                      <div className="mk-pk-hotels">
+                        {formula.cards.map((h) => (
+                          <article key={h.key} className="mk-pk-hcard">
+                            <div className="mk-pk-hcard-img">
+                              {h.image ? <img src={h.image} alt={h.name} loading="lazy" /> : <span aria-hidden="true">{(h.name || "?").slice(0, 1)}</span>}
+                              {formula.mode === "circuit" && formula.cards.length > 1 && (
+                                <em className="mk-pk-hcard-step">{t("pk_step")} {h.index + 1}</em>
+                              )}
+                            </div>
+                            <div className="mk-pk-hcard-body">
+                              {h.stars > 0 && (
+                                <span className="mk-pk-hcard-stars" aria-label={`${h.stars} ${t("pk_stars")}`}>
+                                  {"★".repeat(h.stars)}<i>{"★".repeat(5 - h.stars)}</i>
+                                </span>
+                              )}
+                              <h3 className="mk-pk-hcard-name">{h.name}</h3>
+                              <p className="mk-pk-hcard-meta">
+                                {[h.city, h.nights ? `${h.nights} ${t(h.nights > 1 ? "pk_nights" : "pk_night")}` : ""].filter(Boolean).join(" · ")}
+                              </p>
+                              {h.prices.length > 0 && (
+                                <ul className="mk-pk-hcard-prices">
+                                  {h.prices.map((p) => (
+                                    <li key={p.key}>
+                                      <span>{p.label}</span>
+                                      <b>{nf.format(p.price)} DH</b>
+                                    </li>
+                                  ))}
+                                </ul>
+                              )}
+                              <div className="mk-pk-hcard-foot">
+                                <div className="mk-pk-hcard-from">
+                                  <em>{t("pk_from")}</em>
+                                  <b>{nf.format(h.from)} DH</b>
+                                  <small>{t("sr_per_person")}</small>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="mk-pk-hcard-cta"
+                                  onClick={() => openBooking(null, { formule: catTab, hotel: formula.mode === "circuit" ? null : h.index })}
+                                >
+                                  {t("pk_hotel_book")} <Arrow size={13} />
+                                </button>
+                              </div>
+                            </div>
+                          </article>
+                        ))}
                       </div>
                       {cats[catTab].note && <p className="mk-pk-tnote">{cats[catTab].note}</p>}
                     </div>

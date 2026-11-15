@@ -8,13 +8,15 @@ import { useUnreadMessages } from "../services/inboxUnread";
 export default function Header({ light = false }) {
   const { t } = useLocale();
   const { user, loading, logout } = useAuth();
+  // Mis à jour à chaque défilement seulement : la lecture de scrollY juste
+  // après le montage forçait un calcul de mise en page (« forced reflow » de
+  // PageSpeed). Au montage la page est en haut (ScrollReset, Starter.jsx).
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
   const navigate = useNavigate();
 
   useEffect(() => {
     const onScroll = () => setSolid(window.scrollY > 24);
-    onScroll();
     window.addEventListener("scroll", onScroll, { passive: true });
     return () => window.removeEventListener("scroll", onScroll);
   }, []);
@@ -61,7 +63,7 @@ export default function Header({ light = false }) {
         <div className="mk-wrap">
           <div className="mk-header-in">
             <a className="mk-logo" href="/" onClick={(e) => { e.preventDefault(); go("/#top"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-              <img className="mk-logo-img" src="/logo-256.png" alt="Follow Me Travel" />
+              <img className="mk-logo-img" src="/logo-w140.webp" srcSet="/logo-w140.webp 140w, /logo-w280.webp 280w" sizes="52px" width="348" height="256" alt="Follow Me Travel" />
             </a>
 
             <nav className="mk-nav" aria-label="principal">

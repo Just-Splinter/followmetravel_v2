@@ -2,6 +2,7 @@ import { Inject, Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { Client } from "minio";
 import { CONFIG, Config } from "../config";
 import { badRequest, notFound } from "../common/errors";
+import { VARIANT_WIDTHS, isOptimizableImage, isVariantKey, renderVariants, variantKey } from "./image-variants";
 
 /**
  * Fichiers dans MinIO (remplace le bucket Appwrite Storage). La clé de
@@ -73,6 +74,29 @@ export class StorageService implements OnModuleInit {
     });
   }
 
+  /**
+   * Copies WebP redimensionnées d'une image (image-variants.ts), à côté de
+   * l'original. Rien pour un PDF, un GIF, un audio. Renvoie les largeurs écrites.
+   */
+  async putVariants(id: string, buffer: Buffer, mimetype: string): Promise<number[]> {
+    if (!isOptimizableImage(mimetype) || isVariantKey(id)) return [];
+    const variants = await renderVariants(id, buffer);
+    for (const v of variants) {
+      await this.client.putObject(this.config.s3.bucket, v.key, v.buffer, v.buffer.length, {
+        "Content-Type": "image/webp",
+        "Cache-Control": "public, max-age=31536000, immutable",
+      });
+    }
+    return variants.map((v) => v.width);
+  }
+
+  /** Supprime les copies d'une image (absentes : sans erreur). */
+  async removeVariants(id: string) {
+    await this.client.removeObjects(this.config.s3.bucket, VARIANT_WIDTHS.map((w) => variantKey(id, w))).catch((err: Error) => {
+      this.logger.warn(`copies de ${id} non supprimées : ${err.message}`);
+    });
+  }
+
   async stat(id: string) {
     try {
       return await this.client.statObject(this.config.s3.bucket, id);
@@ -84,5 +108,6 @@ export class StorageService implements OnModuleInit {
   async remove(id: string) {
     await this.stat(id);
     await this.client.removeObject(this.config.s3.bucket, id);
+    await this.removeVariants(id);
   }
 }

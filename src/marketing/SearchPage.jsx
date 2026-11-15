@@ -16,6 +16,7 @@ import { breadcrumbJsonLd, packageHref } from "./seo";
 import { seoFaq, useSeoPage, withSeo } from "../services/seoPages";
 import { faqJsonLd } from "./destinations";
 import FaqSection from "./FaqSection";
+import MediaImg from "./MediaImg";
 import { useEvents } from "../context/EventsContext";
 import "./marketing.css";
 
@@ -362,7 +363,7 @@ export default function SearchPage() {
   const ListCard = ({ it }) => (
     <article className="mk-sr-card">
       <figure onClick={() => go(it)}>
-        {it.img ? <img src={it.img} alt={it.title} loading="lazy" /> : <span className="mk-sr-imgfall">{it.title.charAt(0)}</span>}
+        {it.img ? <MediaImg src={it.img} alt={it.title} sizes="(min-width: 900px) 420px, 100vw" loading="lazy" /> : <span className="mk-sr-imgfall">{it.title.charAt(0)}</span>}
         <FavoriteButton id={it.id} label={it.title} />
       </figure>
       <div className="mk-sr-card-body">
@@ -392,7 +393,7 @@ export default function SearchPage() {
   const GridCard = ({ it }) => (
     <article className="mk-sr-gcard" onClick={() => go(it)}>
       <figure>
-        {it.img ? <img src={it.img} alt={it.title} loading="lazy" /> : <span className="mk-sr-imgfall">{it.title.charAt(0)}</span>}
+        {it.img ? <MediaImg src={it.img} alt={it.title} sizes="(min-width: 900px) 420px, 100vw" loading="lazy" /> : <span className="mk-sr-imgfall">{it.title.charAt(0)}</span>}
         <span className="mk-trip-shade" aria-hidden="true" />
         {it.featured && <span className="mk-sr-chip mk-sr-chip--accent">{t("sr_featured")}</span>}
         <FavoriteButton id={it.id} label={it.title} />
@@ -414,7 +415,7 @@ export default function SearchPage() {
 
   const CompactRow = ({ it }) => (
     <article className="mk-sr-row" onClick={() => go(it)}>
-      <figure>{it.img ? <img src={it.img} alt="" loading="lazy" /> : <span className="mk-sr-imgfall">{it.title.charAt(0)}</span>}</figure>
+      <figure>{it.img ? <MediaImg src={it.img} sizes="(min-width: 900px) 420px, 100vw" loading="lazy" /> : <span className="mk-sr-imgfall">{it.title.charAt(0)}</span>}</figure>
       <div className="mk-sr-row-main">
         <h3>{titleLink(it)}</h3>
         <span>{it.country}{it.durationLabel ? ` — ${it.durationLabel}` : ""}</span>

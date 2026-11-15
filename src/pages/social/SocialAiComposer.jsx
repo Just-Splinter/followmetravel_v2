@@ -6,7 +6,7 @@ import { Check, Loading } from "../../components/ops/OpsUI";
 import { useTravelDataOptional } from "../../context/TravelDataContext";
 import { SITE_URL, packagePath, packageSeo } from "../../marketing/seo";
 import { destinationPath, isOmraDestination, isPublicPackage } from "../../marketing/destinations";
-import { omraFromPackages } from "../../services/omra";
+import { omraFromPackages, omraTitle } from "../../services/omra";
 import { getAvailability } from "../../services/operations";
 import { composeSocialPost } from "../../services/social";
 import { NETWORK_KEYS, SAMPLE_SHORT_URL, captionCounters, dayLabel, formatCasa, networkOf, withLink } from "../../services/socialFormat";
@@ -55,7 +55,7 @@ function useSourceOptions() {
         .sort(byLabel),
       omra: [
         { id: "", label: "Toutes les offres Omra", sub: "Page Omra du site", linkUrl: `${SITE_URL}/omra` },
-        ...omraFromPackages(raw).map((o) => ({ id: o.$id, label: o.title || "Omra", sub: "Offre Omra", linkUrl: `${SITE_URL}/omra` })),
+        ...omraFromPackages(raw).map((o) => ({ id: o.$id, label: omraTitle(o, "fr"), sub: "Offre Omra", linkUrl: `${SITE_URL}/omra` })),
       ],
       loading: !!ctx && !ctx.ready,
     };

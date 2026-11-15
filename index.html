@@ -3,16 +3,21 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <link rel="icon" type="image/png" href="/favicon.png" />
+    <!-- favicon-96.png : favicon.png réduit (97 Ko → 3 Ko), scripts/optimize-public-images.mjs -->
+    <link rel="icon" type="image/png" href="/favicon-96.png" />
     <link rel="apple-touch-icon" href="/pwa/apple-touch-icon.png" />
     <!-- Application installable (écran d'accueil, notifications sur iPhone) : public/manifest.webmanifest -->
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="theme-color" content="#ffffff" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <!-- Polices du site public uniquement ; celles du back-office se chargent
-         à l'ouverture du dashboard (src/services/adminAssets.js). -->
-    <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300;0,9..144,400;0,9..144,500;0,9..144,600;1,9..144,400&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Sans+Arabic:wght@400;500;600&family=Amiri:ital,wght@0,400;0,700;1,400&display=swap" />
+    <!-- La feuille de styles principale se charge sans bloquer l'affichage
+         (vite.config.js, fmt-async-css) : ses règles de base (src/index.css,
+         mêmes valeurs) s'appliquent dès le premier affichage, sans décalage
+         du contenu pré-rendu quand elle arrive. -->
+    <style>*{margin:0;padding:0;box-sizing:border-box}body{background:#050816;color:rgba(255,255,255,.95);overflow-x:hidden}</style>
+    <!-- Polices du site public : hébergées avec le site (src/styles/fonts.css,
+         scripts/self-host-fonts.mjs), les deux latines critiques préchargées
+         au build (vite.config.js). Celles du back-office se chargent à
+         l'ouverture du dashboard (src/services/adminAssets.js). -->
 
     <!-- seo:start — remplacé page par page par scripts/prerender.mjs -->
     <title>Follow Me Travel — Agence de voyages au Maroc : circuits, séjours et Omra</title>

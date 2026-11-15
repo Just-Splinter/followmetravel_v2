@@ -3,8 +3,9 @@ import { useNavigate, useParams } from "react-router-dom";
 import { GoogleReCaptchaProvider } from "react-google-recaptcha-v3";
 import { RECAPTCHA_SITE_KEY } from "../services/recaptcha";
 import { useTravelData } from "../context/TravelDataContext";
-import { omraFromPackages } from "../services/omra";
+import { omraFromPackages, omraTitle } from "../services/omra";
 import { useLocale } from "./i18n";
+import usePageDefaultLocale from "./usePageDefaultLocale";
 import Header from "./Header";
 import { Footer } from "./Sections";
 import OmraBooking from "./OmraBooking";
@@ -16,11 +17,12 @@ import "./omra.css";
 export default function OmraBookingPage() {
   const { id } = useParams();
   const navigate = useNavigate();
-  const { t } = useLocale();
+  const { t, locale } = useLocale();
   const { packages, loading } = useTravelData();
+  usePageDefaultLocale("ar"); // Omra : arabe par défaut, sauf langue choisie par le visiteur
   const pkg = useMemo(() => omraFromPackages(packages).find((o) => o.$id === id) || null, [packages, id]);
 
-  usePageMeta(pkg ? `${t("om_pk_book")} — ${pkg.title}` : t("om_pk_book"), undefined, { noindex: true });
+  usePageMeta(pkg ? `${t("om_pk_book")} — ${omraTitle(pkg, locale)}` : t("om_pk_book"), undefined, { noindex: true });
 
   if (!pkg) {
     return (

@@ -1,4 +1,5 @@
-import { createContext, useContext, useEffect, useMemo, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
+import { initialLocale, LEGACY_LOCALE_KEY, LOCALE_CHOICE_KEY } from "./localeInit";
 
 // ─── Quiet Atlas i18n — fr (default) / en / ar with RTL ──────────────────────
 
@@ -289,7 +290,32 @@ const DICT = {
     om_bk_notes: "Remarques (optionnel)",
     om_bk_notes_ph: "Besoins particuliers, chambre familiale, mobilité…",
     om_bk_ok_t: "Votre place est réservée",
-    om_bk_hint: "Sélectionnez une date et le nombre de pèlerins par chambre — un conseiller vous confirme chaque réservation.",
+    om_bk_hint: "Choisissez la date, la formule puis le nombre de pèlerins par chambre — un conseiller vous confirme chaque réservation.",
+    om_hijri: "H",
+    om_currency: "DH",
+    om_from: "À partir de",
+    om_airline: "Compagnie",
+    om_departures: "Dates de départ",
+    om_formulas: "Hôtels & tarifs par personne",
+    om_hotel_in: "Hôtel à {city}",
+    om_or_eq: "ou équivalent",
+    om_formula_n: "Formule {n}",
+    om_flights: "Vols",
+    om_fl_route: "Trajet",
+    om_fl_date: "Date",
+    om_fl_number: "Vol",
+    om_fl_dep: "Départ",
+    om_fl_arr: "Arrivée",
+    om_includes: "Le programme comprend",
+    om_notes: "À noter",
+    om_price_pp: "Prix par personne, selon l'occupation de la chambre.",
+    om_book_prog: "Réserver ce programme",
+    om_bk_departure: "Date de départ",
+    om_bk_formula: "Formule — hôtels",
+    om_bk_formula_lbl: "Formule",
+    om_bk_travelers: "Pèlerins par type de chambre",
+    om_bk_pick_formula: "Choisissez d'abord une formule.",
+    om_bk_children: "Enfants",
     om_inc_kicker: "Sérénité comprise",
     om_inc_title: "Ce que comprend votre voyage",
     om_inc_flight: "Vols aller-retour",
@@ -307,6 +333,12 @@ const DICT = {
     pk_route_end: "Retour",
     pk_gallery: "Galerie",
     pk_book: "Réserver ce voyage",
+    pk_hotel_book: "Réserver",
+    pk_from: "À partir de",
+    pk_step: "Étape",
+    pk_stars: "étoiles",
+    pk_night: "nuit",
+    pk_nights: "nuits",
     pk_no_pay: "Aucun paiement à cette étape — un conseiller vous confirme.",
     pk_question: "Une question ? Appelez-nous",
     pk_notfound: "Voyage introuvable.",
@@ -742,7 +774,32 @@ const DICT = {
     om_bk_notes: "Notes (optional)",
     om_bk_notes_ph: "Special needs, family room, mobility…",
     om_bk_ok_t: "Your place is reserved",
-    om_bk_hint: "Choose a date and the number of pilgrims per room — an advisor confirms every reservation.",
+    om_bk_hint: "Choose the date, the package, then the number of pilgrims per room — an advisor confirms every reservation.",
+    om_hijri: "H",
+    om_currency: "DH",
+    om_from: "From",
+    om_airline: "Airline",
+    om_departures: "Departure dates",
+    om_formulas: "Hotels & per-person rates",
+    om_hotel_in: "Hotel in {city}",
+    om_or_eq: "or similar",
+    om_formula_n: "Option {n}",
+    om_flights: "Flights",
+    om_fl_route: "Route",
+    om_fl_date: "Date",
+    om_fl_number: "Flight",
+    om_fl_dep: "Departs",
+    om_fl_arr: "Arrives",
+    om_includes: "The programme includes",
+    om_notes: "Good to know",
+    om_price_pp: "Per-person price, by room occupancy.",
+    om_book_prog: "Book this programme",
+    om_bk_departure: "Departure date",
+    om_bk_formula: "Package — hotels",
+    om_bk_formula_lbl: "Package",
+    om_bk_travelers: "Pilgrims per room type",
+    om_bk_pick_formula: "Choose a package first.",
+    om_bk_children: "Children",
     om_inc_kicker: "Peace of mind included",
     om_inc_title: "What your journey includes",
     om_inc_flight: "Return flights",
@@ -760,6 +817,12 @@ const DICT = {
     pk_route_end: "Return",
     pk_gallery: "Gallery",
     pk_book: "Book this trip",
+    pk_hotel_book: "Book",
+    pk_from: "From",
+    pk_step: "Stage",
+    pk_stars: "stars",
+    pk_night: "night",
+    pk_nights: "nights",
     pk_no_pay: "No payment at this stage — an advisor confirms with you.",
     pk_question: "A question? Call us",
     pk_notfound: "Trip not found.",
@@ -1195,7 +1258,32 @@ const DICT = {
     om_bk_notes: "ملاحظات (اختياري)",
     om_bk_notes_ph: "احتياجات خاصة، غرفة عائلية، تنقل…",
     om_bk_ok_t: "تم تسجيل حجزكم",
-    om_bk_hint: "اختاروا التاريخ وعدد المعتمرين في كل غرفة — ومستشارنا يؤكد كل حجز.",
+    om_bk_hint: "اختاروا التاريخ والباقة ثم عدد المعتمرين في كل غرفة — ومستشارنا يؤكد كل حجز.",
+    om_hijri: "هـ",
+    om_currency: "درهم",
+    om_from: "ابتداءً من",
+    om_airline: "شركة الطيران",
+    om_departures: "مواعيد الانطلاق",
+    om_formulas: "الفنادق والأسعار للفرد",
+    om_hotel_in: "فندق {city}",
+    om_or_eq: "أو ما يعادله",
+    om_formula_n: "الباقة {n}",
+    om_flights: "الرحلات الجوية",
+    om_fl_route: "المسار",
+    om_fl_date: "التاريخ",
+    om_fl_number: "رقم الرحلة",
+    om_fl_dep: "الإقلاع",
+    om_fl_arr: "الوصول",
+    om_includes: "البرنامج يشمل",
+    om_notes: "ملاحظات مهمة",
+    om_price_pp: "الأسعار للفرد حسب نوع الغرفة.",
+    om_book_prog: "احجز هذا البرنامج",
+    om_bk_departure: "موعد الانطلاق",
+    om_bk_formula: "الباقة — الفنادق",
+    om_bk_formula_lbl: "الباقة",
+    om_bk_travelers: "عدد المعتمرين حسب نوع الغرفة",
+    om_bk_pick_formula: "اختاروا الباقة أولًا.",
+    om_bk_children: "الأطفال",
     om_inc_kicker: "راحة البال",
     om_inc_title: "ما تشمله رحلتكم",
     om_inc_flight: "تذاكر الطيران ذهابًا وإيابًا",
@@ -1213,6 +1301,12 @@ const DICT = {
     pk_route_end: "العودة",
     pk_gallery: "المعرض",
     pk_book: "احجز هذه الرحلة",
+    pk_hotel_book: "احجز",
+    pk_from: "ابتداءً من",
+    pk_step: "المرحلة",
+    pk_stars: "نجوم",
+    pk_night: "ليلة",
+    pk_nights: "ليالٍ",
     pk_no_pay: "لا دفع في هذه المرحلة — يؤكد لك مستشار الحجز.",
     pk_question: "لديك سؤال؟ اتصل بنا",
     pk_notfound: "الرحلة غير موجودة.",
@@ -1372,15 +1466,39 @@ export const LOCALES = [
 const LocaleContext = createContext(null);
 
 export function LocaleProvider({ children }) {
-  const [locale, setLocale] = useState(() => {
-    const fromUrl = new URLSearchParams(window.location.search).get("lang");
-    if (DICT[fromUrl]) return fromUrl;
-    const saved = localStorage.getItem("fmt_locale");
-    return DICT[saved] ? saved : "fr";
+  const [init] = useState(() => {
+    let choice = null;
+    try {
+      choice = localStorage.getItem(LOCALE_CHOICE_KEY);
+      // Ancienne clé écrite à chaque visite (« fr » pour tous) : n'a jamais été un choix.
+      localStorage.removeItem(LEGACY_LOCALE_KEY);
+    } catch { /* stockage indisponible (navigation privée…) */ }
+    const supported = Object.keys(DICT);
+    return {
+      locale: initialLocale({ search: window.location.search, pathname: window.location.pathname, choice, supported }),
+      pinned: !!(DICT[choice] || DICT[new URLSearchParams(window.location.search).get("lang")]),
+    };
   });
+  const [locale, setLocaleState] = useState(init.locale);
+  // Langue fixée par le visiteur (sélecteur ou ?lang=) : les pages ne la changent jamais.
+  const pinned = useRef(init.pinned);
+
+  // Choix explicite de l'utilisateur (sélecteur de langue) : seul cas mémorisé.
+  const setLocale = useCallback((next) => {
+    if (!DICT[next]) return;
+    try { localStorage.setItem(LOCALE_CHOICE_KEY, next); } catch { /* idem */ }
+    pinned.current = true;
+    setLocaleState(next);
+  }, []);
+
+  // Langue par défaut d'une page (ex. arabe sur /omra), sans rien mémoriser ;
+  // sans effet quand le visiteur a choisi sa langue.
+  const suggestLocale = useCallback((next) => {
+    if (!DICT[next] || pinned.current) return;
+    setLocaleState(next);
+  }, []);
 
   useEffect(() => {
-    localStorage.setItem("fmt_locale", locale);
     document.documentElement.lang = locale;
     document.documentElement.dir = DICT[locale]._dir;
   }, [locale]);
@@ -1390,11 +1508,12 @@ export function LocaleProvider({ children }) {
     return {
       locale,
       setLocale,
+      suggestLocale,
       dir: table._dir,
       isRTL: table._dir === "rtl",
       t: (key) => table[key] ?? DICT.fr[key] ?? key,
     };
-  }, [locale]);
+  }, [locale, setLocale, suggestLocale]);
 
   return <LocaleContext.Provider value={value}>{children}</LocaleContext.Provider>;
 }

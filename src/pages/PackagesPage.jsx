@@ -675,6 +675,11 @@ export default function PackagesManager() {
             <p className="em-confirm-text">
               <strong>{confirmDelete.title}</strong> sera définitivement supprimé. Cette action est irréversible.
             </p>
+            <p className="em-confirm-text">
+              Partent avec lui : ses réglages SEO, les propositions de l'agent SEO en attente et les posts des réseaux
+              pas encore publiés qui mènent à sa page. Les posts déjà publiés restent en ligne ; leurs liens mènent
+              désormais à la liste des voyages.
+            </p>
             <div className="em-confirm-actions">
               <button onClick={() => setConfirmDelete(null)} className="em-btn-secondary">Annuler</button>
               <button onClick={() => doDelete(confirmDelete.$id)} className="em-btn-danger">Supprimer</button>
