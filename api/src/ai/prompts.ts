@@ -171,3 +171,40 @@ RÈGLES STRICTES (une légende qui les enfreint est rejetée automatiquement) :
 
 Réponds UNIQUEMENT par un objet JSON de cette forme, avec une entrée par réseau demandé et seulement les langues demandées :
 {"captions":{"instagram":{"fr":"…","ar":"…"}},"hashtags":{"instagram":["#…"]}}`;
+
+/* ── Omra : flyer → programme v2 (src/services/omra.js) ─────────────────── */
+
+export const OMRA_FLYER_PROMPT = `You read an Umrah (Omra) program flyer of a Moroccan travel agency (usually in Arabic, sometimes French) and output ONE JSON object describing the program. The input is page images (and sometimes extracted text). Read every table cell carefully: prices are per person in Moroccan dirhams (DH/MAD), by room occupancy. NEVER invent data: anything not on the flyer is "" (strings), 0 (numbers) or [] (arrays). Keep the original Arabic wording for Arabic text fields. Ignore agency logos, addresses and phone numbers.
+
+Output exactly this shape (no comments, no markdown):
+{
+  "year": 2026,                       // Gregorian year of the first departure
+  "hijriYear": "1448",               // only if printed, else ""
+  "text": { "ar": { "title": "عمرة نوفمبر", "subtitle": "طيران مباشر الى جدة مع الخطوط المغربية والعودة من المدينة", "includes": ["…"], "notes": ["…"] } },
+  "airline": "Royal Air Maroc",      // airline name in Latin letters (الخطوط المغربية = Royal Air Maroc, الخطوط السعودية = Saudia)
+  "departureCity": "Casablanca",
+  "arrivalAirport": "Jeddah",        // Latin letters; "Madinah via Jeddah" when the flyer says so
+  "returnAirport": "Madinah",        // "" if same as arrival or not printed
+  "duration": "",                    // e.g. "14 jours / 13 nuits" only if printed
+  "departures": [ { "from": "2026-11-25", "to": "2026-12-09", "label": "", "stays": [ { "city": "makkah", "from": "2026-11-25", "to": "2026-12-03", "nights": 8 }, { "city": "madinah", "from": "2026-12-03", "to": "2026-12-09", "nights": 6 } ] } ],
+  "flights": [ { "route": "CASA/JEDDAH", "date": "25 NOV", "number": "AT 252", "dep": "02H35", "arr": "10H45" } ],
+  "tiers": [ { "id": "t1", "ar": "برنامج اقتصادي" } ],
+  "formulas": [ { "tierId": "t1", "makkah": { "name": "اعمار الديوان", "stars": 0, "meals": "none", "orEquivalent": false }, "madinah": { "name": "اعمار طيبة", "stars": 0, "meals": "none", "orEquivalent": false }, "prices": { "quad": 14700, "triple": 15500, "double": 17200, "single": 0 } } ],
+  "childPrice": 0,
+  "extraNote": ""                    // a standalone remark like "مع امكانية حجز فنادق أخرى حسب الطلب"
+}
+
+Rules:
+- Dates: ISO YYYY-MM-DD. Month names: يناير/جانفي=01, فبراير=02, مارس=03, أبريل=04, ماي/مايو=05, يونيو=06, يوليوز/يوليو=07, غشت/أغسطس=08, شتنبر/سبتمبر=09, أكتوبر=10, نونبر/نوفمبر=11, دجنبر/ديسمبر=12. Deduce the year from the flyer (e.g. "2026"), else from the hijri year, else the next occurrence.
+- One departure per distinct travel period. If the flyer lists two periods with different night splits, output two departures. Stays are in the order travelled (Makkah first or Madinah first), with nights printed (e.g. "08 ليالي") or computed from the stay dates.
+- One formula per price row. When a hotel cell spans several rows (merged cell), repeat that hotel in each row. "أو ما يعادله" → orEquivalent true. Stars from "5*" or "خمس نجوم".
+- meals: "none" for بدون وجبات / بدون افطار, "breakfast" for بالإفطار / افطار, "half" for نصف إقامة, "full" for إقامة كاملة, "" if not printed.
+- prices: keys quad (رباعية / الرباعي), triple (ثلاثية / الثلاثي), double (ثنائية / الثنائي), single (فردية / الفردي). Numbers only ("15 500" → 15500). 0 when the column is absent.
+- tiers: only when the flyer groups rows under headings like "برنامج اقتصادي", "برنامج متوسط", "برنامج سياحي"; ids "t1", "t2"… in order; otherwise [] and tierId "".
+- includes: the bullet list under "يشمل" / "الأسعار تشمل"; notes: the bullets under "ملاحظات" / "ملاحظة". Keep the Arabic text as written, one bullet per array item.
+- title: the program title as printed (e.g. "برنامج عمرة يناير", "عمرة نوفمبر"); subtitle: the flight/route line under it if any.`;
+
+export const OMRA_TRANSLATE_PROMPT = `You translate the texts of an Umrah (Omra) program of a Moroccan travel agency from the source language (usually Arabic) into French and English, and transliterate hotel names into Latin letters.
+Input JSON: { "from": "ar", "text": { "title", "subtitle", "includes": [], "notes": [] }, "tiers": ["…"], "hotels": ["…"] }.
+Output exactly: { "fr": { "title", "subtitle", "includes": [], "notes": [] }, "en": { same }, "tiers": { "fr": [], "en": [] }, "hotels": [] }.
+Rules: same number of items and same order as the input arrays; natural, respectful tone suited to pilgrims; keep numbers, dates, flight numbers and airline names; translate "عمرة" as "Omra" in French and "Umrah" in English; hotel names: the hotel's usual Latin/commercial name when it is well known (فيرمونت → Fairmont, سويس مكة → Swissôtel Makkah, جراند ميلينيوم → Grand Millennium, اعمار → Emaar, روتانا → Rotana, شيراطون → Sheraton, سوفيتيل → Sofitel), otherwise a clean transliteration, without the word "Hotel/فندق" unless it is part of the brand. Empty strings stay empty. Output JSON only.`;

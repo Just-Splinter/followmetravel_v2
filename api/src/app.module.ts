@@ -25,6 +25,7 @@ import { SessionMiddleware } from "./auth/session.middleware";
 import { DocumentsController } from "./collections/documents.controller";
 import { LeadsController } from "./collections/leads.controller";
 import { DocumentsService } from "./collections/documents.service";
+import { CatalogCleanupService } from "./collections/catalog-cleanup.service";
 import { CONFIG, loadConfig } from "./config";
 import { DbService } from "./db/db.service";
 import { EmailsController } from "./mail/emails.controller";
@@ -103,6 +104,7 @@ class HealthController {
     MailerService,
     AuthService,
     DocumentsService,
+    CatalogCleanupService,
     StorageService,
     EmailsService,
     InboxService,

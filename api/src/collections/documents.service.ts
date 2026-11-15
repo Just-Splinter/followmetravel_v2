@@ -1,4 +1,4 @@
-import { Injectable, Optional } from "@nestjs/common";
+import { Injectable, Logger, Optional } from "@nestjs/common";
 import { AuditService, diff } from "../audit/audit.service";
 import { ApiError, badRequest, forbidden, notFound, unauthorized } from "../common/errors";
 import { resolveId } from "../common/ids";
@@ -58,8 +58,23 @@ export function normalizeReservation(
 
 const COLUMNS = "collection, id, data, created_at, updated_at";
 
+/**
+ * Nettoyage après la suppression d'un document (SEO, posts des réseaux…).
+ * Les modules s'inscrivent au démarrage (onDeleted) : pas d'import circulaire.
+ * Appelé après la suppression, jamais bloquant pour l'appelant.
+ */
+export type DeleteHook = (collection: string, id: string, data: Record<string, unknown>, caller: Caller | null) => Promise<void>;
+
 @Injectable()
 export class DocumentsService {
+  private readonly logger = new Logger("DocumentsService");
+  private readonly deleteHooks: { name: string; fn: DeleteHook }[] = [];
+
+  /** Inscrit un nettoyage à lancer après chaque suppression de document. */
+  onDeleted(name: string, fn: DeleteHook) {
+    this.deleteHooks.push({ name, fn });
+  }
+
   constructor(
     private readonly db: DbService,
     private readonly audit: AuditService,
@@ -248,6 +263,11 @@ export class DocumentsService {
         caller, collection, documentId: id, action: "delete",
         message: String(d.ref ?? d.title ?? d.name ?? d.userName ?? ""),
       });
+    }
+    for (const hook of this.deleteHooks) {
+      await hook.fn(collection, id, rows[0].data, caller).catch((e: Error) =>
+        this.logger.warn(`nettoyage « ${hook.name} » après suppression ${collection}/${id} en échec : ${e.message}`),
+      );
     }
   }
 

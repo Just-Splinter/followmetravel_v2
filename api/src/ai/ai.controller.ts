@@ -47,6 +47,24 @@ export class AiController {
     return this.ai.pdfPackage({ text: body?.text, images: body?.images });
   }
 
+  /** Flyer d'un programme Omra (pages en images, PDF ou photo) → { omra } au format v2. */
+  @Post("pdf-omra")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 6, ttl: 600_000 } })
+  pdfOmra(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    this.requireEditor(req);
+    return this.ai.pdfOmra({ text: body?.text, images: body?.images });
+  }
+
+  /** Textes arabes d'un programme Omra → FR + EN, gammes, noms d'hôtels en lettres latines. */
+  @Post("omra-translate")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  omraTranslate(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    this.requireEditor(req);
+    return this.ai.omraTranslate(body);
+  }
+
   /** Conversation de l'agent de l'éditeur → réponse du modèle (JSON d'outils, interprété par le front). */
   @Post("package-agent")
   @HttpCode(200)

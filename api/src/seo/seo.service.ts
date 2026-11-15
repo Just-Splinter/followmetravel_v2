@@ -290,6 +290,58 @@ export class SeoService {
     return view;
   }
 
+  /**
+   * Page supprimée du catalogue (package, destination) : sa surcharge SEO et
+   * les propositions de l'agent encore en attente disparaissent ; IndexNow
+   * prévient les moteurs (l'URL répond désormais 404).
+   */
+  async forgetPage(key: string, path: string | null, caller: Caller | null): Promise<{ override: boolean; proposals: number }> {
+    const o = await this.db.query("DELETE FROM seo_overrides WHERE key = $1", [key]);
+    const p = await this.db.query("DELETE FROM seo_proposals WHERE key = $1 AND status = 'pending'", [key]);
+    this.invalidate();
+    const out = { override: !!o.rowCount, proposals: p.rowCount ?? 0 };
+    if (out.override || out.proposals) {
+      await this.audit.record({
+        caller, collection: "seo", documentId: key, action: "delete",
+        message: `Page supprimée du catalogue : ${out.override ? "réglages SEO effacés" : "aucun réglage SEO"}, ${out.proposals} proposition(s) en attente retirée(s)`,
+      });
+    }
+    if (path) this.notifyIndexNow([path]);
+    return out;
+  }
+
+  /**
+   * Réglages SEO et propositions en attente de packages / destinations qui
+   * n'existent plus (supprimés avant le nettoyage automatique) : retirés.
+   * Lancé au démarrage de l'API ; renvoie les clés nettoyées.
+   */
+  async sweepOrphans(): Promise<string[]> {
+    const { rows } = await this.db.query<{ key: string }>(
+      `SELECT key FROM seo_overrides UNION SELECT key FROM seo_proposals WHERE status = 'pending'`,
+    );
+    const byCollection: Record<string, string[]> = { products: [], destinations: [] };
+    for (const { key } of rows) {
+      const m = /^(package|destination):(.+)$/.exec(key);
+      if (m) byCollection[m[1] === "package" ? "products" : "destinations"].push(m[2]);
+    }
+    const gone: string[] = [];
+    for (const [collection, ids] of Object.entries(byCollection)) {
+      if (!ids.length) continue;
+      const found = await this.db.query<{ id: string }>("SELECT id FROM documents WHERE collection = $1 AND id = ANY($2)", [collection, ids]);
+      const alive = new Set(found.rows.map((r) => r.id));
+      for (const id of ids) if (!alive.has(id)) gone.push(`${collection === "products" ? "package" : "destination"}:${id}`);
+    }
+    for (const key of gone) {
+      await this.db.query("DELETE FROM seo_overrides WHERE key = $1", [key]);
+      await this.db.query("DELETE FROM seo_proposals WHERE key = $1 AND status = 'pending'", [key]);
+    }
+    if (gone.length) {
+      this.invalidate();
+      this.logger.log(`SEO : ${gone.length} page(s) supprimée(s) du catalogue nettoyée(s) (${gone.join(", ")})`);
+    }
+    return gone;
+  }
+
   /* ── Indexation (IndexNow) ────────────────────────────────────────── */
 
   private async storedIndexNowKey(): Promise<string | null> {

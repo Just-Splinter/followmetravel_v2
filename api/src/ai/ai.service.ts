@@ -13,7 +13,9 @@ import {
   type ModelRef,
   type Provider,
 } from "./ai-settings.service";
-import { PACKAGE_AGENT_PROMPT, PDF_PACKAGE_PROMPT, SEO_AGENT_PROMPT, SOCIAL_AGENT_PROMPT, TRANSLATE_PROMPT } from "./prompts";
+import {
+  OMRA_FLYER_PROMPT, OMRA_TRANSLATE_PROMPT, PACKAGE_AGENT_PROMPT, PDF_PACKAGE_PROMPT, SEO_AGENT_PROMPT, SOCIAL_AGENT_PROMPT, TRANSLATE_PROMPT,
+} from "./prompts";
 
 /**
  * Appels LLM du dashboard (traduction EN/AR, import PDF → package, agent de
@@ -340,21 +342,7 @@ export class AiService {
   /* ── Import PDF → package (un appel, chaîne de modèles) ───────────────── */
 
   async pdfPackage(input: { text?: unknown; images?: unknown }): Promise<Json> {
-    const text = input.text ?? "";
-    const images = input.images ?? [];
-    if (typeof text !== "string") throw badRequest("text doit être une chaîne.");
-    if (text.length > AI_LIMITS.pdfTextChars) {
-      throw badRequest(`Texte du PDF trop long (${text.length} caractères, maximum ${AI_LIMITS.pdfTextChars}).`);
-    }
-    if (!Array.isArray(images) || images.length > AI_LIMITS.pdfImages) {
-      throw badRequest(`images : au plus ${AI_LIMITS.pdfImages} pages.`);
-    }
-    for (const img of images) {
-      if (typeof img !== "string" || img.length > AI_LIMITS.pdfImageChars || !IMAGE_DATA_URL.test(img)) {
-        throw badRequest("images : data-URL JPEG/PNG/WebP en base64 attendue, 3 Mo maximum par page.");
-      }
-    }
-    if (!text.trim() && !images.length) throw badRequest("PDF vide : ni texte ni page.");
+    const { text, images } = checkPdfInput(input);
 
     const vision = images.length > 0;
     const userContent = vision
@@ -401,6 +389,106 @@ export class AiService {
       info: `${text.length} car., ${images.length} page(s) image`,
     });
     return { ...out.value, _model: out.model, _provider: out.provider };
+  }
+
+  /* ── Omra : flyer (images) → programme ; traduction des textes ────────── */
+
+  /**
+   * Flyer d'un programme Omra (pages en images, texte éventuel) → { omra }
+   * au format v2 de src/services/omra.js (le front normalise et attribue les
+   * ids). Modèle vision dès qu'il y a une image : les grilles de prix des
+   * flyers ne survivent pas à l'extraction de texte.
+   */
+  async pdfOmra(input: { text?: unknown; images?: unknown }): Promise<Json> {
+    const { text, images } = checkPdfInput(input);
+    const vision = images.length > 0;
+    const userContent = vision
+      ? [
+          { type: "text", text: "Flyer du programme Omra (images)." + (text.trim() ? `\n\nTexte extrait (ordre parfois incorrect) :\n${text}` : "") },
+          ...images.map((url) => ({ type: "image_url", image_url: { url } })),
+        ]
+      : text;
+    const out = await this.run(vision ? "pdfVision" : "pdfText", {
+      tag: "pdf-omra",
+      unavailable: "Import du flyer indisponible",
+      failure: (err) => (err?.nextModel ? "Analyse du flyer impossible — tous les modèles ont échoué" : "Analyse du flyer échouée"),
+      callMs: AI_LIMITS.pdfCallMs,
+      budgetMs: AI_LIMITS.pdfBudgetMs,
+      body: (s) => ({
+        ...this.sampling(s),
+        ...(vision ? {} : { response_format: { type: "json_object" } }),
+        messages: [
+          { role: "system", content: OMRA_FLYER_PROMPT },
+          { role: "user", content: userContent },
+        ],
+      }),
+      accept: (reply) => {
+        let parsed: Json;
+        try {
+          parsed = parseModelJson(reply);
+        } catch (e) {
+          throw new UpstreamError(`JSON invalide du modèle : ${(e as Error).message}`, 200, true, 1000);
+        }
+        if (!Array.isArray(parsed.formulas) || !parsed.formulas.length) {
+          throw new UpstreamError("réponse du modèle incomplète (aucune formule lue)", 200, true, 1000);
+        }
+        return parsed;
+      },
+      next: (err) => err.nextModel,
+      info: `${text.length} car., ${images.length} page(s) image`,
+    });
+    return { omra: out.value, _model: out.model, _provider: out.provider };
+  }
+
+  /** Textes d'un programme Omra (arabe) → FR + EN, gammes traduites, noms d'hôtels en lettres latines. */
+  async omraTranslate(input: unknown): Promise<Json> {
+    if (!isPlainObject(input) || !isPlainObject(input.text)) throw badRequest("Textes du programme manquants.");
+    const t = input.text as Json;
+    const payload = {
+      from: ["ar", "fr", "en"].includes(String(input.from)) ? String(input.from) : "ar",
+      text: { title: String(t.title ?? "").slice(0, 300), subtitle: String(t.subtitle ?? "").slice(0, 500), includes: strs(t.includes, 40), notes: strs(t.notes, 40) },
+      tiers: strs(input.tiers, 20),
+      hotels: strs(input.hotels, 60),
+    };
+    const out = await this.run("translate", {
+      tag: "omra-translate",
+      unavailable: "Traduction automatique indisponible",
+      failure: () => "Traduction échouée",
+      callMs: AI_LIMITS.translateCallMs,
+      budgetMs: AI_LIMITS.translateBudgetMs,
+      body: (s) => ({
+        ...this.sampling(s),
+        response_format: { type: "json_object" },
+        messages: [
+          { role: "system", content: OMRA_TRANSLATE_PROMPT },
+          { role: "user", content: JSON.stringify(payload) },
+        ],
+      }),
+      accept: (reply) => {
+        let parsed: Json;
+        try {
+          parsed = parseModelJson(reply);
+        } catch {
+          throw new UpstreamError("réponse de traduction illisible", 200, true, 1000);
+        }
+        if (!isPlainObject(parsed.fr) || !isPlainObject(parsed.en)) {
+          throw new UpstreamError("réponse de traduction incomplète (fr/en manquant)", 200, true, 1000);
+        }
+        return parsed;
+      },
+      next: modelRejected,
+      info: `${payload.hotels.length} hôtel(s)`,
+    });
+    const v = out.value;
+    const tiers = isPlainObject(v.tiers) ? v.tiers : {};
+    return {
+      fr: textBlock(v.fr),
+      en: textBlock(v.en),
+      tiers: { fr: strs(tiers.fr, 20), en: strs(tiers.en, 20) },
+      hotels: strs(v.hotels, 60),
+      model: out.model,
+      provider: out.provider,
+    };
   }
 
   /* ── Test d'une fonction (Paramètres → Intégrations) ──────────────────── */
@@ -622,4 +710,35 @@ export class AiService {
     if (typeof content !== "string" || !content.trim()) throw new UpstreamError(`réponse vide de ${model}`, res.status, true, 1000);
     return content;
   }
+}
+
+/** Contenu d'un PDF envoyé par le front : texte borné, pages en data-URL image. */
+function checkPdfInput(input: { text?: unknown; images?: unknown }): { text: string; images: string[] } {
+  const text = input.text ?? "";
+  const images = input.images ?? [];
+  if (typeof text !== "string") throw badRequest("text doit être une chaîne.");
+  if (text.length > AI_LIMITS.pdfTextChars) {
+    throw badRequest(`Texte du PDF trop long (${text.length} caractères, maximum ${AI_LIMITS.pdfTextChars}).`);
+  }
+  if (!Array.isArray(images) || images.length > AI_LIMITS.pdfImages) {
+    throw badRequest(`images : au plus ${AI_LIMITS.pdfImages} pages.`);
+  }
+  for (const img of images) {
+    if (typeof img !== "string" || img.length > AI_LIMITS.pdfImageChars || !IMAGE_DATA_URL.test(img)) {
+      throw badRequest("images : data-URL JPEG/PNG/WebP en base64 attendue, 3 Mo maximum par page.");
+    }
+  }
+  if (!text.trim() && !images.length) throw badRequest("PDF vide : ni texte ni page.");
+  return { text, images: images as string[] };
+}
+
+/** Liste de chaînes bornée (réponses de modèle, entrées du dashboard). */
+function strs(v: unknown, max: number): string[] {
+  return Array.isArray(v) ? v.slice(0, max).map((x) => String(x ?? "").slice(0, 500)) : [];
+}
+
+/** Bloc de textes d'un programme Omra (titre, sous-titre, inclus, remarques). */
+function textBlock(b: unknown) {
+  const o = isPlainObject(b) ? b : {};
+  return { title: String(o.title ?? ""), subtitle: String(o.subtitle ?? ""), includes: strs(o.includes, 40), notes: strs(o.notes, 40) };
 }

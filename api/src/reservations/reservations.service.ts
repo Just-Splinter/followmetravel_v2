@@ -16,6 +16,7 @@ import type { Caller } from "../collections/policies";
 import { assertPassports } from "./passport";
 import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, type PackageData } from "./pricing";
 import { travelPeriod } from "./travel-dates";
+import { isOmraData, omraServerPrice } from "./omra";
 
 const REQUIRED_FIELDS = ["packageId", "dateFrom", "dateTo", "totalPax"];
 
@@ -98,7 +99,9 @@ export class ReservationsService {
     if (!pkgRow) throw notFound("document_not_found", "Package introuvable");
     const pkgData = parseJSON<PackageData>(pkgRow.data.data, {});
 
-    const priceCheck = computeServerPrice(pkgData, body);
+    // Omra : prix par formule et occupation (reservations/omra.ts), hébergement réécrit en clair.
+    const omra = isOmraData(pkgData) ? omraServerPrice(pkgData, body) : null;
+    const priceCheck = omra ?? computeServerPrice(pkgData, body);
     if (!priceCheck.verified) this.logger.warn(`prix non vérifié : ${priceCheck.reason}`);
     const totalEstimate = priceCheck.verified ? priceCheck.total : Number(body.totalEstimate) || 0;
     // Voyageurs et suppléments recalculés par le serveur quand le prix est vérifié.
@@ -116,7 +119,7 @@ export class ReservationsService {
     const data = {
       packageId: body.packageId,
       packageTitle: body.packageTitle,
-      hotels: body.hotels,
+      hotels: omra?.hotels ?? body.hotels,
       category: body.category,
       dateFrom: body.dateFrom,
       dateTo: body.dateTo,

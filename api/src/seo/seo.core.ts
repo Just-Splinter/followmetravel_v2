@@ -375,18 +375,28 @@ export function omraInfo(products: Doc[], today: string): OmraInfo | null {
     .sort((a, b) => (a.data.order ?? 0) - (b.data.order ?? 0));
   if (!list.length) return null;
   const years = list.map(({ data }) => Number(data.year)).filter(Boolean);
-  const prices = list.flatMap(({ doc, data }) => [
-    ...(data.pricing || []).map((p: any) => Number(p?.price) || 0),
-    Number(doc.basePrice) || 0,
-  ]).filter((p) => p > 0);
+  const fallbackYear = Number(today.slice(0, 4));
+  // v2 (src/services/omra.js) : formules × chambres et départs ISO ; v1 : pricing[] et dates JJ/MM.
+  const priceList = (data: any) =>
+    data.v === 2
+      ? (data.formulas || []).flatMap((f: any) => Object.values(f?.prices || {}).map((p) => Number(p) || 0))
+      : (data.pricing || []).map((p: any) => Number(p?.price) || 0);
+  const dateList = (data: any): { from: string; to: string; label: string }[] =>
+    (data.v === 2 ? data.departures : data.dates || [])
+      ?.map((d: any) => {
+        const y = Number(data.year) || fallbackYear;
+        return { from: isoStart(d?.from, y) || "", to: isoStart(d?.to, y) || "", label: String(d?.label || "") };
+      })
+      .filter((d: { from: string }) => d.from) ?? [];
+  const prices = list.flatMap(({ doc, data }) => [...priceList(data), Number(doc.basePrice) || 0]).filter((p) => p > 0);
   return {
-    year: years.length ? Math.min(...years) : Number(today.slice(0, 4)),
+    year: years.length ? Math.min(...years) : fallbackYear,
     minPrice: prices.length ? Math.min(...prices) : 0,
-    titles: list.map(({ doc }) => String(doc.title || "")).filter(Boolean),
-    dates: list.flatMap(({ data }) => (data.dates || []).filter((d: any) => d?.from).map((d: any) => ({ from: String(d.from), to: String(d.to || ""), label: String(d.label || "") }))),
+    // Site en français : titre FR du programme v2 quand il existe (le titre du document est en arabe).
+    titles: list.map(({ doc, data }) => String((data.v === 2 && (data.text?.fr?.title || data.text?.ar?.title)) || doc.title || "")).filter(Boolean),
+    dates: list.flatMap(({ data }) => dateList(data)),
     starts: list
-      .flatMap(({ data }) => (data.dates || []).map((d: any) => isoStart(d?.from, Number(data.year) || Number(today.slice(0, 4)))))
-      .filter((d): d is string => !!d)
+      .flatMap(({ data }) => dateList(data).map((d) => d.from))
       .sort(),
     duration: String(list[0].data.duration || ""),
     updatedAt: list.map(({ doc }) => String(doc.$updatedAt || "")).sort().pop() || "",

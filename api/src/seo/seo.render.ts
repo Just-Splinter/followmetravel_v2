@@ -12,6 +12,10 @@ import {
   fullTitleOf, inPlace, money, showsFaq,
 } from "./seo.core";
 
+/** « 2026-11-25 » → « 25/11/2026 » (autres formats inchangés). */
+const frDay = (d: string) => (/^\d{4}-\d{2}-\d{2}$/.test(d) ? d.split("-").reverse().join("/") : d);
+
+
 type Json = Record<string, any>;
 
 /* ── JSON-LD (port de src/marketing/seo.js) ─────────────────────────── */
@@ -337,7 +341,7 @@ export function renderSnapshot(model: SeoModel, rawPath: unknown, siteUrl: strin
           h1,
           o?.titles.length ? `<h2>Nos programmes</h2><ul>${o.titles.map((t) => `<li>${esc(t)}</li>`).join("")}</ul>` : "",
           o?.dates.length
-            ? `<h2>Dates</h2><ul>${o.dates.slice(0, 12).map((d) => `<li>${esc(d.label || [d.from, d.to].filter(Boolean).join(" → "))}</li>`).join("")}</ul>`
+            ? `<h2>Dates</h2><ul>${o.dates.slice(0, 12).map((d) => `<li>${esc(d.label || [d.from, d.to].filter(Boolean).map(frDay).join(" → "))}</li>`).join("")}</ul>`
             : "",
           o && o.minPrice > 0 ? `<p>À partir de <strong>${money(o.minPrice)}</strong> par personne.</p>` : "",
           `<p>${link("/search", "Tous nos voyages organisés")}</p>`,

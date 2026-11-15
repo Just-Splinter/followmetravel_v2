@@ -2055,6 +2055,60 @@ export class SocialService {
   /* ── Liens courts ─────────────────────────────────────────────────── */
 
   /** Destination d'un lien court (null : code inconnu). Le clic est compté, sauf robot. */
+  /**
+   * Page du site supprimée (package, destination) : les posts qui y mènent et
+   * ne sont pas encore partis sont supprimés (sinon ils publieraient un lien
+   * mort) ; les posts déjà publiés restent (ils sont en ligne sur les réseaux)
+   * mais leurs liens courts mènent désormais à `fallback` (UTM conservés).
+   * `prefix` : chemin de la page ; ses sous-chemins comptent aussi
+   * (/voyages/<id> couvre /voyages/<id>/<slug>).
+   */
+  async retirePage(prefix: string, fallback: string, label: string, caller: Caller | null): Promise<{ deleted: number; redirected: number }> {
+    const matches = (url: string | null) => {
+      if (!url) return false;
+      try {
+        const path = decodeURIComponent(new URL(url, this.siteUrl).pathname).replace(/\/+$/, "");
+        const want = decodeURIComponent(prefix).replace(/\/+$/, "");
+        return path === want || path.startsWith(`${want}/`);
+      } catch {
+        return false;
+      }
+    };
+    const posts = (await run<PostRow>(this.db, selectSql("social_posts"))).filter((p) => matches(p.link_url));
+    let deleted = 0;
+    let redirected = 0;
+    for (const post of posts) {
+      if (post.status === "publishing") continue; // en cours d'envoi : l'équipe tranchera
+      if (DELETE_ADMIN_ONLY.includes(post.status as PostStatus)) {
+        // Déjà publié : la trace reste, le lien court évite la page supprimée.
+        const links = await run<LinkRow>(this.db, selectSql("social_links", { post_id: post.id }));
+        for (const link of links) {
+          if (!matches(link.target_url)) continue;
+          const target = new URL(link.target_url, this.siteUrl);
+          const next = new URL(fallback, this.siteUrl);
+          next.search = target.search;
+          await run(this.db, updateSql("social_links", { target_url: next.toString() }, { code: link.code }));
+          redirected++;
+        }
+        continue;
+      }
+      await this.db.transaction(async (client) => {
+        const [gone] = await run(client, deleteSql("social_posts", { id: post.id, status: post.status }));
+        if (!gone) return;
+        await run(client, deleteSql("social_post_targets", { post_id: post.id }));
+        await run(client, deleteSql("social_links", { post_id: post.id }));
+        deleted++;
+      });
+    }
+    if (deleted || redirected) {
+      await this.audit.record({
+        caller, collection: "social", documentId: `page:${prefix}`, action: "delete",
+        message: `${label} supprimé : ${deleted} post(s) non publié(s) supprimé(s), ${redirected} lien(s) court(s) redirigé(s) vers ${fallback}`,
+      });
+    }
+    return { deleted, redirected };
+  }
+
   async resolveGo(code: string, visitor: Visitor): Promise<string | null> {
     if (!SHORT_CODE_PATTERN.test(code)) return null;
     const [link] = await run<LinkRow>(this.db, selectSql("social_links", { code }));
