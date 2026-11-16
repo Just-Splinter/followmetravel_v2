@@ -5694,9 +5694,11 @@ body:has(.mk) .grecaptcha-badge {
 .mk-cs-flag {
   position: fixed;
   z-index: 9999;
-  inset-inline-end: 16px;
+  /* À gauche (même en arabe) : le bouton flottant Chat/WhatsApp est à droite. */
+  left: 16px;
+  right: auto;
   bottom: 16px;
-  max-width: calc(100vw - 32px);
+  max-width: calc(100vw - 200px);
   padding: 8px 14px;
   border-radius: 999px;
   background: #1b1713;
@@ -6879,6 +6881,12 @@ body:has(.mk) .grecaptcha-badge {
 @media (max-width: 899px) {
   .mk-cs-flag {
     bottom: calc(72px + env(safe-area-inset-bottom));
+  }
+}
+/* Bouton flottant réduit à son icône (≤ 640 px) : plus de place pour le bandeau. */
+@media (max-width: 640px) {
+  .mk-cs-flag {
+    max-width: calc(100vw - 110px);
   }
 }
 
