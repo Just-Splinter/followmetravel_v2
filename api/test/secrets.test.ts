@@ -328,7 +328,7 @@ describe("IntegrationsController", () => {
     const put = await ctrl.set(admin, "DEEPSEEK_API_KEY", { value: `  ${DASH_DS} ` });
     expect(put).toMatchObject({ name: "DEEPSEEK_API_KEY", source: "dashboard", last4: "abcd", updatedBy: "Admin FMT" });
     const list = await ctrl.list(admin);
-    expect(list.integrations.map((i) => i.name)).toEqual(["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_PLACES_API_KEY"]);
+    expect(list.integrations.map((i) => i.name)).toEqual(["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_PLACES_API_KEY", "KAPSO_API_KEY", "KAPSO_WEBHOOK_SECRET"]);
     const tested = await ctrl.test(admin, "OPENROUTER_API_KEY", { value: OR_KEY });
     const del = await ctrl.remove(admin, "DEEPSEEK_API_KEY");
     expect(del).toMatchObject({ source: "environment", last4: null });

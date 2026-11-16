@@ -428,7 +428,8 @@ describe("PushService — préférences", () => {
     const pay = before.events.find((e) => e.event === "payment_recorded")!;
     expect(pay).toMatchObject({ enabled: true, scope: "all", isDefault: true, status: "live" });
     expect(before.events.find((e) => e.event === "social_post_pending")).toMatchObject({ status: "live", enabled: false });
-    expect(before.events.find((e) => e.event === "client_message")).toMatchObject({ status: "soon" });
+    expect(before.events.find((e) => e.event === "client_message")).toMatchObject({ status: "live" });
+    expect(before.events.find((e) => e.event === "wa_handoff")).toMatchObject({ status: "live", enabled: false });
     const after = await svc.savePrefs(COMPTA, { prefs: [{ event: "payment_recorded", enabled: true, scope: "mine" }, { event: "reservation_new", enabled: false }] });
     expect(after.events.find((e) => e.event === "payment_recorded")).toMatchObject({ scope: "mine", isDefault: false });
     expect(after.events.find((e) => e.event === "reservation_new")).toMatchObject({ enabled: false });
