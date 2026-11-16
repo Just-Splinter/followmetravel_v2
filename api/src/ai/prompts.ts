@@ -194,6 +194,15 @@ Output exactly this shape (no comments, no markdown):
   "extraNote": ""                    // a standalone remark like "مع امكانية حجز فنادق أخرى حسب الطلب"
 }
 
+Reading Arabic tables (most common errors — check each one before answering):
+- Arabic tables read RIGHT-TO-LEFT: the rightmost column is the first one. NEVER assume column order; identify every column by its HEADER text: "فنادق مكة"/"السكن بمكة"/"مكة المكرمة" = makkah hotel, "فنادق المدينة"/"السكن بالمدينة"/"المدينة المنورة" = madinah hotel, then the price headers (رباعي/ثلاثي/ثنائي/فردي). Put each hotel under the city of ITS column header.
+- Merged (row-spanning) hotel cells: a hotel name printed once but vertically centered across several price rows applies to EACH of those rows. Count the price rows first; output exactly one formula per price row — the number of formulas MUST equal the number of price rows printed (including every row of every tier block).
+- Read each price row strictly horizontally: the 3–4 numbers of one row belong to the same formula; map each number to the header of its own column. Re-check rows whose numbers look similar to another row.
+- Meals written in parentheses after a hotel name — "(بالإفطار)", "(بدون وجبات)", "(افطار)", "(بدون افطار)" — go to "meals", NOT into the name. "أو ما يعادله" → orEquivalent true, also removed from the name.
+- Stays order: follow the trip details table ("السكن بالمدينة من … إلى …", "السكن بمكة من … إلى …") and the dates: the city whose stay starts on the departure date comes first. Nights per city come from its own header ("8 ليالي" under Makkah, etc.).
+- Flight rows are Latin text read LEFT-TO-RIGHT: route, date, flight number, then the DEPARTURE time, then the ARRIVAL time (the first time after the flight number is "dep").
+- Year: the flyer is published shortly before travel. If no year is printed, use the NEXT occurrence of that month after today's date (given in the user message) (e.g. a January program announced in November is next year).
+
 Rules:
 - Dates: ISO YYYY-MM-DD. Month names: يناير/جانفي=01, فبراير=02, مارس=03, أبريل=04, ماي/مايو=05, يونيو=06, يوليوز/يوليو=07, غشت/أغسطس=08, شتنبر/سبتمبر=09, أكتوبر=10, نونبر/نوفمبر=11, دجنبر/ديسمبر=12. Deduce the year from the flyer (e.g. "2026"), else from the hijri year, else the next occurrence.
 - One departure per distinct travel period. If the flyer lists two periods with different night splits, output two departures. Stays are in the order travelled (Makkah first or Madinah first), with nights printed (e.g. "08 ليالي") or computed from the stay dates.

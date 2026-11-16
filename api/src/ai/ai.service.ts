@@ -404,7 +404,7 @@ export class AiService {
     const vision = images.length > 0;
     const userContent = vision
       ? [
-          { type: "text", text: "Flyer du programme Omra (images)." + (text.trim() ? `\n\nTexte extrait (ordre parfois incorrect) :\n${text}` : "") },
+          { type: "text", text: `Flyer du programme Omra (images). Date du jour : ${new Date().toISOString().slice(0, 10)}.` + (text.trim() ? `\n\nTexte extrait (ordre parfois incorrect) :\n${text}` : "") },
           ...images.map((url) => ({ type: "image_url", image_url: { url } })),
         ]
       : text;
