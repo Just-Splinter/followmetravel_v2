@@ -64,6 +64,7 @@ const TeamPage           = lazy(() => import("../pages/ops/TeamPage.jsx"));
 const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
 const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
 const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
+const WhatsAppPage       = lazy(() => import("../pages/whatsapp/WhatsAppPage.jsx"));
 const NotificationsPage  = lazy(() => import("../pages/notifications/NotificationsPage.jsx"));
 const PushCampaignsPage  = lazy(() => import("../pages/push/PushCampaignsPage.jsx"));
 
@@ -311,6 +312,8 @@ export default function Starter() {
                   </RoleRoute>
                 }
               />
+              {/* WhatsApp et chat du site : inbox, automatisations, modèles, agent (admin + conseiller). */}
+              <Route path="whatsapp" element={<RoleRoute roles={["admin", "agent"]}><WhatsAppPage /></RoleRoute>} />
               <Route
                 path="reservations"
                 element={

@@ -74,6 +74,9 @@ export const AI_LIMITS = {
   socialMaxTokens: FEATURES.socialAgent.defaults.maxTokens,
   socialCallMs: 90_000,
   socialBudgetMs: 120_000,
+  /** Agent conversationnel : un pas de la boucle (le tour complet est borné par src/chat/agent). */
+  chatCallMs: 30_000,
+  chatBudgetMs: 40_000,
 } as const;
 
 /** Attentes avant les nouveaux essais d'un même appel (erreur réseau, 429, 5xx). */
@@ -87,7 +90,28 @@ const TINY_PNG = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAf
 const IMAGE_DATA_URL = /^data:image\/(?:jpeg|png|webp);base64,[A-Za-z0-9+/]+={0,2}$/;
 
 type Json = Record<string, any>;
-type ChatMessage = { role: "system" | "user" | "assistant"; content: unknown };
+type ChatMessage = { role: "system" | "user" | "assistant" | "tool"; content: unknown; tool_calls?: unknown; tool_call_id?: string; name?: string };
+
+/** Appel d'outil demandé par le modèle (format OpenAI, DeepSeek et OpenRouter). */
+export interface ToolCall {
+  id: string;
+  name: string;
+  /** Arguments JSON (texte brut du modèle, à valider). */
+  arguments: string;
+}
+
+/** Réponse complète d'un appel : texte, appels d'outils, tokens consommés. */
+export interface RawCompletion {
+  content: string;
+  toolCalls: ToolCall[];
+  usage: { prompt: number; completion: number };
+}
+
+export interface ToolTurn extends RawCompletion {
+  provider: Provider;
+  model: string;
+  fallback: boolean;
+}
 
 /** Échec d'un appel au fournisseur (interne : jamais renvoyé tel quel). */
 export class UpstreamError extends Error {
@@ -145,7 +169,7 @@ interface RunOptions<T> {
   /** Corps de la requête (sans `model`) pour un réglage donné. */
   body: (s: FeatureSettings, target: ModelRef) => Omit<Json, "model"> & { messages: ChatMessage[] };
   /** Réponse texte → résultat ; lève une UpstreamError si elle est inutilisable. */
-  accept: (reply: string) => T;
+  accept: (reply: string, raw: RawCompletion) => T;
   /** Après un échec, essayer le modèle suivant de la chaîne. */
   next: (err: UpstreamError) => boolean;
   /** Détail ajouté au log de succès. */
@@ -491,6 +515,35 @@ export class AiService {
     };
   }
 
+  /* ── Agent conversationnel (WhatsApp, chat du site) : appels d'outils ── */
+
+  /**
+   * Un pas de la boucle de l'agent : messages (système, fil, résultats
+   * d'outils) + définitions d'outils au format OpenAI → texte et/ou appels
+   * d'outils demandés. Même chaîne de modèles et même repli que les autres
+   * fonctions. Les outils sont exécutés par l'appelant (src/chat/agent),
+   * jamais ici ; rien de la conversation n'est journalisé.
+   */
+  async toolTurn(feature: AiFeature, messages: Json[], tools: Json[], o: { callMs?: number; budgetMs?: number } = {}): Promise<ToolTurn> {
+    if (!Array.isArray(messages) || !messages.length) throw badRequest("Conversation manquante.");
+    const out = await this.run(feature, {
+      tag: "chat-agent",
+      unavailable: "Agent conversationnel indisponible",
+      failure: () => "Agent conversationnel en erreur",
+      callMs: o.callMs ?? AI_LIMITS.chatCallMs,
+      budgetMs: o.budgetMs ?? AI_LIMITS.chatBudgetMs,
+      body: (s) => ({
+        ...this.sampling(s),
+        stream: false,
+        messages: messages as ChatMessage[],
+        ...(tools.length ? { tools, tool_choice: "auto" } : {}),
+      }),
+      accept: (_reply, raw) => raw,
+      next: (err) => err.nextModel,
+    });
+    return { ...out.value, provider: out.provider, model: out.model, fallback: out.fallback };
+  }
+
   /* ── Test d'une fonction (Paramètres → Intégrations) ──────────────────── */
 
   /**
@@ -588,8 +641,8 @@ export class AiService {
     for (let attempt = 0; attempt < 2; attempt++) {
       const started = this.now();
       try {
-        const reply = await this.send(target, key, { ...o.body(s, target), model: target.model }, o.callMs, deadline, o.tag);
-        const value = o.accept(reply);
+        const raw = await this.send(target, key, { ...o.body(s, target), model: target.model }, o.callMs, deadline, o.tag);
+        const value = o.accept(raw.content, raw);
         this.logger.log(`${o.tag} ${where(target)} OK (${this.now() - started} ms${o.info ? `, ${o.info}` : ""})`);
         return { ok: true, value };
       } catch (e) {
@@ -611,7 +664,7 @@ export class AiService {
       const timeout = Math.min(callMs, deadline - this.now());
       if (timeout < MIN_CALL_MS) throw new UpstreamError(`délai global dépassé avant l'appel à ${target.model}`, 0, false);
       try {
-        return await this.complete(target.provider, key, body, timeout);
+        return await this.completeRaw(target.provider, key, body, timeout);
       } catch (e) {
         const err = this.asUpstream(e, key);
         const wait = RETRY_DELAYS_MS[attempt];
@@ -665,6 +718,17 @@ export class AiService {
     timeoutMs: number,
     opts: { allowEmpty?: boolean } = {},
   ): Promise<string> {
+    return (await this.completeRaw(provider, key, body, timeoutMs, opts)).content;
+  }
+
+  /** Une complétion (non streamée) → texte, appels d'outils et tokens. */
+  private async completeRaw(
+    provider: Provider,
+    key: string,
+    body: { model: string; messages: ChatMessage[] } & Json,
+    timeoutMs: number,
+    opts: { allowEmpty?: boolean } = {},
+  ): Promise<RawCompletion> {
     const { model } = body;
     const seconds = Math.round(timeoutMs / 1000);
     let res: Response;
@@ -705,10 +769,20 @@ export class AiService {
       const nextModel = status >= 500 || [400, 402, 403, 404, 408, 429].includes(status) || /model|not found|invalid|rate.?limit|provider/i.test(message);
       throw new UpstreamError(message, status, status !== 401 && nextModel, 0, status === 429 || status >= 500);
     }
-    const content = json.choices?.[0]?.message?.content;
-    if (opts.allowEmpty && Array.isArray(json.choices)) return typeof content === "string" ? content : "";
-    if (typeof content !== "string" || !content.trim()) throw new UpstreamError(`réponse vide de ${model}`, res.status, true, 1000);
-    return content;
+    const message = json.choices?.[0]?.message;
+    const content = typeof message?.content === "string" ? message.content : "";
+    const toolCalls: ToolCall[] = (Array.isArray(message?.tool_calls) ? message.tool_calls : [])
+      .filter((c: Json) => c?.function?.name)
+      .slice(0, 10)
+      .map((c: Json, i: number) => ({
+        id: String(c.id || `call_${i}`),
+        name: String(c.function.name),
+        arguments: typeof c.function.arguments === "string" ? c.function.arguments : JSON.stringify(c.function.arguments ?? {}),
+      }));
+    const usage = { prompt: Number(json.usage?.prompt_tokens) || 0, completion: Number(json.usage?.completion_tokens) || 0 };
+    if (opts.allowEmpty && Array.isArray(json.choices)) return { content, toolCalls, usage };
+    if (!content.trim() && !toolCalls.length) throw new UpstreamError(`réponse vide de ${model}`, res.status, true, 1000);
+    return { content, toolCalls, usage };
   }
 }
 

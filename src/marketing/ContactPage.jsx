@@ -8,6 +8,8 @@ import { Reveal, Lines, Button } from "./ui";
 import GeoMap from "./GeoMap";
 import { usePageMeta } from "./usePageMeta";
 import { submitLead } from "../services/operations";
+import { whatsappConsentBody } from "../services/chatPublic";
+import WhatsAppConsent from "./WhatsAppConsent";
 import { useEvents } from "../context/EventsContext";
 import { useAuth } from "../context/AuthContext";
 import { useAgency } from "../services/useAgency";
@@ -48,6 +50,7 @@ export default function ContactPage() {
   const email = form.email ?? user?.email ?? "";
   const [errors, setErrors] = useState({});
   const [status, setStatus] = useState("idle");
+  const [waConsent, setWaConsent] = useState({ utility: false, marketing: false });
   const { trackLead } = useEvents();
 
   const set = (k) => (e) => setForm((f) => ({ ...f, [k]: e.target.value }));
@@ -79,6 +82,7 @@ export default function ContactPage() {
         email: email.trim(),
         phone: form.phone.trim(),
         message: `${form.subject ? `[${form.subject}] ` : ""}${form.message.trim()}`,
+        whatsappConsent: whatsappConsentBody(t, waConsent),
       });
       trackLead({ action: "contact", label: form.subject || "contact" });
       setStatus("ok");
@@ -139,6 +143,7 @@ export default function ContactPage() {
                 </div>
                 {field("message", t("contact_message"),
                   <textarea id="c_message" rows={4} value={form.message} onChange={set("message")} />)}
+                <WhatsAppConsent value={waConsent} onChange={setWaConsent} />
                 <Button className={status === "sending" ? "is-busy" : ""} onClick={() => {}}>
                   {status === "sending" ? t("contact_sending") : t("contact_send")}
                 </Button>

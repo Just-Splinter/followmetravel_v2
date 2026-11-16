@@ -264,8 +264,46 @@ export class AnalyticsService {
     );
   }
 
+  /**
+   * Conversations par canal (chat du site, WhatsApp) : volume, ouvertures du
+   * chat, prospects, liens de réservation, réservations attribuées (dossiers
+   * créés depuis un lien envoyé dans la conversation : data.source + conversationId).
+   * Tables absentes (migration pas encore passée) : zéros.
+   */
+  async conversations(p: Period) {
+    const zero = { web: { conversations: 0, leads: 0, bookingLinks: 0, reservations: 0, revenue: 0, handoffs: 0 }, whatsapp: { conversations: 0, leads: 0, bookingLinks: 0, reservations: 0, revenue: 0, handoffs: 0 }, chatOpens: 0 };
+    try {
+      const conv = await this.many<{ channel: string; conversations: number; leads: number; links: number; handoffs: number }>(
+        `SELECT channel, count(*)::int AS conversations, count(*) FILTER (WHERE lead_client_id IS NOT NULL)::int AS leads,
+                coalesce(sum(booking_links), 0)::int AS links, count(*) FILTER (WHERE handoff_at IS NOT NULL)::int AS handoffs
+         FROM chat_conversations WHERE created_at >= $1 AND created_at < $2 GROUP BY channel`,
+        p,
+      );
+      const res = await this.many<{ source: string; reservations: number; revenue: number }>(
+        `WITH ${RES_CTE}
+         SELECT data->>'source' AS source, count(*)::int AS reservations, COALESCE(sum(total) FILTER (WHERE status IN ${CONFIRMED}), 0)::float AS revenue
+         FROM res WHERE data->>'source' IN ('chat', 'whatsapp') GROUP BY 1`,
+        p,
+      );
+      const opens = await this.one<{ opened: string }>(
+        `WITH ${EVENTS_CTE} SELECT count(DISTINCT sid) FILTER (WHERE event = 'chat' AND data->>'action' = 'open') AS opened FROM ev`,
+        p,
+      );
+      const out = JSON.parse(JSON.stringify(zero));
+      for (const c of conv) {
+        const k = c.channel === "web" ? "web" : "whatsapp";
+        Object.assign(out[k], { conversations: c.conversations, leads: c.leads, bookingLinks: c.links, handoffs: c.handoffs });
+      }
+      for (const r of res) Object.assign(out[r.source === "chat" ? "web" : "whatsapp"], { reservations: r.reservations, revenue: r.revenue });
+      out.chatOpens = Number(opens?.opened) || 0;
+      return out;
+    } catch {
+      return zero;
+    }
+  }
+
   async summary(current: Period, previous: Period) {
-    const [kpis, previousKpis, funnel, daily, sources, packages, audience, searches] = await Promise.all([
+    const [kpis, previousKpis, funnel, daily, sources, packages, audience, searches, conversations] = await Promise.all([
       this.kpis(current),
       this.kpis(previous),
       this.funnel(current),
@@ -274,6 +312,7 @@ export class AnalyticsService {
       this.packages(current),
       this.audience(current),
       this.searches(current),
+      this.conversations(current),
     ]);
     return {
       from: current.from.toISOString(),
@@ -287,6 +326,7 @@ export class AnalyticsService {
       packages,
       audience,
       searches,
+      conversations,
     };
   }
 }

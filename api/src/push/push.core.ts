@@ -20,13 +20,18 @@ export type StaffEvent =
   | "reservation_validated"
   | "social_post_pending"
   | "social_publish_failed"
-  | "social_drafts_ready";
+  | "social_drafts_ready"
+  | "wa_message_new"
+  | "wa_handoff"
+  | "wa_sla_breach"
+  | "wa_template_rejected"
+  | "wa_quality_drop";
 
 export interface StaffEventDef {
   key: StaffEvent;
   label: string;
   description: string;
-  group: "Réservations" | "Clients" | "Paiements" | "Réseaux";
+  group: "Réservations" | "Clients" | "Paiements" | "Réseaux" | "WhatsApp et chat";
   /**
    * live : branché côté serveur ; soon : listé dans les préférences mais pas
    * encore déclenché (le module concerné appellera PushService.notifyStaff).
@@ -51,11 +56,16 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "reservation_cancelled", label: "Réservation annulée par le client", description: "Le client a annulé depuis son espace.", group: "Réservations", status: "live", defaultRoles: ALL, scoped: true, urgency: "high", ttl: DAY },
   { key: "reservation_validated", label: "Fiche validée par le client", description: "Le client a validé sa fiche de réservation et les conditions de vente.", group: "Réservations", status: "live", defaultRoles: SALES, scoped: true, urgency: "normal", ttl: DAY },
   { key: "lead_new", label: "Demande de devis ou de contact", description: "Formulaire « voyage sur mesure » ou page contact du site.", group: "Clients", status: "live", defaultRoles: SALES, scoped: false, urgency: "high", ttl: DAY },
-  { key: "client_message", label: "Message d'un client", description: "Réponse d'un client depuis sa boîte de réception (l'espace client ne permet pas encore de répondre).", group: "Clients", status: "soon", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
+  { key: "client_message", label: "Message d'un client", description: "Message WhatsApp ou chat du site d'un client qui a un dossier.", group: "Clients", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
   { key: "payment_recorded", label: "Paiement enregistré", description: "Un membre enregistre un paiement sur un dossier.", group: "Paiements", status: "live", defaultRoles: MONEY, scoped: true, urgency: "normal", ttl: DAY },
   { key: "installment_overdue", label: "Échéance en retard", description: "Détectée chaque matin par la tâche des relances.", group: "Paiements", status: "live", defaultRoles: MONEY, scoped: true, urgency: "normal", ttl: 2 * DAY },
   { key: "social_post_pending", label: "Post à valider", description: "Un post du module Réseaux attend une validation.", group: "Réseaux", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: DAY },
   { key: "social_publish_failed", label: "Publication en échec", description: "Une publication programmée n'a pas pu partir.", group: "Réseaux", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
+  { key: "wa_message_new", label: "Nouveau message (WhatsApp / chat)", description: "Nouvelle conversation, ou réponse de l'assistant à valider.", group: "WhatsApp et chat", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
+  { key: "wa_handoff", label: "Conversation transférée à un conseiller", description: "L'assistant passe la main (réclamation, Omra, prix non vérifié, demande du client…).", group: "WhatsApp et chat", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
+  { key: "wa_sla_breach", label: "Client sans réponse", description: "Un message attend une réponse depuis plus que le délai fixé (heures d'ouverture).", group: "WhatsApp et chat", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
+  { key: "wa_template_rejected", label: "Modèle WhatsApp refusé", description: "Meta a refusé ou désactivé un modèle de message.", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
+  { key: "wa_quality_drop", label: "Qualité WhatsApp en baisse", description: "La note de qualité d'un modèle passe au rouge (risque de pause par Meta).", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "social_drafts_ready", label: "Posts proposés à valider", description: "L'Agent Réseaux a préparé les brouillons de la semaine (lancement automatique) : à relire, modifier et soumettre.", group: "Réseaux", status: "live", defaultRoles: SALES, scoped: false, urgency: "normal", ttl: 2 * DAY },
 ];
 
@@ -95,6 +105,12 @@ export interface StaffEventPayload {
   network?: string | null;
   /** social_drafts_ready : nombre de brouillons proposés. */
   count?: number | null;
+  /** WhatsApp et chat : conversation, canal, motif (jamais le texte du client). */
+  conversationId?: string | null;
+  channel?: "whatsapp" | "web" | null;
+  reason?: string | null;
+  templateName?: string | null;
+  minutes?: number | null;
   /** Un même événement (même clé) n'est notifié qu'une fois. */
   dedupeKey?: string | null;
 }
@@ -134,7 +150,9 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
   const pax = Number(p.pax) > 0 ? plural(Number(p.pax), "voyageur", "voyageurs") : "";
   const ref = clip(p.ref, 24);
   const dossier = ref ? `dossier ${ref}` : "";
-  const tag = `${event}:${p.reservationId || p.postId || p.dedupeKey || Date.now()}`;
+  const tag = `${event}:${p.conversationId || p.reservationId || p.postId || p.dedupeKey || Date.now()}`;
+  const conv = p.conversationId ? `/dashboard/whatsapp?c=${encodeURIComponent(p.conversationId)}` : "/dashboard/whatsapp";
+  const via = p.channel === "web" ? "chat du site" : "WhatsApp";
 
   switch (event) {
     case "reservation_new":
@@ -178,7 +196,17 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
       };
     }
     case "client_message":
-      return { title: "Message d'un client", body: join(trip, dossier) || "Nouveau message", url: reservationUrl(p.reservationId), tag };
+      return { title: `Message d'un client (${via})`, body: join(trip, dossier) || "Nouveau message", url: p.conversationId ? conv : reservationUrl(p.reservationId), tag };
+    case "wa_message_new":
+      return { title: p.reason === "suggestion" ? `Réponse à valider (${via})` : `Nouveau message (${via})`, body: p.reason === "suggestion" ? "L'assistant a préparé une réponse" : "Ouvrir la conversation", url: conv, tag };
+    case "wa_handoff":
+      return { title: `Conversation à reprendre (${via})`, body: safe(p.reason, 80) || "L'assistant passe la main", url: conv, tag };
+    case "wa_sla_breach":
+      return { title: "Client sans réponse", body: `${via}${Number(p.minutes) > 0 ? ` · depuis ${plural(Number(p.minutes), "minute", "minutes")}` : ""}`, url: conv, tag };
+    case "wa_template_rejected":
+      return { title: "Modèle WhatsApp refusé", body: safe(p.templateName, 60) || "Un modèle a été refusé", url: "/dashboard/whatsapp?tab=templates", tag };
+    case "wa_quality_drop":
+      return { title: "Qualité WhatsApp en baisse", body: safe(p.templateName, 60) || "Note de qualité au rouge", url: "/dashboard/whatsapp?tab=templates", tag };
     case "social_post_pending":
       return { title: "Post à valider", body: safe(p.postTitle, 80) || "Un post attend votre validation", url: "/dashboard/reseaux", tag };
     case "social_drafts_ready": {

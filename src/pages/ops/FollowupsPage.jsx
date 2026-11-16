@@ -3,9 +3,10 @@ import { useDetailModal } from "../../services/detailModal";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
 import { canEditCatalog, hasRole } from "../../services/roles";
-import { Check as CheckIcon, Mail, Send, ShoppingCart } from "lucide-react";
+import { Check as CheckIcon, Mail, MessageCircle, Send, ShoppingCart } from "lucide-react";
 import db, { Collections, Query } from "../../services/database";
 import { lookupUsers, sendAbandonFollowup } from "../../services/operations";
+import { waAbandonFollowup } from "../../services/whatsapp";
 import { dateFr } from "../../services/opsFormat";
 import { Badge, Card, Chips, Empty, ErrorNote, Kpis, Loading, Page } from "../../components/ops/OpsUI";
 
@@ -25,6 +26,8 @@ export default function FollowupsPage() {
   const [error, setError] = useState(null);
   const [sent, setSent] = useState({});
   const [sending, setSending] = useState(null);
+  // Relance WhatsApp (modèle MARKETING : le client doit avoir accepté les offres sur WhatsApp).
+  const [waSent, setWaSent] = useState({});
   const [filter, setFilter] = useState("all");
 
   useEffect(() => {
@@ -77,6 +80,19 @@ export default function FollowupsPage() {
       setSent((s) => ({ ...s, [r.who + r.targetId]: "ok" }));
     } catch (e) {
       setSent((s) => ({ ...s, [r.who + r.targetId]: e.message || "Échec" }));
+    } finally {
+      setSending(null);
+    }
+  };
+
+  const relaunchWa = async (r) => {
+    const k = r.who + r.targetId;
+    setSending(`wa:${k}`);
+    try {
+      await waAbandonFollowup(r.userId, r.targetId);
+      setWaSent((s) => ({ ...s, [k]: "ok" }));
+    } catch (e) {
+      setWaSent((s) => ({ ...s, [k]: e.message || "Échec" }));
     } finally {
       setSending(null);
     }
@@ -148,14 +164,29 @@ export default function FollowupsPage() {
                       <td>{r.booked ? <Badge cls="ok">A réservé</Badge> : <Badge cls="muted">Pas de réservation</Badge>}</td>
                       <td style={{ textAlign: "right" }}>
                         {r.user && !r.booked && (
-                          sent[k] === "ok" ? (
-                            <span className="ops-ok-text" style={{ fontSize: 12.5, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}>Relancé <CheckIcon size={13} strokeWidth={2} /></span>
-                          ) : (
-                            <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
-                              {sent[k] && <span className="ops-danger-text" style={{ fontSize: 12, maxWidth: 260 }}>{sent[k]}</span>}
-                              <button className="res-btn small" disabled={sending === k} onClick={() => relaunch(r)}><Send size={13} strokeWidth={1.8} /> Relancer</button>
+                          <div style={{ display: "inline-flex", flexDirection: "column", alignItems: "flex-end", gap: 4 }}>
+                            {sent[k] && sent[k] !== "ok" && <span className="ops-danger-text" style={{ fontSize: 12, maxWidth: 260 }}>{sent[k]}</span>}
+                            {waSent[k] && waSent[k] !== "ok" && <span className="ops-danger-text" style={{ fontSize: 12, maxWidth: 260 }}>WhatsApp : {waSent[k]}</span>}
+                            <div style={{ display: "inline-flex", gap: 6, flexWrap: "wrap", justifyContent: "flex-end" }}>
+                              {sent[k] === "ok" ? (
+                                <span className="ops-ok-text" style={{ fontSize: 12.5, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}>Email envoyé <CheckIcon size={13} strokeWidth={2} /></span>
+                              ) : (
+                                <button className="res-btn small" disabled={sending === k} onClick={() => relaunch(r)}><Send size={13} strokeWidth={1.8} /> Relancer</button>
+                              )}
+                              {waSent[k] === "ok" ? (
+                                <span className="ops-ok-text" style={{ fontSize: 12.5, fontWeight: 500, display: "inline-flex", alignItems: "center", gap: 4 }}>WhatsApp en file <CheckIcon size={13} strokeWidth={2} /></span>
+                              ) : (
+                                <button
+                                  className="res-btn small"
+                                  disabled={sending === `wa:${k}`}
+                                  onClick={() => relaunchWa(r)}
+                                  title="Modèle WhatsApp « Réservation abandonnée » (catégorie MARKETING) : seulement si le client a accepté les offres sur WhatsApp."
+                                >
+                                  <MessageCircle size={13} strokeWidth={1.8} /> Relancer sur WhatsApp
+                                </button>
+                              )}
                             </div>
-                          )
+                          </div>
                         )}
                       </td>
                     </tr>

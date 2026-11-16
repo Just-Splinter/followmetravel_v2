@@ -18,7 +18,7 @@ import { decryptSecret, deriveEncryptionKey, encryptSecret } from "./secrets.cry
  * modification prend effet sans redémarrage.
  */
 
-export const SECRET_NAMES = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_PLACES_API_KEY"] as const;
+export const SECRET_NAMES = ["DEEPSEEK_API_KEY", "OPENROUTER_API_KEY", "GOOGLE_PLACES_API_KEY", "KAPSO_API_KEY", "KAPSO_WEBHOOK_SECRET"] as const;
 export type SecretName = (typeof SECRET_NAMES)[number];
 
 export const INTEGRATIONS: Record<SecretName, { label: string; usedFor: string; env: (c: Config) => string }> = {
@@ -37,7 +37,23 @@ export const INTEGRATIONS: Record<SecretName, { label: string; usedFor: string; 
     usedFor: "Avis Google de la page d'accueil",
     env: (c) => c.googlePlaces.apiKey,
   },
+  KAPSO_API_KEY: {
+    label: "Kapso (WhatsApp)",
+    usedFor: "Envoi et réception des messages WhatsApp (notifications, inbox, agent)",
+    env: (c) => c.kapso?.apiKey ?? "",
+  },
+  KAPSO_WEBHOOK_SECRET: {
+    label: "Kapso — secret du webhook",
+    usedFor: "Vérification de la signature des webhooks WhatsApp reçus de Kapso",
+    env: (c) => c.kapso?.webhookSecret ?? "",
+  },
 };
+
+/**
+ * Test d'une clé fourni par un autre module (Kapso : il faut aussi le numéro
+ * configuré dans WhatsApp → Automatisations). Branché au démarrage.
+ */
+export type SecretTester = (key: string) => Promise<TestResult>;
 
 export const isSecretName = (name: unknown): name is SecretName => SECRET_NAMES.includes(name as SecretName);
 
@@ -99,6 +115,12 @@ export class SecretsService {
   /** Avertissements « indéchiffrable » déjà émis (un par version de clé). */
   private readonly warned = new Set<string>();
   now = () => Date.now();
+  private readonly testers = new Map<SecretName, SecretTester>();
+
+  /** Le module concerné fournit le test de sa clé (sinon : appel générique de probe()). */
+  registerTester(name: SecretName, fn: SecretTester) {
+    this.testers.set(name, fn);
+  }
 
   constructor(
     @Inject(CONFIG) private readonly config: Config,
@@ -166,6 +188,11 @@ export class SecretsService {
     const key = candidate ?? (await this.get(name));
     const { label } = INTEGRATIONS[name];
     if (!key) return { ok: false, status: 0, message: `Aucune clé ${label} configurée à tester.` };
+    const tester = this.testers.get(name);
+    if (tester) return tester(key);
+    if (name === "KAPSO_API_KEY" || name === "KAPSO_WEBHOOK_SECRET") {
+      return { ok: true, status: 0, message: `${label} enregistrée (test indisponible : module WhatsApp non chargé).` };
+    }
     let res: Response;
     try {
       const [url, init] = this.probe(name, key);

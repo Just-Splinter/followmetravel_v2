@@ -14,6 +14,8 @@ import ContactPage from "../pages/Contactpage";
 import { TravelSearchBar } from "./TravelSearchbar";
 import { About } from "./AboutHome";
 import "../styles/hero.css";
+import { whatsappLink } from "../services/agency";
+import { useAgency } from "../services/useAgency";
 
 const AIChat = ({ onClose }) => {
   const [messages, setMessages] = useState([
@@ -22,8 +24,8 @@ const AIChat = ({ onClose }) => {
   const [input, setInput] = useState("");
   const [loading, setLoading] = useState(false);
   const bottomRef = useRef(null);
-
-  //console.log(destinations);
+  // Numéro de la fiche agence (Paramètres → Agence), jamais un numéro écrit en dur.
+  const waHref = whatsappLink(useAgency(), "Bonjour Follow Me Travel, je souhaite un voyage sur mesure");
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: "smooth" });
@@ -83,17 +85,13 @@ const AIChat = ({ onClose }) => {
         </div>
 
         {/* WhatsApp shortcut */}
-        {/* <div className="fmt-chat-modal__wa-bar">
-          <a
-            href="https://wa.me/212661429349?text=Bonjour%20Follow%20Me%20Travel%2C%20je%20souhaite%20un%20voyage%20sur%20mesure"
-            target="_blank"
-            rel="noreferrer"
-            className="fmt-chat-modal__wa-link"
-          >
-            <span>💬</span>
-            Passer directement sur WhatsApp
-          </a>
-        </div> */}
+        {waHref && (
+          <div className="fmt-chat-modal__wa-bar">
+            <a href={waHref} target="_blank" rel="noreferrer" className="fmt-chat-modal__wa-link">
+              Passer directement sur WhatsApp
+            </a>
+          </div>
+        )}
 
         {/* Input */}
         <div className="fmt-chat-modal__input-row">

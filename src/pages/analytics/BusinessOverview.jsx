@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import {
   Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, XAxis, YAxis,
 } from "recharts";
+import { Link } from "react-router-dom";
 import { request } from "../../services/api";
 import { buildInsights, change, periodFor } from "../../services/analyticsInsights";
 import "./BusinessOverview.css";
@@ -285,6 +286,27 @@ export default function BusinessOverview({ days, reloadKey = 0 }) {
             ))}
           </div>
         </Card>
+
+        {data.conversations && (
+          <Card title="Conversations" sub="Chat du site et WhatsApp" aside={<Link to="/dashboard/whatsapp?tab=stats" className="bo-muted">Détail</Link>}>
+            <div className="bo-contacts">
+              {[
+                ["Ouvertures du chat", data.conversations.chatOpens],
+                ["Conversations chat / WhatsApp", `${nf(data.conversations.web.conversations)} / ${nf(data.conversations.whatsapp.conversations)}`],
+                ["Prospects créés", nf(data.conversations.web.leads + data.conversations.whatsapp.leads)],
+                ["Liens de réservation envoyés", nf(data.conversations.web.bookingLinks + data.conversations.whatsapp.bookingLinks)],
+                ["Réservations venues d'une conversation", nf(data.conversations.web.reservations + data.conversations.whatsapp.reservations)],
+                ["CA confirmé attribué", money(data.conversations.web.revenue + data.conversations.whatsapp.revenue)],
+              ].map(([label, v]) => (
+                <div key={label} className="bo-contact">
+                  <span>{label}</span>
+                  <span className="bo-contact-val"><strong>{typeof v === "number" ? nf(v) : v}</strong></span>
+                </div>
+              ))}
+            </div>
+            <p className="bo-foot">Transferts à un conseiller : {nf(data.conversations.web.handoffs + data.conversations.whatsapp.handoffs)}.</p>
+          </Card>
+        )}
 
         <Card title="Appareils">
           <div className="bo-bars">

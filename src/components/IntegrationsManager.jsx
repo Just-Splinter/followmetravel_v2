@@ -18,7 +18,29 @@ const UPCOMING = [
   { name: "DEEPSEEK_API_KEY", label: "DeepSeek", usedFor: "Traduction automatique, agents de l'éditeur et SEO (par défaut)" },
   { name: "OPENROUTER_API_KEY", label: "OpenRouter", usedFor: "Import de brochures PDF et repli des fonctions DeepSeek (par défaut)" },
   { name: "GOOGLE_PLACES_API_KEY", label: "Google Places", usedFor: "Avis Google de la page d'accueil" },
+  { name: "KAPSO_API_KEY", label: "Kapso (WhatsApp)", usedFor: "Envoi et réception des messages WhatsApp (notifications, inbox, agent)" },
+  { name: "KAPSO_WEBHOOK_SECRET", label: "Kapso — secret du webhook", usedFor: "Vérification de la signature des webhooks WhatsApp reçus de Kapso" },
 ];
+
+/** Adresse du webhook à déclarer chez Kapso (API de production). */
+const KAPSO_WEBHOOK_URL = "https://api-followmetravel.oneiro-lego.com/v1/whatsapp/webhook";
+
+/** Aide propre à certaines clés (où la trouver, ce qui reste à faire ailleurs). */
+const KEY_HINTS = {
+  KAPSO_API_KEY: (
+    <>
+      Clé du projet Kapso (app.kapso.ai → API keys). Le test vérifie la clé avec le numéro WhatsApp renseigné dans{" "}
+      <a href="/dashboard/whatsapp?tab=automatisations">WhatsApp → Automatisations</a> (Phone Number ID).
+    </>
+  ),
+  KAPSO_WEBHOOK_SECRET: (
+    <>
+      Secret affiché par Kapso à la création du webhook. URL à déclarer chez Kapso : <code>{KAPSO_WEBHOOK_URL}</code> (événements
+      whatsapp.message.*, whatsapp.conversation.ended, whatsapp.contact.*). Suivi des webhooks reçus :{" "}
+      <a href="/dashboard/whatsapp?tab=automatisations">WhatsApp → Automatisations</a>.
+    </>
+  ),
+};
 
 /** Mêmes règles que l'API (api/src/secrets/secrets.crypto.ts) : message d'erreur, ou null. */
 function checkValue(raw) {
@@ -162,6 +184,7 @@ function IntegrationCard({ item, onUpdated }) {
       </div>
       <div className="cms-card-body cms-integration-body">
         <p className="cms-help">{updated}</p>
+        {KEY_HINTS[item.name] && <p className="cms-help">{KEY_HINTS[item.name]}</p>}
         {item.unreadable && (
           <p className="cms-status-bar error" style={{ margin: 0 }}>
             La clé enregistrée dans le dashboard est illisible (clé de chiffrement du serveur changée) : ressaisissez-la.

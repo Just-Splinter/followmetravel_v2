@@ -448,7 +448,7 @@ describe("AiSettingsController", () => {
     routeFetch(catalog());
     const { ctrl } = setup({ deepseek: DS_KEY });
     const out = await ctrl.list(admin);
-    expect(out.features.map((f) => f.key)).toEqual(["translate", "packageAgent", "seoAgent", "socialAgent", "pdfText", "pdfVision"]);
+    expect(out.features.map((f) => f.key)).toEqual(["translate", "packageAgent", "seoAgent", "socialAgent", "whatsappAgent", "pdfText", "pdfVision"]);
     expect(out.features[0]).toMatchObject({
       key: "translate",
       label: "Traduction EN/AR",

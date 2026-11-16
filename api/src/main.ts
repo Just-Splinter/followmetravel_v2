@@ -4,7 +4,7 @@ import { NestFactory } from "@nestjs/core";
 import type { NestExpressApplication } from "@nestjs/platform-express";
 import cookieParser from "cookie-parser";
 import { AppModule } from "./app.module";
-import { requireClientHeader } from "./auth/session.middleware";
+import { SIGNED_WEBHOOKS, requireClientHeader } from "./auth/session.middleware";
 import { configureNetwork, initLlmDispatcher, readNetworkOptions } from "./common/network";
 import { loadConfig } from "./config";
 
@@ -19,7 +19,15 @@ async function bootstrap() {
   app.set("trust proxy", 1);
   app.disable("x-powered-by");
   // Les documents packages (JSON des hôtels, jours, tarifs) peuvent être gros.
-  app.useBodyParser("json", { limit: "10mb" });
+  // Webhooks signés (WhatsApp / Kapso) : corps brut gardé pour vérifier la
+  // signature HMAC sur les octets exacts reçus (req.rawBody), seulement là.
+  app.useBodyParser("json", {
+    limit: "10mb",
+    verify: (req: { originalUrl?: string; url?: string; rawBody?: Buffer }, _res: unknown, buf: Buffer) => {
+      const path = String(req.originalUrl || req.url || "").split("?")[0];
+      if (SIGNED_WEBHOOKS.includes(path)) req.rawBody = Buffer.from(buf);
+    },
+  });
 
   app.enableCors({
     origin: config.frontOrigins,

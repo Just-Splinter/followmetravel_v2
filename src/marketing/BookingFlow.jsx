@@ -4,6 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { useReservation } from "../context/ReservationContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
+import WhatsAppConsent from "./WhatsAppConsent";
+import { whatsappConsentBody } from "../services/chatPublic";
 import { travelersLabel } from "./travelersLabel";
 import { upcomingDepartures } from "./dates";
 import { roomTypesFor } from "../services/roomTypes";
@@ -113,6 +115,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null); // reservation result
+  const [waConsent, setWaConsent] = useState({ utility: false, marketing: false }); // cases WhatsApp, facultatives
 
   // Funnel-abandon: fires once on unmount (close button, Escape, or the
   // caller stops rendering us) unless the reservation went through.
@@ -282,6 +285,9 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
         participants: JSON.stringify(people),
         supplements: suppList.filter((s) => suppQty(s.key) > 0).map((s) => ({ key: s.key, qty: suppQty(s.key) })),
         totalEstimate: grandTotal,
+        whatsappConsent: whatsappConsentBody(t, waConsent),
+        // Lien de réservation envoyé par l'assistant (chat / WhatsApp) : attribution.
+        ...(prefill?.conv ? { conversationId: prefill.conv } : {}),
         recaptchaToken: executeRecaptcha ? await executeRecaptcha("reservation") : null,
       });
       if (!result?.success) {
@@ -620,6 +626,8 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
               ))}
             </div>
           </section>
+
+          <WhatsAppConsent value={waConsent} onChange={setWaConsent} />
 
           {error && <p className="mk-bk-error">⚠ {error}</p>}
 

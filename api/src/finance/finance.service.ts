@@ -318,15 +318,19 @@ export class FinanceService {
         void this.push?.notifyClient(r.userId, "client_payment_reminder", {
           reservationId: row.id, packageTitle: r.packageTitle, dueDate: inst.dueDate, late: inst.daysToDue < 0, dedupeKey: `client-reminder:${row.id}:${key}`,
         });
+        const params = {
+          installment_label: inst.label,
+          installment_amount: String(inst.remaining),
+          installment_due_date: inst.dueDate.split("-").reverse().join("/"),
+          installment_days_late: inst.daysToDue < 0 ? String(-inst.daysToDue) : "0",
+        };
+        // WhatsApp (si activé) : même relance, dédoublonnée par la clé de l'échéance.
+        const waQueued = (await this.emails.fireTriggerHooks?.("payment_reminder", toDocument(row), { ...params, reminder_key: key })) ?? false;
         try {
-          const result = await this.emails.sendForReservation("payment_reminder", toDocument(row), {
-            installment_label: inst.label,
-            installment_amount: String(inst.remaining),
-            installment_due_date: inst.dueDate.split("-").reverse().join("/"),
-            installment_days_late: inst.daysToDue < 0 ? String(-inst.daysToDue) : "0",
-          });
-          report.push({ reservationId: row.id, ref: r.ref, installment: inst.label, kind, sent: result.sent, reason: (result as { reason?: string }).reason });
-          if (result.sent) newly.push({ key, at: new Date().toISOString() });
+          const result = await this.emails.sendForReservation("payment_reminder", toDocument(row), params);
+          report.push({ reservationId: row.id, ref: r.ref, installment: inst.label, kind, sent: result.sent || waQueued, reason: (result as { reason?: string }).reason });
+          // Relance envoyée par au moins un canal : l'historique avance (pas de doublon le lendemain).
+          if (result.sent || waQueued) newly.push({ key, at: new Date().toISOString() });
         } catch (err) {
           report.push({ reservationId: row.id, ref: r.ref, installment: inst.label, kind, sent: false, reason: (err as Error).message });
         }

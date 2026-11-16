@@ -5,6 +5,8 @@ import { useAuth } from "../context/AuthContext";
 import { useReservation } from "../context/ReservationContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
+import WhatsAppConsent from "./WhatsAppConsent";
+import { whatsappConsentBody } from "../services/chatPublic";
 import Header from "./Header";
 import { Footer } from "./Sections";
 import { Arrow } from "./ui";
@@ -24,7 +26,7 @@ import { useOmraMoney } from "./useOmraMoney";
  * Page à part (route /omra/reserver/:id) — plus de fenêtre modale.
  * onClose : retour à la page Omra.
  */
-export default function OmraBooking({ pkg, onClose }) {
+export default function OmraBooking({ pkg, onClose, conversationId = null }) {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const { user, loading: authLoading, loginWithGoogle } = useAuth();
@@ -46,6 +48,7 @@ export default function OmraBooking({ pkg, onClose }) {
   const [step, setStep] = useState(1);
   const [participants, setParticipants] = useState([{}]);
   const [notes, setNotes] = useState("");
+  const [waConsent, setWaConsent] = useState({ utility: false, marketing: false }); // cases WhatsApp, facultatives
   const [sending, setSending] = useState(false);
   const [error, setError] = useState(null);
   const [done, setDone] = useState(null);
@@ -127,6 +130,8 @@ export default function OmraBooking({ pkg, onClose }) {
         ),
         supplements: [],
         totalEstimate: grandTotal,
+        whatsappConsent: whatsappConsentBody(t, waConsent),
+        ...(conversationId ? { conversationId } : {}),
         recaptchaToken: executeRecaptcha ? await executeRecaptcha("reservation") : null,
       });
       if (!result?.success) {
@@ -411,6 +416,7 @@ export default function OmraBooking({ pkg, onClose }) {
               onChange={(e) => setNotes(e.target.value)}
               placeholder={t("om_bk_notes_ph")}
             />
+            <WhatsAppConsent value={waConsent} onChange={setWaConsent} />
           </>
         )}
       </div>
