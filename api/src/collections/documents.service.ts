@@ -65,10 +65,23 @@ const COLUMNS = "collection, id, data, created_at, updated_at";
  */
 export type DeleteHook = (collection: string, id: string, data: Record<string, unknown>, caller: Caller | null) => Promise<void>;
 
+/**
+ * Après une mise à jour par l'API générique (dashboard, espace client) :
+ * avant / correctif / appelant. Même principe que DeleteHook (WhatsApp :
+ * paiement enregistré). Jamais bloquant.
+ */
+export type UpdateHook = (collection: string, id: string, before: Record<string, unknown>, patch: Record<string, unknown>, caller: Caller | null) => Promise<void>;
+
 @Injectable()
 export class DocumentsService {
   private readonly logger = new Logger("DocumentsService");
   private readonly deleteHooks: { name: string; fn: DeleteHook }[] = [];
+  private readonly updateHooks: { name: string; fn: UpdateHook }[] = [];
+
+  /** Inscrit une action à lancer après chaque mise à jour par l'API générique. */
+  onUpdated(name: string, fn: UpdateHook) {
+    this.updateHooks.push({ name, fn });
+  }
 
   /** Inscrit un nettoyage à lancer après chaque suppression de document. */
   onDeleted(name: string, fn: DeleteHook) {
@@ -231,6 +244,11 @@ export class DocumentsService {
     const updated = await this.patch(collection, id, patch);
     // Annulation par le client, paiement enregistré : notification push à l'équipe (sans attendre).
     if (collection === "reservations") this.push?.notifyReservationChange(id, row.data, patch, caller);
+    for (const hook of this.updateHooks) {
+      void hook.fn(collection, id, row.data, patch, caller).catch((e: Error) =>
+        this.logger.warn(`suite « ${hook.name} » de la mise à jour ${collection}/${id} en échec : ${e.message}`),
+      );
+    }
     if (this.audited(policy)) {
       const changes = diff(row.data, patch);
       if (Object.keys(changes).length) await this.audit.record({ caller, collection, documentId: id, action: "update", changes });

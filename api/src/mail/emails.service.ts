@@ -61,9 +61,35 @@ function agencyParams(a: Agency): Record<string, string> {
  * la réservation en base, jamais pris du client : un compte connecté ne peut
  * pas se servir de l'API pour envoyer des emails à des adresses arbitraires.
  */
+/**
+ * Un déclencheur d'email est atteint (même si l'email est désactivé) : les
+ * autres canaux (WhatsApp) s'y branchent sans import circulaire.
+ */
+export type TriggerHook = (triggerKey: string, reservation: Record<string, unknown>, extraParams: Record<string, string>) => Promise<{ queued: boolean } | void>;
+
 @Injectable()
 export class EmailsService {
   private readonly logger = new Logger(EmailsService.name);
+  private readonly triggerHooks: { name: string; fn: TriggerHook }[] = [];
+
+  /** Inscrit un canal à prévenir à chaque déclencheur (WhatsApp). */
+  onTrigger(name: string, fn: TriggerHook) {
+    this.triggerHooks.push({ name, fn });
+  }
+
+  /** Prévient les canaux inscrits ; true si l'un d'eux a mis un envoi en file. Jamais bloquant. */
+  async fireTriggerHooks(triggerKey: string, reservation: Record<string, unknown>, extraParams: Record<string, string> = {}): Promise<boolean> {
+    let queued = false;
+    for (const hook of this.triggerHooks) {
+      try {
+        const r = await hook.fn(triggerKey, reservation, extraParams);
+        if (r && r.queued) queued = true;
+      } catch (e) {
+        this.logger.warn(`canal « ${hook.name} » pour ${triggerKey} en échec : ${(e as Error).message}`);
+      }
+    }
+    return queued;
+  }
 
   constructor(
     private readonly db: DbService,
@@ -115,6 +141,9 @@ export class EmailsService {
     extraParams: Record<string, string> = {},
     caller: Caller | null = null,
   ) {
+    // Autres canaux (WhatsApp) : prévenus même si l'email de ce déclencheur est désactivé.
+    // Les relances de paiement (payment_reminder) sont prévenues par FinanceService avec leur clé d'échéance.
+    if (triggerKey !== "payment_reminder") void this.fireTriggerHooks(triggerKey, reservation, extraParams);
     const settings = await this.settings();
     const cfg = triggerConfig(settings, triggerKey);
     if (!cfg.enabled || !cfg.templateId) return { sent: false, reason: "trigger_disabled" };

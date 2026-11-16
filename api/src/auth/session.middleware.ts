@@ -23,8 +23,12 @@ export class SessionMiddleware implements NestMiddleware {
  * fetch() cross-origin qui l'ajoute déclenche un preflight CORS, refusé hors
  * des origines autorisées.
  */
+/** Webhooks de serveur à serveur (signature HMAC vérifiée, sans cookie) : pas d'en-tête X-Fmt-Client. */
+export const SIGNED_WEBHOOKS = ["/v1/whatsapp/webhook"];
+
 export function requireClientHeader(req: Request, res: Response, next: NextFunction) {
   const safe = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
-  if (safe || req.get("x-fmt-client")) return next();
+  const path = (req.originalUrl || req.url || "").split("?")[0];
+  if (safe || req.get("x-fmt-client") || (req.method === "POST" && SIGNED_WEBHOOKS.includes(path))) return next();
   res.status(403).json({ message: "En-tête X-Fmt-Client manquant.", code: 403, type: "general_access_forbidden" });
 }

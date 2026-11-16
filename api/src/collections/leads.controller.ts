@@ -9,6 +9,8 @@ import { DbService } from "../db/db.service";
 import { MailerService } from "../mail/mailer.service";
 import { PushService } from "../push/push.service";
 import { DocumentsService } from "./documents.service";
+import { AuditService } from "../audit/audit.service";
+import { ChatStore } from "../chat/chat.store";
 
 const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 const SOURCES = ["newsletter", "contact", "quote"];
@@ -36,6 +38,8 @@ export class LeadsController {
     private readonly mailer: MailerService,
     private readonly agency: AgencyService,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly chat?: ChatStore,
+    @Optional() private readonly audit?: AuditService,
   ) {}
 
   @Post()
@@ -66,6 +70,17 @@ export class LeadsController {
         source,
         newsletter: source === "newsletter",
       });
+    }
+    // Consentements WhatsApp (formulaire de contact), sur le numéro saisi.
+    const wa = body.whatsappConsent as Record<string, unknown> | undefined;
+    if (this.chat && wa && typeof wa === "object" && (wa.utility === true || wa.marketing === true)) {
+      const c = await this.chat
+        .recordConsent(body.phone, { utility: wa.utility === true, marketing: wa.marketing === true }, `${source}_form`, { utility: clip(wa.textUtility, 500), marketing: clip(wa.textMarketing, 500) }, { name: clip(body.name, 120), email })
+        .catch((e: Error) => {
+          this.logger.warn(`consentement WhatsApp non enregistré : ${e.message}`);
+          return null;
+        });
+      if (c) await this.audit?.record({ caller: null, collection: "chat_contacts", documentId: c.id, action: "consent", message: `Consentement WhatsApp (formulaire ${source}) : ${[wa.utility === true && "suivi du dossier", wa.marketing === true && "offres"].filter(Boolean).join(" + ")}` });
     }
     if (source !== "newsletter") {
       await this.notifyAgency(source, { name: clip(body.name, 120), email, phone: clip(body.phone, 40), subject: clip(body.subject, 120) }, details, clip(body.message, 1500));

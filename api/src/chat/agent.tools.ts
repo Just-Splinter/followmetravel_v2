@@ -1,0 +1,509 @@
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
+import { cancellationLines, AgencyService, type Agency } from "../agency/agency";
+import { DocumentsService, type Row } from "../collections/documents.service";
+import { PUBLIC_PACKAGE_STATUSES, todayUtc } from "../collections/policies";
+import { uniqueId } from "../common/ids";
+import { packagePath } from "../common/slug";
+import { CONFIG, type Config } from "../config";
+import { FinanceService, isPackageRow } from "../finance/finance.service";
+import { financeOf, reservationTravel } from "../finance/schedule";
+import { PdfService } from "../pdf/pdf.service";
+import { PushService } from "../push/push.service";
+import { computeServerPrice, parseJSON, parsePrice, ROOM_TYPES, type PackageData } from "../reservations/pricing";
+import { formuleMode } from "../reservations/formules";
+import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
+import { travelPeriod, todayIso } from "../reservations/travel-dates";
+import { bookingUrl, cleanText, normalizePhone, type Channel, type ToolName } from "./chat.core";
+import { ChatStore, type ContactRow, type ConversationRow } from "./chat.store";
+
+/**
+ * Outils de l'agent conversationnel. Chacun réutilise le code existant (prix
+ * serveur, disponibilités, fiche agence) : c'est la SEULE source des prix,
+ * dates et liens que l'agent peut citer (le validateur rejette le reste).
+ * Les résultats sont des données renvoyées au modèle, jamais des
+ * instructions. Aucun outil ne crée d'état payé, ne confirme un paiement ni
+ * n'annule un dossier.
+ */
+
+type Json = Record<string, any>;
+
+export interface ToolContext {
+  channel: Channel;
+  conversation: ConversationRow | null;
+  contact: ContactRow | null;
+  /** Simulation (dashboard) : aucun effet de bord (pas de prospect créé, pas de rappel). */
+  dryRun: boolean;
+}
+
+export interface ToolEffect {
+  handoff?: { reason: string; summary: string };
+  leadClientId?: string;
+  bookingLink?: string;
+  omraQuoted?: boolean;
+  pax?: number;
+  packageId?: string;
+  callbackAt?: string;
+}
+
+export interface ToolResult {
+  data: Json;
+  effect?: ToolEffect;
+}
+
+const fn = (name: ToolName, description: string, properties: Json, required: string[] = []) => ({
+  type: "function",
+  function: { name, description, parameters: { type: "object", properties, required, additionalProperties: false } },
+});
+
+/** Définitions envoyées au modèle (format OpenAI tools). */
+export const TOOL_DEFS: Record<ToolName, Json> = {
+  search_catalog: fn("search_catalog", "Cherche des voyages publiés du catalogue (hors Omra). Renvoie id, titre, pays, durée, prix « à partir de » et prochains départs.", {
+    query: { type: "string", description: "Destination, pays, type de voyage (ex. « Turquie », « Bali », « circuit »)." },
+    month: { type: "integer", description: "Mois de départ souhaité (1-12), facultatif." },
+    budget_max: { type: "number", description: "Budget maximum par personne en DH, facultatif." },
+  }),
+  get_package: fn("get_package", "Détail d'un voyage : formules, hôtels, départs (avec leur index), suppléments, lien de la fiche.", { package_id: { type: "string" } }, ["package_id"]),
+  get_availability: fn("get_availability", "Places restantes et suppléments par départ d'un voyage.", { package_id: { type: "string" } }, ["package_id"]),
+  quote_price: fn("quote_price", "Calcule le prix exact (serveur) d'un voyage pour un nombre de voyageurs. SEULE source de prix autorisée.", {
+    package_id: { type: "string" },
+    adults: { type: "integer", description: "Nombre de voyageurs." },
+    departure_index: { type: "integer", description: "Index du départ (get_package)." },
+    formula: { type: "string", description: "Libellé de la formule (catégorie d'hôtels) ou id de formule Omra." },
+    rooms: {
+      type: "array",
+      description: "Chambres. Voyages : type Triple|Double|Single|2–5 ans. Omra : quad|triple|double|single|child.",
+      items: { type: "object", properties: { type: { type: "string" }, qty: { type: "integer" } }, required: ["type", "qty"] },
+    },
+  }, ["package_id", "adults"]),
+  omra_programs: fn("omra_programs", "Programmes Omra publiés : départs, hôtels Makkah/Madinah, prix par personne selon la chambre.", {}),
+  faq_search: fn("faq_search", "Questions fréquentes validées par l'agence et informations pratiques (coordonnées, RIB, conditions d'annulation, acompte, passeports).", {
+    query: { type: "string" },
+  }, ["query"]),
+  create_lead: fn("create_lead", "Enregistre la demande du client pour qu'un conseiller le recontacte (nom, téléphone, projet).", {
+    name: { type: "string" }, phone: { type: "string" }, email: { type: "string" },
+    destination: { type: "string" }, period: { type: "string" }, travelers: { type: "string" }, budget: { type: "string" }, message: { type: "string" },
+  }),
+  send_booking_link: fn("send_booking_link", "Lien de réservation pré-rempli d'un voyage (le client finalise lui-même sur le site).", {
+    package_id: { type: "string" }, adults: { type: "integer" }, departure_index: { type: "integer" },
+  }, ["package_id"]),
+  get_my_bookings: fn("get_my_bookings", "Dossiers du client (seulement si son numéro correspond au dossier).", {}),
+  get_balance: fn("get_balance", "Reste à payer et prochaine échéance d'un dossier du client.", { ref: { type: "string", description: "Référence du dossier (FMT-…)." } }, ["ref"]),
+  schedule_callback: fn("schedule_callback", "Programme un rappel téléphonique par un conseiller.", {
+    when: { type: "string", description: "Moment souhaité, en clair (ex. « demain matin »)." }, note: { type: "string" },
+  }),
+  handoff_to_human: fn("handoff_to_human", "Passe la main à un conseiller humain, avec un résumé.", {
+    reason: { type: "string", description: "Pourquoi (ex. « demande de remise », « réclamation », « Omra », « dossier »)." },
+    summary: { type: "string", description: "Résumé de la demande pour le conseiller." },
+  }, ["reason", "summary"]),
+};
+
+/** Outil de fin de tour : la réponse consolidée, son intention et sa langue. */
+export const REPLY_TOOL = {
+  type: "function",
+  function: {
+    name: "reply",
+    description: "Réponse finale au client (une seule par tour). Toujours appeler cet outil pour répondre.",
+    parameters: {
+      type: "object",
+      properties: {
+        text: { type: "string", description: "Message au client, dans sa langue." },
+        intent: { type: "string", enum: ["info", "package", "pricing", "booking", "omra", "after_sales", "complaint", "other"] },
+        lang: { type: "string", enum: ["fr", "ar", "darija", "en"] },
+      },
+      required: ["text", "intent", "lang"],
+      additionalProperties: false,
+    },
+  },
+};
+
+const MAX_RESULT_CHARS = 6_000;
+
+const blobOf = (row: Row): PackageData & Json => parseJSON<PackageData & Json>(row.data.data, {});
+const visible = (row: Row, today: string) =>
+  PUBLIC_PACKAGE_STATUSES.includes(String(row.data.status)) &&
+  String(row.data.publishAt ?? "").slice(0, 10) <= today &&
+  (!row.data.unpublishAt || String(row.data.unpublishAt).slice(0, 10) > today);
+const words = (s: string) => s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().split(/[^a-z0-9؀-ۿ]+/).filter((w) => w.length > 1);
+const int = (v: unknown, min: number, max: number) => {
+  const n = Math.floor(Number(v));
+  return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
+};
+
+@Injectable()
+export class AgentTools {
+  private readonly logger = new Logger(AgentTools.name);
+
+  constructor(
+    private readonly docs: DocumentsService,
+    private readonly finance: FinanceService,
+    private readonly agency: AgencyService,
+    private readonly store: ChatStore,
+    @Inject(CONFIG) private readonly config: Config,
+    @Optional() private readonly push?: PushService,
+  ) {}
+
+  private site() {
+    return this.config.seo?.siteUrl || "https://www.followmetravel.ma";
+  }
+
+  /** Exécute un outil ; une erreur devient un résultat { error } (le modèle peut s'en servir pour s'excuser ou passer la main). */
+  async run(name: string, rawArgs: string, ctx: ToolContext): Promise<ToolResult> {
+    let args: Json = {};
+    try {
+      args = rawArgs ? JSON.parse(rawArgs) : {};
+      if (!args || typeof args !== "object" || Array.isArray(args)) args = {};
+    } catch {
+      return { data: { error: "arguments JSON invalides" } };
+    }
+    try {
+      switch (name as ToolName) {
+        case "search_catalog": return { data: await this.searchCatalog(args) };
+        case "get_package": return await this.getPackage(args);
+        case "get_availability": return { data: await this.availability(args) };
+        case "quote_price": return await this.quote(args);
+        case "omra_programs": return { data: await this.omraPrograms(), effect: { omraQuoted: true } };
+        case "faq_search": return { data: await this.faq(args) };
+        case "create_lead": return await this.createLead(args, ctx);
+        case "send_booking_link": return await this.bookingLink(args, ctx);
+        case "get_my_bookings": return { data: await this.myBookings(ctx) };
+        case "get_balance": return { data: await this.balance(args, ctx) };
+        case "schedule_callback": return await this.callback(args, ctx);
+        case "handoff_to_human": {
+          const reason = cleanText(args.reason, 200) || "demande du client";
+          const summary = cleanText(args.summary, 1500);
+          return { data: { ok: true, note: "Un conseiller prend le relais." }, effect: { handoff: { reason, summary } } };
+        }
+        default: return { data: { error: `outil inconnu : ${name}` } };
+      }
+    } catch (e) {
+      this.logger.warn(`outil ${name} en échec : ${(e as Error).message}`);
+      return { data: { error: "données indisponibles pour le moment" } };
+    }
+  }
+
+  /** Résultat sérialisé pour le modèle : données balisées, bornées. */
+  static serialize(result: ToolResult): string {
+    const text = JSON.stringify({ data: result.data });
+    return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}…(tronqué)` : text;
+  }
+
+  /* ── Catalogue ────────────────────────────────────────────────────── */
+
+  private async publishedPackages(): Promise<Row[]> {
+    const today = todayUtc();
+    const rows = await this.docs.allRows("products", `data->>'status' = ANY($2::text[])`, [PUBLIC_PACKAGE_STATUSES]);
+    // Hors singletons (réglages, Omra : outil omra_programs).
+    return rows.filter((r) => isPackageRow(r) && visible(r, today) && !isOmraData(blobOf(r)));
+  }
+
+  private nextDepartures(blob: PackageData, n = 3) {
+    const now = new Date();
+    return (blob.departureDates || [])
+      .map((d, index) => ({ index, from: d.from, to: d.to, start: travelPeriod(d.from, d.to, now)?.travelStart ?? null, closed: !!d.closed }))
+      .filter((d) => d.start && !d.closed)
+      .sort((a, b) => String(a.start).localeCompare(String(b.start)))
+      .slice(0, n);
+  }
+
+  private fromPrice(row: Row, blob: PackageData & Json) {
+    const base = Number(row.data.basePrice) || parsePrice(blob.basePrice);
+    return base > 0 ? base : null;
+  }
+
+  async searchCatalog(args: Json) {
+    const q = words(String(args.query ?? ""));
+    const month = int(args.month, 1, 12);
+    const budget = Number(args.budget_max) > 0 ? Number(args.budget_max) : null;
+    const out = [];
+    for (const row of await this.publishedPackages()) {
+      const blob = blobOf(row);
+      const hay = words([row.data.title, row.data.country, blob.country, blob.destination, blob.destinationAccent, blob.durationLabel, blob.subtitle, (row.data as Json).tags].join(" "));
+      const score = q.length ? q.filter((w) => hay.some((h) => h.startsWith(w) || w.startsWith(h))).length : 1;
+      if (q.length && !score) continue;
+      const price = this.fromPrice(row, blob);
+      if (budget && price && price > budget) continue;
+      const departures = this.nextDepartures(blob, 5);
+      if (month && !departures.some((d) => Number(String(d.start).slice(5, 7)) === month)) continue;
+      out.push({
+        score,
+        package_id: row.id,
+        title: String(row.data.title ?? ""),
+        country: String(row.data.country ?? blob.country ?? ""),
+        duration: String(blob.durationLabel ?? ""),
+        from_price_dh: price,
+        next_departures: departures.slice(0, 3).map((d) => ({ index: d.index, start: d.start })),
+        url: `${this.site()}${packagePath(row.id, String(row.data.title ?? ""))}`,
+      });
+    }
+    out.sort((a, b) => b.score - a.score);
+    return { results: out.slice(0, 6).map(({ score: _s, ...r }) => r), count: out.length };
+  }
+
+  private async packageRow(id: unknown): Promise<Row> {
+    const row = await this.docs.findRow("products", String(id ?? ""));
+    const today = todayUtc();
+    if (!isPackageRow(row) || !visible(row, today)) {
+      if (!(isOmraData(blobOf(row)) && row.data.status !== "draft")) throw new Error("voyage non publié");
+    }
+    return row;
+  }
+
+  async getPackage(args: Json): Promise<ToolResult> {
+    const row = await this.packageRow(args.package_id);
+    const blob = blobOf(row);
+    if (isOmraData(blob)) return { data: { note: "Programme Omra : utiliser omra_programs." }, effect: { omraQuoted: true } };
+    const formulas = (blob.hotelCategories || []).map((c) => ({
+      label: c.label,
+      mode: formuleMode(c),
+      board: c.board,
+      hotels: (c.hotels || []).slice(0, 8).map((h) => ({
+        name: h.name, city: h.city, stars: h.stars, nights: h.nights,
+        price_per_person_dh: Object.fromEntries(ROOM_TYPES.map((rt) => [rt.label, parsePrice(h.cols?.[rt.colIdx]) || null]).filter(([, v]) => v)),
+      })),
+    }));
+    return {
+      data: {
+        package_id: row.id,
+        title: row.data.title,
+        country: row.data.country ?? blob.country,
+        duration: blob.durationLabel,
+        from_price_dh: this.fromPrice(row, blob),
+        formulas,
+        departures: this.nextDepartures(blob, 10),
+        supplements: (blob.suppliments || []).map((s) => ({ key: s.key || s.label, label: s.label, price_per_person_dh: Number(s.pricePerPax) || 0 })),
+        url: `${this.site()}${packagePath(row.id, String(row.data.title ?? ""))}`,
+      },
+      effect: { packageId: row.id },
+    };
+  }
+
+  async availability(args: Json) {
+    await this.packageRow(args.package_id);
+    const a = await this.finance.availability(String(args.package_id));
+    return {
+      package_id: a.packageId,
+      departures: a.departures.map((d, index) => ({ index, start: d.start, end: d.end, remaining: d.remaining, closed: d.closed, guaranteed: d.guaranteed, supplement_per_person_dh: d.supplement })),
+    };
+  }
+
+  /** Prix serveur (computeServerPrice / omraServerPrice) : jamais un prix calculé par le modèle. */
+  async quote(args: Json): Promise<ToolResult> {
+    const row = await this.packageRow(args.package_id);
+    const blob = blobOf(row);
+    const adults = int(args.adults, 1, 60) ?? 1;
+    const rooms: { type: string; qty: number }[] = (Array.isArray(args.rooms) ? args.rooms : [])
+      .slice(0, 10)
+      .map((r: Json) => ({ type: String(r?.type ?? ""), qty: int(r?.qty, 0, 30) ?? 0 }))
+      .filter((r: { qty: number }) => r.qty > 0);
+
+    if (isOmraData(blob)) {
+      const omra = blob as OmraData;
+      const formulaId = String(args.formula ?? (omra.formulas?.[0]?.id ?? "v1"));
+      const starts = (omra.v === 2 ? omra.departures : omra.dates) || [];
+      const di = int(args.departure_index, 0, 50) ?? 0;
+      const dateFrom = starts[di]?.from;
+      const omraRooms = rooms.length ? rooms : [{ type: adults % 2 === 0 ? "double" : "single", qty: adults % 2 === 0 ? adults : 1 }].concat(adults % 2 && adults > 1 ? [{ type: "double", qty: adults - 1 }] : []);
+      const p = omraServerPrice(omra, { hotels: [{ hotelId: formulaId, rooms: omraRooms }], dateFrom });
+      if (!p.verified || p.total === null) return { data: { error: `prix non calculable (${p.reason})` }, effect: { omraQuoted: true } };
+      return { data: { package_id: row.id, total_dh: p.total, travelers: p.pax, rooms: omraRooms, departure: dateFrom ?? null, verified: true, note: "Prix Omra indicatif, à confirmer par un conseiller." }, effect: { omraQuoted: true, pax: p.pax } };
+    }
+
+    const categories = blob.hotelCategories || [];
+    const category = categories.find((c) => c.label === args.formula) ?? categories[0];
+    const di = int(args.departure_index, 0, 200);
+    const departure = di !== null ? (blob.departureDates || [])[di] : (blob.departureDates || []).find((d) => !d.closed);
+    const priced = categories.some((c) => (c.hotels || []).some((h) => ROOM_TYPES.some((rt) => parsePrice(h.cols?.[rt.colIdx]) > 0)));
+    let hotels: Json[] = [];
+    let usedRooms = rooms;
+    if (priced && category) {
+      if (!usedRooms.length) usedRooms = adults === 1 ? [{ type: "Single", qty: 1 }] : [{ type: "Double", qty: Math.floor(adults / 2) }, ...(adults % 2 ? [{ type: "Single", qty: 1 }] : [])];
+      const list = category.hotels || [];
+      hotels = formuleMode(category) === "circuit" ? list.map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms })) : list.slice(0, 1).map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms }));
+    }
+    const body = { totalPax: adults, category: category?.label, hotels, dateFrom: departure?.from, dateTo: departure?.to, supplements: [] };
+    const p = computeServerPrice(blob, body);
+    if (!p.verified || p.total === null) return { data: { error: `prix non calculable (${p.reason})` } };
+    const pax = p.pax || adults;
+    return {
+      data: {
+        package_id: row.id,
+        title: row.data.title,
+        formula: category?.label ?? null,
+        departure: departure ? { from: departure.from, to: departure.to, start: travelPeriod(departure.from, departure.to, new Date())?.travelStart ?? null } : null,
+        travelers: pax,
+        rooms: priced ? usedRooms : null,
+        departure_supplement_per_person_dh: p.departureSupplement ?? 0,
+        total_dh: p.total,
+        per_person_dh: pax ? Math.round(p.total / pax) : null,
+        verified: true,
+        note: "Prix calculé par le système de l'agence ; places et tarifs à confirmer à la réservation.",
+      },
+      effect: { pax, packageId: row.id },
+    };
+  }
+
+  async omraPrograms() {
+    const rows = await this.docs.allRows("products", `coalesce(data->>'data', '') LIKE '%"kind":"omra"%'`);
+    const programs = [];
+    for (const row of rows) {
+      if (row.data.status === "draft") continue;
+      const d = blobOf(row) as OmraData & Json;
+      if (!isOmraData(d)) continue;
+      const text = (d.text?.fr || d.text?.ar || {}) as Json;
+      programs.push({
+        package_id: row.id,
+        title: String(text.title || row.data.title || "Omra"),
+        departures: (d.v === 2 ? d.departures : d.dates || [])?.slice(0, 12).map((x: Json, index: number) => ({ index, from: x.from, to: x.to })),
+        formulas: (d.formulas || []).slice(0, 12).map((f: Json) => ({
+          id: f.id,
+          makkah: f.makkah?.nameLatin || f.makkah?.name,
+          madinah: f.madinah?.nameLatin || f.madinah?.name,
+          price_per_person_dh: f.prices,
+        })),
+        child_price_dh: Number(d.childPrice) || null,
+        includes: Array.isArray(text.includes) ? text.includes.slice(0, 12) : [],
+      });
+    }
+    return { programs: programs.slice(0, 6), note: "Pour l'Omra, un conseiller confirme toujours le prix et les places." };
+  }
+
+  async faq(args: Json) {
+    const q = words(String(args.query ?? ""));
+    const all = await this.store.knowledge(true);
+    const scored = all
+      .map((k) => ({ k, score: q.filter((w) => words(`${k.topic} ${k.question} ${k.answer_fr} ${(k.tags as string[] | null)?.join(" ") ?? ""}`).some((h) => h.startsWith(w))).length }))
+      .filter((x) => x.score > 0 || !q.length)
+      .sort((a, b) => b.score - a.score)
+      .slice(0, 5)
+      .map(({ k }) => ({ topic: k.topic, question: k.question, answer_fr: k.answer_fr, answer_ar: k.answer_ar, answer_darija: k.answer_darija }));
+    return { faq: scored, agency: this.agencyInfo(await this.agency.get()) };
+  }
+
+  private agencyInfo(a: Agency) {
+    const site = a.website ? (a.website.startsWith("http") ? a.website : `https://${a.website}`) : this.site();
+    return {
+      name: a.tradeName,
+      phones: a.phones,
+      whatsapp: a.whatsapp,
+      email: a.email,
+      address: [a.address, a.city].filter(Boolean).join(", "),
+      website: site,
+      client_space_url: PdfService.clientSpaceUrl(a),
+      bank: a.rib ? `${a.bankName ? `${a.bankName} — ` : ""}RIB ${a.rib}` : null,
+      deposit_percent: a.depositPercent,
+      balance_days_before_departure: a.balanceDaysBeforeDeparture,
+      passport_validity_months_after_return: a.passportValidityMonths,
+      cancellation_policy: cancellationLines(a.cancellationPolicy),
+      passports: "Les informations de passeport se saisissent uniquement dans l'espace client, jamais dans la conversation.",
+    };
+  }
+
+  /* ── Actions ──────────────────────────────────────────────────────── */
+
+  async createLead(args: Json, ctx: ToolContext): Promise<ToolResult> {
+    const clip = (v: unknown, n: number) => cleanText(v, n);
+    const phone = normalizePhone(args.phone) ?? ctx.contact?.phone_e164 ?? null;
+    const email = /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(args.email ?? "")) ? String(args.email).trim().toLowerCase().slice(0, 200) : ctx.contact?.email ?? "";
+    const name = clip(args.name, 120) || ctx.contact?.profile_name || "";
+    if (!phone && !email) return { data: { error: "il faut un numéro de téléphone ou un email pour être recontacté" } };
+    if (ctx.dryRun) return { data: { ok: true, simulated: true } };
+    const details = [["Destination", args.destination], ["Période", args.period], ["Voyageurs", args.travelers], ["Budget", args.budget]]
+      .map(([l, v]) => [l, clip(v, 120)])
+      .filter(([, v]) => v)
+      .map(([l, v]) => `${l} : ${v}`)
+      .join(" · ");
+    const source = ctx.channel === "web" ? "chat" : "whatsapp";
+    const note = `[${source} — ${todayIso()}] ${[details, clip(args.message, 1000)].filter(Boolean).join("\n")}`.trim();
+    let id = ctx.conversation?.lead_client_id ?? null;
+    const existing = id
+      ? null
+      : (await this.store.query<{ id: string; data: Json }>(
+          `SELECT id, data FROM documents WHERE collection = 'clients' AND ((data->>'phone' <> '' AND data->>'phone' = $1) OR (data->>'email' <> '' AND lower(data->>'email') = $2)) LIMIT 1`,
+          [phone ?? "", email],
+        )).rows[0];
+    if (existing) id = existing.id;
+    if (id) {
+      const row = await this.docs.findRow("clients", id).catch(() => null);
+      if (row) await this.docs.patch("clients", id, { notes: [String(row.data.notes ?? ""), note].filter(Boolean).join("\n").slice(-4000) });
+    } else {
+      id = uniqueId();
+      await this.docs.insert("clients", id, { name, email, phone: phone ?? "", notes: note, source, newsletter: false });
+      void this.push?.notifyStaff("lead_new", { leadKind: "quote", destination: clip(args.destination, 60), travelers: clip(args.travelers, 20), dedupeKey: `lead:${source}:${id}` });
+    }
+    if (ctx.contact) {
+      const patch: Json = { client_id: id };
+      if (name && !ctx.contact.profile_name) patch.profile_name = name;
+      if (phone && !ctx.contact.phone_e164) patch.phone_e164 = phone;
+      if (email && !ctx.contact.email) patch.email = email;
+      await this.store.updateContact(ctx.contact.id, patch);
+    }
+    return { data: { ok: true, note: "Demande enregistrée : un conseiller recontacte le client." }, effect: { leadClientId: id } };
+  }
+
+  async bookingLink(args: Json, ctx: ToolContext): Promise<ToolResult> {
+    const row = await this.packageRow(args.package_id);
+    if (isOmraData(blobOf(row))) {
+      const url = `${this.site()}/omra/reserver/${encodeURIComponent(row.id)}?conv=${encodeURIComponent(ctx.conversation?.id ?? "")}&utm_source=${ctx.channel === "web" ? "chat" : "whatsapp"}&utm_medium=assistant&utm_campaign=conversation`;
+      return { data: { url, note: "Lien de réservation Omra : la demande est confirmée par un conseiller." }, effect: { bookingLink: url, omraQuoted: true } };
+    }
+    const url = bookingUrl(this.site(), {
+      packageId: row.id,
+      channel: ctx.channel,
+      conversationId: ctx.conversation?.id ?? "simulation",
+      adults: int(args.adults, 1, 50),
+      departureIndex: int(args.departure_index, 0, 200),
+    });
+    return { data: { url, note: "Le client choisit ses options et envoie sa demande sur le site ; aucun paiement n'est demandé dans la conversation." }, effect: { bookingLink: url, packageId: row.id } };
+  }
+
+  /** Dossiers du contact : son compte, ou son numéro sur le dossier (voyageur principal). */
+  private async ownReservations(ctx: ToolContext): Promise<Row[]> {
+    const c = ctx.contact;
+    if (!c || (!c.phone_e164 && !c.user_id)) return [];
+    const rows = await this.docs.allRows("reservations", `(data->>'userId' = $2 OR data->>'participants' LIKE $3)`, [c.user_id ?? "-", c.phone_e164 ? `%${c.phone_e164.slice(-9)}%` : "-none-"]);
+    return rows.filter((r) => {
+      if (c.user_id && r.data.userId === c.user_id) return true;
+      if (!c.phone_e164) return false;
+      const participants = parseJSON<{ phone?: string }[]>(r.data.participants, []);
+      return Array.isArray(participants) && participants.some((p) => normalizePhone(p?.phone) === c.phone_e164);
+    });
+  }
+
+  async myBookings(ctx: ToolContext) {
+    const rows = await this.ownReservations(ctx);
+    if (!rows.length) return { bookings: [], note: "Aucun dossier ne correspond au numéro de ce contact : orienter vers l'espace client ou un conseiller." };
+    return {
+      bookings: rows.slice(-5).map((r) => {
+        const t = reservationTravel(r.data, r.created_at);
+        return { ref: r.data.ref, package: r.data.packageTitle, status: r.data.status, travel_start: t?.travelStart ?? null, travel_end: t?.travelEnd ?? null, travelers: r.data.totalPax };
+      }),
+    };
+  }
+
+  async balance(args: Json, ctx: ToolContext) {
+    const ref = String(args.ref ?? "").trim().toUpperCase();
+    const row = (await this.ownReservations(ctx)).find((r) => String(r.data.ref ?? "").toUpperCase() === ref);
+    if (!row) return { error: "dossier introuvable pour ce contact" };
+    const f = financeOf(row.data, row.created_at, await this.agency.get(), todayIso());
+    return {
+      ref: row.data.ref,
+      total_dh: f.total,
+      paid_dh: f.paid,
+      remaining_dh: f.remaining,
+      next_installment: f.next ? { label: f.next.label, due_date: f.next.dueDate, remaining_dh: f.next.remaining } : null,
+      note: "Montants du dossier ; un paiement n'est confirmé que par l'équipe.",
+    };
+  }
+
+  async callback(args: Json, ctx: ToolContext): Promise<ToolResult> {
+    const when = cleanText(args.when, 120);
+    const note = cleanText(args.note, 500);
+    if (ctx.dryRun || !ctx.conversation) return { data: { ok: true, simulated: ctx.dryRun } };
+    await this.store.insertMessage({
+      conversation_id: ctx.conversation.id, channel: ctx.channel, direction: "note", origin: "system", status: "sent",
+      body: `Rappel demandé${when ? ` : ${when}` : ""}${note ? ` — ${note}` : ""}`,
+    });
+    const at = new Date().toISOString();
+    return { data: { ok: true, note: "Rappel enregistré : un conseiller rappellera le client." }, effect: { callbackAt: at } };
+  }
+}

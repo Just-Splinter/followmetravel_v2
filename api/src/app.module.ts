@@ -55,6 +55,17 @@ import { VideoRenderer } from "./social/video/video.renderer";
 import { VideoService } from "./social/video/video.service";
 import { StorageController } from "./storage/storage.controller";
 import { StorageService } from "./storage/storage.service";
+import { AgentTools } from "./chat/agent.tools";
+import { ChatAgentService } from "./chat/agent.service";
+import { ChatController } from "./chat/chat.controller";
+import { ChatService } from "./chat/chat.service";
+import { ChatStatsService } from "./chat/chat.stats";
+import { ChatStore } from "./chat/chat.store";
+import { WebchatController } from "./chat/webchat.controller";
+import { KapsoClient } from "./whatsapp/kapso.client";
+import { WhatsappController } from "./whatsapp/whatsapp.controller";
+import { WhatsappSender } from "./whatsapp/whatsapp.sender";
+import { WhatsappService } from "./whatsapp/whatsapp.service";
 
 @Controller("health")
 class HealthController {
@@ -96,6 +107,9 @@ class HealthController {
     SocialAgentController,
     VideoController,
     PushController,
+    WhatsappController,
+    ChatController,
+    WebchatController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -133,6 +147,14 @@ class HealthController {
     PushSender,
     PushService,
     PushCampaignService,
+    ChatStore,
+    KapsoClient,
+    WhatsappSender,
+    AgentTools,
+    ChatAgentService,
+    ChatService,
+    ChatStatsService,
+    WhatsappService,
   ],
 })
 export class AppModule implements NestModule {

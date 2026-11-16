@@ -78,6 +78,13 @@ export interface Config {
    * sitemap, IndexNow) et envoi IndexNow à chaque modification SEO.
    */
   seo: { siteUrl: string; indexNow: boolean };
+  /**
+   * WhatsApp via Kapso.ai : clé du projet et secret du webhook — repli
+   * seulement, la valeur saisie dans Paramètres → Intégrations passe avant.
+   * WHATSAPP_SCHEDULER=off coupe les tâches de fond (file d'envoi, agent,
+   * réconciliation) sur un pod.
+   */
+  kapso: { apiKey: string; webhookSecret: string };
 }
 
 export function loadConfig(): Config {
@@ -138,6 +145,10 @@ export function loadConfig(): Config {
     seo: {
       siteUrl: optional("SITE_URL", "https://www.followmetravel.ma").replace(/\/$/, ""),
       indexNow: optional("SEO_INDEXNOW", "true") !== "false",
+    },
+    kapso: {
+      apiKey: optional("KAPSO_API_KEY").trim(),
+      webhookSecret: optional("KAPSO_WEBHOOK_SECRET").trim(),
     },
   };
 }

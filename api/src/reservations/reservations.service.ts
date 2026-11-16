@@ -17,6 +17,17 @@ import { assertPassports } from "./passport";
 import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, type PackageData } from "./pricing";
 import { travelPeriod } from "./travel-dates";
 import { isOmraData, omraServerPrice } from "./omra";
+import { ChatStore } from "../chat/chat.store";
+
+/** Consentement WhatsApp envoyé avec la réservation (deux cases séparées, facultatives). */
+function consentOf(raw: unknown): { utility: boolean; marketing: boolean; textUtility: string; textMarketing: string } | null {
+  if (!raw || typeof raw !== "object") return null;
+  const c = raw as Record<string, unknown>;
+  const utility = c.utility === true;
+  const marketing = c.marketing === true;
+  if (!utility && !marketing) return null;
+  return { utility, marketing, textUtility: String(c.textUtility ?? "").slice(0, 500), textMarketing: String(c.textMarketing ?? "").slice(0, 500) };
+}
 
 const REQUIRED_FIELDS = ["packageId", "dateFrom", "dateTo", "totalPax"];
 
@@ -46,7 +57,15 @@ export class ReservationsService {
     private readonly agency: AgencyService,
     @Inject(CONFIG) private readonly config: Config,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly chat?: ChatStore,
   ) {}
+
+  /** Conversation d'origine (lien de réservation envoyé par l'assistant) : attribution chat / WhatsApp. */
+  private async conversationSource(id: unknown): Promise<{ conversationId: string; channel: string } | null> {
+    if (!this.chat || typeof id !== "string" || !/^[a-zA-Z0-9]{8,40}$/.test(id)) return null;
+    const conv = await this.chat.conversation(id).catch(() => null);
+    return conv ? { conversationId: conv.id, channel: conv.channel === "web" ? "chat" : "whatsapp" } : null;
+  }
 
   private async verifyCaptcha(token: unknown) {
     if (this.config.recaptcha.disabled) return;
@@ -116,6 +135,8 @@ export class ReservationsService {
     const capacity = Number(departure?.capacity) > 0 ? Number(departure!.capacity) : null;
 
     const id = uniqueId();
+    const consent = consentOf(body.whatsappConsent);
+    const origin = await this.conversationSource(body.conversationId);
     const data = {
       packageId: body.packageId,
       packageTitle: body.packageTitle,
@@ -136,6 +157,9 @@ export class ReservationsService {
       userName: user.name || body.userName || "",
       status: "pending",
       ref: generateRef(),
+      ...(consent ? { whatsappConsent: { utility: consent.utility, marketing: consent.marketing, at: new Date().toISOString() } } : {}),
+      // Réservation venue d'une conversation (lien envoyé par l'assistant) : statistiques et acquisition.
+      ...(origin ? { source: origin.channel, conversationId: origin.conversationId } : {}),
     };
 
     // Places limitées : comptage + insertion sous verrou (par package et
@@ -169,8 +193,18 @@ export class ReservationsService {
       collection: "reservations",
       documentId: id,
       action: "create",
-      message: "Réservation en ligne",
+      message: origin ? `Réservation en ligne (via ${origin.channel === "chat" ? "le chat du site" : "WhatsApp"})` : "Réservation en ligne",
     });
+    if (origin && this.chat) await this.chat.updateConversation(origin.conversationId, { reservation_id: id }).catch(() => null);
+
+    // Consentements WhatsApp (suivi du dossier / offres), sur le numéro du voyageur principal.
+    if (consent && this.chat) {
+      const lead = (Array.isArray(body.participants) ? body.participants : parseJSON<Record<string, unknown>[]>(body.participants, [])).find((p: Record<string, unknown>) => p?.phone);
+      await this.chat
+        .recordConsent(lead?.phone ?? body.phone, { utility: consent.utility, marketing: consent.marketing }, "booking_form", { utility: consent.textUtility, marketing: consent.textMarketing }, { name: user.name || null, email: user.email, userId: user.id })
+        .then((c) => c && this.audit.record({ caller: null, collection: "chat_contacts", documentId: c.id, action: "consent", message: `Consentement WhatsApp (réservation ${data.ref}) : ${[consent.utility && "suivi du dossier", consent.marketing && "offres"].filter(Boolean).join(" + ")}` }))
+        .catch((err: Error) => this.logger.warn(`consentement WhatsApp non enregistré : ${err.message}`));
+    }
 
     const event = await this.docs
       .insert("events", uniqueId(), {

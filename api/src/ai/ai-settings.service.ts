@@ -23,7 +23,7 @@ export const isProvider = (v: unknown): v is Provider => PROVIDERS.includes(v as
 export const PROVIDER_LABEL: Record<Provider, string> = { deepseek: "DeepSeek", openrouter: "OpenRouter" };
 export const PROVIDER_SECRET = { deepseek: "DEEPSEEK_API_KEY", openrouter: "OPENROUTER_API_KEY" } as const;
 
-export const AI_FEATURES = ["translate", "packageAgent", "seoAgent", "socialAgent", "pdfText", "pdfVision"] as const;
+export const AI_FEATURES = ["translate", "packageAgent", "seoAgent", "socialAgent", "whatsappAgent", "pdfText", "pdfVision"] as const;
 export type AiFeature = (typeof AI_FEATURES)[number];
 export const isAiFeature = (v: unknown): v is AiFeature => AI_FEATURES.includes(v as AiFeature);
 
@@ -102,6 +102,15 @@ export const FEATURES: Record<AiFeature, FeatureDef> = {
     advice: "Rédaction courte en français et en arabe, JSON strict : un modèle généraliste rapide convient. Les chiffres sont vérifiés par l'API.",
     vision: false,
     defaults: { provider: "deepseek", model: "deepseek-chat", fallback: DEEPSEEK_VIA_OPENROUTER, maxTokens: 4000, temperature: 0.6 },
+    alternates: [],
+    env: (c) => c.ai.agentModel,
+  },
+  whatsappAgent: {
+    label: "Agent conversationnel (WhatsApp et chat du site)",
+    usedFor: "Réponses proposées aux clients sur WhatsApp et dans le chat du site (FollowmeAgent), avec appels d'outils (catalogue, prix, disponibilités).",
+    advice: "Le modèle doit gérer les appels d'outils (tools) : deepseek-chat convient. Prix et dates sont vérifiés par l'API avant tout envoi.",
+    vision: false,
+    defaults: { provider: "deepseek", model: "deepseek-chat", fallback: DEEPSEEK_VIA_OPENROUTER, maxTokens: 1200, temperature: 0.3 },
     alternates: [],
     env: (c) => c.ai.agentModel,
   },
