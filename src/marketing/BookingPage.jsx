@@ -56,7 +56,7 @@ export default function BookingPage() {
       <ReservationProvider>
         <BookingFlow
           pkg={pkg}
-          prefill={{ adults: searchParams.get("adults"), date: searchParams.get("date"), formule: searchParams.get("formule"), hotel: searchParams.get("hotel") }}
+          prefill={{ adults: searchParams.get("adults"), date: searchParams.get("date"), formule: searchParams.get("formule"), hotel: searchParams.get("hotel"), conv: searchParams.get("conv") }}
           initialDateIdx={depart !== null && depart !== "" && !isNaN(Number(depart)) ? Number(depart) : null}
           onClose={back}
         />

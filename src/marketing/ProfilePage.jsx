@@ -12,6 +12,7 @@ import Header from "./Header";
 import { Footer, NewsletterToggle } from "./Sections";
 import { FavoriteButton, Arrow } from "./ui";
 import ReservationExtras from "./ProfileExtras";
+import WhatsAppPrefs from "./WhatsAppPrefs";
 import Inbox from "./Inbox";
 import ClientPushPanel from "./ClientPushPanel";
 import { pushT } from "./pushI18n";
@@ -341,6 +342,7 @@ export default function ProfilePage() {
                     <h4>{t("footer_news")}</h4>
                     <NewsletterToggle />
                   </div>
+                  <WhatsAppPrefs />
                   <div className="mk-pf-actions">
                     <button className="mk-btn mk-btn--sm mk-btn--ghost" onClick={() => logout().then(() => { window.location.href = "/"; })}>
                       {t("pf_signout")}

@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams, useSearchParams } from "react-router-dom";
 import { GoogleReCaptchaProvider } from "react-google-recaptcha-v3";
 import { RECAPTCHA_SITE_KEY } from "../services/recaptcha";
 import { useTravelData } from "../context/TravelDataContext";
@@ -16,6 +16,7 @@ import "./omra.css";
 /** Réservation d'un forfait Omra : /omra/reserver/<id> (ouverte depuis /omra). Non indexée. */
 export default function OmraBookingPage() {
   const { id } = useParams();
+  const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { t, locale } = useLocale();
   const { packages, loading } = useTravelData();
@@ -38,7 +39,7 @@ export default function OmraBookingPage() {
 
   return (
     <GoogleReCaptchaProvider reCaptchaKey={RECAPTCHA_SITE_KEY}>
-      <OmraBooking pkg={pkg} onClose={() => navigate("/omra#om-forfaits")} />
+      <OmraBooking pkg={pkg} conversationId={searchParams.get("conv")} onClose={() => navigate("/omra#om-forfaits")} />
     </GoogleReCaptchaProvider>
   );
 }

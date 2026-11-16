@@ -851,7 +851,7 @@ export default function PackagePage({ previewDoc = null }) {
         />
       )}
 
-      {!preview && <WhatsAppButton packageTitle={pkg.title || pkg.destination} />}
+      {!preview && <WhatsAppButton packageTitle={pkg.title || pkg.destination} packageId={pkg.$id} />}
     </div>
   );
 }
