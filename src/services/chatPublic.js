@@ -65,7 +65,7 @@ export const whatsappConsentBody = (t, value) => consentPayload(value || {}, { t
 /* ── Stockage (navigation privée : tout est facultatif) ──────────────── */
 
 const TOKEN_KEY = "fmt_chat_token";
-const CONFIG_KEY = "fmt_chat_config";
+const CONFIG_KEY = "fmt_chat_config_v2"; // v2 : { at, config } (l'ancienne clé, sans date, est ignorée)
 
 export function readToken() {
   try {
@@ -97,25 +97,34 @@ export function analyticsSessionId() {
 
 let configPromise = null;
 
-/** Réglages publics du chat, une fois par onglet (sessionStorage). Erreur → chat fermé. */
-export function loadChatConfig() {
+/** Durée de validité des réglages mémorisés : un chat activé dans le dashboard apparaît vite. */
+export const CONFIG_TTL_MS = 2 * 60_000;
+
+/**
+ * Réglages publics du chat, mémorisés 2 min (sessionStorage) pour éviter un
+ * appel par page. Erreur → chat fermé, sans rien mémoriser.
+ */
+export function loadChatConfig(now = Date.now()) {
   if (configPromise) return configPromise;
   try {
-    const cached = sessionStorage.getItem(CONFIG_KEY);
-    if (cached) return (configPromise = Promise.resolve(JSON.parse(cached)));
+    const cached = JSON.parse(sessionStorage.getItem(CONFIG_KEY) || "null");
+    if (cached && cached.at && now - cached.at < CONFIG_TTL_MS && cached.config) return (configPromise = Promise.resolve(cached.config));
   } catch {
     /* recalcul */
   }
   configPromise = request("GET", "/v1/chat/config")
     .then((c) => {
       try {
-        sessionStorage.setItem(CONFIG_KEY, JSON.stringify(c));
+        sessionStorage.setItem(CONFIG_KEY, JSON.stringify({ at: now, config: c }));
       } catch {
         /* idem */
       }
       return c;
     })
-    .catch(() => ({ enabled: false }));
+    .catch(() => {
+      configPromise = null; // nouvel essai à la prochaine page
+      return { enabled: false };
+    });
   return configPromise;
 }
 
