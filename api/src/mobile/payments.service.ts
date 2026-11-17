@@ -18,6 +18,7 @@ import { DossiersService, financeFor } from "./dossiers.service";
 import { participantsOf } from "./dossiers.core";
 import { MobileRepo, type PaymentRef } from "./mobile.repo";
 import { TodayService } from "./overview.service";
+import { OpsRepo } from "./ops.repo";
 
 /** Modes de paiement du contrat ; le chèque est rangé « check » comme dans le dashboard. */
 const METHODS: Record<string, string> = { cash: "cash", transfer: "transfer", card: "card", cheque: "check", check: "check" };
@@ -78,6 +79,7 @@ export class PaymentsService {
     @Optional() private readonly today?: TodayService,
     @Optional() private readonly emails?: EmailsService,
     @Optional() private readonly chat?: ChatStore,
+    @Optional() private readonly ops?: OpsRepo,
   ) {}
 
   private paymentView(p: Record<string, unknown> | undefined, ref: PaymentRef) {
@@ -108,6 +110,10 @@ export class PaymentsService {
     const agency = await this.agency.get();
     if (input.method === "transfer" && input.amount > agency.transferReceiptRequiredAbove && !input.receiptFileId) {
       throw badRequest(`Photo du reçu obligatoire pour un virement de plus de ${agency.transferReceiptRequiredAbove} DH.`, "receipt_required");
+    }
+    // Caisse clôturée pour ce jour (la sienne ou celle de l'agence) : réouverture par le gérant d'abord.
+    if (this.ops && (await this.ops.closings(input.date)).some((c) => !c.reopened_at && (c.user_id === "" || c.user_id === caller.id))) {
+      throw conflict("cash_closed", "Caisse clôturée pour ce jour : réouverture par le gérant nécessaire.");
     }
     const outcome = await this.repo.withReservationLock(id, async (tx) => {
       const again = await tx.paymentByRef(clientRef);

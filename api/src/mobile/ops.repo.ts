@@ -16,7 +16,13 @@ export interface ExpenseRow { id: string; client_ref: string | null; day: string
 export interface ClosingRow { day: string | Date; user_id: string; expected_cash: string | number; counted_cash: string | number; gap: string | number; totals: Record<string, number>; note: string | null; closed_at: Date; closed_by: string; reopened_at: Date | null; reopened_by: string | null; reopen_note: string | null }
 export interface CreditRow { id: string; number: string; reservation_id: string; client_name: string | null; client_email: string | null; amount: string | number; expires_at: string | Date; status: string; used_at: Date | null; used_reservation_id: string | null; created_by: string | null; created_at: Date }
 
-export const isoDay = (d: string | Date) => (d instanceof Date ? d.toISOString().slice(0, 10) : String(d).slice(0, 10));
+/**
+ * Colonne DATE → AAAA-MM-JJ. node-postgres lit un DATE comme minuit heure
+ * locale : on reprend les composantes locales (toISOString décalerait d'un
+ * jour à Casablanca, UTC+1).
+ */
+export const isoDay = (d: string | Date) =>
+  d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : String(d).slice(0, 10);
 
 @Injectable()
 export class OpsRepo {

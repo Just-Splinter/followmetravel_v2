@@ -61,8 +61,8 @@ describe.skipIf(!URL_)("SQL de l'app mobile sur PostgreSQL", () => {
   });
 
   it("migration 014 : prospects existants marqués ouverts, tables créées", async () => {
-    const { rows } = await db.query<{ version: string }>("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1");
-    expect(rows[0].version).toBe("014_mobile.sql");
+    const { rows } = await db.query<{ version: string }>("SELECT version FROM schema_migrations");
+    expect(rows.map((r) => r.version)).toContain("014_mobile.sql");
     for (const t of ["push_devices", "push_expo_tickets", "push_inbox", "reservation_payments", "quotes", "approval_requests"]) {
       expect((await db.query("SELECT to_regclass($1) AS t", [t])).rows[0].t).toBe(t);
     }

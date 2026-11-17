@@ -195,7 +195,8 @@ export const creditNumber = (year: number, n: number) => `AV-${year}-${String(n)
 
 export function creditStatus(c: { status: string; expires_at: string | Date }, today: string): "open" | "used" | "expired" {
   if (c.status === "used") return "used";
-  const exp = c.expires_at instanceof Date ? c.expires_at.toISOString().slice(0, 10) : String(c.expires_at).slice(0, 10);
+  const d = c.expires_at;
+  const exp = d instanceof Date ? `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}` : String(d).slice(0, 10);
   return exp < today ? "expired" : "open";
 }
 

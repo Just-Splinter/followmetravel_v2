@@ -14,6 +14,8 @@ import { CatalogueService } from "./mobile/catalogue.service";
 import { MobileJobsController, MobileLot3Controller } from "./mobile/lot3.controller";
 import { OmraOpsService } from "./mobile/omra.service";
 import { OpsRepo } from "./mobile/ops.repo";
+import { MobileLot4Controller } from "./mobile/lot4.controller";
+import { AccountingService, CashService, ProfitabilityService, TeamService } from "./mobile/lot4.service";
 import { TripsService } from "./mobile/trips.service";
 import { DeparturesService, KpisService, TodayService } from "./mobile/overview.service";
 import { PaymentsService } from "./mobile/payments.service";
@@ -138,6 +140,7 @@ class HealthController {
     SearchController,
     MobileLot3Controller,
     MobileJobsController,
+    MobileLot4Controller,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -152,6 +155,10 @@ class HealthController {
     OmraOpsService,
     TripsService,
     CatalogueService,
+    CashService,
+    AccountingService,
+    ProfitabilityService,
+    TeamService,
     DossiersService,
     TodayService,
     DeparturesService,

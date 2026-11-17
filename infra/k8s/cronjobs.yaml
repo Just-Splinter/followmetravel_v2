@@ -137,3 +137,36 @@ spec:
               env:
                 - name: CRON_TOKEN
                   valueFrom: { secretKeyRef: { name: api-env, key: CRON_TOKEN } }
+---
+# Demandes d'avis (app mobile, lot 3) : J+1 après le retour, une fois par
+# client, selon son accord WhatsApp (déclencheur « Voyage terminé »).
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: review-requests
+spec:
+  schedule: "30 10 * * *"
+  timeZone: "Africa/Casablanca"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 3
+  jobTemplate:
+    spec:
+      backoffLimit: 2
+      template:
+        spec:
+          restartPolicy: OnFailure
+          containers:
+            - name: trigger
+              image: curlimages/curl:8.16.0
+              command:
+                - sh
+                - -c
+                - >-
+                  curl -fsS -X POST
+                  -H "X-Cron-Token: $CRON_TOKEN"
+                  -H "X-Fmt-Client: cron"
+                  http://api:3000/v1/jobs/review-requests
+              env:
+                - name: CRON_TOKEN
+                  valueFrom: { secretKeyRef: { name: api-env, key: CRON_TOKEN } }

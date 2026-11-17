@@ -17,6 +17,7 @@ import { todayIso } from "../reservations/travel-dates";
 import { isAgentOnly } from "./access";
 import { DossiersService, financeFor } from "./dossiers.service";
 import { MobileRepo, type ApprovalRow } from "./mobile.repo";
+import { OpsRepo } from "./ops.repo";
 import { TodayService } from "./overview.service";
 import { priceQuote, type QuoteInput } from "./quote.core";
 import { SETTLEMENTS, cancellationQuote, discountDecision, type Settlement } from "./rules";
@@ -61,6 +62,7 @@ export class ChangesService {
     @Optional() private readonly today?: TodayService,
     @Optional() private readonly push?: PushService,
     @Optional() private readonly emails?: EmailsService,
+    @Optional() private readonly ops?: OpsRepo,
   ) {}
 
   private async reservation(id: string): Promise<Row> {
@@ -172,15 +174,20 @@ export class ChangesService {
       const request = await this.requestApproval("cancel", row, caller, { reason, settlement: quote.settlement, refundAmount: quote.refundAmount, preview: quote });
       return { ...quote, dryRun: false, applied: false, request: { id: request.id, status: request.status } as { id: string; status: string } | null };
     }
-    await this.applyCancel(row, caller, { reason, settlement: quote.settlement, refundAmount: quote.refundAmount }, null);
-    return { ...quote, dryRun: false, applied: true, request: null as { id: string; status: string } | null };
+    const applied = await this.applyCancel(row, caller, { reason, settlement: quote.settlement, refundAmount: quote.refundAmount }, null);
+    return { ...quote, creditNumber: applied.creditNumber, dryRun: false, applied: true, request: null as { id: string; status: string } | null };
   }
 
   /** Annulation effective (barème recalculé au moment de l'application). */
   async applyCancel(row: Row, caller: Caller, p: { reason: string; settlement: Settlement; refundAmount: number }, request: ApprovalRow | null) {
     const { quote } = await this.cancelPreview(row, p);
     const now = new Date(this.now()).toISOString();
+    // Avoir numéroté AV-AAAA-NNNN (compteur continu), utilisable 12 mois.
+    const credit = quote.creditAmount > 0 && this.ops
+      ? await this.ops.insertCredit({ id: uniqueId(), reservation_id: row.id, client_name: String(row.data.userName ?? "") || null, client_email: String(row.data.userEmail ?? "") || null, amount: quote.creditAmount, expires_at: quote.creditExpiresAt!, created_by: caller.id }, new Date(this.now()).getUTCFullYear())
+      : null;
     const cancellation = {
+      ...(credit ? { creditNumber: credit.number } : {}),
       at: now, by: caller.id, byName: caller.name ?? null, reason: p.reason, ...quote,
       requestedBy: request?.requested_by ?? null,
       // Remboursement à exécuter par la comptabilité (caisse : lot 4).
@@ -189,13 +196,13 @@ export class ChangesService {
     await this.repo.patch("reservations", row.id, { status: "cancelled", cancelledAt: now, cancellation });
     await this.audit.record({
       caller, collection: "reservations", documentId: row.id, action: "update", changes: { status: [row.data.status ?? "pending", "cancelled"] },
-      message: `Dossier annulé (${p.reason}) : frais ${quote.feePercent} % = ${quote.fee} DH, payé ${quote.paid} DH, ${quote.refundAmount ? `remboursement ${quote.refundAmount} DH` : ""}${quote.refundAmount && quote.creditAmount ? " + " : ""}${quote.creditAmount ? `avoir ${quote.creditAmount} DH jusqu'au ${quote.creditExpiresAt!.split("-").reverse().join("/")}` : ""}${!quote.refundAmount && !quote.creditAmount ? "rien à rembourser" : ""} — places rendues au départ${request ? ` (demande de ${request.requested_by_name ?? "conseiller"} validée)` : ""}`,
+      message: `Dossier annulé (${p.reason}) : frais ${quote.feePercent} % = ${quote.fee} DH, payé ${quote.paid} DH, ${quote.refundAmount ? `remboursement ${quote.refundAmount} DH` : ""}${quote.refundAmount && quote.creditAmount ? " + " : ""}${quote.creditAmount ? `avoir ${credit ? `${credit.number} ` : ""}${quote.creditAmount} DH jusqu'au ${quote.creditExpiresAt!.split("-").reverse().join("/")}` : ""}${!quote.refundAmount && !quote.creditAmount ? "rien à rembourser" : ""} — places rendues au départ${request ? ` (demande de ${request.requested_by_name ?? "conseiller"} validée)` : ""}`,
     });
     // Email (et WhatsApp selon l'accord du client) « réservation annulée » : logique existante.
     const fresh = await this.repo.findRow("reservations", row.id);
     this.emails?.sendForReservation("reservation_cancelled", toDocument(fresh), {}, caller).catch((e: Error) => this.logger.warn(`email d'annulation ${row.id} : ${e.message}`));
     this.invalidate();
-    return quote;
+    return { ...quote, creditNumber: credit?.number ?? null };
   }
 
   /* ── Remise ───────────────────────────────────────────────────────── */
