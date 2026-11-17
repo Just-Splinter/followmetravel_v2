@@ -113,7 +113,7 @@ export function buildToday(i: TodayInput) {
   const todo: Record<string, unknown>[] = [];
   if (newRes + newProspects > 0) {
     const parts = [newRes && plural(newRes, "réservation", "réservations"), newProspects && plural(newProspects, "prospect", "prospects")].filter(Boolean);
-    todo.push({ kind: "new_reservations", count: newRes + newProspects, reservations: newRes, prospects: newProspects, label: parts.join(" et "), target: { screen: "dossiers", params: { stage: "new" } } });
+    todo.push({ kind: "new_reservations", count: newRes + newProspects, reservations: newRes, prospects: newProspects, label: parts.join(" et "), target: { screen: "dossiers", params: { filter: "new" } } });
   }
   if (overdue.length) {
     todo.push({ kind: "overdue_payments", count: overdue.length, amount: sum(overdue.map((x) => ({ amount: x.overdueAmount }))), label: `${plural(overdue.length, "paiement en retard", "paiements en retard")}`, target: { screen: "dossiers", params: { filter: "overdue" } } });
@@ -134,9 +134,12 @@ export function buildToday(i: TodayInput) {
   }
 
   const target = agency.monthlyTargets?.users?.[caller.id] ?? null;
+  // Réglages utiles à l'app (contrôles côté client ; l'API reste la garante).
+  const ceiling = caller.isAdmin ? null : Math.max(0, caller.roles.includes("agent") ? agency.discountCeilingPercent.agent : 0, caller.roles.includes("accounting") ? agency.discountCeilingPercent.accounting : 0);
   return {
     generatedAt: i.generatedAt,
     scope,
+    settings: { transferReceiptRequiredAbove: agency.transferReceiptRequiredAbove, discountCeilingPercent: ceiling, monthlyTarget: target },
     kpis: {
       collectedMonth: money ? collectedMonth : null,
       collectedToday: money ? sum(payments.filter((p) => p.date === today)) : null,

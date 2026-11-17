@@ -58,7 +58,7 @@ describe("U-TODAY-01 · « À traiter » et départs", () => {
   it("libellés, cibles, regroupement réservations + prospects ; départ avec passeports manquants", async () => {
     const env = seed();
     const t = (await env.today.today(ADMIN, "agency")) as ReturnType<typeof buildToday>;
-    expect(t.todo[0]).toMatchObject({ kind: "new_reservations", count: 2, label: "1 réservation et 1 prospect", target: { screen: "dossiers", params: { stage: "new" } } });
+    expect(t.todo[0]).toMatchObject({ kind: "new_reservations", count: 2, label: "1 réservation et 1 prospect", target: { screen: "dossiers", params: { filter: "new" } } });
     expect(t.todo.find((x) => x.kind === "agent_replies")).toMatchObject({ count: 4, target: { screen: "approvals" } });
     expect(t.todo.find((x) => x.kind === "missing_passports")).toMatchObject({ count: 2, target: { screen: "departure", params: { packageId: "pkg1", from: inDays(8) } } });
     expect(t.departures).toEqual([{ packageId: "pkg1", title: "Istanbul 8J/7N", from: inDays(8), to: inDays(15), sold: 4, capacity: 45, missingPassports: 2, unpaidBalances: 2, daysLeft: 8, guaranteed: true }]);

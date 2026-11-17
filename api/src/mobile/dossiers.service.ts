@@ -55,10 +55,27 @@ export function travelerView(p: Record<string, any>, i: number, travelStart: str
  * Coûts et marge (rentabilité) : gérant et comptabilité seulement.
  */
 export function financeFor(row: Pick<Row, "id" | "data" | "created_at">, agency: Agency, caller: Caller, today = todayIso()) {
-  const f = financeOf(row.data, row.created_at, agency, today);
+  const f = { ...financeOf(row.data, row.created_at, agency, today), payments: paymentsView(row.data) };
   if (isAgentOnly(caller)) return { reservationId: row.id, ...f };
   const costs = costsTotal(row.data);
   return { reservationId: row.id, ...f, costs, margin: f.total - costs };
+}
+
+/** Paiements du dossier pour l'onglet « Paiements » (format du contrat ; chèque renvoyé « cheque »). */
+export function paymentsView(data: Record<string, unknown>) {
+  const list = parseJSON<Record<string, unknown>[]>(data.payments, []);
+  return (Array.isArray(list) ? list : [])
+    .filter((p) => p && Number(p.amount))
+    .map((p) => ({
+      id: String(p.id ?? p.$id ?? ""),
+      amount: Number(p.amount) || 0,
+      method: p.method === "check" ? "cheque" : String(p.method ?? "other"),
+      date: String(p.date ?? "").slice(0, 10) || null,
+      by: (p.byName as string) || (p.by as string) || null,
+      clientRef: (p.clientRef as string) || null,
+      receiptFileId: (p.receiptFileId as string) || null,
+    }))
+    .sort((a, b) => String(a.date ?? "").localeCompare(String(b.date ?? "")));
 }
 
 /**

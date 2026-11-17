@@ -7,8 +7,9 @@ import { ApiError } from "./errors";
  * Erreurs de l'application mobile (contrat docs/mobile/API_CONTRACT.md) :
  *   { statusCode, message, type, code, ...détails }
  *   type = catégorie lue par l'app : session_expired | session_revoked |
- *          unauthorized | forbidden | validation | not_found | conflict |
- *          rate_limited | server_error
+ *          unauthorized | forbidden | validation | not_found |
+ *          rate_limited | server_error ; pour un 409, la raison précise
+ *          (overpay, stale, departure_full…, « conflict » par défaut)
  *   code = raison précise (ex. overpay, passport_expiry, document_not_found)
  * Le site et le dashboard gardent le format existant ({ message, code, type }) :
  * ce filtre ne change que les réponses aux requêtes de l'app (jeton porteur
@@ -24,7 +25,7 @@ export function mobileCategory(status: number, type: string | undefined): string
   if (status === 401) return type === "session_expired" || type === "session_revoked" ? type : "unauthorized";
   if (status === 403) return "forbidden";
   if (status === 404) return "not_found";
-  if (status === 409) return "conflict";
+  if (status === 409) return type && /^[a-z_]{2,40}$/.test(type) ? type : "conflict";
   if (status === 429) return "rate_limited";
   if (status >= 500) return "server_error";
   return "validation";

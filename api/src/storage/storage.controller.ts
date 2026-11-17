@@ -75,14 +75,19 @@ export class StorageController {
     if (!id) throw badRequest("fileId invalide.");
 
     await this.storage.put(id, { ...file, mimetype: checked.mime });
+    // Pièce d'un dossier envoyée par l'app mobile (reçu, passeport…) : pas de copies pour le site.
+    const purpose = typeof body.purpose === "string" ? body.purpose : "";
+    const privateUpload = ["payment_receipt", "passport", "document"].includes(purpose);
     // Copies WebP 640/1280/1920 px pour le site (image-variants.ts). Un échec
     // n'annule pas l'envoi : le site retombe alors sur l'original.
-    const variants = await this.storage.putVariants(id, file.buffer, checked.mime).catch((err: Error) => {
+    const variants = privateUpload ? [] : await this.storage.putVariants(id, file.buffer, checked.mime).catch((err: Error) => {
       this.logger.warn(`copies optimisées de ${id} non générées : ${err.message}`);
       return [] as number[];
     });
     const now = new Date().toISOString();
     return {
+      // `id` : identifiant attendu par l'app mobile (receiptFileId, documents du dossier).
+      id,
       $id: id,
       bucketId: "default",
       $createdAt: now,

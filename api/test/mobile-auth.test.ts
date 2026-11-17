@@ -237,7 +237,8 @@ describe("middleware et format d'erreur de l'app", () => {
   });
 
   it("erreurs : catégorie dans type, raison précise dans code, détails conservés ; le site garde son format", () => {
-    expect(mobileErrorBody(409, conflict("overpay", "Trop", { remaining: 120 }).getResponse())).toEqual({ statusCode: 409, message: "Trop", type: "conflict", code: "overpay", remaining: 120 });
+    expect(mobileErrorBody(409, conflict("overpay", "Trop", { remaining: 120 }).getResponse())).toEqual({ statusCode: 409, message: "Trop", type: "overpay", code: "overpay", remaining: 120 });
+    expect(mobileErrorBody(409, { message: "x" })).toMatchObject({ type: "conflict" });
     expect(mobileErrorBody(400, new ApiError(400, "passport_expiry", "Passeport").getResponse())).toMatchObject({ type: "validation", code: "passport_expiry" });
     expect(mobileErrorBody(403, new ApiError(403, "user_unauthorized", "Non").getResponse())).toMatchObject({ type: "forbidden" });
     expect(mobileErrorBody(404, new ApiError(404, "document_not_found", "Introuvable").getResponse())).toMatchObject({ type: "not_found", code: "document_not_found" });
