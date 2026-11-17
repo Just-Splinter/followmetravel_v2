@@ -146,11 +146,11 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
 
 Écarts minimes au contrat ci-dessus, à suivre par l'app :
 
-- **Erreurs** : pour l'app (jeton porteur ou `X-Fmt-Client: mobile`), `type` = catégorie
-  (`session_expired`, `session_revoked`, `unauthorized`, `forbidden`, `validation`, `not_found`,
-  `conflict`, `rate_limited`, `server_error`) et `code` = raison précise. Le dépassement du reste dû
-  est donc `409 { type: "conflict", code: "overpay", remaining }` (et non `type: "overpay"`).
-  Autres codes utiles : `idempotency_key_required`, `idempotency_conflict`, `receipt_required`,
+- **Erreurs** : pour l'app (jeton porteur ou `X-Fmt-Client: mobile`) : `{ statusCode, message, type, code, …détails }`.
+  `type` = catégorie (`session_expired`, `session_revoked`, `unauthorized`, `forbidden`,
+  `validation`, `not_found`, `rate_limited`, `server_error`) ; pour un **409**, `type` = la raison
+  précise (`overpay`, `stale`, `departure_full`…, `conflict` par défaut). `code` = raison précise.
+  Dépassement du reste dû : `409 { type: "overpay", code: "overpay", remaining }`. Codes utiles : `idempotency_key_required`, `idempotency_conflict`, `receipt_required`,
   `reservation_cancelled`, `passport_expiry`, `price_unverified`, `departure_full`,
   `departure_closed`, `request_pending`, `stale`, `wa_window_closed`, `reason_required`.
   Le site et le dashboard gardent leur format.
@@ -159,12 +159,17 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
   conseiller ne voit jamais l'argent de l'agence (`null`). Portée : gérant au choix (défaut
   `agency`), conseiller `me` forcé (ses dossiers + nouveaux non attribués), comptable `agency`.
   `todo` ne contient que les éléments non nuls ; `new_reservations` porte aussi `reservations` et
-  `prospects` ; nouveau type `requests_to_approve` (gérant) ; `missing_passports.target.params`
-  contient `packageId` et `from`. Les requêtes partent en parallèle (index des dossiers,
+  `prospects`, cible `{ screen: "dossiers", params: { filter: "new" } }` ; nouveau type
+  `requests_to_approve` (gérant) ; `missing_passports.target.params` contient `packageId` et `from`
+  (AAAA-MM-JJ). Ajout `settings: { transferReceiptRequiredAbove, discountCeilingPercent (rôle de
+  l'appelant ; null = gérant, sans plafond), monthlyTarget (objectif du membre ou null) }` : l'app
+  peut exiger la photo du reçu avant l'envoi (le 400 du serveur reste la garantie). Les requêtes partent en parallèle (index des dossiers,
   catalogue, compteurs à valider), cache 30 s par membre.
 - **Dossiers** : `stage=new` est accepté comme alias de `filter=new` (cible de « À traiter »).
   Fiche dossier : `reservation.participants` = nombre de voyageurs saisis (détail masqué dans
-  `travelers`) ; `finance` sans `costs` ni `margin` pour un conseiller. `source` vaut `manual`
+  `travelers`) ; `finance` sans `costs` ni `margin` pour un conseiller ; `finance.payments =
+  [{ id, amount, method, date, by, clientRef, receiptFileId }]` (onglet Paiements, aussi dans la
+  réponse de l'encaissement). `source` vaut `manual`
   pour un dossier saisi sans compte client.
 - **Prospect** : fiche `clients` ; `notes` = `[{ at, source, author, text }]` ; PATCH `notes` (texte
   ajouté), `lost: { reason: prix|dates|concurrence|sans_reponse|autre, note? } | null`,
@@ -174,9 +179,11 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
 - **Encaissement** : clé `X-Idempotency-Key` de 8 à 80 caractères `[A-Za-z0-9_-]` ; le chèque
   est rangé `check` comme dans le dashboard (renvoyé `cheque`) ; réponse + `receipt`
   (`whatsapp` | `email` | null) et `replayed`. Le seuil du virement est strict (« au-delà de »).
-- **Départs** : `:from` = date AAAA-MM-JJ (ou JJ/MM : prochaine occurrence). Réponse + `daysLeft`,
+- **Départs** : `:from` = date AAAA-MM-JJ (`today.departures[].from`, `start` de
+  `/v1/departures/upcoming`) ; JJ/MM toléré (prochaine occurrence). Réponse + `daysLeft`,
   `remaining`, `inCatalogue` ; `balanceDue` porté par le premier voyageur de chaque dossier.
-- **Notifications** : `POST /v1/push/devices` exige que `deviceId` soit celui de la session ;
+- **Notifications** : `data.url` est toujours présent (`fmtagence://today` par défaut).
+  `POST /v1/push/devices` exige que `deviceId` soit celui de la session ;
   `id` des éléments de l'historique = chaîne. Nouvel événement `approval_requested` (gérant).
   Jeton d'accès Expo facultatif : variable `EXPO_ACCESS_TOKEN`.
 - **Devis** : `hotels` = ids ou index des hôtels de la formule (ou lignes `{ hotelId, rooms }`),
@@ -201,8 +208,12 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
   l'assistant ; refuser un post exige `text` (motif) ; refuser une campagne l'annule.
 - **Documents** : clés `passport:<voyageur>`, `visa:<voyageur>`, `receipt:<paiement>`, `tickets`,
   `voucher`, `insurance`, `photo`, `other` (suffixe facultatif) ; `type` = PDF de
-  `GET /v1/reservations/:id/documents/:type`. Envoi de fichiers (`POST /v1/storage/files`) ouvert à
-  toute l'équipe (reçus de la comptabilité).
+  `GET /v1/reservations/:id/documents/:type`.
+- **Photo (reçu, passeport)** : `POST /v1/storage/files` multipart, champ `file` (JPEG/PNG/WebP/PDF,
+  20 Mo au plus ; l'app envoie un JPEG ≤ 1600 px sans EXIF), champs facultatifs `purpose`
+  (`payment_receipt` | `passport` | `document` : pas de copies WebP pour le site) et
+  `reservationId` (accepté, non utilisé). Ouvert à toute l'équipe (comptabilité comprise).
+  Réponse `{ id, … }` (l'ancien format Appwrite `$id` reste présent).
 - **Voyageurs** : `travelerId` = `id` du voyageur, sinon son index ; PUT sur l'index suivant =
   ajout. Passeport en clair : gérant et conseillers. Lien de demande : `{ channel?: whatsapp|email }`
   (sans canal : lien à partager) ; WhatsApp = modèle « passeports à compléter » selon l'accord.
@@ -213,6 +224,20 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
 - **Pilotage** : `{ period, from, to, role, scope, mine | agency + treasury + team | treasury }`.
 - **Réglages agence** : édités dans Paramètres → Agence → « Application mobile » ; jamais renvoyés
   au site public.
+
+### Données de test E2E (recette uniquement)
+`api/src/cli/seed-e2e.ts` (compilé dans `dist/cli/seed-e2e.js`). Refus si `NODE_ENV=production`,
+si l'hôte ou la base ressemble à la production (`postgres.followmetravel.svc…`, « prod »), ou sans
+`E2E_SEED=1`. Tout est préfixé `[TEST]` (ids `test-…`, emails `@test.followmetravel.ma`).
+- `E2E_SEED=1 E2E_PASSWORD=… DATABASE_URL=… node dist/cli/seed-e2e.js seed` — idempotent :
+  comptes `e2e-admin@`, `e2e-agent@`, `e2e-compta@`, `e2e-client@test.followmetravel.ma` (mot de
+  passe `E2E_PASSWORD`), 3 voyages avec un départ (J+10, J+25, J+50), 1 programme Omra (J+40),
+  8 réservations et 3 prospects couvrant toutes les étapes (nouveau, retard, soldé, en voyage,
+  terminé, annulé, devis envoyé, perdu). Rejoué, il remet ces données dans leur état de départ.
+- `… seed-e2e.js create-reservation` — réservation passée par le service du site (notifications de
+  l'équipe, emails) ; seule sortie standard : l'id créé (`SEED_CMD` de Maestro, E-03 / E-20).
+- `… seed-e2e.js purge` — supprime tout ce qui est `[TEST]` (dossiers, prospects, voyages,
+  comptes, encaissements, demandes, devis, journal associé).
 
 ## Lots 3 et 4 (à détailler avant développement)
 Omra (étapes pèlerin, groupe), en voyage (incidents, message groupé), catalogue léger, liste des chambres,

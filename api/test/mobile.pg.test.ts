@@ -22,6 +22,7 @@ import { PushService } from "../src/push/push.service";
 import { ReservationsService } from "../src/reservations/reservations.service";
 import { addDays, todayIso } from "../src/reservations/travel-dates";
 import { ADMIN, AGENT, COMPTA, ddmm } from "./mobile.helpers";
+import { purge, seed } from "../src/cli/seed-e2e";
 
 const URL_ = process.env.TEST_DATABASE_URL;
 const SCHEMA = "mobile_it";
@@ -178,5 +179,18 @@ describe.skipIf(!URL_)("SQL de l'app mobile sur PostgreSQL", () => {
     // Relance marketing par email : requête du contrôle de consentement.
     await repo.patch("clients", "c1", { emailOptOutAt: new Date().toISOString() });
     expect((await db.query("SELECT 1 FROM documents WHERE collection = 'clients' AND lower(data->>'email') = lower($1) AND data ? 'emailOptOutAt' LIMIT 1", ["LEILA@x.ma"])).rowCount).toBe(1);
+  });
+  it("données E2E : seed idempotent (toutes les étapes) puis purge de tout ce qui est [TEST]", async () => {
+    process.env.E2E_PASSWORD = "Test-e2e-2026";
+    await seed(db.pool);
+    await seed(db.pool);
+    const dossiers = new DossiersService(repo, agency, audit);
+    const counts = await dossiers.counts(ADMIN, false);
+    for (const stage of ["prospect", "quote", "reserved", "confirmed", "paid", "travelling", "completed", "cancelled", "lost"]) expect(counts[stage as keyof typeof counts], stage).toBeGreaterThan(0);
+    expect((await db.query("SELECT count(*)::int AS n FROM users WHERE email LIKE '%@test.followmetravel.ma'")).rows[0].n).toBe(4);
+    await purge(db.pool);
+    expect((await db.query("SELECT count(*)::int AS n FROM documents WHERE id LIKE 'test-%'")).rows[0].n).toBe(0);
+    expect((await db.query("SELECT count(*)::int AS n FROM users WHERE email LIKE '%@test.followmetravel.ma'")).rows[0].n).toBe(0);
+    expect((await repo.findRow("reservations", "r1")).data.ref).toBe("FMT-1");
   });
 });
