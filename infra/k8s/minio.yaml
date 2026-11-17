@@ -114,6 +114,9 @@ spec:
 # Crée le bucket et rend ses objets lisibles anonymement (images publiques du
 # site) — GetObject seulement : `mc anonymous set download` ajouterait aussi
 # s3:ListBucket, qui laisserait n'importe qui énumérer tout le bucket.
+# Bucket privé ($PRIVATE_BUCKET) : pièces sensibles des dossiers (passeports,
+# reçus, certificats, justificatifs) — AUCUNE lecture anonyme ; l'API les sert
+# par lien signé de 10 minutes (api/src/storage/private-files.ts).
 # Idempotent : peut être relancé sans risque (supprimer le Job avant de le ré-appliquer).
 apiVersion: batch/v1
 kind: Job
@@ -140,9 +143,14 @@ spec:
               POLICY
               mc anonymous set-json /tmp/policy.json "fmt/$BUCKET"
               mc anonymous get-json "fmt/$BUCKET"
+              mc mb --ignore-existing "fmt/$PRIVATE_BUCKET"
+              mc anonymous set none "fmt/$PRIVATE_BUCKET"
+              mc anonymous get "fmt/$PRIVATE_BUCKET"
           env:
             - name: BUCKET
               value: followmetravel
+            - name: PRIVATE_BUCKET
+              value: followmetravel-private
             - name: MINIO_ROOT_USER
               valueFrom:
                 secretKeyRef: { name: minio-credentials, key: MINIO_ROOT_USER }

@@ -10,7 +10,9 @@ import { USER_COLUMNS, UserRow, rolesOf } from "./users";
  * (provider = 'mobile', jeton gardé en SHA-256), avec l'appareil, une
  * expiration glissante de 30 jours, la rotation (ancien jeton valable 60 s)
  * et la révocation par appareil. La session du site (cookie) n'est pas
- * concernée.
+ * concernée. Détection de réutilisation : un jeton déjà remplacé, présenté
+ * après ses 60 s de grâce (jeton volé et rejoué), ferme toute la famille
+ * de sessions issue de la même connexion.
  *
  * Les dates sont calculées ici (this.now) et passées en paramètres : la
  * logique se teste avec une base en mémoire (test/mobile-auth.test.ts).
@@ -56,6 +58,7 @@ export interface DeviceView {
 
 interface LookupRow extends UserRow {
   token_hash: string;
+  family_id: string | null;
   device_id: string | null;
   expires_at: Date;
   revoked_at: Date | null;
@@ -103,7 +106,7 @@ export class MobileSessionsService {
       [user.id, device.id, new Date(now)],
     );
     const label = `${device.name} (${device.platform}${device.appVersion ? ` · app ${device.appVersion}` : ""})`;
-    await this.insert(sha256(token), user.id, { label, ip: meta.ip ?? null, expiresAt, deviceId: device.id, name: device.name, platform: device.platform, model: device.model || null, appVersion: device.appVersion || null, now });
+    await this.insert(sha256(token), user.id, { label, ip: meta.ip ?? null, expiresAt, deviceId: device.id, name: device.name, platform: device.platform, model: device.model || null, appVersion: device.appVersion || null, now, family: randomBytes(12).toString("hex") });
     // Ménage : sessions mobiles révoquées ou expirées depuis plus de 90 jours.
     await this.db.query(
       `/* auth:purge */ DELETE FROM sessions WHERE user_id = $1 AND provider = 'mobile' AND (revoked_at < $2 OR expires_at < $2)`,
@@ -113,12 +116,18 @@ export class MobileSessionsService {
     return { token, expiresAt };
   }
 
-  private async insert(hash: string, userId: string, s: { label: string | null; ip: string | null; expiresAt: Date; deviceId: string; name: string | null; platform: string | null; model: string | null; appVersion: string | null; now: number }) {
+  private async insert(hash: string, userId: string, s: { label: string | null; ip: string | null; expiresAt: Date; deviceId: string; name: string | null; platform: string | null; model: string | null; appVersion: string | null; now: number; family: string }) {
     await this.db.query(
-      `/* auth:insert */ INSERT INTO sessions (token_hash, user_id, provider, user_agent, ip, expires_at, device_id, device_name, platform, device_model, app_version, last_seen_at)
-       VALUES ($1, $2, 'mobile', $3, $4, $5, $6, $7, $8, $9, $10, $11)`,
-      [hash, userId, s.label?.slice(0, 500) ?? null, s.ip, s.expiresAt, s.deviceId, s.name, s.platform, s.model, s.appVersion, new Date(s.now)],
+      `/* auth:insert */ INSERT INTO sessions (token_hash, user_id, provider, user_agent, ip, expires_at, device_id, device_name, platform, device_model, app_version, last_seen_at, family_id)
+       VALUES ($1, $2, 'mobile', $3, $4, $5, $6, $7, $8, $9, $10, $11, $12)`,
+      [hash, userId, s.label?.slice(0, 500) ?? null, s.ip, s.expiresAt, s.deviceId, s.name, s.platform, s.model, s.appVersion, new Date(s.now), s.family],
     );
+  }
+
+  /** Jeton remplacé rejoué après sa grâce : toute la famille (même connexion) est révoquée. */
+  private async revokeFamily(family: string, userId: string, deviceId: string | null) {
+    await this.db.query(`/* auth:revoke-family */ UPDATE sessions SET revoked_at = $2 WHERE family_id = $1 AND revoked_at IS NULL`, [family, new Date(this.now())]);
+    if (deviceId) await this.db.query(`/* push:device-remove */ DELETE FROM push_devices WHERE user_id = $1 AND device_id = $2`, [userId, deviceId]);
   }
 
   /**
@@ -131,7 +140,7 @@ export class MobileSessionsService {
     if (!/^[A-Za-z0-9_-]{20,128}$/.test(token)) return { error: "session_revoked" };
     const hash = sha256(token);
     const { rows } = await this.db.query<LookupRow>(
-      `/* auth:lookup */ SELECT s.token_hash, s.device_id, s.expires_at, s.revoked_at, s.replaced_at, s.last_seen_at, ${USER_COLUMNS.split(", ").map((c) => `u.${c}`).join(", ")}
+      `/* auth:lookup */ SELECT s.token_hash, s.family_id, s.device_id, s.expires_at, s.revoked_at, s.replaced_at, s.last_seen_at, ${USER_COLUMNS.split(", ").map((c) => `u.${c}`).join(", ")}
        FROM sessions s JOIN users u ON u.id = s.user_id
        WHERE s.token_hash = $1 AND s.provider = 'mobile'`,
       [hash],
@@ -139,6 +148,11 @@ export class MobileSessionsService {
     const row = rows[0];
     const now = this.now();
     if (!row || row.revoked_at || !row.status || !rolesOf(row.labels ?? []).length) return { error: "session_revoked" };
+    if (row.replaced_at && new Date(row.expires_at).getTime() <= now) {
+      // Réutilisation d'un jeton remplacé : quelqu'un d'autre l'a peut-être (vol) → famille révoquée.
+      await this.revokeFamily(row.family_id ?? row.token_hash, row.id, row.device_id);
+      return { error: "session_revoked" };
+    }
     if (new Date(row.expires_at).getTime() <= now) return { error: "session_expired" };
     let expiresAt = new Date(row.expires_at);
     if (!row.replaced_at && (!row.last_seen_at || now - new Date(row.last_seen_at).getTime() >= SLIDE_EVERY_MS)) {
@@ -148,22 +162,26 @@ export class MobileSessionsService {
         [hash, new Date(now), expiresAt],
       );
     }
-    const { token_hash: _h, device_id, expires_at: _e, revoked_at: _r, replaced_at: _p, last_seen_at: _l, ...user } = row;
+    const { token_hash: _h, family_id: _f, device_id, expires_at: _e, revoked_at: _r, replaced_at: _p, last_seen_at: _l, ...user } = row;
     return { user: user as UserRow, session: { tokenHash: hash, userId: row.id, deviceId: device_id ?? "", expiresAt } };
   }
 
   /** Rotation : nouveau jeton pour le même appareil ; l'ancien reste valable REFRESH_GRACE_MS puis expire. */
   async refresh(current: MobileSession, meta: { ip?: string }) {
-    const { rows } = await this.db.query<{ device_id: string; device_name: string | null; platform: string | null; device_model: string | null; app_version: string | null; user_agent: string | null; revoked_at: Date | null }>(
-      `/* auth:device-of */ SELECT device_id, device_name, platform, device_model, app_version, user_agent, revoked_at FROM sessions WHERE token_hash = $1`,
+    const { rows } = await this.db.query<{ device_id: string; device_name: string | null; platform: string | null; device_model: string | null; app_version: string | null; user_agent: string | null; revoked_at: Date | null; replaced_at: Date | null; family_id: string | null }>(
+      `/* auth:device-of */ SELECT device_id, device_name, platform, device_model, app_version, user_agent, revoked_at, replaced_at, family_id FROM sessions WHERE token_hash = $1`,
       [current.tokenHash],
     );
     const d = rows[0];
     if (!d || d.revoked_at) throw new ApiError(401, "session_revoked", SESSION_MESSAGES.session_revoked);
+    if (d.replaced_at && this.now() - new Date(d.replaced_at).getTime() > REFRESH_GRACE_MS) {
+      await this.revokeFamily(d.family_id ?? current.tokenHash, current.userId, d.device_id);
+      throw new ApiError(401, "session_revoked", SESSION_MESSAGES.session_revoked);
+    }
     const token = randomBytes(32).toString("base64url");
     const now = this.now();
     const expiresAt = new Date(now + MOBILE_SESSION_DAYS * DAY);
-    await this.insert(sha256(token), current.userId, { label: d.user_agent, ip: meta.ip ?? null, expiresAt, deviceId: d.device_id, name: d.device_name, platform: d.platform, model: d.device_model, appVersion: d.app_version, now });
+    await this.insert(sha256(token), current.userId, { label: d.user_agent, ip: meta.ip ?? null, expiresAt, deviceId: d.device_id, name: d.device_name, platform: d.platform, model: d.device_model, appVersion: d.app_version, now, family: d.family_id ?? current.tokenHash });
     await this.db.query(
       `/* auth:replace */ UPDATE sessions SET replaced_at = coalesce(replaced_at, $2), expires_at = LEAST(expires_at, $3) WHERE token_hash = $1`,
       [current.tokenHash, new Date(now), new Date(now + REFRESH_GRACE_MS)],

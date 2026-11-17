@@ -30,8 +30,8 @@ class SessionsDb {
         return res(hit.map((s) => ({ device_name: s.device_name })));
       }
       case "auth:insert": {
-        const [token_hash, user_id, user_agent, ip, expires_at, device_id, device_name, platform, device_model, app_version, last_seen_at] = p;
-        this.sessions.push({ token_hash, user_id, provider: "mobile", user_agent, ip, expires_at, device_id, device_name, platform, device_model, app_version, last_seen_at, revoked_at: null, replaced_at: null });
+        const [token_hash, user_id, user_agent, ip, expires_at, device_id, device_name, platform, device_model, app_version, last_seen_at, family_id] = p;
+        this.sessions.push({ token_hash, user_id, provider: "mobile", user_agent, ip, expires_at, device_id, device_name, platform, device_model, app_version, last_seen_at, family_id, revoked_at: null, replaced_at: null });
         return res([], 1);
       }
       case "auth:purge":
@@ -42,7 +42,7 @@ class SessionsDb {
       case "auth:lookup": {
         const s = this.sessions.find((x) => x.token_hash === p[0] && x.provider === "mobile");
         const u = s && this.users.get(s.user_id);
-        return res(s && u ? [{ ...u, token_hash: s.token_hash, device_id: s.device_id, expires_at: s.expires_at, revoked_at: s.revoked_at, replaced_at: s.replaced_at, last_seen_at: s.last_seen_at }] : []);
+        return res(s && u ? [{ ...u, token_hash: s.token_hash, family_id: s.family_id, device_id: s.device_id, expires_at: s.expires_at, revoked_at: s.revoked_at, replaced_at: s.replaced_at, last_seen_at: s.last_seen_at }] : []);
       }
       case "auth:slide": {
         const s = this.sessions.find((x) => x.token_hash === p[0] && !x.replaced_at && !x.revoked_at);
@@ -56,6 +56,11 @@ class SessionsDb {
         s.replaced_at ??= p[1];
         s.expires_at = s.expires_at < p[2] ? s.expires_at : p[2];
         return res([], 1);
+      }
+      case "auth:revoke-family": {
+        const hit = this.sessions.filter((x) => x.family_id === p[0] && !x.revoked_at);
+        hit.forEach((x) => (x.revoked_at = p[1]));
+        return res([], hit.length);
       }
       case "auth:revoke": {
         const s = this.sessions.find((x) => x.token_hash === p[0] && !x.revoked_at);
@@ -122,8 +127,26 @@ describe("jeton porteur : cycle de vie (U-AUTH-01)", () => {
     advance(REFRESH_GRACE_MS - 1000);
     expect("user" in (await sessions.resolve(old))).toBe(true);
     advance(2000);
-    expect(await sessions.resolve(old)).toEqual({ error: "session_expired" });
-    expect("user" in (await sessions.resolve(fresh))).toBe(true);
+    // Ancien jeton rejoué après la grâce : réutilisation → toute la famille est révoquée (même le nouveau jeton).
+    expect(await sessions.resolve(old)).toEqual({ error: "session_revoked" });
+    expect(await sessions.resolve(fresh)).toEqual({ error: "session_revoked" });
+    expect(db.sessions.every((s) => s.revoked_at)).toBe(true);
+  });
+
+  it("refresh avec un jeton déjà remplacé, après la grâce → 401 session_revoked et famille révoquée ; une autre connexion n'est pas touchée", async () => {
+    const { db, sessions, advance } = env();
+    const { token: old } = await sessions.create(db.users.get("admin1")!, parseDevice(DEVICE) as never, {});
+    const other = await sessions.create(db.users.get("admin1")!, parseDevice({ ...DEVICE, id: "android-0000000009", platform: "android" }) as never, {});
+    const r = await sessions.resolve(old);
+    if (!("session" in r)) throw new Error("session attendue");
+    const { token: fresh } = await sessions.refresh(r.session, {});
+    // Dans la grâce : nouvel essai toléré (requête rejouée par l'app).
+    advance(10_000);
+    await expect(sessions.refresh(r.session, {})).resolves.toHaveProperty("token");
+    advance(REFRESH_GRACE_MS);
+    await expect(sessions.refresh(r.session, {})).rejects.toMatchObject({ status: 401, response: { type: "session_revoked" } });
+    expect(await sessions.resolve(fresh)).toEqual({ error: "session_revoked" });
+    expect("user" in (await sessions.resolve(other.token))).toBe(true);
   });
 
   it("révocation (déconnexion, autre appareil, compte désactivé ou sans rôle) → session_revoked ; jeton inconnu aussi", async () => {

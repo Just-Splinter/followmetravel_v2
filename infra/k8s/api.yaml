@@ -16,6 +16,8 @@ data:
   COOKIE_SAMESITE: "none"
   S3_ENDPOINT: "http://minio:9000"
   S3_BUCKET: "followmetravel"
+  # Pièces sensibles (passeports, reçus…) : bucket sans lecture anonyme (Job minio-bucket-init).
+  S3_PRIVATE_BUCKET: "followmetravel-private"
   MEDIA_PUBLIC_URL: "https://s3-followmetravel.oneiro-lego.com/followmetravel"
   # Adresse de la boîte SMTP authentifiée (sinon refus / spam).
   MAIL_FROM: "Follow Me Travel <admin@followmetravel.ma>"

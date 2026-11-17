@@ -26,7 +26,10 @@ export type StaffEvent =
   | "wa_sla_breach"
   | "wa_template_rejected"
   | "wa_quality_drop"
-  | "approval_requested";
+  | "approval_requested"
+  | "omra_visa_refused"
+  | "trip_incident"
+  | "dossier_assigned";
 
 export interface StaffEventDef {
   key: StaffEvent;
@@ -68,6 +71,9 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "wa_template_rejected", label: "Modèle WhatsApp refusé", description: "Meta a refusé ou désactivé un modèle de message.", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "wa_quality_drop", label: "Qualité WhatsApp en baisse", description: "La note de qualité d'un modèle passe au rouge (risque de pause par Meta).", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "approval_requested", label: "Demande à valider (remise, annulation)", description: "Un conseiller demande une remise au-delà de son plafond ou une annulation (application mobile).", group: "Réservations", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
+  { key: "omra_visa_refused", label: "Visa Omra refusé", description: "Le visa d'un pèlerin est refusé : dossier signalé (application mobile).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
+  { key: "trip_incident", label: "Incident en voyage", description: "Un incident est signalé sur un groupe en voyage (vol, bagage, santé, hôtel).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: false, urgency: "high", ttl: DAY },
+  { key: "dossier_assigned", label: "Dossier ou conversation confié", description: "Le gérant vous confie un dossier ou une conversation.", group: "Clients", status: "live", defaultRoles: ALL, scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "social_drafts_ready", label: "Posts proposés à valider", description: "L'Agent Réseaux a préparé les brouillons de la semaine (lancement automatique) : à relire, modifier et soumettre.", group: "Réseaux", status: "live", defaultRoles: SALES, scoped: false, urgency: "normal", ttl: 2 * DAY },
 ];
 
@@ -98,6 +104,13 @@ export interface StaffEventPayload {
   clientId?: string | null;
   /** approval_requested : remise ou annulation. */
   requestKind?: "discount" | "cancel" | null;
+  /** trip_incident : type d'incident ; départ (AAAA-MM-JJ). */
+  incidentKind?: string | null;
+  packageId?: string | null;
+  /** dossier_assigned : conversation ou dossier. */
+  assignKind?: "dossier" | "conversation" | null;
+  /** Membres visés explicitement (ex. le nouveau responsable) : seuls eux, selon leurs préférences. */
+  recipients?: string[] | null;
   destination?: string | null;
   travelers?: string | null;
   /** installment_overdue */
@@ -201,6 +214,22 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
         tag,
       };
     }
+    case "omra_visa_refused":
+      return { title: "Visa Omra refusé", body: join(trip, dossier) || "Un pèlerin est concerné", url: reservationUrl(p.reservationId), tag };
+    case "trip_incident":
+      return {
+        title: "Incident en voyage",
+        body: join(trip, safe(INCIDENT_LABELS[String(p.incidentKind)] ?? p.reason, 40), p.travelStart && `départ du ${frDate(p.travelStart)}`) || "Un groupe signale un incident",
+        url: p.packageId && p.travelStart ? `/dashboard/departures?packageId=${encodeURIComponent(p.packageId)}&from=${p.travelStart}` : "/dashboard/planning",
+        tag,
+      };
+    case "dossier_assigned":
+      return {
+        title: p.assignKind === "conversation" ? "Conversation qui vous est confiée" : "Dossier qui vous est confié",
+        body: join(trip, dossier) || "Ouvrir pour le reprendre",
+        url: p.assignKind === "conversation" ? conv : reservationUrl(p.reservationId),
+        tag,
+      };
     case "approval_requested":
       return {
         title: p.requestKind === "cancel" ? "Annulation à valider" : "Remise à valider",
@@ -240,6 +269,8 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
       };
   }
 }
+
+export const INCIDENT_LABELS: Record<string, string> = { flight_delay: "vol retardé", baggage: "bagage", health: "santé", hotel: "hôtel", other: "autre" };
 
 /** Plusieurs événements du même type pour un membre (tâche du matin) : une seule notification. */
 export function buildDigest(event: StaffEvent, payloads: StaffEventPayload[]): NotificationContent {
@@ -289,8 +320,10 @@ export function selectRecipients(
 ): string[] {
   const def = eventDef(event);
   const assigned = payload.assignedTo || null;
+  const only = Array.isArray(payload.recipients) ? new Set(payload.recipients) : null;
   return members
     .filter((m) => m.id !== payload.actorId)
+    .filter((m) => !only || only.has(m.id))
     .filter((m) => {
       const pref = effectivePref(def, m, prefs.get(m.id));
       if (!pref.enabled) return false;

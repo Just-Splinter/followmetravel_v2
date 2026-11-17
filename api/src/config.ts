@@ -39,6 +39,12 @@ export interface Config {
     accessKey: string;
     secretKey: string;
     bucket: string;
+    /**
+     * Bucket privé (aucune lecture anonyme) : pièces sensibles des dossiers
+     * (passeports, reçus, certificats, justificatifs de dépense), servies par
+     * l'API avec des liens signés de courte durée.
+     */
+    privateBucket?: string;
     /** Base publique des fichiers : `${publicUrl}/${fileId}`. */
     publicUrl: string;
   };
@@ -114,6 +120,7 @@ export function loadConfig(): Config {
       accessKey: optional("S3_ACCESS_KEY"),
       secretKey: optional("S3_SECRET_KEY"),
       bucket: optional("S3_BUCKET", "followmetravel"),
+      privateBucket: optional("S3_PRIVATE_BUCKET", `${optional("S3_BUCKET", "followmetravel")}-private`),
       publicUrl: optional("MEDIA_PUBLIC_URL", "http://localhost:9000/followmetravel").replace(/\/$/, ""),
     },
     google: {

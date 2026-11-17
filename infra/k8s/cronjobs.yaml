@@ -89,6 +89,8 @@ spec:
                   mc alias set src http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD" >/dev/null
                   mkdir -p /backups/media
                   mc mirror --overwrite --quiet src/followmetravel /backups/media
+                  mkdir -p /backups/media-private
+                  mc mirror --overwrite --quiet src/followmetravel-private /backups/media-private
                   du -sh /backups/media
               env:
                 - name: MINIO_ROOT_USER

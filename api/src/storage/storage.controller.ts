@@ -5,6 +5,7 @@ import { toCaller } from "../auth/users";
 import { EDITORS, STAFF, hasRole } from "../collections/policies";
 import { badRequest, forbidden, unauthorized } from "../common/errors";
 import { resolveId } from "../common/ids";
+import { isPrivatePurpose } from "./private-files";
 import { StorageService } from "./storage.service";
 
 const MAX_FILE_SIZE = 20 * 1024 * 1024;
@@ -74,10 +75,11 @@ export class StorageController {
     const id = resolveId(body.fileId);
     if (!id) throw badRequest("fileId invalide.");
 
-    await this.storage.put(id, { ...file, mimetype: checked.mime });
-    // Pièce d'un dossier envoyée par l'app mobile (reçu, passeport…) : pas de copies pour le site.
-    const purpose = typeof body.purpose === "string" ? body.purpose : "";
-    const privateUpload = ["payment_receipt", "passport", "document"].includes(purpose);
+    // Pièce sensible d'un dossier (reçu, passeport, certificat, justificatif) : bucket privé,
+    // servie par lien signé (GET /v1/files/:id/url), jamais d'URL publique ni de copies pour le site.
+    const privateUpload = isPrivatePurpose(body.purpose);
+    if (privateUpload) await this.storage.putPrivate(id, { ...file, mimetype: checked.mime });
+    else await this.storage.put(id, { ...file, mimetype: checked.mime });
     // Copies WebP 640/1280/1920 px pour le site (image-variants.ts). Un échec
     // n'annule pas l'envoi : le site retombe alors sur l'original.
     const variants = privateUpload ? [] : await this.storage.putVariants(id, file.buffer, checked.mime).catch((err: Error) => {
@@ -98,7 +100,8 @@ export class StorageController {
       sizeOriginal: file.size,
       chunksTotal: 1,
       chunksUploaded: 1,
-      url: this.storage.publicUrl(id),
+      url: privateUpload ? null : this.storage.publicUrl(id),
+      private: privateUpload,
       variants,
     };
   }

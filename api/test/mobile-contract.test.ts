@@ -60,7 +60,7 @@ describe("notifications : data.url toujours présent", () => {
 
 describe("photo de reçu : POST /v1/storage/files", () => {
   it("toute l'équipe (comptable comprise), champ file, purpose/reservationId acceptés, réponse { id }, pas de copies pour le site", async () => {
-    const storage = { put: vi.fn(async () => {}), putVariants: vi.fn(async () => [640]), publicUrl: (id: string) => `https://s3/${id}` };
+    const storage = { put: vi.fn(async () => {}), putPrivate: vi.fn(async () => {}), putVariants: vi.fn(async () => [640]), publicUrl: (id: string) => `https://s3/${id}` };
     const ctrl = new StorageController(storage as never);
     const file = { buffer: Buffer.from("jpeg"), mimetype: "image/jpeg", originalname: "recu.jpg", size: 120_000 } as Express.Multer.File;
     const req = { user: { id: "compta1", labels: ["accounting"], name: "C", email: "c@x" } } as never;
@@ -68,6 +68,10 @@ describe("photo de reçu : POST /v1/storage/files", () => {
     expect(out.id).toBe(out.$id);
     expect(out.id).toMatch(/^[a-f0-9]{20}$/);
     expect(storage.putVariants).not.toHaveBeenCalled();
+    // Pièce sensible : bucket privé, aucune URL publique.
+    expect(storage.putPrivate).toHaveBeenCalledTimes(1);
+    expect(storage.put).not.toHaveBeenCalled();
+    expect(out).toMatchObject({ url: null, private: true });
     await ctrl.upload(file, {}, req);
     expect(storage.putVariants).toHaveBeenCalledTimes(1);
     await expect(ctrl.upload(file, {}, { user: { id: "client", labels: [], name: "x", email: "x@x" } } as never)).rejects.toMatchObject({ status: 403 });

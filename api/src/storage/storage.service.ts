@@ -27,6 +27,58 @@ export class StorageService implements OnModuleInit {
       return false;
     });
     if (!exists) this.logger.warn(`bucket "${this.config.s3.bucket}" absent ou inaccessible`);
+    const privateOk = await this.client.bucketExists(this.privateBucket).catch(() => false);
+    if (!privateOk) this.logger.warn(`bucket privé "${this.privateBucket}" absent : pièces sensibles impossibles à enregistrer (Job minio-bucket-init)`);
+  }
+
+  /** Bucket des pièces sensibles (jamais lisible anonymement). */
+  get privateBucket() {
+    return this.config.s3.privateBucket || `${this.config.s3.bucket}-private`;
+  }
+
+  /** Pièce sensible d'un dossier : bucket privé, jamais en cache public, pas de copies pour le site. */
+  async putPrivate(id: string, file: { buffer: Buffer; mimetype: string; originalname: string; size: number }) {
+    await this.client.putObject(this.privateBucket, id, file.buffer, file.size, {
+      "Content-Type": file.mimetype,
+      "Cache-Control": "private, no-store",
+      "X-Amz-Meta-Original-Name": encodeURIComponent(file.originalname),
+    });
+  }
+
+  async statPrivate(id: string) {
+    try {
+      return await this.client.statObject(this.privateBucket, id);
+    } catch {
+      throw notFound("storage_file_not_found", "Fichier introuvable.");
+    }
+  }
+
+  /** Où se trouve un fichier : bucket privé d'abord, puis public ; null s'il n'existe pas. */
+  async locate(id: string): Promise<"private" | "public" | null> {
+    if (await this.statPrivate(id).then(() => true, () => false)) return "private";
+    if (await this.stat(id).then(() => true, () => false)) return "public";
+    return null;
+  }
+
+  /** Contenu d'une pièce privée (servie par l'API, lien signé). */
+  async getPrivate(id: string, maxBytes: number) {
+    return this.read(this.privateBucket, id, maxBytes, await this.statPrivate(id));
+  }
+
+  /**
+   * Déplace une pièce sensible du bucket public vers le bucket privé (copies
+   * WebP supprimées). Idempotent : déjà privée → rien.
+   */
+  async moveToPrivate(id: string): Promise<"moved" | "already_private" | "missing"> {
+    const where = await this.locate(id);
+    if (where !== "public") return where === "private" ? "already_private" : "missing";
+    const { buffer, contentType } = await this.getBuffer(id, 50 * 1024 * 1024);
+    const stat = await this.stat(id);
+    const name = decodeURIComponent(String((stat.metaData ?? {})["original-name"] ?? id));
+    await this.putPrivate(id, { buffer, mimetype: contentType || "application/octet-stream", originalname: name, size: buffer.length });
+    await this.client.removeObject(this.config.s3.bucket, id);
+    await this.removeVariants(id);
+    return "moved";
   }
 
   publicUrl(id: string) {
@@ -48,9 +100,12 @@ export class StorageService implements OnModuleInit {
    * contenu et type, refusé au-delà de `maxBytes` (téléchargement interrompu).
    */
   async getBuffer(id: string, maxBytes: number): Promise<{ buffer: Buffer; contentType: string }> {
-    const stat = await this.stat(id);
+    return this.read(this.config.s3.bucket, id, maxBytes, await this.stat(id));
+  }
+
+  private async read(bucket: string, id: string, maxBytes: number, stat: { size: number; metaData?: Record<string, unknown> }): Promise<{ buffer: Buffer; contentType: string }> {
     if (stat.size > maxBytes) throw badRequest(`Fichier trop volumineux (${Math.round(maxBytes / 1048576)} Mo au plus) : ${id.slice(0, 40)}`);
-    const stream = await this.client.getObject(this.config.s3.bucket, id);
+    const stream = await this.client.getObject(bucket, id);
     const chunks: Buffer[] = [];
     let size = 0;
     for await (const chunk of stream as AsyncIterable<Buffer>) {

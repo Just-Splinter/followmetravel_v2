@@ -5,6 +5,7 @@ import { toCaller } from "../auth/users";
 import { EDITORS, hasRole, type Caller } from "../collections/policies";
 import { badRequest, forbidden, unauthorized } from "../common/errors";
 import { ExpoPushService } from "./expo.service";
+import { staffLangOf } from "./push.i18n";
 import { PushCampaignService } from "./push.campaigns";
 import { PushService } from "./push.service";
 
@@ -195,8 +196,9 @@ export class PushController {
   /** Centre de notifications de l'app : 30 derniers jours, `?cursor=` pour la suite. */
   @Get("inbox")
   @Header("Cache-Control", PRIVATE)
-  inbox(@Req() req: Request, @Query("cursor") cursor?: string) {
-    return this.native().inbox(this.requireStaff(req).id, cursor);
+  inbox(@Req() req: Request, @Query("cursor") cursor?: string, @Query("lang") lang?: string) {
+    // Langue : ?lang=, sinon Accept-Language envoyé par l'app.
+    return this.native().inbox(this.requireStaff(req).id, cursor, staffLangOf(lang ?? req.get("accept-language")));
   }
 
   /** `{ ids: [...] }` ou `{ ids: "all" }`. */

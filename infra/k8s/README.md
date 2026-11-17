@@ -433,6 +433,33 @@ Modèles IA → « Agent Réseaux » → Tester, puis un « Créer avec l'IA » 
 package avec départs et relecture des légendes FR et AR.
 
 
+## Pièces sensibles (bucket MinIO privé)
+
+Passeports, reçus de paiement, certificats de vaccin, justificatifs de dépense et
+photos des pèlerins (app mobile, `purpose` de `POST /v1/storage/files`) vont dans
+le bucket `followmetravel-private` (`S3_PRIVATE_BUCKET`), **sans lecture anonyme**.
+L'équipe les ouvre par un lien signé de 10 minutes (`GET /v1/files/:id/url`,
+journalisé), servi par l'API (`GET /v1/files/:id/content`).
+
+À faire une fois, avant de déployer cette version (rien n'est appliqué automatiquement) :
+
+```sh
+kubectl -n followmetravel delete job minio-bucket-init --ignore-not-found
+kubectl -n followmetravel apply -f minio.yaml          # crée le bucket privé (mc anonymous set none)
+kubectl -n followmetravel apply -f api.yaml            # S3_PRIVATE_BUCKET
+# vérifier : la lecture anonyme du bucket privé doit être refusée
+curl -sI https://<media>/followmetravel-private/<id>   # 403 attendu
+```
+
+Puis migrer les pièces déjà envoyées dans le bucket public (aperçu d'abord) :
+
+```sh
+kubectl -n followmetravel exec deploy/api -- node dist/cli/move-sensitive-files.js --dry-run
+kubectl -n followmetravel exec deploy/api -- node dist/cli/move-sensitive-files.js --apply
+```
+
+La sauvegarde nocturne (`media-backup`) copie aussi le bucket privé (`/backups/media-private`).
+
 ## Tâches planifiées (`cronjobs.yaml`, heure de Casablanca)
 
 | CronJob | Quand | Rôle |

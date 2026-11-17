@@ -48,6 +48,7 @@ import {
 } from "./push.public";
 import { PushSender, type PushTarget, type SendOptions, type SendOutcome } from "./push.sender";
 import { ExpoPushService } from "./expo.service";
+import { staffDigest, staffNotification } from "./push.i18n";
 
 /** Envois simultanés au plus (tous services push confondus). */
 export const SEND_CONCURRENCY = 8;
@@ -133,6 +134,8 @@ interface Delivery {
   opts: SendOptions;
   /** Événement (historique et lien profond de l'app mobile). */
   event?: string;
+  /** Même notification en arabe (appareils de l'app réglés en arabe). */
+  contentAr?: NotificationContent;
 }
 
 /**
@@ -564,14 +567,14 @@ export class PushService {
       const members = await this.subscribedMembers();
       const prefs = await this.prefsFor(event);
       const perMember = new Map<string, { payload: StaffEventPayload; messageId: string }[]>();
-      const messages: { id: string; userIds: string[]; content: NotificationContent }[] = [];
+      const messages: { id: string; userIds: string[]; content: NotificationContent; contentAr: NotificationContent }[] = [];
 
       for (const payload of payloads) {
         const userIds = members.length ? selectRecipients(event, payload, members, prefs) : [];
         const content = buildStaffNotification(event, payload);
         const id = await this.insertMessage("event", event, content, { userIds }, payload.dedupeKey ?? null, payload.actorId ?? null);
         if (!id) continue; // déjà notifié (même clé)
-        messages.push({ id, userIds, content });
+        messages.push({ id, userIds, content, contentAr: staffNotification(event, payload, "ar") });
         for (const u of userIds) perMember.set(u, [...(perMember.get(u) ?? []), { payload, messageId: id }]);
       }
       if (!perMember.size) {
@@ -589,11 +592,11 @@ export class PushService {
         }
         const content = buildDigest(event, items.map((i) => i.payload));
         const id = await this.insertMessage("event", event, content, { userIds: [userId], digestOf: items.map((i) => i.messageId) }, null, null);
-        if (id) deliveries.push({ messageId: id, content, userIds: [userId], opts: { ...opts, topic: `${event}-digest` }, event });
+        if (id) deliveries.push({ messageId: id, content, userIds: [userId], opts: { ...opts, topic: `${event}-digest` }, event, contentAr: staffDigest(event, items.map((i) => i.payload), "ar") });
       }
       for (const m of messages) {
         const userIds = single.get(m.id);
-        if (userIds?.length) deliveries.push({ messageId: m.id, content: m.content, userIds, opts, event });
+        if (userIds?.length) deliveries.push({ messageId: m.id, content: m.content, userIds, opts, event, contentAr: m.contentAr });
       }
       await this.deliver(deliveries);
       // Messages repris dans un récapitulatif (ou sans destinataire) : clos ici.
@@ -760,6 +763,7 @@ export class PushService {
       await this.expo.deliver(deliveries.map((d) => ({
         messageId: d.messageId, type: d.event ?? "event", title: d.content.title, body: d.content.body, webUrl: d.content.url,
         userIds: d.userIds, urgency: d.opts.urgency, ttl: d.opts.ttl,
+        ...(d.contentAr ? { titleAr: d.contentAr.title, bodyAr: d.contentAr.body } : {}),
       })));
     }
     const { rows: subs } = await this.db.query<SubRow & PushTarget>(

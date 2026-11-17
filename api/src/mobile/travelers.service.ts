@@ -69,7 +69,7 @@ export class TravelersService {
     const fileId = String(body?.fileId ?? "");
     if (!ATTACH_KEY.test(key)) throw badRequest("Clé de document inconnue (passport:<voyageur>, receipt:<paiement>, tickets, visa:<voyageur>, voucher, insurance, other…).", "document_key_invalid");
     if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(fileId)) throw badRequest("fileId invalide.");
-    if (this.storage) await this.storage.stat(fileId).catch(() => { throw notFound("storage_file_not_found", "Fichier introuvable : envoyez-le d'abord (POST /v1/storage/files)."); });
+    if (this.storage && !(await this.storage.locate(fileId))) throw notFound("storage_file_not_found", "Fichier introuvable : envoyez-le d'abord (POST /v1/storage/files).");
     const row = await this.reservation(id);
     const at = new Date(this.now()).toISOString();
     const patch: Record<string, unknown> = { attachments: [...attachmentsOf(row.data), { key, fileId, at, by: caller.id }].slice(-200) };

@@ -68,6 +68,7 @@ import { VideoController } from "./social/video/video.controller";
 import { VideoRenderer } from "./social/video/video.renderer";
 import { VideoService } from "./social/video/video.service";
 import { StorageController } from "./storage/storage.controller";
+import { PrivateFilesController, PrivateFilesService } from "./storage/private-files";
 import { StorageService } from "./storage/storage.service";
 import { AgentTools } from "./chat/agent.tools";
 import { ChatAgentService } from "./chat/agent.service";
@@ -105,6 +106,7 @@ class HealthController {
     MobileAuthController,
     DocumentsController,
     StorageController,
+    PrivateFilesController,
     ReservationsController,
     EmailsController,
     UsersController,
@@ -155,6 +157,7 @@ class HealthController {
     DocumentsService,
     CatalogCleanupService,
     StorageService,
+    PrivateFilesService,
     EmailsService,
     InboxService,
     ReservationsService,

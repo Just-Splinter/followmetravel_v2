@@ -50,6 +50,9 @@ export interface NativeDelivery {
   userIds: string[];
   urgency?: string;
   ttl?: number;
+  /** Textes arabes (appareils réglés en arabe) ; absents : français partout. */
+  titleAr?: string;
+  bodyAr?: string;
 }
 
 interface DeviceRow {
@@ -57,6 +60,7 @@ interface DeviceRow {
   user_id: string;
   device_id: string;
   expo_token: string;
+  locale?: string | null;
 }
 
 /** Vérification des reçus : pas avant 15 minutes (recommandation Expo), abandon après 24 h. */
@@ -143,17 +147,17 @@ export class ExpoPushService implements OnApplicationBootstrap, BeforeApplicatio
     try {
       const items = deliveries.filter((d) => d.userIds.length);
       if (!items.length) return stats;
-      const inbox = items.flatMap((d) => d.userIds.map((u) => ({ user_id: u, message_id: d.messageId, type: d.type, title: d.title, body: d.body, url: deepLinkFor(d.type, d.webUrl) })));
+      const inbox = items.flatMap((d) => d.userIds.map((u) => ({ user_id: u, message_id: d.messageId, type: d.type, title: d.title, body: d.body, title_ar: d.titleAr ?? null, body_ar: d.bodyAr ?? null, url: deepLinkFor(d.type, d.webUrl) })));
       await this.db.query(
-        `/* push:inbox-insert */ INSERT INTO push_inbox (user_id, message_id, type, title, body, url)
-         SELECT r.user_id, r.message_id, r.type, r.title, r.body, r.url
-         FROM jsonb_to_recordset($1::jsonb) AS r(user_id text, message_id text, type text, title text, body text, url text)
+        `/* push:inbox-insert */ INSERT INTO push_inbox (user_id, message_id, type, title, body, title_ar, body_ar, url)
+         SELECT r.user_id, r.message_id, r.type, r.title, r.body, r.title_ar, r.body_ar, r.url
+         FROM jsonb_to_recordset($1::jsonb) AS r(user_id text, message_id text, type text, title text, body text, title_ar text, body_ar text, url text)
          ON CONFLICT (user_id, message_id) DO NOTHING`,
         [JSON.stringify(inbox)],
       );
       const userIds = [...new Set(items.flatMap((d) => d.userIds))];
       const { rows: devices } = await this.db.query<DeviceRow>(
-        `/* push:devices-of */ SELECT id, user_id, device_id, expo_token FROM push_devices WHERE user_id = ANY($1::text[])`,
+        `/* push:devices-of */ SELECT id, user_id, device_id, expo_token, locale FROM push_devices WHERE user_id = ANY($1::text[])`,
         [userIds],
       );
       if (!devices.length) return stats;
@@ -161,7 +165,9 @@ export class ExpoPushService implements OnApplicationBootstrap, BeforeApplicatio
       for (const d of items) {
         const url = deepLinkFor(d.type, d.webUrl);
         for (const device of devices.filter((x) => d.userIds.includes(x.user_id))) {
-          jobs.push({ device, messageId: d.messageId, message: expoMessage(device.expo_token, { type: d.type, title: d.title, body: d.body, url, messageId: d.messageId, urgency: d.urgency, ttl: d.ttl }) });
+          // Langue de l'appareil (enregistrée avec le jeton) : arabe si disponible, sinon français.
+          const ar = device.locale === "ar" && d.titleAr;
+          jobs.push({ device, messageId: d.messageId, message: expoMessage(device.expo_token, { type: d.type, title: ar ? d.titleAr! : d.title, body: ar ? d.bodyAr ?? d.body : d.body, url, messageId: d.messageId, urgency: d.urgency, ttl: d.ttl }) });
         }
       }
       for (const batch of chunk(jobs, EXPO_BATCH)) {
@@ -245,17 +251,17 @@ export class ExpoPushService implements OnApplicationBootstrap, BeforeApplicatio
 
   /* ── Centre de notifications ──────────────────────────────────────── */
 
-  async inbox(userId: string, cursor?: string) {
+  async inbox(userId: string, cursor?: string, lang: "fr" | "ar" = "fr") {
     const before = /^\d{1,18}$/.test(String(cursor ?? "")) ? String(cursor) : null;
-    const { rows } = await this.db.query<{ id: string; type: string; title: string; body: string; url: string | null; created_at: Date; read_at: Date | null }>(
-      `/* push:inbox-list */ SELECT id, type, title, body, url, created_at, read_at FROM push_inbox
+    const { rows } = await this.db.query<{ id: string; type: string; title: string; body: string; title_ar: string | null; body_ar: string | null; url: string | null; created_at: Date; read_at: Date | null }>(
+      `/* push:inbox-list */ SELECT id, type, title, body, title_ar, body_ar, url, created_at, read_at FROM push_inbox
        WHERE user_id = $1 AND created_at > $2 AND ($3::bigint IS NULL OR id < $3::bigint)
        ORDER BY id DESC LIMIT $4`,
       [userId, new Date(this.now() - INBOX_DAYS * 86_400_000), before, INBOX_PAGE + 1],
     );
     const page = rows.slice(0, INBOX_PAGE);
     return {
-      items: page.map((r) => ({ id: String(r.id), type: r.type, title: r.title, body: r.body, url: r.url, createdAt: new Date(r.created_at).toISOString(), readAt: r.read_at ? new Date(r.read_at).toISOString() : null })),
+      items: page.map((r) => ({ id: String(r.id), type: r.type, title: lang === "ar" && r.title_ar ? r.title_ar : r.title, body: lang === "ar" && r.body_ar ? r.body_ar : r.body, url: r.url, createdAt: new Date(r.created_at).toISOString(), readAt: r.read_at ? new Date(r.read_at).toISOString() : null })),
       nextCursor: rows.length > INBOX_PAGE ? String(page[page.length - 1].id) : null,
     };
   }
