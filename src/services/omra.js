@@ -97,7 +97,7 @@ function departure(d, year) {
       const st = isoDate(s.to, year);
       return { city: s.city, from: sf, to: st, nights: num(s.nights) || nightsBetween(sf, st) };
     });
-  return { id: str(d?.id) || omraId("d"), from, to, label: str(d?.label), stays };
+  return { id: str(d?.id) || omraId("d"), from, to, label: str(d?.label), stays, ...(num(d?.capacity) ? { capacity: num(d.capacity) } : {}) };
 }
 
 /** v1 (un hôtel par ville, pricing[], dates JJ/MM, titleAr) → v2. */
@@ -153,6 +153,8 @@ export function normalizeOmra(raw) {
       makkah: hotel(f?.makkah),
       madinah: hotel(f?.madinah),
       prices,
+      // Formule fermée depuis l'application de l'agence : gardée à l'enregistrement, masquée à la réservation.
+      ...(f?.closed === true ? { closed: true } : {}),
     };
   });
   return {

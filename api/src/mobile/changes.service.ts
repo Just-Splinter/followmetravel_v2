@@ -97,7 +97,9 @@ export class ChangesService {
       pax: participants ? participants.length : Number(d.totalPax) || 0,
       supplements: d.supplements,
     };
-    const priced = priceQuote(pkg, input, new Date(this.now()));
+    // Même départ qu'avant : un départ fermé depuis la réservation reste modifiable (formule, chambres, voyageurs).
+    const priced = priceQuote(pkg, input, new Date(this.now()), { allowClosedDeparture: !(typeof body.dateFrom === "string" && body.dateFrom) });
+    if (priced.closed) throw conflict(priced.omra ? "formula_closed" : "departure_closed", priced.omra ? "Cette formule Omra est fermée." : "Ce départ n'est plus ouvert à la réservation.");
     if (!priced.verified) throw badRequest(`Prix non calculable pour cette modification : ${priced.reason}.`, "price_unverified");
     const discounts = discountsOf(d);
     const discountTotal = round2(discounts.reduce((s, x) => s + Number(x.amount), 0));

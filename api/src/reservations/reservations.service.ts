@@ -120,6 +120,8 @@ export class ReservationsService {
 
     // Omra : prix par formule et occupation (reservations/omra.ts), hébergement réécrit en clair.
     const omra = isOmraData(pkgData) ? omraServerPrice(pkgData, body) : null;
+    // Formule Omra fermée par l'agence (app mobile) : plus réservable, quel que soit le prix envoyé.
+    if (omra?.closed) throw new ApiError(409, "formula_closed", "Cette formule n'est plus proposée à la réservation.");
     const priceCheck = omra ?? computeServerPrice(pkgData, body);
     if (!priceCheck.verified) this.logger.warn(`prix non vérifié : ${priceCheck.reason}`);
     const totalEstimate = priceCheck.verified ? priceCheck.total : Number(body.totalEstimate) || 0;

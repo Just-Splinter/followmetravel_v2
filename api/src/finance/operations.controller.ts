@@ -9,6 +9,7 @@ import { CONFIG, Config } from "../config";
 import { badRequest, forbidden, unauthorized } from "../common/errors";
 import { PackageData, parseJSON, parsePrice } from "../reservations/pricing";
 import { addDays, todayIso } from "../reservations/travel-dates";
+import { priceChange } from "./bulk-price";
 import { FinanceService } from "./finance.service";
 import { PlanningExportService } from "./planning-export";
 
@@ -122,35 +123,11 @@ export class OperationsController {
     if (percent <= -100) throw badRequest("Pourcentage invalide.");
     if (!apply.base && !apply.rooms && !apply.departures) throw badRequest("Choisissez au moins un prix à modifier.");
 
-    const adjust = (v: number) => Math.max(0, Math.round((v * (1 + percent / 100) + amount) / roundTo) * roundTo);
     const results: { id: string; title: string; before: number; after: number }[] = [];
 
     for (const id of ids) {
       const row = await this.docs.findRow("products", id);
-      const blob = parseJSON<PackageData & Record<string, any>>(row.data.data, {});
-      const top: Record<string, unknown> = {};
-      const before = Number(row.data.basePrice) || parsePrice(blob.basePrice);
-      let after = before;
-      if (apply.base && before > 0) {
-        after = adjust(before);
-        top.basePrice = after;
-        blob.basePrice = String(after);
-      }
-      if (apply.rooms) {
-        for (const cat of blob.hotelCategories || []) {
-          for (const h of cat.hotels || []) {
-            h.cols = (h.cols || []).map((c) => (parsePrice(c) > 0 ? String(adjust(parsePrice(c))) : c));
-          }
-        }
-      }
-      if (apply.departures) {
-        for (const d of blob.departureDates || []) {
-          const s = Number(d.supplement) || 0;
-          // Seules les dates avec un supplément bougent ; une remise (négatif) suit le même %.
-          if (s) d.supplement = s > 0 ? adjust(s) : -adjust(-s);
-        }
-      }
-      const patch = { ...top, data: JSON.stringify(blob) };
+      const { patch, top, before, after } = priceChange(row.data, { percent, amount, roundTo, apply });
       await this.docs.patch("products", id, patch);
       await this.audit.record({
         caller, collection: "products", documentId: id, action: "update",

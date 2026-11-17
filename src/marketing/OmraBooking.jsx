@@ -37,7 +37,8 @@ export default function OmraBooking({ pkg, onClose, conversationId = null }) {
   const trackLabel = omraTitle(pkg, "fr");
 
   const dates = useMemo(() => (pkg.departures || []).filter((d) => d.from), [pkg]);
-  const groups = useMemo(() => formulasByTier(pkg), [pkg]);
+  // Formules fermées par l'agence : plus proposées (l'API refuse aussi la réservation).
+  const groups = useMemo(() => formulasByTier({ ...pkg, formulas: (pkg.formulas || []).filter((f) => !f.closed) }), [pkg]);
   const cities = useMemo(() => stayCities(pkg), [pkg]);
   const childPrice = Number(pkg.childPrice) || 0;
 

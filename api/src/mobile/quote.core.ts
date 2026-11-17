@@ -36,6 +36,8 @@ export interface QuoteInput {
 export interface PricedQuote {
   verified: boolean;
   reason?: string;
+  /** Formule Omra fermée ou départ fermé : pas de devis. */
+  closed?: boolean;
   total: number;
   lines: LineItem[];
   omra: boolean;
@@ -76,7 +78,7 @@ const roomLines = (rooms: unknown): RoomLine[] =>
     .filter((r) => r.type && r.qty > 0);
 
 /** Prix serveur d'une demande de devis (ou d'une modification). */
-export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }, input: QuoteInput, reference = new Date()): PricedQuote {
+export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }, input: QuoteInput, reference = new Date(), opts: { allowClosedDeparture?: boolean } = {}): PricedQuote {
   const blob = parseJSON<PackageData & Record<string, unknown>>(pkgRow.data.data, {});
   const omraBlob = blob as unknown as OmraData;
   const isOmra = isOmraData(omraBlob);
@@ -92,7 +94,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
     const start = /^\d{4}-\d{2}-\d{2}$/.test(input.departureFrom) ? input.departureFrom : "";
     const omraRooms = [...rooms.map((r) => ({ type: r.type.toLowerCase(), qty: r.qty })), ...(children ? [{ type: "child", qty: children }] : [])];
     const price = omraServerPrice(omraBlob, { hotels: [{ hotelId: formula, rooms: omraRooms }], dateFrom: start || input.departureFrom });
-    if (!price.verified || price.total === null) return fail(price.reason ?? "prix Omra non vérifiable", { omra: true });
+    if (!price.verified || price.total === null) return fail(price.reason ?? "prix Omra non vérifiable", { omra: true, closed: !!price.closed });
     const adults = omraRooms.filter((r) => r.type !== "child").reduce((s, r) => s + r.qty, 0);
     const period = start ? { travelStart: start, travelEnd: null } : { travelStart: null, travelEnd: null };
     const reservation = { packageId: pkgRow.id, packageTitle: title, category: formula, hotels: price.hotels, dateFrom: start || input.departureFrom, dateTo: "", totalPax: price.pax, supplements: [], departureSupplement: 0, totalEstimate: price.total, priceVerified: true, ...(start ? { travelStart: start } : {}) };
@@ -101,6 +103,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
 
   const dep = resolveDeparture(blob, input.departureFrom, reference);
   if (!dep) return fail(`départ « ${input.departureFrom} » absent du catalogue`);
+  if (dep.departure.closed && !opts.allowClosedDeparture) return fail("départ fermé à la réservation", { closed: true, departure: dep.departure, departureIndex: dep.index });
   const categories = blob.hotelCategories || [];
   const catIdx = typeof input.category === "number" ? input.category
     : input.category !== undefined && input.category !== null && input.category !== "" ? categories.findIndex((c) => c.label === input.category || String(categories.indexOf(c)) === String(input.category))

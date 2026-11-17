@@ -25,7 +25,7 @@ export interface OmraData {
   year?: unknown;
   departures?: { from?: unknown; to?: unknown }[];
   dates?: { from?: unknown; to?: unknown }[];
-  formulas?: { id?: unknown; makkah?: { name?: unknown; nameLatin?: unknown }; madinah?: { name?: unknown; nameLatin?: unknown }; prices?: Record<string, unknown> }[];
+  formulas?: { id?: unknown; makkah?: { name?: unknown; nameLatin?: unknown }; madinah?: { name?: unknown; nameLatin?: unknown }; prices?: Record<string, unknown>; closed?: unknown; tierId?: unknown }[];
   pricing?: { key?: unknown; price?: unknown }[];
   makkahHotel?: { name?: unknown };
   madinahHotel?: { name?: unknown };
@@ -52,6 +52,7 @@ function program(d: OmraData) {
         id: String(f.id ?? ""),
         name: [hotelName(f.makkah) && `Makkah — ${hotelName(f.makkah)}`, hotelName(f.madinah) && `Madinah — ${hotelName(f.madinah)}`].filter(Boolean).join(" · "),
         prices: Object.fromEntries(ROOMS.map((r) => [r.key, num(f.prices?.[r.key])])) as Record<RoomKey, number>,
+        closed: f.closed === true,
       })),
       starts: (d.departures || []).map((x) => iso(x.from, year)).filter(Boolean),
     };
@@ -59,7 +60,7 @@ function program(d: OmraData) {
   const prices = Object.fromEntries(ROOMS.map((r) => [r.key, 0])) as Record<RoomKey, number>;
   for (const p of d.pricing || []) if (ROOMS.some((r) => r.key === p.key)) prices[p.key as RoomKey] = num(p.price);
   return {
-    formulas: [{ id: "v1", name: [hotelName(d.makkahHotel) && `Makkah — ${hotelName(d.makkahHotel)}`, hotelName(d.madinahHotel) && `Madinah — ${hotelName(d.madinahHotel)}`].filter(Boolean).join(" · "), prices }],
+    formulas: [{ id: "v1", name: [hotelName(d.makkahHotel) && `Makkah — ${hotelName(d.makkahHotel)}`, hotelName(d.madinahHotel) && `Madinah — ${hotelName(d.madinahHotel)}`].filter(Boolean).join(" · "), prices, closed: false }],
     starts: (d.dates || []).map((x) => iso(x.from, year)).filter(Boolean),
   };
 }
@@ -68,6 +69,8 @@ export interface OmraPrice {
   total: number | null;
   verified: boolean;
   reason?: string;
+  /** Formule fermée par l'agence : refusée à la réservation et au devis. */
+  closed?: boolean;
   pax?: number;
   /** Pas de suppléments ni de supplément de départ pour l'Omra (forme commune avec computeServerPrice). */
   departureSupplement?: number;
@@ -92,6 +95,7 @@ export function omraServerPrice(d: OmraData, body: { hotels?: unknown; dateFrom?
   const prog = program(d);
   const formula = prog.formulas.find((f) => f.id === String(choice.hotelId ?? ""));
   if (!formula) return fail(`omra : formule ${String(choice.hotelId)} introuvable`);
+  if (formula.closed) return { total: null, verified: false, reason: "omra : formule fermée à la réservation", closed: true };
   const start = iso(body.dateFrom, num(d.year) || new Date().getFullYear());
   if (prog.starts.length && !prog.starts.includes(start)) return fail(`omra : départ ${String(body.dateFrom)} introuvable`);
 

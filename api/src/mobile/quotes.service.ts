@@ -10,6 +10,8 @@ import { uniqueId } from "../common/ids";
 import { conflict } from "../common/mobile-errors";
 import { CONFIG, type Config } from "../config";
 import { isPackageRow } from "../finance/finance.service";
+import { isOmraData } from "../reservations/omra";
+import { parseJSON } from "../reservations/pricing";
 import { EmailsService } from "../mail/emails.service";
 import { PdfService } from "../pdf/pdf.service";
 import { DossiersService } from "./dossiers.service";
@@ -81,7 +83,7 @@ export class QuotesService {
   async create(caller: Caller, body: Record<string, unknown>) {
     const packageId = String(body?.packageId ?? "");
     const pkg = packageId ? await this.repo.findRowOrNull("products", packageId) : null;
-    if (!pkg || !isPackageRow(pkg)) throw notFound("document_not_found", "Voyage introuvable.");
+    if (!pkg || (!isPackageRow(pkg) && !isOmraData(parseJSON(pkg.data.data, {})))) throw notFound("document_not_found", "Voyage introuvable.");
     const prospectId = typeof body?.prospectId === "string" && body.prospectId ? body.prospectId : null;
     const prospect = prospectId ? await this.repo.findRowOrNull("clients", prospectId) : null;
     if (prospectId && !prospect) throw notFound("document_not_found", "Prospect introuvable.");
@@ -97,6 +99,7 @@ export class QuotesService {
       supplements: body.supplements,
     };
     const priced = priceQuote(pkg, input, new Date(this.now()));
+    if (priced.closed) throw conflict(priced.omra ? "formula_closed" : "departure_closed", priced.omra ? "Cette formule Omra est fermée : plus proposée en devis." : "Ce départ est fermé à la réservation.");
     if (!priced.verified) throw badRequest(`Prix non calculable : ${priced.reason}.`, "price_unverified");
     const id = uniqueId();
     const bookingUrl = quoteBookingUrl(this.config.seo?.siteUrl ?? "https://www.followmetravel.ma", packageId, priced, id);

@@ -1148,6 +1148,49 @@ function PeriodPicker({ from, to, onPick }) {
   );
 }
 
+// Opérations d'un départ (application de l'agence : voyage en cours, rentabilité) :
+// vols, hôtels par étape, coûts fournisseurs. Volontairement simple : une ligne par élément.
+const OPS_LISTS = {
+  flights: { label: "Vols", empty: { number: "", route: "", date: "", dep: "", arr: "" }, fields: [["number", "N° de vol", "TK 617"], ["route", "Trajet", "CMN → IST"], ["date", "Date (JJ/MM)", "05/12"], ["dep", "Départ", "10:30"], ["arr", "Arrivée", "16:45"]] },
+  stays: { label: "Hôtels par étape", empty: { city: "", hotel: "", from: "", to: "" }, fields: [["city", "Ville", "Istanbul"], ["hotel", "Hôtel", "Hôtel Bosphore"], ["from", "Du (JJ/MM)", "05/12"], ["to", "Au (JJ/MM)", "12/12"]] },
+  supplierCosts: { label: "Coûts fournisseurs", empty: { supplier: "", label: "", amount: "", perPax: false, dueDate: "", paidAt: "" }, fields: [["supplier", "Fournisseur", "Hôtel Bosphore"], ["label", "Libellé", "Chambres"], ["amount", "Montant (DH)", "0"], ["perPax", "Par voyageur"], ["dueDate", "Échéance", ""], ["paidAt", "Réglé le", ""]] },
+};
+
+function DepartureOpsEditor({ d, onChange }) {
+  const count = (d.flights?.length || 0) + (d.stays?.length || 0) + (d.supplierCosts?.length || 0);
+  const set = (key, list) => onChange({ [key]: list });
+  return (
+    <details className="ed-dates-ops" style={{ gridColumn: "1 / -1" }}>
+      <summary>Vols, hôtels et coûts fournisseurs{count ? ` (${count})` : ""}</summary>
+      {Object.entries(OPS_LISTS).map(([key, def]) => {
+        const list = Array.isArray(d[key]) ? d[key] : [];
+        return (
+          <div key={key} style={{ margin: "8px 0" }}>
+            <div className="ed-dates-label">{def.label}</div>
+            {list.map((item, i) => (
+              <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0" }}>
+                {def.fields.map(([f, label, placeholder]) => f === "perPax" ? (
+                  <label key={f} style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                    <input type="checkbox" checked={!!item.perPax} onChange={(e) => set(key, list.map((x, n) => (n === i ? { ...x, perPax: e.target.checked } : x)))} />
+                    <span>{label}</span>
+                  </label>
+                ) : (
+                  <input key={f} className="ed-input" style={{ width: f === "amount" ? 110 : 140 }} aria-label={label} title={label}
+                    type={f === "amount" ? "number" : f === "dueDate" || f === "paidAt" ? "date" : "text"}
+                    placeholder={placeholder || label} value={item[f] ?? ""}
+                    onChange={(e) => set(key, list.map((x, n) => (n === i ? { ...x, [f]: f === "amount" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value } : x)))} />
+                ))}
+                <RemoveBtn onClick={() => set(key, list.filter((_, n) => n !== i))} />
+              </div>
+            ))}
+            <AddBtn label={`Ajouter (${def.label.toLowerCase()})`} onClick={() => set(key, [...list, { ...def.empty }])} />
+          </div>
+        );
+      })}
+    </details>
+  );
+}
+
 function DatesEditor({ pkg, update }) {
   const dates = pkg.departureDates || [];
 
@@ -1223,6 +1266,7 @@ function DatesEditor({ pkg, update }) {
               <div className="ed-dates-cell ed-dates-remove">
                 <RemoveBtn onClick={() => removeDate(d.id)} />
               </div>
+              <DepartureOpsEditor d={d} onChange={(fields) => updateDateFields(d.id, fields)} />
               {incomplete && (
                 <div className="ed-date-warning error">
                   Date incomplète — n'apparaîtra pas sur le site tant qu'elle n'est pas complète.

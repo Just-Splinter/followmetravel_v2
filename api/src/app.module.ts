@@ -10,6 +10,11 @@ import { ClientsService } from "./mobile/clients.service";
 import { DossiersService } from "./mobile/dossiers.service";
 import { MobileController, MobileReservationsController, QuotesController, SearchController } from "./mobile/mobile.controller";
 import { MobileRepo } from "./mobile/mobile.repo";
+import { CatalogueService } from "./mobile/catalogue.service";
+import { MobileJobsController, MobileLot3Controller } from "./mobile/lot3.controller";
+import { OmraOpsService } from "./mobile/omra.service";
+import { OpsRepo } from "./mobile/ops.repo";
+import { TripsService } from "./mobile/trips.service";
 import { DeparturesService, KpisService, TodayService } from "./mobile/overview.service";
 import { PaymentsService } from "./mobile/payments.service";
 import { QuotesService } from "./mobile/quotes.service";
@@ -131,6 +136,8 @@ class HealthController {
     MobileReservationsController,
     QuotesController,
     SearchController,
+    MobileLot3Controller,
+    MobileJobsController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -141,6 +148,10 @@ class HealthController {
     ExpoTransport,
     ExpoPushService,
     MobileRepo,
+    OpsRepo,
+    OmraOpsService,
+    TripsService,
+    CatalogueService,
     DossiersService,
     TodayService,
     DeparturesService,
