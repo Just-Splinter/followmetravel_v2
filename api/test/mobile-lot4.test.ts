@@ -27,7 +27,7 @@ function setup(agency = {}) {
   (env.changes as unknown as { ops: unknown }).ops = env.ops;
   (env.payments as unknown as { ops: unknown }).ops = env.ops;
   const cash = new CashService(env.repo, env.ops, env.audit as never, env.dossiers, env.today);
-  const accounting = new AccountingService(env.repo, env.ops, env.audit as never);
+  const accounting = new AccountingService(env.repo, env.ops, env.audit as never, env.payments, agencyService as never);
   const profitability = new ProfitabilityService(env.repo, finance, agencyService as never);
   const team = new TeamService(env.repo, env.ops, env.audit as never, env.dossiers, env.kpis, env.push as never);
   return { ...env, planning: finance, cash, accounting, profitability, team };
@@ -252,5 +252,71 @@ describe("équipe", () => {
     expect(auditText(env)).toContain("Conversation confiée à Nadia");
     expect((await errOf(env.team.reassign(ADMIN, { kind: "dossier", id: "r1", toUserId: "inconnu" }))).status).toBe(400);
     expect(ddmm("2026-12-05")).toBe("05/12");
+  });
+});
+
+describe("utilisation d'un avoir", () => {
+  function seed() {
+    const env = setup();
+    sejourPackage(env.repo, "pkg1", { start: inDays(60) });
+    // Dossier annulé du client (source de l'avoir), puis ses nouveaux dossiers ; un dossier d'un autre client.
+    reservation(env.repo, "src", { status: "cancelled", userId: "u-sara", userEmail: "sara@example.com" });
+    reservation(env.repo, "small", { total: 3000, userId: "u-sara", userEmail: "sara@example.com" });
+    reservation(env.repo, "big", { total: 20000, paid: [5000], userId: "u-sara", userEmail: "sara@example.com" });
+    reservation(env.repo, "other", { total: 9000, userId: "u-omar", userEmail: "omar@example.com", participants: JSON.stringify([{ fullName: "Omar", phone: "0699999999" }]) });
+    env.ops.creditRows.push({ id: "cr1", number: "AV-2026-0001", reservation_id: "src", client_name: "Sara", client_email: "sara@example.com", amount: 8000, used_amount: 0, expires_at: inDays(300), status: "open", used_at: null, used_reservation_id: null, created_by: "admin1", created_at: new Date() });
+    return env;
+  }
+  const payments = (env: ReturnType<typeof seed>, id: string) => JSON.parse(String(env.repo.col("reservations").get(id)!.data.payments)) as Record<string, unknown>[];
+
+  it("utilisation partielle : paiement « credit », reste de l'avoir ouvert ; puis totale : avoir « used »", async () => {
+    const env = seed();
+    const first = await env.accounting.applyCredit("cr1", COMPTA, KEY(1), { reservationId: "small" });
+    expect(first.status).toBe(201);
+    expect(first.body).toMatchObject({ payment: { amount: 3000, method: "credit" }, finance: { remaining: 0 }, credit: { number: "AV-2026-0001", used: 3000, remaining: 5000, status: "open" } });
+    expect(payments(env, "small")[0]).toMatchObject({ amount: 3000, method: "credit", creditNumber: "AV-2026-0001" });
+    expect(auditText(env)).toContain("Avoir AV-2026-0001 utilisé : 3000 DH sur le dossier FMT-SMALL (reste 5000 DH)");
+    const second = await env.accounting.applyCredit("cr1", ADMIN, KEY(2), { reservationId: "big" });
+    expect(second.body).toMatchObject({ payment: { amount: 5000, method: "credit" }, finance: { remaining: 10000 }, credit: { remaining: 0, status: "used" } });
+    expect(await env.accounting.credits("used")).toEqual([expect.objectContaining({ number: "AV-2026-0001", used: 8000 })]);
+    expect((await errOf(env.accounting.applyCredit("cr1", ADMIN, KEY(3), { reservationId: "big" }))).body.type).toBe("credit_used");
+  });
+
+  it("autre client refusé (409 credit_other_client) ; avoir expiré ; conseiller refusé ; rien à régler", async () => {
+    const env = seed();
+    expect(await errOf(env.accounting.applyCredit("cr1", ADMIN, KEY(1), { reservationId: "other" }))).toMatchObject({ status: 409, body: { type: "credit_other_client" } });
+    expect((await errOf(env.accounting.applyCredit("cr1", AGENT, KEY(1), { reservationId: "small" }))).status).toBe(403);
+    reservation(env.repo, "paid", { total: 1000, paid: [1000], userId: "u-sara" });
+    expect((await errOf(env.accounting.applyCredit("cr1", ADMIN, KEY(4), { reservationId: "paid" }))).body.type).toBe("nothing_due");
+    env.ops.creditRows[0].expires_at = inDays(-1);
+    expect((await errOf(env.accounting.applyCredit("cr1", ADMIN, KEY(5), { reservationId: "small" }))).body.type).toBe("credit_expired");
+    expect(env.ops.uses).toHaveLength(0);
+  });
+
+  it("idempotent : même clé rejouée, y compris en parallèle → un seul paiement, avoir débité une fois", async () => {
+    const env = seed();
+    env.repo.txDelay = 3;
+    const results = await Promise.all([1, 2, 3].map(() => env.accounting.applyCredit("cr1", COMPTA, KEY(7), { reservationId: "big" })));
+    expect(results.map((r) => r.status).sort()).toEqual([200, 200, 201]);
+    expect(payments(env, "big").filter((p) => p.method === "credit")).toHaveLength(1);
+    expect(env.ops.creditRows[0]).toMatchObject({ used_amount: 8000, status: "used" });
+    expect(env.ops.uses).toHaveLength(1);
+  });
+
+  it("caisse : un règlement par avoir n'est ni des espèces ni un encaissement", async () => {
+    const env = seed();
+    await env.payments.record("big", COMPTA, KEY(8), { amount: 500, method: "cash" });
+    await env.accounting.applyCredit("cr1", COMPTA, KEY(9), { reservationId: "small" });
+    const day = await env.cash.view(ADMIN, { date: TODAY });
+    // 5 000 DH en espèces déjà sur « big » aujourd'hui + 500 DH : l'avoir (3 000 DH) n'y figure pas.
+    expect(day).toMatchObject({ byMethod: { cash: 5500, transfer: 0, card: 0, cheque: 0 }, collected: 5500, expectedCash: 5500, creditsApplied: 3000 });
+    expect(cashTotals([{ amount: 100, method: "cash" }, { amount: 900, method: "credit" }], [])).toMatchObject({ collected: 100, expectedCash: 100, creditsApplied: 900 });
+    env.today.invalidate();
+    env.dossiers.invalidate();
+    const today = (await env.today.today(ADMIN, "agency")) as { kpis: { collectedToday: number } };
+    expect(today.kpis.collectedToday).toBe(5500);
+    // Journée close : l'avoir reste utilisable (aucun mouvement de caisse).
+    await env.cash.close(ADMIN, { date: TODAY, countedCash: 5500 });
+    expect((await env.accounting.applyCredit("cr1", COMPTA, KEY(10), { reservationId: "big" })).status).toBe(201);
   });
 });

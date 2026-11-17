@@ -6,7 +6,7 @@ import { ApiError } from "../src/common/errors";
 import { CatalogueService } from "../src/mobile/catalogue.service";
 import { OmraOpsService } from "../src/mobile/omra.service";
 import type { Rooming } from "../src/mobile/ops.core";
-import { OpsRepo, isoDay, type ClosingRow, type CreditRow, type ExpenseRow, type IncidentRow, type RollCallRow } from "../src/mobile/ops.repo";
+import { OpsRepo, isoDay, type ClosingRow, type CreditRow, type CreditUseRow, type ExpenseRow, type IncidentRow, type RollCallRow } from "../src/mobile/ops.repo";
 import { TripsService } from "../src/mobile/trips.service";
 import { WhatsappService } from "../src/whatsapp/whatsapp.service";
 import { config, setup as baseSetup, type Env } from "./mobile.helpers";
@@ -97,11 +97,45 @@ export class MemOpsRepo extends OpsRepo {
     return cur;
   }
   override async insertCredit(c: Omit<CreditRow, "number" | "status" | "used_at" | "used_reservation_id" | "created_at">, year: number) {
-    const row: CreditRow = { ...c, number: `AV-${year}-${String(++this.counter).padStart(4, "0")}`, status: "open", used_at: null, used_reservation_id: null, created_at: new Date() };
+    const row: CreditRow = { ...c, number: `AV-${year}-${String(++this.counter).padStart(4, "0")}`, used_amount: 0, status: "open", used_at: null, used_reservation_id: null, created_at: new Date() };
     this.creditRows.push(row);
     return row;
   }
   override async credits() { return [...this.creditRows].reverse(); }
+  uses: CreditUseRow[] = [];
+  private creditLock: Promise<unknown> = Promise.resolve();
+  override async credit(id: string) {
+    const c = this.creditRows.find((x) => x.id === id || x.number === id);
+    return c ? { ...c } : null;
+  }
+  override async useCredit(creditId: string, ref: string, reservationId: string, maxAmount: number, by: string) {
+    // Verrou de l'avoir (SELECT … FOR UPDATE) : les utilisations passent l'une après l'autre.
+    const run = this.creditLock.then(async () => {
+      await new Promise((r) => setTimeout(r, 2));
+      const credit = this.creditRows.find((x) => x.id === creditId)!;
+      const existing = this.uses.find((u) => u.client_ref === ref);
+      if (existing) return { use: existing, created: false, credit: { ...credit } };
+      const remaining = Math.round((Number(credit.amount) - Number(credit.used_amount ?? 0)) * 100) / 100;
+      if (remaining <= 0) return { error: "credit_used" as const };
+      const amount = Math.round(Math.min(remaining, maxAmount) * 100) / 100;
+      if (amount <= 0) return { error: "nothing_due" as const };
+      const use: CreditUseRow = { client_ref: ref, credit_id: creditId, reservation_id: reservationId, amount, created_by: by, created_at: new Date() };
+      this.uses.push(use);
+      credit.used_amount = Number(credit.used_amount ?? 0) + amount;
+      credit.status = Number(credit.used_amount) >= Number(credit.amount) - 0.005 ? "used" : "open";
+      return { use, created: true, credit: { ...credit } };
+    });
+    this.creditLock = run.catch(() => null);
+    return run;
+  }
+  override async revertCreditUse(ref: string) {
+    const use = this.uses.find((u) => u.client_ref === ref);
+    if (!use) return;
+    this.uses = this.uses.filter((u) => u !== use);
+    const credit = this.creditRows.find((x) => x.id === use.credit_id)!;
+    credit.used_amount = Math.max(0, Number(credit.used_amount ?? 0) - Number(use.amount));
+    credit.status = "open";
+  }
   override async creditsCreated(from: string, to: string) { return this.creditRows.filter((c) => c.created_at.toISOString().slice(0, 10) >= from && c.created_at.toISOString().slice(0, 10) <= to); }
   override async staff() { return this.staffRows; }
   override async conversationStats() { return this.convs; }

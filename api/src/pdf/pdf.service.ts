@@ -44,7 +44,7 @@ const PHOTO_CACHE_SIZE = 24;
 const PHOTO_CACHE_TTL = 3600_000;
 
 const METHODS: Record<string, string> = {
-  cash: "Espèces", transfer: "Virement", card: "Carte bancaire", check: "Chèque", other: "Autre",
+  cash: "Espèces", transfer: "Virement", card: "Carte bancaire", check: "Chèque", credit: "Avoir", other: "Autre",
 };
 
 interface Participant {

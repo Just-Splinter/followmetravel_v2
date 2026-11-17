@@ -44,6 +44,8 @@ const PAYMENT_METHODS = {
   card:     { label: "Carte bancaire", color: "#7c3aed", bg: "rgba(124,58,237,.1)",  border: "rgba(124,58,237,.3)",  icon: CreditCard },
   check:    { label: "Chèque",         color: "#d97706", bg: "rgba(217,119,6,.1)",   border: "rgba(217,119,6,.3)",   icon: Receipt },
   other:    { label: "Autre",          color: "#64748b", bg: "rgba(100,116,139,.1)", border: "rgba(100,116,139,.3)", icon: Wallet },
+  // Règlement par avoir (application de l'agence) : affiché, jamais saisi ici.
+  credit:   { label: "Avoir",          color: "#0f766e", bg: "rgba(15,118,110,.1)",  border: "rgba(15,118,110,.3)",  icon: Receipt, readOnly: true },
 };
 
 const PAGE_SIZE_OPTIONS = [5, 10, 20, 50];
@@ -344,7 +346,7 @@ function PaymentForm({ initial, onCancel, onSubmit, saving, totalEstimate, total
     <form onSubmit={(e) => { e.preventDefault(); handleSubmit(); }}>
       <div className="res-label">Méthode de paiement</div>
       <div className="res-pay-method-pills">
-        {Object.entries(PAYMENT_METHODS).map(([v, m]) => {
+        {Object.entries(PAYMENT_METHODS).filter(([, m]) => !m.readOnly).map(([v, m]) => {
           const Icon = m.icon;
           const sel = form.method === v;
           return (

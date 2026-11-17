@@ -20,7 +20,8 @@ import { MobileRepo } from "./mobile.repo";
 import { breakEvenSeats, cashTotals, contractMethod, creditStatus, median, splitCosts, supplierCostsOf, supplierDues } from "./ops.core";
 import { isoDay, OpsRepo, type CreditRow, type ExpenseRow } from "./ops.repo";
 import { KpisService, TodayService } from "./overview.service";
-import { IDEMPOTENCY_KEY } from "./payments.service";
+import { IDEMPOTENCY_KEY, PaymentsService } from "./payments.service";
+import { phoneKey } from "./rules";
 import { departureForStart } from "./today";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;
@@ -103,6 +104,7 @@ export class CashService {
       userId: user,
       byMethod: totals.byMethod,
       collected: totals.collected,
+      creditsApplied: totals.creditsApplied,
       payments: payments.map(({ byId: _b, ...p }) => p),
       expenses: expenses.map((e) => ({ id: e.id, kind: e.kind, label: e.label, amount: num(e.amount), method: contractMethod(e.method), receiptFileId: e.receipt_file_id, dossierId: e.reservation_id, by: e.created_by_name, at: e.created_at.toISOString() })),
       expectedCash: totals.expectedCash,
@@ -206,6 +208,17 @@ export class CashService {
   }
 }
 
+/** Même client : compte, email ou téléphone du voyageur principal en commun. */
+export function sameClient(a: Record<string, unknown>, b: Record<string, unknown>, creditEmail?: string | null): boolean {
+  const user = (d: Record<string, unknown>) => (typeof d.userId === "string" && d.userId ? d.userId : null);
+  const email = (d: Record<string, unknown>) => String(d.userEmail ?? "").trim().toLowerCase() || null;
+  const phone = (d: Record<string, unknown>) => phoneKey(participantsOf(d)[0]?.phone);
+  if (user(a) && user(a) === user(b)) return true;
+  const emails = new Set([email(a), creditEmail?.trim().toLowerCase() || null].filter(Boolean));
+  if (email(b) && emails.has(email(b))) return true;
+  return !!phone(a) && phone(a) === phone(b);
+}
+
 /** Avoirs et export comptable (lot 4). */
 @Injectable()
 export class AccountingService {
@@ -215,10 +228,61 @@ export class AccountingService {
     private readonly repo: MobileRepo,
     private readonly ops: OpsRepo,
     private readonly audit: AuditService,
+    @Optional() private readonly payments?: PaymentsService,
+    @Optional() private readonly agency?: AgencyService,
   ) {}
 
   private creditView(c: CreditRow, today: string) {
-    return { id: c.id, number: c.number, dossierId: c.reservation_id, client: c.client_name, email: c.client_email, amount: num(c.amount), expiresAt: isoDay(c.expires_at), status: creditStatus(c, today), usedAt: c.used_at?.toISOString() ?? null, createdAt: c.created_at.toISOString() };
+    const used = num(c.used_amount);
+    return { id: c.id, number: c.number, dossierId: c.reservation_id, client: c.client_name, email: c.client_email, amount: num(c.amount), used, remaining: round2(num(c.amount) - used), expiresAt: isoDay(c.expires_at), status: creditStatus(c, today), usedAt: c.used_at?.toISOString() ?? null, createdAt: c.created_at.toISOString() };
+  }
+
+  /**
+   * Utilisation d'un avoir sur un dossier du même client : paiement « credit »
+   * (même chemin que les encaissements, X-Idempotency-Key), montant = min(reste
+   * de l'avoir, reste dû). Utilisation partielle : le reste de l'avoir reste ouvert.
+   */
+  async applyCredit(creditId: string, caller: Caller, key: unknown, body: Record<string, unknown>) {
+    if (!caller.isAdmin && !caller.roles.includes("accounting")) throw forbidden("Utilisation d'un avoir : gérant ou comptabilité.");
+    if (!this.payments) throw badRequest("Encaissements indisponibles.");
+    const ref = String(key ?? "").trim();
+    if (!IDEMPOTENCY_KEY.test(ref)) throw badRequest("En-tête X-Idempotency-Key obligatoire.", "idempotency_key_required");
+    const reservationId = String(body?.reservationId ?? "");
+    const credit = await this.ops.credit(creditId);
+    if (!credit) throw notFound("credit_not_found", "Avoir introuvable.");
+    const today = new Date(this.now()).toISOString().slice(0, 10);
+    const known = await this.repo.paymentByRef(ref);
+    if (!known) {
+      const status = creditStatus(credit, today);
+      if (status === "expired") throw conflict("credit_expired", `Avoir ${credit.number} expiré le ${isoDay(credit.expires_at).split("-").reverse().join("/")}.`);
+      if (status === "used") throw conflict("credit_used", `Avoir ${credit.number} déjà utilisé en totalité.`);
+    }
+    const target = await this.repo.findRowOrNull("reservations", reservationId);
+    if (!target) throw notFound("document_not_found", "Dossier introuvable.");
+    const source = await this.repo.findRowOrNull("reservations", credit.reservation_id);
+    if (!sameClient(source?.data ?? {}, target.data, credit.client_email)) throw conflict("credit_other_client", "Cet avoir appartient à un autre client.");
+    if (target.data.status === "cancelled") throw conflict("reservation_cancelled", "Dossier annulé.");
+    if (known) {
+      const replay = await this.payments.record(reservationId, caller, ref, { amount: 1, method: "credit" }, { creditNumber: credit.number });
+      return { status: replay.status, body: { ...replay.body, credit: this.creditView((await this.ops.credit(credit.id))!, today) } };
+    }
+    const agency = this.agency ? await this.agency.get() : null;
+    const due = agency ? financeOf(target.data, target.created_at, agency, today).remaining : num(target.data.totalEstimate);
+    const used = await this.ops.useCredit(credit.id, ref, reservationId, due, caller.id);
+    if ("error" in used) throw used.error === "credit_used" ? conflict("credit_used", `Avoir ${credit.number} déjà utilisé en totalité.`) : conflict("nothing_due", "Rien à régler sur ce dossier.");
+    let out;
+    try {
+      out = await this.payments.record(reservationId, caller, ref, { amount: num(used.use.amount), method: "credit", date: today, note: `Avoir ${credit.number}` }, { creditNumber: credit.number });
+    } catch (e) {
+      // Paiement refusé (dossier modifié entre-temps…) : l'avoir retrouve son reste.
+      if (used.created) await this.ops.revertCreditUse(ref);
+      throw e;
+    }
+    const fresh = (await this.ops.credit(credit.id))!;
+    if (used.created) {
+      await this.audit.record({ caller, collection: "credits", documentId: credit.id, action: "update", changes: { utilisé: [num(credit.used_amount), num(fresh.used_amount)] }, message: `Avoir ${credit.number} utilisé : ${num(used.use.amount)} DH sur le dossier ${String(target.data.ref ?? reservationId)} (reste ${round2(num(fresh.amount) - num(fresh.used_amount))} DH)` });
+    }
+    return { status: out.status, body: { ...out.body, credit: this.creditView(fresh, today) } };
   }
 
   async credits(status: unknown) {
@@ -243,7 +307,7 @@ export class AccountingService {
     const payments = paymentLines(full.filter((r): r is Row => !!r)).filter((p) => p.date >= from && p.date <= to).sort((a, b) => a.date.localeCompare(b.date));
     const expenses = (await this.ops.expenses(from, to, null)).map((e) => ({ date: isoDay(e.day), kind: e.kind, label: e.label, method: contractMethod(e.method), amount: num(e.amount), by: e.created_by_name ?? "", dossier: e.reservation_id ?? "" }));
     const totals = cashTotals(payments, expenses);
-    return { month, from, to, invoices, credits, payments, expenses, summary: { byMethod: totals.byMethod, collected: totals.collected, expenses: round2(expenses.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amount, 0)), refunds: round2(expenses.filter((e) => e.kind === "refund").reduce((s, e) => s + e.amount, 0)), invoiced: round2(invoices.reduce((s, i) => s + i.total, 0)), credited: round2(credits.reduce((s, c) => s + c.amount, 0)) } };
+    return { month, from, to, invoices, credits, payments, expenses, summary: { byMethod: totals.byMethod, collected: totals.collected, creditsApplied: totals.creditsApplied, expenses: round2(expenses.filter((e) => e.kind === "expense").reduce((s, e) => s + e.amount, 0)), refunds: round2(expenses.filter((e) => e.kind === "refund").reduce((s, e) => s + e.amount, 0)), invoiced: round2(invoices.reduce((s, i) => s + i.total, 0)), credited: round2(credits.reduce((s, c) => s + c.amount, 0)) } };
   }
 
   /** Export mensuel pour le comptable (xlsx ou csv) — gérant et comptabilité, journalisé. */
@@ -377,7 +441,7 @@ export class TeamService {
         firstResponseMedianMin: fr === null ? null : Math.round(fr),
         prospectsWonPct: sold.length + prospects.length ? Math.round((sold.length / (sold.length + prospects.length)) * 100) : null,
         objective: idx.agency.monthlyTargets?.users?.[u.id] ?? null,
-        achieved: round2(mine.flatMap((i) => i.payments).filter((p) => inPeriod(p.date)).reduce((s, p) => s + p.amount, 0)),
+        achieved: round2(mine.flatMap((i) => i.payments).filter((p) => inPeriod(p.date) && p.method !== "credit").reduce((s, p) => s + p.amount, 0)),
       };
     });
     const seconds = median(convs.map((c) => (c.first_agent_response_at ? (new Date(c.first_agent_response_at).getTime() - new Date(c.created_at).getTime()) / 1000 : NaN)));

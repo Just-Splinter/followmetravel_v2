@@ -168,4 +168,15 @@ Lot 4 :
 - Équipe : `firstResponseMedianMin` sur les conversations attribuées ; `prospectsWonPct` = ventes ÷
   (ventes + prospects) de la période ; push `dossier_assigned` au seul nouveau responsable.
   `GET /v1/mobile/me/kpis` : ses propres chiffres pour tout membre (format `scope: "me"` de `/kpis`).
+- **Utilisation d'un avoir** : `POST /v1/mobile/credits/:id/apply { reservationId }` (gérant, comptabilité ;
+  `X-Idempotency-Key` obligatoire, `:id` = id ou numéro AV-…). Enregistre un paiement de mode `credit` sur le
+  dossier par le chemin des encaissements (verrou du dossier, clé unique), montant = min(reste de l'avoir, reste dû).
+  Réponse : celle de l'encaissement + `credit: { number, amount, used, remaining, status, expiresAt }` ;
+  201 nouveau, 200 rejoué (l'avoir n'est débité qu'une fois, même en parallèle : table `credit_uses`, migration 016).
+  Utilisation partielle : le reste reste `open` ; épuisé : `used` ; `expired` d'après `expiresAt`.
+  Erreurs 409 : `credit_other_client` (autre client : ni même compte, ni même email, ni même téléphone),
+  `credit_used`, `credit_expired`, `nothing_due`. Journalisé. Un règlement par avoir n'est pas un encaissement :
+  exclu des totaux par mode, des espèces attendues et des chiffres « encaissé » (`creditsApplied` à part dans la
+  caisse et la synthèse comptable), et n'est pas bloqué par une caisse clôturée. Dashboard : affiché « Avoir »
+  dans les paiements du dossier (non saisissable à la main).
 

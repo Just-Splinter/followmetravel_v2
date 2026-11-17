@@ -58,6 +58,14 @@ export class MobileLot4Controller {
     return this.accounting.credits(status);
   }
 
+  /** Utilisation d'un avoir sur un dossier du même client (`X-Idempotency-Key`). */
+  @Post("credits/:id/apply")
+  async applyCredit(@Req() req: Request, @Res({ passthrough: true }) res: Response, @Param("id") id: string, @Headers("x-idempotency-key") key: string | undefined, @Body() body: Record<string, unknown>) {
+    const out = await this.accounting.applyCredit(id, requireRoles(req, ["admin", "accounting"]), key, body ?? {});
+    res.status(out.status);
+    return out.body;
+  }
+
   @Get("accounting/export")
   async export(@Req() req: Request, @Res() res: Response, @Query("month") month = "", @Query("format") format?: string) {
     const file = await this.accounting.export(requireRoles(req, ["admin", "accounting"]), month, format === "csv" ? "csv" : "xlsx");

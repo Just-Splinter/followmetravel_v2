@@ -176,17 +176,25 @@ export function parseRooming(raw: unknown, travelers: DepartureTraveler[]): Room
 /* ── Caisse ───────────────────────────────────────────────────────────── */
 
 export const CASH_METHODS = ["cash", "transfer", "card", "cheque"] as const;
-export const contractMethod = (m: unknown) => (m === "check" ? "cheque" : CASH_METHODS.includes(m as never) ? String(m) : "other");
+export const contractMethod = (m: unknown) => (m === "check" ? "cheque" : m === "credit" ? "credit" : CASH_METHODS.includes(m as never) ? String(m) : "other");
+/** Règlement par avoir : diminue le reste dû du dossier, mais ce n'est pas un encaissement. */
+export const isCreditPayment = (p: { method?: unknown }) => p.method === "credit";
 
-/** Totaux par mode = somme des encaissements du jour ; espèces attendues = encaissements − dépenses et remboursements en espèces. */
-export function cashTotals(payments: { amount: number; method: string }[], expenses: { amount: number; method: string }[]) {
+/**
+ * Totaux par mode = somme des encaissements du jour ; espèces attendues =
+ * encaissements − dépenses et remboursements en espèces. Les règlements par
+ * avoir ne sont ni des espèces ni un encaissement (creditsApplied à part).
+ */
+export function cashTotals(allPayments: { amount: number; method: string }[], expenses: { amount: number; method: string }[]) {
   const byMethod: Record<string, number> = { cash: 0, transfer: 0, card: 0, cheque: 0 };
+  const payments = allPayments.filter((p) => !isCreditPayment(p));
+  const creditsApplied = round2(allPayments.filter(isCreditPayment).reduce((s, p) => s + p.amount, 0));
   for (const p of payments) {
     const m = contractMethod(p.method);
     byMethod[m] = round2((byMethod[m] ?? 0) + p.amount);
   }
   const cashOut = expenses.filter((e) => contractMethod(e.method) === "cash").reduce((s, e) => s + e.amount, 0);
-  return { byMethod, collected: round2(payments.reduce((s, p) => s + p.amount, 0)), expenses: round2(expenses.reduce((s, e) => s + e.amount, 0)), expectedCash: round2(byMethod.cash - cashOut) };
+  return { byMethod, creditsApplied, collected: round2(payments.reduce((s, p) => s + p.amount, 0)), expenses: round2(expenses.reduce((s, e) => s + e.amount, 0)), expectedCash: round2(byMethod.cash - cashOut) };
 }
 
 /* ── Avoirs ───────────────────────────────────────────────────────────── */

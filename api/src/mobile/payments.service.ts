@@ -35,10 +35,11 @@ export interface PaymentInput {
 }
 
 /** Corps de POST /v1/reservations/:id/payments → paiement validé (400 sinon). */
-export function parsePaymentInput(body: Record<string, unknown>, today = todayIso()): PaymentInput {
+export function parsePaymentInput(body: Record<string, unknown>, today = todayIso(), allowCredit = false): PaymentInput {
   const amount = Number(body?.amount);
   if (!Number.isFinite(amount) || amount <= 0 || Math.round(amount * 100) !== amount * 100 || amount > 10_000_000) throw badRequest("Montant invalide (DH, 2 décimales au plus).", "amount_invalid");
-  const method = METHODS[String(body?.method ?? "")];
+  // « credit » (avoir) : seulement par POST /v1/mobile/credits/:id/apply, jamais saisi à la main.
+  const method = allowCredit && body?.method === "credit" ? "credit" : METHODS[String(body?.method ?? "")];
   if (!method) throw badRequest("Mode de paiement : cash, transfer, card ou cheque.", "method_invalid");
   const date = body?.date === undefined || body?.date === null || body?.date === "" ? today : String(body.date);
   if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || Number.isNaN(Date.parse(`${date}T00:00:00Z`)) || date > addDays(today, 1)) throw badRequest("Date invalide (AAAA-MM-JJ, pas dans le futur).", "date_invalid");
@@ -101,18 +102,20 @@ export class PaymentsService {
     return { status: 200 as const, body: { payment: this.paymentView(p, ref), finance: financeFor(row, await this.agency.get(), caller), receipt: null as "whatsapp" | "email" | null, replayed: true } };
   }
 
-  async record(id: string, caller: Caller, key: unknown, body: Record<string, unknown>) {
+  /** `opts.creditNumber` : règlement par avoir (AccountingService.applyCredit), pas une entrée de caisse. */
+  async record(id: string, caller: Caller, key: unknown, body: Record<string, unknown>, opts: { creditNumber?: string } = {}) {
     const clientRef = String(key ?? "").trim();
     if (!IDEMPOTENCY_KEY.test(clientRef)) throw badRequest("En-tête X-Idempotency-Key obligatoire (clientRef, uuid v4).", "idempotency_key_required");
     const known = await this.repo.paymentByRef(clientRef);
     if (known) return this.replay(id, known, caller);
-    const input = parsePaymentInput(body);
+    const input = parsePaymentInput(body, todayIso(), !!opts.creditNumber);
+    const byCredit = input.method === "credit";
     const agency = await this.agency.get();
     if (input.method === "transfer" && input.amount > agency.transferReceiptRequiredAbove && !input.receiptFileId) {
       throw badRequest(`Photo du reçu obligatoire pour un virement de plus de ${agency.transferReceiptRequiredAbove} DH.`, "receipt_required");
     }
     // Caisse clôturée pour ce jour (la sienne ou celle de l'agence) : réouverture par le gérant d'abord.
-    if (this.ops && (await this.ops.closings(input.date)).some((c) => !c.reopened_at && (c.user_id === "" || c.user_id === caller.id))) {
+    if (!byCredit && this.ops && (await this.ops.closings(input.date)).some((c) => !c.reopened_at && (c.user_id === "" || c.user_id === caller.id))) {
       throw conflict("cash_closed", "Caisse clôturée pour ce jour : réouverture par le gérant nécessaire.");
     }
     const outcome = await this.repo.withReservationLock(id, async (tx) => {
@@ -127,7 +130,7 @@ export class PaymentsService {
       const paymentId = uniqueId();
       const payment = {
         id: paymentId, $id: paymentId, amount: input.amount, method: input.method, date: input.date, reference: "", note: input.note,
-        receiptFileId: input.receiptFileId, by: caller.id, byName: caller.name ?? null, clientRef, createdAt: new Date().toISOString(), source: "mobile",
+        receiptFileId: input.receiptFileId, ...(opts.creditNumber ? { creditNumber: opts.creditNumber } : {}), by: caller.id, byName: caller.name ?? null, clientRef, createdAt: new Date().toISOString(), source: "mobile",
       };
       const inserted = await tx.insertRef({ client_ref: clientRef, reservation_id: id, payment_id: paymentId, amount: input.amount, method: input.method, paid_on: input.date, receipt_file_id: input.receiptFileId, created_by: caller.id });
       if (!inserted) return { replay: (await tx.paymentByRef(clientRef))! };
@@ -145,11 +148,11 @@ export class PaymentsService {
     await this.audit.record({
       caller, collection: "reservations", documentId: id, action: "update",
       changes: { paiement: [null, `${payment.amount} DH (${toContract(payment.method)}) du ${payment.date}`] },
-      message: `Encaissement de ${payment.amount} DH (${toContract(payment.method)}) depuis l'application mobile`,
+      message: byCredit ? `Règlement de ${payment.amount} DH par l'avoir ${opts.creditNumber}` : `Encaissement de ${payment.amount} DH (${toContract(payment.method)}) depuis l'application mobile`,
     });
     // Push « paiement enregistré » à l'équipe, WhatsApp au client (accord « suivi du dossier ») : logique du dashboard.
     this.docs.afterUpdate("reservations", id, before, patch, caller);
-    const receipt = await this.receipt(id, before, payment.id, caller);
+    const receipt = byCredit ? null : await this.receipt(id, before, payment.id, caller);
     if (outcome.total > 0 && outcome.paidAfter >= outcome.total - 0.005) {
       const inv = await this.reservations.issueInvoice(id).catch((e: Error) => {
         this.logger.warn(`facture du dossier ${id} non émise : ${e.message}`);

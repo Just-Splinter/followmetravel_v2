@@ -68,7 +68,8 @@ export function buildToday(i: TodayInput) {
     return candidate > lastPrev ? lastPrev : candidate;
   })();
   const reservations = items.filter((x) => x.summary.kind === "reservation");
-  const payments = reservations.flatMap((r) => r.payments.map((p) => ({ ...p, assignedTo: r.summary.assignedTo })));
+  // Règlements par avoir exclus : ce n'est pas de l'argent encaissé.
+  const payments = reservations.flatMap((r) => r.payments.filter((p) => p.method !== "credit").map((p) => ({ ...p, assignedTo: r.summary.assignedTo })));
   const month = payments.filter((p) => p.date >= monthStart && p.date <= today);
   const prev = payments.filter((p) => p.date >= prevMonthStart && p.date <= prevSameDay);
   const collectedMonth = sum(month);

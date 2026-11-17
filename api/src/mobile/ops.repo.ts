@@ -14,7 +14,8 @@ export interface RollCallRow { id: string; package_id: string; start: string | D
 export interface IncidentRow { id: string; package_id: string; start: string | Date; kind: string; title: string; detail: string; traveler_ids: string[]; status: string; note: string | null; created_by: string | null; created_by_name: string | null; created_at: Date; updated_at: Date }
 export interface ExpenseRow { id: string; client_ref: string | null; day: string | Date; kind: "expense" | "refund"; label: string; amount: string | number; method: string; receipt_file_id: string | null; reservation_id: string | null; created_by: string; created_by_name: string | null; created_at: Date }
 export interface ClosingRow { day: string | Date; user_id: string; expected_cash: string | number; counted_cash: string | number; gap: string | number; totals: Record<string, number>; note: string | null; closed_at: Date; closed_by: string; reopened_at: Date | null; reopened_by: string | null; reopen_note: string | null }
-export interface CreditRow { id: string; number: string; reservation_id: string; client_name: string | null; client_email: string | null; amount: string | number; expires_at: string | Date; status: string; used_at: Date | null; used_reservation_id: string | null; created_by: string | null; created_at: Date }
+export interface CreditRow { id: string; number: string; reservation_id: string; client_name: string | null; client_email: string | null; amount: string | number; used_amount?: string | number; expires_at: string | Date; status: string; used_at: Date | null; used_reservation_id: string | null; created_by: string | null; created_at: Date }
+export interface CreditUseRow { client_ref: string; credit_id: string; reservation_id: string; amount: string | number; created_by: string | null; created_at: Date }
 
 /**
  * Colonne DATE → AAAA-MM-JJ. node-postgres lit un DATE comme minuit heure
@@ -180,6 +181,47 @@ export class OpsRepo {
         [c.id, number, c.reservation_id, c.client_name, c.client_email, c.amount, c.expires_at, c.created_by],
       );
       return rows[0];
+    });
+  }
+
+  async credit(id: string): Promise<CreditRow | null> {
+    const { rows } = await this.db.query<CreditRow>(`/* ops:credit */ SELECT * FROM credits WHERE id = $1 OR number = $1`, [id]);
+    return rows[0] ?? null;
+  }
+
+  /**
+   * Utilisation d'un avoir (avoir verrouillé) : montant = min(reste de l'avoir,
+   * plafond) ; la même clé renvoie l'utilisation déjà faite. Avoir épuisé → « used ».
+   */
+  async useCredit(creditId: string, ref: string, reservationId: string, maxAmount: number, by: string): Promise<{ use: CreditUseRow; created: boolean; credit: CreditRow } | { error: "credit_used" | "nothing_due" }> {
+    return this.db.transaction(async (client) => {
+      const { rows } = await client.query<CreditRow>(`/* ops:credit-lock */ SELECT * FROM credits WHERE id = $1 FOR UPDATE`, [creditId]);
+      const credit = rows[0];
+      const existing = (await client.query<CreditUseRow>(`/* ops:credit-use */ SELECT * FROM credit_uses WHERE client_ref = $1`, [ref])).rows[0];
+      if (existing) return { use: existing, created: false, credit };
+      const remaining = Math.round((Number(credit.amount) - Number(credit.used_amount ?? 0)) * 100) / 100;
+      if (remaining <= 0) return { error: "credit_used" as const };
+      const amount = Math.round(Math.min(remaining, maxAmount) * 100) / 100;
+      if (amount <= 0) return { error: "nothing_due" as const };
+      const use = (await client.query<CreditUseRow>(
+        `/* ops:credit-use-insert */ INSERT INTO credit_uses (client_ref, credit_id, reservation_id, amount, created_by) VALUES ($1, $2, $3, $4, $5) RETURNING *`,
+        [ref, creditId, reservationId, amount, by],
+      )).rows[0];
+      const updated = (await client.query<CreditRow>(
+        `/* ops:credit-consume */ UPDATE credits SET used_amount = used_amount + $2,
+           status = CASE WHEN used_amount + $2 >= amount - 0.005 THEN 'used' ELSE 'open' END,
+           used_at = now(), used_reservation_id = $3 WHERE id = $1 RETURNING *`,
+        [creditId, amount, reservationId],
+      )).rows[0];
+      return { use, created: true, credit: updated };
+    });
+  }
+
+  /** Annule une utilisation (paiement refusé ensuite) : l'avoir retrouve son reste. */
+  async revertCreditUse(ref: string) {
+    await this.db.transaction(async (client) => {
+      const use = (await client.query<CreditUseRow>(`/* ops:credit-use-delete */ DELETE FROM credit_uses WHERE client_ref = $1 RETURNING *`, [ref])).rows[0];
+      if (use) await client.query(`/* ops:credit-restore */ UPDATE credits SET used_amount = greatest(0, used_amount - $2), status = 'open' WHERE id = $1`, [use.credit_id, use.amount]);
     });
   }
 

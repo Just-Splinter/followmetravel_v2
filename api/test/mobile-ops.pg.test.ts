@@ -64,8 +64,8 @@ describe.skipIf(!URL_)("SQL des lots 3 et 4 sur PostgreSQL", () => {
     await admin?.end();
   });
 
-  it("migration 015 appliquée", async () => {
-    expect((await db.query("SELECT version FROM schema_migrations ORDER BY version DESC LIMIT 1")).rows[0].version).toBe("015_mobile_ops.sql");
+  it("migrations 015 et 016 appliquées", async () => {
+    expect((await db.query("SELECT version FROM schema_migrations")).rows.map((r) => r.version)).toEqual(expect.arrayContaining(["015_mobile_ops.sql", "016_credit_uses.sql"]));
   });
 
   it("sessions : jeton remplacé rejoué après la grâce → famille révoquée", async () => {
@@ -147,5 +147,21 @@ describe.skipIf(!URL_)("SQL des lots 3 et 4 sur PostgreSQL", () => {
     expect(t.members.map((x) => x.userId).sort()).toEqual(["admin1", "agent1", "compta1"]);
     expect(t.agent.conversations).toBe(0);
     expect(await team.reassign(ADMIN, { kind: "dossier", id: "r1", toUserId: "admin1" })).toMatchObject({ from: "agent1", to: "admin1" });
+  });
+  it("avoir utilisé sur un autre dossier du même client (paiement credit, idempotent)", async () => {
+    await docs.insert("reservations", "r2", { ref: "FMT-2", packageId: "pkg1", status: "confirmed", totalEstimate: 1200, totalPax: 1, travelStart: addDays(TODAY, 40), travelEnd: addDays(TODAY, 47), participants: JSON.stringify([{ fullName: "Sara", phone: "+212612345678" }]), payments: "[]" });
+    const reservations = new ReservationsService(db, docs, {} as never, audit, agency, {} as Config);
+    const payments = new PaymentsService(repo, docs, agency, audit, reservations, dossiers, undefined, undefined, undefined, ops);
+    const accounting = new AccountingService(repo, ops, audit, payments, agency);
+    const key = "33333333-0000-4000-8000-000000000003";
+    const runs = await Promise.all([1, 2].map(() => accounting.applyCredit("cr1", COMPTA, key, { reservationId: "r2" })));
+    expect(runs.map((r) => r.status).sort()).toEqual([200, 201]);
+    expect((await db.query("SELECT used_amount, status FROM credits WHERE id = 'cr1'")).rows[0]).toEqual({ used_amount: "1000.00", status: "used" });
+    const second = await accounting.applyCredit("cr2", COMPTA, "33333333-0000-4000-8000-000000000004", { reservationId: "r2" });
+    expect(second.body).toMatchObject({ payment: { amount: 200, method: "credit" }, credit: { remaining: 300, status: "open" } });
+    expect((await db.query("SELECT count(*)::int AS n FROM credit_uses")).rows[0].n).toBe(2);
+    expect(JSON.parse(String((await repo.findRow("reservations", "r2")).data.payments)).map((p: { method: string }) => p.method)).toEqual(["credit", "credit"]);
+    await ops.revertCreditUse("33333333-0000-4000-8000-000000000004");
+    expect((await db.query("SELECT used_amount, status FROM credits WHERE id = 'cr2'")).rows[0]).toEqual({ used_amount: "0.00", status: "open" });
   });
 });

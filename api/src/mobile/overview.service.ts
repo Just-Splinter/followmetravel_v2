@@ -152,7 +152,7 @@ export class KpisService {
     const stats = (list: typeof all) => {
       const created = list.filter((i) => inPeriod(i.createdAt.slice(0, 10)));
       const sold = created.filter((i) => ACTIVE.includes(i.summary.status));
-      const payments = list.flatMap((i) => i.payments).filter((p) => inPeriod(p.date));
+      const payments = list.flatMap((i) => i.payments).filter((p) => inPeriod(p.date) && p.method !== "credit");
       return {
         reservations: sold.length,
         sales: round(sold.reduce((s, i) => s + i.summary.total, 0)),
@@ -171,7 +171,7 @@ export class KpisService {
       return { ...base, scope: "me", mine: { ...stats(scoped), objective: idx.agency.monthlyTargets?.users?.[caller.id] ?? null, receivables: receivables(scoped), prospects: idx.items.filter((i) => i.summary.kind === "prospect" && i.summary.assignedTo === caller.id && !["lost"].includes(i.summary.stage)).length } };
     }
     const byMethod: Record<string, number> = {};
-    for (const p of all.flatMap((i) => i.payments).filter((p) => inPeriod(p.date))) byMethod[p.method === "check" ? "cheque" : p.method] = round((byMethod[p.method === "check" ? "cheque" : p.method] ?? 0) + p.amount);
+    for (const p of all.flatMap((i) => i.payments).filter((p) => inPeriod(p.date) && p.method !== "credit")) byMethod[p.method === "check" ? "cheque" : p.method] = round((byMethod[p.method === "check" ? "cheque" : p.method] ?? 0) + p.amount);
     if (role === "accounting") return { ...base, scope: "agency", treasury: { collected: stats(all).collected, byMethod, receivables: receivables(all) } };
     const memberIds = [...new Set(all.map((i) => i.summary.assignedTo).filter((x): x is string => !!x))];
     const names = await this.repo.userNames(memberIds);
