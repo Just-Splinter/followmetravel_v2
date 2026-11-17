@@ -58,11 +58,19 @@ export class LeadsController {
       "SELECT id, data FROM documents WHERE collection = 'clients' AND lower(data->>'email') = $1 LIMIT 1",
       [email],
     );
+    // Demande structurée (fiche prospect de l'app mobile).
+    const request = source === "newsletter" ? null : { destination: clip(body.destination, 120), dates: clip(body.period, 120), pax: clip(body.travelers, 20), budget: clip(body.budget, 120), message: clip(body.message, 1500), at: new Date().toISOString() };
+    let clientId: string;
     if (rows[0]) {
+      clientId = rows[0].id;
       const notes = [String(rows[0].data.notes ?? ""), note].filter(Boolean).join("\n");
-      await this.docs.patch("clients", rows[0].id, { notes: notes.slice(-4000), ...(source === "newsletter" ? { newsletter: true } : {}) });
+      await this.docs.patch("clients", rows[0].id, { notes: notes.slice(-4000), ...(request ? { request, lastRequestAt: request.at } : { newsletter: true }) });
+      // Nouvelle demande d'un client connu : de nouveau « nouveau » pour l'équipe (app mobile).
+      if (request) await this.db.query("UPDATE documents SET data = data - 'openedAt' - 'openedBy' - 'lost' WHERE collection = 'clients' AND id = $1", [clientId]);
     } else {
-      await this.docs.insert("clients", uniqueId(), {
+      clientId = uniqueId();
+      await this.docs.insert("clients", clientId, {
+        ...(request ? { request, lastRequestAt: request.at } : {}),
         name: clip(body.name, 120),
         email,
         phone: clip(body.phone, 40),
@@ -85,7 +93,7 @@ export class LeadsController {
     if (source !== "newsletter") {
       await this.notifyAgency(source, { name: clip(body.name, 120), email, phone: clip(body.phone, 40), subject: clip(body.subject, 120) }, details, clip(body.message, 1500));
       // Push à l'équipe : destination et voyageurs seulement (ni nom, ni email, ni message).
-      void this.push?.notifyStaff("lead_new", { leadKind: source === "quote" ? "quote" : "contact", destination: clip(body.destination, 60), travelers: clip(body.travelers, 20) });
+      void this.push?.notifyStaff("lead_new", { leadKind: source === "quote" ? "quote" : "contact", destination: clip(body.destination, 60), travelers: clip(body.travelers, 20), clientId });
     }
     // Même réponse que l'email soit nouveau ou connu.
     return { success: true };

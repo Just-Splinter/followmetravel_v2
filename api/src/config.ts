@@ -85,6 +85,11 @@ export interface Config {
    * réconciliation) sur un pod.
    */
   kapso: { apiKey: string; webhookSecret: string };
+  /**
+   * Notifications natives de l'app mobile (API Expo Push). Jeton d'accès
+   * facultatif (« Enhanced Security for Push Notifications » côté Expo).
+   */
+  expo?: { accessToken: string };
 }
 
 export function loadConfig(): Config {
@@ -150,6 +155,7 @@ export function loadConfig(): Config {
       apiKey: optional("KAPSO_API_KEY").trim(),
       webhookSecret: optional("KAPSO_WEBHOOK_SECRET").trim(),
     },
+    expo: { accessToken: optional("EXPO_ACCESS_TOKEN").trim() },
   };
 }
 

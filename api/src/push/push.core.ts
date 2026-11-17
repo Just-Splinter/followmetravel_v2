@@ -25,7 +25,8 @@ export type StaffEvent =
   | "wa_handoff"
   | "wa_sla_breach"
   | "wa_template_rejected"
-  | "wa_quality_drop";
+  | "wa_quality_drop"
+  | "approval_requested";
 
 export interface StaffEventDef {
   key: StaffEvent;
@@ -66,6 +67,7 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "wa_sla_breach", label: "Client sans réponse", description: "Un message attend une réponse depuis plus que le délai fixé (heures d'ouverture).", group: "WhatsApp et chat", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
   { key: "wa_template_rejected", label: "Modèle WhatsApp refusé", description: "Meta a refusé ou désactivé un modèle de message.", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "wa_quality_drop", label: "Qualité WhatsApp en baisse", description: "La note de qualité d'un modèle passe au rouge (risque de pause par Meta).", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
+  { key: "approval_requested", label: "Demande à valider (remise, annulation)", description: "Un conseiller demande une remise au-delà de son plafond ou une annulation (application mobile).", group: "Réservations", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
   { key: "social_drafts_ready", label: "Posts proposés à valider", description: "L'Agent Réseaux a préparé les brouillons de la semaine (lancement automatique) : à relire, modifier et soumettre.", group: "Réseaux", status: "live", defaultRoles: SALES, scoped: false, urgency: "normal", ttl: 2 * DAY },
 ];
 
@@ -92,6 +94,10 @@ export interface StaffEventPayload {
   source?: "site" | "dashboard" | null;
   /** lead_new */
   leadKind?: "quote" | "contact" | null;
+  /** lead_new : fiche client (prospect) créée ou complétée. */
+  clientId?: string | null;
+  /** approval_requested : remise ou annulation. */
+  requestKind?: "discount" | "cancel" | null;
   destination?: string | null;
   travelers?: string | null;
   /** installment_overdue */
@@ -191,10 +197,17 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
         body: quote
           ? join(dest || "Voyage sur mesure", travelers && `${travelers}${/^\d+$/.test(travelers) ? ` voyageur${Number(travelers) > 1 ? "s" : ""}` : ""}`) || "Voyage sur mesure"
           : "Depuis le formulaire de contact du site",
-        url: "/dashboard/clients",
+        url: p.clientId ? `/dashboard/clients?open=${encodeURIComponent(p.clientId)}` : "/dashboard/clients",
         tag,
       };
     }
+    case "approval_requested":
+      return {
+        title: p.requestKind === "cancel" ? "Annulation à valider" : "Remise à valider",
+        body: join(trip, dossier) || "Une demande attend votre validation",
+        url: reservationUrl(p.reservationId),
+        tag,
+      };
     case "client_message":
       return { title: `Message d'un client (${via})`, body: join(trip, dossier) || "Nouveau message", url: p.conversationId ? conv : reservationUrl(p.reservationId), tag };
     case "wa_message_new":

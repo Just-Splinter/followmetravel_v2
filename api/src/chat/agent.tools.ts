@@ -428,7 +428,7 @@ export class AgentTools {
     } else {
       id = uniqueId();
       await this.docs.insert("clients", id, { name, email, phone: phone ?? "", notes: note, source, newsletter: false });
-      void this.push?.notifyStaff("lead_new", { leadKind: "quote", destination: clip(args.destination, 60), travelers: clip(args.travelers, 20), dedupeKey: `lead:${source}:${id}` });
+      void this.push?.notifyStaff("lead_new", { leadKind: "quote", destination: clip(args.destination, 60), travelers: clip(args.travelers, 20), clientId: id, dedupeKey: `lead:${source}:${id}` });
     }
     if (ctx.contact) {
       const patch: Json = { client_id: id };

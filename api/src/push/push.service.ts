@@ -47,6 +47,7 @@ import {
   type Lang,
 } from "./push.public";
 import { PushSender, type PushTarget, type SendOptions, type SendOutcome } from "./push.sender";
+import { ExpoPushService } from "./expo.service";
 
 /** Envois simultanés au plus (tous services push confondus). */
 export const SEND_CONCURRENCY = 8;
@@ -130,6 +131,8 @@ interface Delivery {
   content: NotificationContent;
   userIds: string[];
   opts: SendOptions;
+  /** Événement (historique et lien profond de l'app mobile). */
+  event?: string;
 }
 
 /**
@@ -163,6 +166,7 @@ export class PushService {
     private readonly sender: PushSender,
     @Optional() private readonly agency?: AgencyService,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly expo?: ExpoPushService,
   ) {
     this.key = deriveEncryptionKey(config.secrets?.encryptionKey ?? "", config.cookie.secret);
     this.clickKey = Buffer.from(hkdfSync("sha256", this.key, "followmetravel/push", "push click token v1", 32));
@@ -585,11 +589,11 @@ export class PushService {
         }
         const content = buildDigest(event, items.map((i) => i.payload));
         const id = await this.insertMessage("event", event, content, { userIds: [userId], digestOf: items.map((i) => i.messageId) }, null, null);
-        if (id) deliveries.push({ messageId: id, content, userIds: [userId], opts: { ...opts, topic: `${event}-digest` } });
+        if (id) deliveries.push({ messageId: id, content, userIds: [userId], opts: { ...opts, topic: `${event}-digest` }, event });
       }
       for (const m of messages) {
         const userIds = single.get(m.id);
-        if (userIds?.length) deliveries.push({ messageId: m.id, content: m.content, userIds, opts });
+        if (userIds?.length) deliveries.push({ messageId: m.id, content: m.content, userIds, opts, event });
       }
       await this.deliver(deliveries);
       // Messages repris dans un récapitulatif (ou sans destinataire) : clos ici.
@@ -654,7 +658,7 @@ export class PushService {
     const devices = await this.devices(caller.id);
     if (!devices.length) throw badRequest("Aucun appareil abonné : activez d'abord les notifications sur cet appareil.");
     const id = await this.insertMessage("test", null, content, { userIds: [caller.id] }, null, caller.id);
-    const outcomes = await this.deliver([{ messageId: id!, content, userIds: [caller.id], opts: { ttl: 600, urgency: "high", topic: "test" } }]);
+    const outcomes = await this.deliver([{ messageId: id!, content, userIds: [caller.id], opts: { ttl: 600, urgency: "high", topic: "test" }, event: "test" }]);
     return {
       devices: devices.length,
       sent: outcomes.filter((o) => o.result === "ok").length,
@@ -663,12 +667,17 @@ export class PushService {
     };
   }
 
-  /** Membres actifs de l'équipe qui ont au moins un appareil abonné. */
+  /**
+   * Membres actifs de l'équipe joignables : un navigateur abonné, un jeton
+   * Expo, ou l'app mobile connectée (historique des notifications de l'app).
+   */
   private async subscribedMembers(): Promise<Member[]> {
     const { rows } = await this.db.query<{ id: string; labels: string[] }>(
       `SELECT DISTINCT u.id, u.labels FROM users u
-       JOIN push_subscriptions s ON s.user_id = u.id AND s.audience = 'staff'
-       WHERE u.status = true AND u.labels && $1::text[]`,
+       WHERE u.status = true AND u.labels && $1::text[] AND (
+         EXISTS (SELECT 1 FROM push_subscriptions s WHERE s.user_id = u.id AND s.audience = 'staff')
+         OR EXISTS (SELECT 1 FROM push_devices d WHERE d.user_id = u.id)
+         OR EXISTS (SELECT 1 FROM sessions m WHERE m.user_id = u.id AND m.provider = 'mobile' AND m.revoked_at IS NULL AND m.expires_at > now()))`,
       [ROLES],
     );
     return rows.map((r) => ({ id: r.id, roles: rolesOf(r.labels ?? []) }));
@@ -746,6 +755,13 @@ export class PushService {
   async deliver(deliveries: Delivery[]): Promise<SendOutcome[]> {
     const userIds = [...new Set(deliveries.flatMap((d) => d.userIds))];
     if (!userIds.length) return [];
+    // App mobile : historique et notifications natives (Expo), sans attendre le Web Push.
+    if (this.expo) {
+      await this.expo.deliver(deliveries.map((d) => ({
+        messageId: d.messageId, type: d.event ?? "event", title: d.content.title, body: d.content.body, webUrl: d.content.url,
+        userIds: d.userIds, urgency: d.opts.urgency, ttl: d.opts.ttl,
+      })));
+    }
     const { rows: subs } = await this.db.query<SubRow & PushTarget>(
       "SELECT id, endpoint, p256dh, auth, user_id FROM push_subscriptions WHERE audience = 'staff' AND user_id = ANY($1::text[])",
       [userIds],

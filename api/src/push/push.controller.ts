@@ -1,9 +1,10 @@
-import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Query, Req } from "@nestjs/common";
+import { Body, Controller, Delete, Get, Header, HttpCode, Optional, Param, Post, Put, Query, Req } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
 import { toCaller } from "../auth/users";
 import { EDITORS, hasRole, type Caller } from "../collections/policies";
 import { badRequest, forbidden, unauthorized } from "../common/errors";
+import { ExpoPushService } from "./expo.service";
 import { PushCampaignService } from "./push.campaigns";
 import { PushService } from "./push.service";
 
@@ -26,7 +27,13 @@ export class PushController {
   constructor(
     private readonly push: PushService,
     private readonly campaigns: PushCampaignService,
+    @Optional() private readonly expo?: ExpoPushService,
   ) {}
+
+  private native(): ExpoPushService {
+    if (!this.expo) throw badRequest("Notifications natives indisponibles.");
+    return this.expo;
+  }
 
   private requireUser(req: Request): Caller {
     const caller = toCaller(req.user);
@@ -165,6 +172,39 @@ export class PushController {
   @Throttle({ default: { limit: 5, ttl: 60_000 } })
   test(@Req() req: Request) {
     return this.push.sendTest(this.requireStaff(req));
+  }
+
+  /* ── Application mobile (Expo) ────────────────────────────────────── */
+
+  /** `{ deviceId, expoPushToken, locale: "fr" | "ar" }` — équipe connectée à l'app. */
+  @Post("devices")
+  @HttpCode(201)
+  @Header("Cache-Control", PRIVATE)
+  @Throttle({ default: { limit: 30, ttl: 600_000 } })
+  registerDevice(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.native().register(this.requireStaff(req), req.mobileSession, body ?? {});
+  }
+
+  @Delete("devices/:deviceId")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  unregisterDevice(@Req() req: Request, @Param("deviceId") deviceId: string) {
+    return this.native().unregister(this.requireStaff(req), deviceId);
+  }
+
+  /** Centre de notifications de l'app : 30 derniers jours, `?cursor=` pour la suite. */
+  @Get("inbox")
+  @Header("Cache-Control", PRIVATE)
+  inbox(@Req() req: Request, @Query("cursor") cursor?: string) {
+    return this.native().inbox(this.requireStaff(req).id, cursor);
+  }
+
+  /** `{ ids: [...] }` ou `{ ids: "all" }`. */
+  @Post("inbox/read")
+  @HttpCode(200)
+  @Header("Cache-Control", PRIVATE)
+  inboxRead(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    return this.native().markRead(this.requireStaff(req).id, body?.ids);
   }
 
   /* ── Campagnes (admin, conseiller) ────────────────────────────────── */
