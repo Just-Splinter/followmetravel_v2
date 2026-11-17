@@ -158,6 +158,8 @@ export class ReservationsService {
       status: "pending",
       ref: generateRef(),
       ...(consent ? { whatsappConsent: { utility: consent.utility, marketing: consent.marketing, at: new Date().toISOString() } } : {}),
+      // Réservation venue d'un devis de l'app mobile (lien pré-rempli) : rattachée au devis.
+      ...(typeof body.quoteId === "string" && /^[a-zA-Z0-9]{8,40}$/.test(body.quoteId) ? { quoteId: body.quoteId } : {}),
       // Réservation venue d'une conversation (lien envoyé par l'assistant) : statistiques et acquisition.
       ...(origin ? { source: origin.channel, conversationId: origin.conversationId } : {}),
     };

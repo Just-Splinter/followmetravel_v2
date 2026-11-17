@@ -45,7 +45,7 @@ export function reminderKind(
   return `overdue-${overdue.length + 1}`;
 }
 
-const costsTotal = (r: Record<string, unknown>) =>
+export const costsTotal = (r: Record<string, unknown>) =>
   parseJSON<{ amount?: unknown }[]>(r.costs, []).reduce((s, c) => s + (Number(c.amount) || 0), 0);
 
 @Injectable()

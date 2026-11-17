@@ -288,6 +288,8 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
         whatsappConsent: whatsappConsentBody(t, waConsent),
         // Lien de réservation envoyé par l'assistant (chat / WhatsApp) : attribution.
         ...(prefill?.conv ? { conversationId: prefill.conv } : {}),
+        // Lien d'un devis de l'application de l'agence : la réservation est rattachée au devis.
+        ...(prefill?.quote ? { quoteId: prefill.quote } : {}),
         recaptchaToken: executeRecaptcha ? await executeRecaptcha("reservation") : null,
       });
       if (!result?.success) {

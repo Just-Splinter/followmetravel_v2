@@ -1,5 +1,19 @@
 import { Controller, Get, MiddlewareConsumer, Module, NestModule } from "@nestjs/common";
-import { APP_GUARD } from "@nestjs/core";
+import { APP_FILTER, APP_GUARD } from "@nestjs/core";
+import { MobileAuthController } from "./auth/mobile-auth.controller";
+import { MobileSessionsService } from "./auth/mobile-sessions";
+import { MobileErrorFilter } from "./common/mobile-errors";
+import { ExpoPushService, ExpoTransport } from "./push/expo.service";
+import { ApprovalsService } from "./mobile/approvals.service";
+import { ChangesService } from "./mobile/changes.service";
+import { ClientsService } from "./mobile/clients.service";
+import { DossiersService } from "./mobile/dossiers.service";
+import { MobileController, MobileReservationsController, QuotesController, SearchController } from "./mobile/mobile.controller";
+import { MobileRepo } from "./mobile/mobile.repo";
+import { DeparturesService, KpisService, TodayService } from "./mobile/overview.service";
+import { PaymentsService } from "./mobile/payments.service";
+import { QuotesService } from "./mobile/quotes.service";
+import { TravelersService } from "./mobile/travelers.service";
 import { ThrottlerGuard, ThrottlerModule } from "@nestjs/throttler";
 import { AgencyService } from "./agency/agency";
 import { AiSettingsController } from "./ai/ai-settings.controller";
@@ -88,6 +102,7 @@ class HealthController {
   controllers: [
     HealthController,
     AuthController,
+    MobileAuthController,
     DocumentsController,
     StorageController,
     ReservationsController,
@@ -110,10 +125,30 @@ class HealthController {
     WhatsappController,
     ChatController,
     WebchatController,
+    MobileController,
+    MobileReservationsController,
+    QuotesController,
+    SearchController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
     { provide: APP_GUARD, useClass: ThrottlerGuard },
+    // Format d'erreur de l'app mobile (jeton porteur / X-Fmt-Client: mobile) ; le site garde le sien.
+    { provide: APP_FILTER, useClass: MobileErrorFilter },
+    MobileSessionsService,
+    ExpoTransport,
+    ExpoPushService,
+    MobileRepo,
+    DossiersService,
+    TodayService,
+    DeparturesService,
+    KpisService,
+    PaymentsService,
+    ChangesService,
+    QuotesService,
+    ApprovalsService,
+    TravelersService,
+    ClientsService,
     DbService,
     MailerService,
     AuthService,

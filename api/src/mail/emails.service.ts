@@ -289,6 +289,40 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
     return { sent: true, emailed, to: to || null };
   }
 
+  /**
+   * Reçu d'un encaissement par email (application mobile, client sans accord
+   * WhatsApp « suivi du dossier ») : PDF « reçu » joint, copie dans l'espace
+   * client. Au mieux : un SMTP en panne ne remet pas en cause l'encaissement.
+   */
+  async sendPaymentReceipt(id: string, paymentId: string, caller: Caller): Promise<{ sent: boolean; reason?: string; to?: string }> {
+    const row = await this.docs.findRow("reservations", id);
+    const r = { ...row.data, $id: id } as Record<string, any>;
+    const to = reservationClientEmail(r);
+    if (!to) return { sent: false, reason: "no_recipient" };
+    if (!this.mailer.configured) return { sent: false, reason: "smtp_not_configured" };
+    const agency = await this.agency.get();
+    const doc = await this.pdf.render("recu", id, { paymentId });
+    const subject = `Reçu de paiement — dossier ${r.ref || ""}`.trim();
+    const name = escapeHtml(String(r.userName || "").split(" ")[0] || "");
+    const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f1a14;max-width:560px"><p>Bonjour ${name},</p><p>Nous avons bien reçu votre paiement pour le dossier <b>${escapeHtml(String(r.ref || ""))}</b> (${escapeHtml(String(r.packageTitle || ""))}). Vous trouverez votre reçu ci-joint.</p><p>${escapeHtml(agency.tradeName)}</p></div>`;
+    await this.inbox.record({ email: to, userId: r.userId || null, subject, html, kind: "receipt", reservationId: id });
+    await this.mailer.send({ to, subject, html, attachments: [{ filename: doc.filename, content: doc.buffer }], fromName: agency.tradeName, replyTo: agency.email || undefined });
+    await this.audit.record({ caller, collection: "reservations", documentId: id, action: "email", message: `Reçu de paiement → ${to}` });
+    return { sent: true, to };
+  }
+
+  /** Email simple au client avec pièces jointes (devis, relance de validation, lien passeport — app mobile). */
+  async sendToClient(o: { to: string; subject: string; paragraphs: string[]; link?: { url: string; label: string }; attachments?: { filename: string; content: Buffer }[]; userId?: string | null; reservationId?: string | null; kind: string }) {
+    if (!this.mailer.configured) throw badRequest("Envoi d'emails non configuré.", "smtp_not_configured");
+    const agency = await this.agency.get();
+    const body = o.paragraphs.map((p) => `<p style="margin:0 0 12px">${escapeHtml(p).split("\n").join("<br>")}</p>`).join("");
+    const button = o.link ? `<p style="margin:22px 0"><a href="${escapeHtml(o.link.url)}" style="background:#8a6326;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold">${escapeHtml(o.link.label)}</a></p>` : "";
+    const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1f1a14;max-width:560px">${body}${button}<p>${escapeHtml(agency.tradeName)}</p></div>`;
+    await this.inbox.record({ email: o.to, userId: o.userId ?? null, subject: o.subject, html, kind: o.kind, reservationId: o.reservationId ?? undefined });
+    await this.mailer.send({ to: o.to, subject: o.subject, html, attachments: o.attachments, fromName: agency.tradeName, replyTo: agency.email || undefined });
+    return { sent: true, to: o.to };
+  }
+
   /** Alerte à l'agence : le client a validé sa fiche (au mieux, sans bloquer). */
   async notifyClientValidation(id: string) {
     if (!this.mailer.configured) return;
@@ -339,6 +373,9 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
     if (!cfg.templateId) throw badRequest("Choisissez un template pour « Réservation abandonnée » dans Paramètres → Notifications.");
     const { rows } = await this.db.query<{ email: string; name: string }>("SELECT email, name FROM users WHERE id = $1", [userId]);
     if (!rows[0]) throw notFound("user_not_found", "Compte introuvable.");
+    // Accord « offres par email » retiré (fiche client, app mobile) : plus de relance marketing.
+    const optOut = await this.db.query("SELECT 1 FROM documents WHERE collection = 'clients' AND lower(data->>'email') = lower($1) AND data ? 'emailOptOutAt' LIMIT 1", [rows[0].email]);
+    if (optOut.rowCount) throw badRequest("Le client a retiré son accord pour recevoir des offres par email.", "email_consent_withdrawn");
     const pkg = await this.docs.findRow("products", packageId).catch(() => null);
     const template = await this.docs.findRow("email_templates", cfg.templateId);
     const agency = await this.agency.get();

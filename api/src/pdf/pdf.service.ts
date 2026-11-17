@@ -452,6 +452,32 @@ export class PdfService {
     return l.finish();
   }
 
+  /**
+   * Devis de l'app mobile (POST /v1/quotes) : même mise en page que le devis
+   * d'un dossier, à partir d'un dossier « fictif » (prix serveur, pas encore
+   * de réservation).
+   */
+  renderQuote(quote: { id: string; data: Record<string, any>; createdAt: Date }) {
+    return this.renders.run(async () => {
+      const r: Record<string, any> = { ref: quote.id.slice(-8).toUpperCase(), ...quote.data };
+      const agency = await this.agencyService.get();
+      const pkgRow = r.packageId ? await this.docs.findRow("products", String(r.packageId)).catch(() => null) : null;
+      const row = { collection: "quotes", id: quote.id, data: r, created_at: quote.createdAt, updated_at: quote.createdAt } as Row;
+      const c: Context = {
+        r, row, agency,
+        pkg: parseJSON<PackageData & Record<string, any>>(pkgRow?.data.data, {}),
+        pkgTop: (pkgRow?.data ?? {}) as Record<string, any>,
+        participants: parseJSON<Participant[]>(r.participants, []).filter((p) => p && (p.fullName || p.phone)),
+        payments: [],
+        hotels: parseJSON<ResHotel[]>(r.hotels, []),
+        finance: financeOf(r, quote.createdAt, agency, todayIso()),
+      };
+      const buffer = await this.devis(c);
+      const filename = `Devis ${clean(r.ref)}.pdf`.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9 ._-]/g, "").replace(/\s+/g, "-");
+      return { buffer, filename };
+    });
+  }
+
   render(type: DocumentType, reservationId: string, opts: { paymentId?: string; hotel?: number } = {}) {
     return this.renders.run(() => this.renderNow(type, reservationId, opts));
   }

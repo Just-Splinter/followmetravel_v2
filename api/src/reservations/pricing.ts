@@ -278,6 +278,11 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
   if (dep) {
     items.push({ label: `${dep > 0 ? "Supplément" : "Réduction"} départ du ${r.dateFrom}`, quantity: `${pax} pers.`, unit: dep, amount: dep * pax });
   }
+  // Remises accordées (app mobile, plafond par rôle ou validation du gérant) : une ligne chacune.
+  for (const d of parseJSON<{ amount?: unknown; reason?: unknown }[]>(r.discounts, [])) {
+    const amount = Number(d?.amount) || 0;
+    if (amount > 0) items.push({ label: `Remise${d.reason ? ` — ${String(d.reason).slice(0, 80)}` : ""}`, quantity: "", amount: -amount });
+  }
   const total = Number(r.totalEstimate) || 0;
   const sum = items.reduce((a, i) => a + i.amount, 0);
   if (Math.abs(total - sum) >= 1) {

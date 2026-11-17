@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, HttpCode, Logger, Param, Post, Req, Uplo
 import { FileInterceptor } from "@nestjs/platform-express";
 import type { Request } from "express";
 import { toCaller } from "../auth/users";
-import { EDITORS, hasRole } from "../collections/policies";
+import { EDITORS, STAFF, hasRole } from "../collections/policies";
 import { badRequest, forbidden, unauthorized } from "../common/errors";
 import { resolveId } from "../common/ids";
 import { StorageService } from "./storage.service";
@@ -50,6 +50,12 @@ function requireEditor(req: Request) {
   if (!hasRole(caller, EDITORS)) throw forbidden();
 }
 
+function requireStaff(req: Request) {
+  const caller = toCaller(req.user);
+  if (!caller) throw unauthorized();
+  if (!hasRole(caller, STAFF)) throw forbidden();
+}
+
 /** Mêmes chemins que l'API Appwrite `storage`, sans l'id de bucket. */
 @Controller("v1/storage/files")
 export class StorageController {
@@ -60,7 +66,8 @@ export class StorageController {
   @Post()
   @UseInterceptors(FileInterceptor("file", { limits: { fileSize: MAX_FILE_SIZE } }))
   async upload(@UploadedFile() file: Express.Multer.File | undefined, @Body() body: Record<string, unknown>, @Req() req: Request) {
-    requireEditor(req);
+    // Toute l'équipe : la comptabilité joint aussi des reçus de paiement (application mobile).
+    requireStaff(req);
     if (!file) throw badRequest("Fichier manquant (champ `file`).", "storage_file_empty");
     const checked = checkUpload(file.mimetype, file.size);
     if ("error" in checked) throw badRequest(checked.error, checked.type);
