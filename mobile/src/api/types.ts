@@ -85,7 +85,7 @@ export interface PushPref {
 
 // ---------------------------------------------------------------- today
 
-export type TodoKind = 'new_reservations' | 'overdue_payments' | 'agent_replies' | 'missing_passports' | 'posts_to_approve';
+export type TodoKind = 'new_reservations' | 'overdue_payments' | 'agent_replies' | 'missing_passports' | 'posts_to_approve' | 'requests_to_approve';
 export type TargetScreen = 'dossiers' | 'dossier' | 'approvals' | 'departure' | 'departures' | 'messages' | 'today';
 
 export interface TodoTarget {
@@ -97,6 +97,10 @@ export interface TodoItem {
   kind: TodoKind | string;
   count: number;
   amount?: number | null;
+  /** new_reservations: how many reservations and prospects. */
+  reservations?: number;
+  prospects?: number;
+  /** French label from the server: the app uses its own FR / AR texts. */
   label?: string | null;
   target: TodoTarget;
 }
@@ -132,7 +136,8 @@ export interface TodayResponse {
   todo: TodoItem[];
   departures: TodayDeparture[];
   /** Assumed (README › Écarts): agency settings the app needs to apply, read from the web settings. */
-  settings?: { transferReceiptRequiredAbove?: number | null };
+  /** Agency settings applied by the app (null ceiling = manager, no ceiling). */
+  settings?: { transferReceiptRequiredAbove?: number | null; discountCeilingPercent?: number | null; monthlyTarget?: number | null };
 }
 
 // ---------------------------------------------------------------- pipeline
@@ -188,6 +193,7 @@ export interface Payment {
   date: IsoDate;
   by: string | null;
   clientRef?: string | null;
+  receiptFileId?: string | null;
 }
 
 /** GET /v1/reservations/:id/finance (existing). */
@@ -202,8 +208,11 @@ export interface Finance {
   next: Installment | null;
   installments: Installment[];
   travel: { travelStart: IsoDate; travelEnd: IsoDate } | null;
-  /** Assumed (README › Écarts): the payments themselves, for the Paiements tab. */
+  /** The payments of the dossier (Paiements tab). */
   payments?: Payment[];
+  /** Manager and accounting only (never for an agent). */
+  costs?: number;
+  margin?: number;
 }
 
 export interface Traveler {
@@ -219,18 +228,19 @@ export interface DossierDetail {
     packageId: string;
     packageTitle: string;
     category: string | null;
-    hotels: string | string[] | null;
+    hotels: unknown;
     dateFrom: string | null;
     dateTo: string | null;
     travelStart: IsoDate | null;
     travelEnd: IsoDate | null;
     totalPax: number;
-    participants: { adults?: number; children?: number; [k: string]: unknown } | null;
+    /** Number of travellers entered (details, masked, in `travelers`). */
+    participants: number;
     supplements: unknown;
     status: string;
     priceVerified: boolean;
     assignedTo: string | null;
-    validation: { sentAt: IsoInstant | null; openedAt: IsoInstant | null; validatedAt: IsoInstant | null; cgvAcceptedAt: IsoInstant | null } | null;
+    validation: { sentAt: IsoInstant | null; openedAt: IsoInstant | null; validatedAt: IsoInstant | null; cgvAcceptedAt: IsoInstant | null; url?: string | null } | null;
   };
   finance: Finance;
   travelers: Traveler[];
@@ -245,11 +255,14 @@ export interface ProspectDetail {
   phone: string | null;
   email: string | null;
   source: DossierSource | string;
-  request: { destination: string | null; dates: string | null; pax: number | null; budget: number | null; message: string | null };
+  request: { destination: string | null; dates: string | null; pax: number | null; budget: string | null; message: string | null };
   createdAt: IsoInstant;
   isNew: boolean;
   assignedTo: string | null;
-  notes: { at?: IsoInstant; who?: string; text: string }[] | string[];
+  notes: { at: string | null; source: string | null; author: string | null; text: string }[];
+  callbackAt: IsoInstant | null;
+  lost: { reason: string; note?: string } | null;
+  quotes: { id: string; total: number; packageId: string; createdAt: IsoInstant; sentAt: IsoInstant | null; channel: string | null }[];
   suggestions: { packageId: string; title: string; nextDeparture: IsoDate | null; fromPrice: number | null }[];
 }
 
@@ -267,6 +280,10 @@ export interface PaymentInput {
 export interface PaymentResult {
   payment: Payment;
   finance: Finance;
+  /** How the receipt went to the client. */
+  receipt?: 'whatsapp' | 'email' | null;
+  /** 200: the same key was already recorded (replay), not a new payment. */
+  replayed?: boolean;
 }
 
 // ---------------------------------------------------------------- departures
@@ -292,6 +309,9 @@ export interface UpcomingDeparture {
 
 export interface DepartureDetail {
   title: string;
+  daysLeft?: number;
+  remaining?: number | null;
+  inCatalogue?: boolean;
   from: IsoDate;
   to: IsoDate;
   sold: number;
@@ -310,3 +330,5 @@ export interface SearchResult {
   dossiers: DossierSummary[];
   packages: { id: string; title: string }[];
 }
+
+export * from './types2';

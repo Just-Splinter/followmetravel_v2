@@ -92,3 +92,22 @@ export const modelId = 'iPhone15,2';
 export const randomUUID = () => nodeUUID();
 export const manipulateAsync = async (uri: string) => ({ uri: `${uri}#edited`, width: 1600, height: 1200 });
 export const SaveFormat = { JPEG: 'jpeg' };
+
+// expo-updates
+export const updates = { reloads: 0 };
+export const isEnabled = false;
+export const channel = 'test';
+export const updateId = null;
+export const reloadAsync = async () => void (updates.reloads += 1);
+
+// Sentry
+export const sentry = { events: [] as unknown[], inits: [] as unknown[] };
+export const init = (o: unknown) => void sentry.inits.push(o);
+export const captureException = (e: unknown) => void sentry.events.push(e);
+export const setUser = () => undefined;
+
+// document picker, clipboard
+export const picker = { result: { canceled: false, assets: [{ uri: 'file:///cache/billet.pdf', name: 'billet.pdf', mimeType: 'application/pdf' }] } as unknown };
+export const getDocumentAsync = async () => picker.result;
+export const clipboard = { text: '' };
+export const setStringAsync = async (v: string) => void (clipboard.text = v);

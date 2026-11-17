@@ -5,13 +5,15 @@ import { setLocale, type Locale } from '@/lib/i18n';
 import { TodayScreen } from '@/features/today/TodayScreen';
 import { DossiersScreen } from '@/features/dossiers/DossiersScreen';
 import { DossierScreen } from '@/features/dossiers/DossierScreen';
-import { ProspectScreen } from '@/features/dossiers/ProspectScreen';
+import { ProspectScreen } from '@/features/prospects/ProspectScreen';
 import { SearchScreen } from '@/features/search/SearchScreen';
 import { DeparturesScreen } from '@/features/departures/DeparturesScreen';
 import { DepartureScreen } from '@/features/departures/DepartureScreen';
 import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
-import { MyFiguresTab, PilotageTab, SoonScreen } from '@/features/soon/SoonScreen';
+import { SoonScreen } from '@/features/soon/SoonScreen';
+import { MyFiguresTab, PilotageTab } from '@/features/pilotage/PilotageScreens';
+import * as F2 from '@/api/fixtures2';
 import { byId, downApi, emptyApi, fullApi, has, mockApi, pendingApi, render, signInAs, text, unlabelled, withoutTestId, type Reply } from './harness';
 
 /**
@@ -107,17 +109,19 @@ describe('Aujourd’hui selon le rôle', () => {
   });
 });
 
-describe('écrans « Bientôt » (lot 2)', () => {
-  it('Pilotage et Mes chiffres', async () => {
+describe('Mes chiffres, Pilotage et écrans des lots 3–4', () => {
+  it('Mes chiffres (conseiller) et Pilotage (gérant)', async () => {
     await signInAs('agent');
-    mockApi(fullApi('agent'));
+    mockApi({ ...fullApi('agent'), 'GET /v1/mobile/kpis': F2.kpisAgent });
     const r = await render(<MyFiguresTab />);
-    expect(has(r, 'myFigures.objective')).toBe(true);
+    expect(has(r, 'pilotage.collected')).toBe(true);
     expect(text(r)).toContain('188 400 DH');
+    await signInAs('admin');
+    mockApi({ ...fullApi('admin'), 'GET /v1/mobile/kpis': F2.kpisAdmin });
     const p = await render(<PilotageTab />);
-    expect(has(p, 'soon.pilotage')).toBe(true);
-    const s = await render(<SoonScreen />, { feature: 'approvals' });
-    expect(has(s, 'soon.approvals')).toBe(true);
+    expect(has(p, 'pilotage.team')).toBe(true);
+    const s = await render(<SoonScreen />, { feature: 'catalogue' });
+    expect(has(s, 'soon.catalogue')).toBe(true);
   });
 });
 

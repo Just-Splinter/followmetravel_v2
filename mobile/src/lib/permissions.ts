@@ -17,7 +17,14 @@ export type Action =
   | 'viewMyFigures'
   | 'viewProfitability'
   | 'viewPassportClear'
-  | 'useMessages';
+  | 'useMessages'
+  | 'viewAgencyTakings'
+  | 'giveDiscount'
+  | 'cancelDossier'
+  | 'manageProspects'
+  | 'viewAnalytics'
+  | 'viewTeam'
+  | 'viewPassportJournal';
 
 const RULES: Record<Action, readonly Role[]> = {
   viewAgencyMoney: ['admin'],
@@ -32,6 +39,16 @@ const RULES: Record<Action, readonly Role[]> = {
   viewProfitability: ['admin'],
   viewPassportClear: ['admin', 'agent'],
   useMessages: ['admin', 'agent'],
+  // Accounting sees the takings (month, day, trend) but not the target (API matrix).
+  viewAgencyTakings: ['admin', 'accounting'],
+  // Accounting has a 0 % ceiling: the API answers 403, the app does not offer it.
+  giveDiscount: ['admin', 'agent'],
+  // An agent's cancellation may become a request for the manager (the server decides).
+  cancelDossier: ['admin', 'agent'],
+  manageProspects: ['admin', 'agent'],
+  viewAnalytics: ['admin'],
+  viewTeam: ['admin'],
+  viewPassportJournal: ['admin'],
 };
 
 export const STAFF_ROLES: readonly Role[] = ['admin', 'agent', 'accounting'];
@@ -73,19 +90,19 @@ export function tabsFor(roles: readonly string[] | null | undefined): [TabName, 
   }
 }
 
-/** The scope of /v1/mobile/today: only the manager asks for the agency's money. */
-export const todayScope = (roles: readonly string[] | null | undefined): 'agency' | 'me' => (can(roles, 'viewAgencyMoney') ? 'agency' : 'me');
+/** The scope of /v1/mobile/today: agency for the manager and accounting, "me" for an agent (forced by the API). */
+export const todayScope = (roles: readonly string[] | null | undefined): 'agency' | 'me' => (can(roles, 'viewAgencyTakings') ? 'agency' : 'me');
 
 /** Agents start on their own dossiers ("à moi" by default, spec §2). */
 export const defaultDossierFilter = (roles: readonly string[] | null | undefined): DossierFilter | null => (primaryRole(roles) === 'agent' ? 'mine' : null);
 
 /** "À traiter" rows a role acts on. */
 const TODO_KINDS: Record<Role, readonly string[]> = {
-  admin: ['new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports', 'posts_to_approve'],
+  admin: ['new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports', 'posts_to_approve', 'requests_to_approve'],
   agent: ['new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports'],
   accounting: ['overdue_payments', 'new_reservations'],
 };
-const TODO_ORDER = ['new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports', 'posts_to_approve'];
+const TODO_ORDER = ['new_reservations', 'overdue_payments', 'requests_to_approve', 'agent_replies', 'missing_passports', 'posts_to_approve'];
 
 /**
  * U-TODAY-01: what is to be done, in the order of urgency (new first, then money, then
@@ -109,5 +126,7 @@ export function sortTodo(todo: readonly TodoItem[] | null | undefined, roles: re
  */
 export function visibleKpis<T extends { collectedMonth: number | null; monthTarget: number | null; deltaPrevMonthPct: number | null; collectedToday: number | null }>(kpis: T, roles: readonly string[] | null | undefined): T {
   if (can(roles, 'viewAgencyMoney')) return kpis;
+  // Accounting: takings and trend, never the target.
+  if (can(roles, 'viewAgencyTakings')) return { ...kpis, monthTarget: null };
   return { ...kpis, collectedMonth: null, monthTarget: null, deltaPrevMonthPct: null, collectedToday: null };
 }

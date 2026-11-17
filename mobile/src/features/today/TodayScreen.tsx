@@ -10,7 +10,7 @@ import type { IconName } from '@/components/Icon';
 import { EmptyState, ErrorState, Group, IconButton, MeButton, Pill, ProgressBar, Row, SectionLabel, SkeletonBlock, SkeletonRows, StaleLine, Dot, IconDisc } from '@/components/ui';
 import { routeForTarget } from '@/lib/deeplink';
 import { formatDayMonth, formatLongDay, formatMoney, formatMonth, formatMonthShort, formatNumber, formatPercent, formatTime, previousMonthName, ratio, toDate } from '@/lib/format';
-import { t, useLocale, type Locale, type MessageKey } from '@/lib/i18n';
+import { hasMessage, t, useLocale, type Locale } from '@/lib/i18n';
 import { openRoute } from '@/lib/nav';
 import { queue, useOffline } from '@/lib/offline';
 import { can, primaryRole, sortTodo, visibleKpis } from '@/lib/permissions';
@@ -48,6 +48,8 @@ export function TodayScreen() {
   const now = new Date();
   const name = session?.user.name ?? '';
   const isManager = can(roles, 'viewAgencyMoney');
+  // The takings card: manager (with target) and accounting (without target).
+  const showsTakings = can(roles, 'viewAgencyTakings');
 
   const headerRight = (
     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
@@ -69,14 +71,14 @@ export function TodayScreen() {
 
       {state === 'loading' ? (
         <>
-          <SkeletonBlock height={isManager ? 220 : 110} dark={isManager} />
+          <SkeletonBlock height={showsTakings ? 220 : 110} dark={showsTakings} />
           <SkeletonRows count={4} avatar={false} testID="today.loading" />
         </>
       ) : state === 'error' ? (
         <ErrorState error={q.error} onRetry={() => void q.refetch()} testID="today.error" />
       ) : q.data ? (
         <>
-          {isManager ? <KpiCard data={q.data} roles={roles} locale={locale} now={now} /> : <ObjectiveCard data={q.data} locale={locale} now={now} />}
+          {showsTakings ? <KpiCard data={q.data} roles={roles} locale={locale} now={now} /> : <ObjectiveCard data={q.data} locale={locale} now={now} />}
           <TodoSection todo={todo} departures={q.data.departures} locale={locale} roles={roles} />
           <DeparturesSection departures={q.data.departures} locale={locale} />
         </>
@@ -196,11 +198,17 @@ const TODO_LOOK: Record<string, { icon: IconName; color: keyof Theme }> = {
   agent_replies: { icon: 'messages', color: 'blue' },
   missing_passports: { icon: 'doc', color: 'muted' },
   posts_to_approve: { icon: 'inbox', color: 'muted' },
+  requests_to_approve: { icon: 'shield', color: 'amber' },
 };
 
+/** The app's own FR / AR text; the server's French label only for a kind this version does not know. */
 function todoTitle(item: TodoItem) {
-  if (item.label) return item.label;
-  return t(`todo.${item.kind}` as MessageKey, { count: item.count });
+  if (item.kind === 'new_reservations' && typeof item.reservations === 'number' && typeof item.prospects === 'number' && item.reservations && item.prospects) {
+    return t('todo.new_reservations.split', { reservations: t('todo.reservations', { count: item.reservations }), prospects: t('todo.prospects', { count: item.prospects }) });
+  }
+  const key = `todo.${item.kind}`;
+  if (hasMessage(key)) return t(key, { count: item.count });
+  return item.label ?? String(item.count);
 }
 
 function todoCaption(item: TodoItem, departures: TodayDeparture[], locale: Locale) {
@@ -217,6 +225,8 @@ function todoCaption(item: TodoItem, departures: TodayDeparture[], locale: Local
     }
     case 'posts_to_approve':
       return t('todo.posts_to_approve.caption');
+    case 'requests_to_approve':
+      return t('todo.requests_to_approve.caption');
     default:
       return null;
   }

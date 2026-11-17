@@ -9,6 +9,7 @@ const navigation = {
   getParent: () => navigation,
   addListener: () => () => undefined,
 };
+export const StackActions = { replace: (name: string, params?: unknown) => ({ type: 'REPLACE', payload: { name, params } }) };
 export const useNavigation = () => navigation;
 export const useRoute = () => nav.route;
 export const useFocusEffect = (fn: EffectCallback) => useEffect(fn, [fn]);

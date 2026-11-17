@@ -9,8 +9,12 @@ describe('liens profonds fmtagence://', () => {
   it('routes du contrat', () => {
     expect(parseDeepLink('fmtagence://dossier/res-k4pz', admin)).toEqual({ name: 'Dossier', params: { id: 'res-k4pz' } });
     expect(parseDeepLink('fmtagence://prospect/pr-1', admin)).toEqual({ name: 'Prospect', params: { id: 'pr-1' } });
-    expect(parseDeepLink('fmtagence://messages/conv-9', admin)).toEqual({ name: 'Soon', params: { feature: 'messages', conversationId: 'conv-9' } });
-    expect(parseDeepLink('fmtagence://approvals', admin)).toEqual({ name: 'Soon', params: { feature: 'approvals' } });
+    expect(parseDeepLink('fmtagence://messages/conv-9', admin)).toEqual({ name: 'Conversation', params: { id: 'conv-9' } });
+    expect(parseDeepLink('fmtagence://messages', admin)).toEqual({ name: 'Tabs', params: { screen: 'Messages' } });
+    expect(parseDeepLink('fmtagence://approvals', admin)).toEqual({ name: 'Approvals', params: {} });
+    expect(parseDeepLink('fmtagence://approvals/posts', admin)).toEqual({ name: 'Approvals', params: { tab: 'posts' } });
+    expect(parseDeepLink('fmtagence://approvals/posts', agent)).toEqual({ name: 'Approvals', params: {} });
+    expect(parseDeepLink('fmtagence://client/c-1', admin)).toEqual({ name: 'Client', params: { id: 'c-1' } });
     expect(parseDeepLink('fmtagence://departures/pkg-omra', admin)).toEqual({ name: 'Departure', params: { packageId: 'pkg-omra' } });
     expect(parseDeepLink('fmtagence://today', admin)).toEqual(TODAY);
   });
@@ -38,6 +42,9 @@ describe('liens profonds fmtagence://', () => {
     expect(parseDeepLink('fmtagence://pilotage', agent)).toEqual(TODAY);
     expect(parseDeepLink('fmtagence://messages/1', accounting)).toEqual(TODAY);
     expect(parseDeepLink('fmtagence://approvals', accounting)).toEqual(TODAY);
+    expect(parseDeepLink('fmtagence://rentabilite', agent)).toEqual(TODAY);
+    expect(parseDeepLink('fmtagence://analytics', agent)).toEqual(TODAY);
+    expect(parseDeepLink('fmtagence://rentabilite', admin)).toEqual({ name: 'Soon', params: { feature: 'profitability' } });
   });
   it('état de navigation : la fiche s’ouvre au-dessus des onglets', () => {
     expect(stateForRoute({ name: 'Dossier', params: { id: 'x' } })).toEqual({ routes: [{ name: 'Tabs' }, { name: 'Dossier', params: { id: 'x' } }] });
@@ -46,14 +53,17 @@ describe('liens profonds fmtagence://', () => {
 });
 
 describe('cibles « À traiter »', () => {
-  it('nouveaux dossiers (stage "new" du contrat = filtre Nouveaux)', () => {
+  it('nouveaux dossiers : { filter: "new" } (API) et l’alias stage "new"', () => {
+    expect(routeForTarget({ screen: 'dossiers', params: { filter: 'new' } }, admin)).toEqual({ name: 'Tabs', params: { screen: 'Dossiers', params: { filter: 'new' } } });
     expect(routeForTarget({ screen: 'dossiers', params: { stage: 'new' } }, admin)).toEqual({ name: 'Tabs', params: { screen: 'Dossiers', params: { filter: 'new' } } });
   });
   it('retards, départ, validations', () => {
     expect(routeForTarget({ screen: 'dossiers', params: { filter: 'overdue' } }, admin)).toEqual({ name: 'Tabs', params: { screen: 'Dossiers', params: { filter: 'overdue' } } });
     expect(routeForTarget({ screen: 'departure', params: { packageId: 'p1' } }, admin)).toEqual({ name: 'Departure', params: { packageId: 'p1' } });
     expect(routeForTarget({ screen: 'departure' }, admin)).toEqual({ name: 'Departures' });
-    expect(routeForTarget({ screen: 'approvals', params: { tab: 'posts' } }, admin)).toEqual({ name: 'Soon', params: { feature: 'approvals' } });
+    expect(routeForTarget({ screen: 'approvals', params: { tab: 'posts' } }, admin)).toEqual({ name: 'Approvals', params: { tab: 'posts' } });
+    expect(routeForTarget({ screen: 'approvals', params: { tab: 'requests' } }, agent)).toEqual({ name: 'Approvals', params: {} });
+    expect(routeForTarget({ screen: 'departure', params: { packageId: 'p1', from: '2026-11-25' } }, admin)).toEqual({ name: 'Departure', params: { packageId: 'p1', from: '2026-11-25' } });
     expect(routeForTarget({ screen: 'approvals' }, accounting)).toBeNull();
     expect(routeForTarget({ screen: 'dossier', params: { id: 'd1' } }, admin)).toEqual({ name: 'Dossier', params: { id: 'd1' } });
     expect(routeForTarget({ screen: 'futur' }, admin)).toBeNull();
@@ -70,10 +80,12 @@ describe('U-NOTIF-01 · route du lien profond par type', () => {
     expect(routeForNotification({ type: 'reservation_new' }, admin)).toEqual({ name: 'Tabs', params: { screen: 'Dossiers', params: {} } });
     expect(routeForNotification({ type: 'installment_overdue' }, admin)).toEqual({ name: 'Tabs', params: { screen: 'Dossiers', params: { filter: 'overdue' } } });
     expect(routeForNotification({ type: 'lead_new' }, admin)).toEqual({ name: 'Tabs', params: { screen: 'Dossiers', params: { stage: 'prospect' } } });
-    expect(routeForNotification({ type: 'wa_handoff' }, agent)).toEqual({ name: 'Soon', params: { feature: 'messages' } });
+    expect(routeForNotification({ type: 'wa_handoff' }, agent)).toEqual({ name: 'Tabs', params: { screen: 'Messages' } });
+    expect(routeForNotification({ type: 'approval_requested' }, admin)).toEqual({ name: 'Approvals', params: { tab: 'requests' } });
+    expect(routeForNotification({ type: 'reservation_new', url: 'fmtagence://today' }, admin)).toEqual(TODAY);
     expect(routeForNotification({ type: 'wa_handoff' }, accounting)).toEqual(TODAY);
     expect(routeForNotification({ type: 'social_post_pending' }, agent)).toEqual(TODAY);
-    expect(routeForNotification({ type: 'social_post_pending' }, admin)).toEqual({ name: 'Soon', params: { feature: 'approvals' } });
+    expect(routeForNotification({ type: 'social_post_pending' }, admin)).toEqual({ name: 'Approvals', params: { tab: 'posts' } });
     expect(routeForNotification({ type: 'inconnu' }, admin)).toEqual({ name: 'Notifications' });
   });
 });

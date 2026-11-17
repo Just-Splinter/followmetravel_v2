@@ -11,7 +11,9 @@ import { isStage } from './stages';
  */
 export const SCHEME = 'fmtagence';
 
-export type SoonFeature = 'messages' | 'pilotage' | 'myFigures' | 'approvals' | 'client' | 'catalogue' | 'cash';
+export type SoonFeature = 'catalogue' | 'cash' | 'profitability';
+export type ApprovalTabParam = 'replies' | 'posts' | 'campaigns' | 'requests';
+const isApprovalTab = (v: unknown): v is ApprovalTabParam => v === 'replies' || v === 'posts' || v === 'campaigns' || v === 'requests';
 
 export type DossiersParams = { stage?: Stage; filter?: DossierFilter; q?: string };
 
@@ -23,7 +25,11 @@ export type AppRoute =
   | { name: 'Departures'; params?: undefined }
   | { name: 'Notifications'; params?: undefined }
   | { name: 'Search'; params?: undefined }
-  | { name: 'Soon'; params: { feature: SoonFeature; conversationId?: string } };
+  | { name: 'Conversation'; params: { id: string } }
+  | { name: 'Approvals'; params?: { tab?: ApprovalTabParam } }
+  | { name: 'Client'; params: { id: string } }
+  | { name: 'Analytics'; params?: undefined }
+  | { name: 'Soon'; params: { feature: SoonFeature } };
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
@@ -58,9 +64,19 @@ export function parseDeepLink(url: string | null | undefined, roles: readonly st
     }
     case 'messages':
       if (!can(roles, 'useMessages')) return TODAY;
-      return { name: 'Soon', params: { feature: 'messages', ...(a && ID.test(a) ? { conversationId: a } : {}) } };
-    case 'approvals':
-      return can(roles, 'approveAgentReplies') ? { name: 'Soon', params: { feature: 'approvals' } } : TODAY;
+      return a && ID.test(a) ? { name: 'Conversation', params: { id: a } } : { name: 'Tabs', params: { screen: 'Messages' } };
+    case 'approvals': {
+      if (!can(roles, 'approveAgentReplies')) return TODAY;
+      const tab = isApprovalTab(a) && (a === 'replies' || can(roles, 'approvePosts')) ? a : undefined;
+      return { name: 'Approvals', params: tab ? { tab } : {} };
+    }
+    case 'client':
+      return a && ID.test(a) ? { name: 'Client', params: { id: a } } : null;
+    case 'analytics':
+      return can(roles, 'viewAnalytics') ? { name: 'Analytics' } : TODAY;
+    case 'rentabilite':
+      // Profitability: manager only, lot 4 (E-17: never reachable by an agent, even by link).
+      return can(roles, 'viewProfitability') ? { name: 'Soon', params: { feature: 'profitability' } } : TODAY;
     case 'departures':
       if (!a) return { name: 'Departures' };
       if (!ID.test(a)) return null;
@@ -104,10 +120,13 @@ export function routeForTarget(target: TodoTarget | null | undefined, roles: rea
     }
     case 'departures':
       return { name: 'Departures' };
-    case 'approvals':
-      return can(roles, 'approveAgentReplies') ? { name: 'Soon', params: { feature: 'approvals' } } : null;
+    case 'approvals': {
+      if (!can(roles, 'approveAgentReplies')) return null;
+      const tab = str(p.tab);
+      return { name: 'Approvals', params: isApprovalTab(tab) && (tab === 'replies' || can(roles, 'approvePosts')) ? { tab } : {} };
+    }
     case 'messages':
-      return can(roles, 'useMessages') ? { name: 'Soon', params: { feature: 'messages' } } : null;
+      return can(roles, 'useMessages') ? { name: 'Tabs', params: { screen: 'Messages' } } : null;
     case 'today':
       return TODAY;
     default:
@@ -137,10 +156,12 @@ export function routeForNotification(n: { type?: string | null; url?: string | n
     case 'wa_message_new':
     case 'wa_handoff':
     case 'wa_sla_breach':
-      return can(roles, 'useMessages') ? { name: 'Soon', params: { feature: 'messages' } } : TODAY;
+      return can(roles, 'useMessages') ? { name: 'Tabs', params: { screen: 'Messages' } } : TODAY;
     case 'social_post_pending':
     case 'social_drafts_ready':
-      return can(roles, 'approvePosts') ? { name: 'Soon', params: { feature: 'approvals' } } : TODAY;
+      return can(roles, 'approvePosts') ? { name: 'Approvals', params: { tab: 'posts' } } : TODAY;
+    case 'approval_requested':
+      return can(roles, 'approvePosts') ? { name: 'Approvals', params: { tab: 'requests' } } : TODAY;
     default:
       return { name: 'Notifications' };
   }

@@ -40,10 +40,17 @@ describe('U-AUTH-02 · menu par rôle', () => {
 });
 
 describe('U-TODAY-02 · argent de l’agence masqué selon le rôle', () => {
-  it('seul le gérant demande scope=agency', () => {
+  it('gérant et comptable demandent scope=agency, le conseiller scope=me', () => {
     expect(todayScope(['admin'])).toBe('agency');
     expect(todayScope(['agent'])).toBe('me');
-    expect(todayScope(['accounting'])).toBe('me');
+    expect(todayScope(['accounting'])).toBe('agency');
+  });
+  it('la comptable voit les encaissements et la tendance, jamais l’objectif', () => {
+    const k = visibleKpis(F.todayAgency.kpis, ['accounting']);
+    expect(k.collectedMonth).toBe(412600);
+    expect(k.collectedToday).toBe(18400);
+    expect(k.deltaPrevMonthPct).toBe(12);
+    expect(k.monthTarget).toBeNull();
   });
   it('les montants de l’agence sont effacés pour un conseiller même si l’API les envoyait', () => {
     const k = visibleKpis(F.todayAgency.kpis, ['agent']);

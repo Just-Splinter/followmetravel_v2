@@ -14,6 +14,8 @@ import type { ExpoConfig } from 'expo/config';
 const CAMERA = "La caméra sert à photographier les passeports des voyageurs et les reçus de paiement. Les photos sont envoyées au dossier et ne sont jamais gardées dans votre galerie.";
 const FACE_ID = "Face ID déverrouille l'application Follow Me Agence sans retaper votre mot de passe.";
 
+const projectId = process.env.EAS_PROJECT_ID;
+
 const config: ExpoConfig = {
   name: 'Follow Me Agence',
   slug: 'follow-me-agence',
@@ -23,6 +25,10 @@ const config: ExpoConfig = {
   userInterfaceStyle: 'automatic',
   icon: './assets/icon.png',
   backgroundColor: '#FFFFFF',
+  // EAS Update (OTA JavaScript fixes) on the channels of eas.json (preview, production). Off
+  // without an EAS project id (local builds); the app then reloads with React Native in dev.
+  runtimeVersion: { policy: 'appVersion' },
+  updates: projectId ? { url: `https://u.expo.dev/${projectId}`, enabled: true, checkAutomatically: 'ON_LOAD', fallbackToCacheTimeout: 0 } : { enabled: false },
   ios: {
     bundleIdentifier: 'ma.followmetravel.agence',
     supportsTablet: true,
@@ -49,13 +55,16 @@ const config: ExpoConfig = {
     ['expo-local-authentication', { faceIDPermission: FACE_ID }],
     ['expo-localization', { supportsRTL: true }],
     ['expo-notifications', { icon: './assets/notification-icon.png', color: '#E8630A' }],
+    'expo-updates',
+    // Source maps upload to Sentry only when the build has its organization and project (EAS env).
+    ...(process.env.SENTRY_ORG && process.env.SENTRY_PROJECT ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }] as [string, Record<string, string>]] : []),
     ['expo-splash-screen', { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#FFFFFF', imageWidth: 200, dark: { backgroundColor: '#14110E' } }],
   ],
   extra: {
     apiUrl: process.env.EXPO_PUBLIC_API_URL ?? '',
     requestTimeoutSeconds: 20,
     uploadTimeoutSeconds: 120,
-    eas: process.env.EAS_PROJECT_ID ? { projectId: process.env.EAS_PROJECT_ID } : undefined,
+    eas: projectId ? { projectId } : undefined,
   },
 };
 

@@ -23,6 +23,7 @@ import { setNetwork } from './stubs/netinfo';
 import { auth, captureKeys } from './stubs/modules';
 import { linkingCalls } from './stubs/react-native';
 import { act } from 'react-test-renderer';
+import * as F2 from '@/api/fixtures2';
 import { secure } from './stubs/secure-store';
 
 const N = NNBSP;
@@ -116,9 +117,9 @@ describe('Fiche dossier (M5, E-03)', () => {
     expect(s).toContain('Prix vérifié');
     expect(has(r, 'dossier.footer.encaisser')).toBe(true);
   });
-  it('onglets : paiements (échéancier, paiements), voyageurs (captures bloquées), documents « bientôt »', async () => {
+  it('onglets : paiements (échéancier, paiements), voyageurs (captures bloquées), documents par famille', async () => {
     await signInAs('agent');
-    mockApi(fullApi('agent'));
+    mockApi({ ...fullApi('agent'), [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}/documents`]: F2.documents });
     const r = await render(<DossierScreen />, { id: F.DOSSIER_ID });
     await press(r, 'dossier.tab.payments');
     expect(has(r, 'dossier.schedule')).toBe(true);
@@ -126,9 +127,10 @@ describe('Fiche dossier (M5, E-03)', () => {
     captureKeys.length = 0;
     await press(r, 'dossier.tab.travelers');
     expect(text(r)).toContain('VX•••••42');
-    expect(captureKeys).toContain('passports');
+    expect(captureKeys).toContain('travelers');
     await press(r, 'dossier.tab.documents');
-    expect(has(r, 'dossier.documents.soon')).toBe(true);
+    expect(has(r, 'documents.client')).toBe(true);
+    expect(has(r, 'documents.item.passport:t2.add')).toBe(true);
     await press(r, 'dossier.tab.history');
     expect(has(r, 'dossier.history')).toBe(true);
   });
@@ -291,10 +293,10 @@ describe('Encaisser (M6, E-08)', () => {
     expect(has(r, 'collect.form')).toBe(true);
   });
 
-  it('actions du lot 2 annoncées « bientôt »', async () => {
+  it('actions rapides : nouveau prospect et devis ouvrent leurs écrans', async () => {
     mockApi(fullApi('agent'));
     const r = await openSheet();
-    expect(one(r, 'collect.quick.quote').props.accessibilityLabel).toContain('Bientôt');
+    expect(one(r, 'collect.quick.quote').props.accessibilityState.disabled).toBe(false);
   });
 
   it('photo : redimensionnée à 1600 px au plus, jamais agrandie', () => {

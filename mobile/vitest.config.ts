@@ -23,6 +23,10 @@ const modules = [
   'react-native-safe-area-context',
   'react-native-svg',
   '@shopify/flash-list',
+  'expo-updates',
+  '@sentry/react-native',
+  'expo-document-picker',
+  'expo-clipboard',
 ];
 
 /**

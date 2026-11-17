@@ -53,6 +53,7 @@ export const AppState = { currentState: 'active', addEventListener: () => ({ rem
 export const useColorScheme = () => 'light';
 export const useWindowDimensions = () => ({ width: 390, height: 844 });
 export const Keyboard = { dismiss() {} };
+export const DevSettings = { reload() {} };
 export const AccessibilityInfo = { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) };
 
 // Animated: values are plain numbers here; animations finish at once.

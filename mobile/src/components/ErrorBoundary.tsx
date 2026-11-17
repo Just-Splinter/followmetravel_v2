@@ -2,6 +2,7 @@ import { Component, type ReactNode } from 'react';
 import { ScrollView, Text } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { t } from '@/lib/i18n';
+import { captureError } from '@/lib/sentry';
 import { font, gutter, space, useTheme } from '@/theme';
 import { Button } from './ui';
 
@@ -14,6 +15,11 @@ export class ErrorBoundary extends Component<{ children: ReactNode }, { error: E
 
   static getDerivedStateFromError(error: Error) {
     return { error };
+  }
+
+  componentDidCatch(error: Error) {
+    // Scrubbed before sending (src/lib/scrub.ts); off without a DSN.
+    captureError(error);
   }
 
   render() {

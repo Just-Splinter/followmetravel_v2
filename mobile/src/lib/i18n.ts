@@ -4,12 +4,16 @@ import AsyncStorage from '@react-native-async-storage/async-storage';
 import { getLocales } from 'expo-localization';
 import { applyScript } from '@/theme';
 import { ar } from './messages/ar';
-import { fr, type Message, type MessageKey } from './messages/fr';
+import { ar2 } from './messages/ar2';
+import { fr, type Message, type MessageKey as MessageKey1 } from './messages/fr';
+import { fr2, type MessageKey2 } from './messages/fr2';
 import { isLocale, pluralForm, type Locale } from './plural';
 
-export type { Locale, MessageKey };
+export type { Locale };
 
-const TABLES: Record<Locale, Record<MessageKey, Message>> = { fr, ar };
+export type MessageKey = MessageKey1 | MessageKey2;
+const FR: Record<MessageKey, Message> = { ...fr, ...fr2 };
+const TABLES: Record<Locale, Record<MessageKey, Message>> = { fr: FR, ar: { ...ar, ...ar2 } };
 const KEY = 'fmt.pref.locale';
 let locale: Locale = 'fr';
 const listeners = new Set<() => void>();
@@ -46,6 +50,12 @@ export function setLocale(l: Locale) {
   void AsyncStorage.setItem(KEY, l).catch(() => undefined);
 }
 
+/** Same, and waits until the choice is saved (before an immediate restart). */
+export async function setLocaleSaved(l: Locale) {
+  setLocale(l);
+  await AsyncStorage.setItem(KEY, l).catch(() => undefined);
+}
+
 export const currentLocale = () => locale;
 
 function interpolate(text: string, params: Record<string, unknown>) {
@@ -54,7 +64,7 @@ function interpolate(text: string, params: Record<string, unknown>) {
 
 /** A message in the current language. A numeric `count` selects the plural form. */
 export function t(key: MessageKey, params: Record<string, unknown> = {}, lang: Locale = locale): string {
-  const entry = TABLES[lang][key] ?? fr[key];
+  const entry = TABLES[lang][key] ?? FR[key];
   if (entry === undefined) return key;
   if (typeof entry === 'string') return interpolate(entry, params);
   const count = typeof params.count === 'number' ? params.count : 0;
@@ -65,7 +75,7 @@ export function t(key: MessageKey, params: Record<string, unknown> = {}, lang: L
 }
 
 /** Whether a key exists (dynamic keys: event types, server groups). */
-export const hasMessage = (key: string): key is MessageKey => key in fr;
+export const hasMessage = (key: string): key is MessageKey => key in FR;
 
 export function useLocale() {
   return useSyncExternalStore(

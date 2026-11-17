@@ -33,23 +33,33 @@ import { tabsFor, type TabName } from '@/lib/permissions';
 import { listenToNotifications, registerPush, unregisterPush } from '@/lib/push';
 import { CACHE_BUSTER, persister, queryClient, wireQueryManagers } from '@/lib/query';
 import { getSession, loadSession, onSignOut, renewIfNeeded, useSession } from '@/lib/session';
+import { startSentry, setSentryUser } from '@/lib/sentry';
 import { loadThemePreference, useTheme } from '@/theme';
 import { BiometricOffer, LockScreen } from '@/features/auth/LockScreen';
 import { LoginScreen } from '@/features/auth/LoginScreen';
 import { TodayScreen } from '@/features/today/TodayScreen';
 import { DossiersScreen } from '@/features/dossiers/DossiersScreen';
 import { DossierScreen } from '@/features/dossiers/DossierScreen';
-import { ProspectScreen } from '@/features/dossiers/ProspectScreen';
+import { ProspectScreen } from '@/features/prospects/ProspectScreen';
+import { NewProspectScreen } from '@/features/prospects/NewProspectScreen';
+import { QuoteScreen } from '@/features/prospects/QuoteScreen';
+import { MessagesTab, ConversationScreen } from '@/features/messages/MessagesScreens';
+import { ApprovalsScreen } from '@/features/approvals/ApprovalsScreen';
+import { ClientScreen } from '@/features/clients/ClientScreen';
+import { AnalyticsScreen, MyFiguresTab, PilotageTab } from '@/features/pilotage/PilotageScreens';
+import { CancelScreen, ChangeScreen, DiscountScreen, ValidationScreen } from '@/features/changes/ChangeScreens';
+import { TravelerScreen } from '@/features/travelers/TravelerScreen';
 import { SearchScreen } from '@/features/search/SearchScreen';
 import { DeparturesScreen, DeparturesTabScreen } from '@/features/departures/DeparturesScreen';
 import { DepartureScreen } from '@/features/departures/DepartureScreen';
 import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
-import { CashTab, MessagesTab, MyFiguresTab, PilotageTab, SoonScreen } from '@/features/soon/SoonScreen';
+import { CashTab, SoonScreen } from '@/features/soon/SoonScreen';
 import { CollectSheet } from '@/features/payments/CollectSheet';
 import { openCollect } from '@/features/payments/collectStore';
 
 void SplashScreen.preventAutoHideAsync().catch(() => undefined);
+startSentry();
 
 const Stack = createNativeStackNavigator<RootStack>();
 const Tab = createBottomTabNavigator<TabsParams>();
@@ -87,6 +97,11 @@ function MainTabs() {
 
 /** Registers for push once signed in, and opens what a notification points to (E-20). */
 function SignedInEffects() {
+  const session = useSession();
+  useEffect(() => {
+    setSentryUser(session?.user.id ?? null);
+    return () => setSentryUser(null);
+  }, [session?.user.id]);
   useEffect(() => {
     void registerPush().catch(() => undefined);
     void startQueue();
@@ -125,6 +140,17 @@ function Root() {
             <Stack.Screen name="Notifications" component={NotificationsScreen} />
             <Stack.Screen name="Profile" component={ProfileScreen} />
             <Stack.Screen name="Soon" component={SoonScreen} />
+            <Stack.Screen name="Conversation" component={ConversationScreen} />
+            <Stack.Screen name="Approvals" component={ApprovalsScreen} />
+            <Stack.Screen name="Client" component={ClientScreen} />
+            <Stack.Screen name="Analytics" component={AnalyticsScreen} />
+            <Stack.Screen name="NewProspect" component={NewProspectScreen} />
+            <Stack.Screen name="Quote" component={QuoteScreen} />
+            <Stack.Screen name="Validation" component={ValidationScreen} />
+            <Stack.Screen name="Change" component={ChangeScreen} />
+            <Stack.Screen name="Cancel" component={CancelScreen} />
+            <Stack.Screen name="Discount" component={DiscountScreen} options={{ presentation: 'modal' }} />
+            <Stack.Screen name="Traveler" component={TravelerScreen} />
           </Stack.Navigator>
         ) : (
           <LoginScreen />

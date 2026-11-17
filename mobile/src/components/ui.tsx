@@ -378,6 +378,86 @@ export function Field({ label, testID, style, ...props }: TextInputProps & { lab
   );
 }
 
+/** A − n + counter (rooms, travellers), 44 pt buttons with labels. */
+export function Stepper({ label, caption, value, onChange, min = 0, max = 20, testID }: { label: string; caption?: string | null; value: number; onChange: (v: number) => void; min?: number; max?: number; testID: string }) {
+  const th = useTheme();
+  const btn = (d: -1 | 1) => (
+    <Tap
+      label={t(d < 0 ? 'quote.removeOne' : 'quote.addOne', { label })}
+      testID={`${testID}.${d < 0 ? 'minus' : 'plus'}`}
+      disabled={d < 0 ? value <= min : value >= max}
+      onPress={() => onChange(Math.min(max, Math.max(min, value + d)))}
+      style={{ width: touch, height: touch, borderRadius: touch / 2, backgroundColor: th.inset, alignItems: 'center', justifyContent: 'center' }}
+    >
+      <Text style={[font.bodyStrong, { fontSize: 18, color: th.text }]}>{d < 0 ? '−' : '+'}</Text>
+    </Tap>
+  );
+  return (
+    <View testID={testID} style={[styles.row, { minHeight: 60 }]}>
+      <View style={{ flex: 1 }}>
+        <Text style={[font.bodyMedium, { color: th.text }]}>{label}</Text>
+        {caption ? <Text style={[font.caption, { color: th.muted }]}>{caption}</Text> : null}
+      </View>
+      {btn(-1)}
+      <Text testID={`${testID}.value`} style={[font.figure, { minWidth: 28, textAlign: 'center', color: th.text }]}>
+        {String(value)}
+      </Text>
+      {btn(1)}
+    </View>
+  );
+}
+
+/** One choice among a few, as wrapping chips (reasons, departures). */
+export function ChoiceChips<K extends string>({ options, value, onChange, testID, label }: { options: { key: K; label: string; disabled?: boolean }[]; value: K | null; onChange: (k: K) => void; testID: string; label: string }) {
+  const th = useTheme();
+  return (
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+      {options.map((o) => {
+        const on = o.key === value;
+        return (
+          <Tap key={o.key} label={o.label} role="radio" selected={on} disabled={o.disabled} testID={`${testID}.${o.key}`} onPress={() => onChange(o.key)} style={{ minHeight: 40, paddingHorizontal: 14, borderRadius: radius.pill, justifyContent: 'center', backgroundColor: on ? th.ink : th.plate }}>
+            <Text style={[font.captionMedium, { color: on ? th.onInk : th.text }]}>{o.label}</Text>
+          </Tap>
+        );
+      })}
+    </View>
+  );
+}
+
+/** A multi-line text input on a plate. */
+export function TextArea({ label, testID, ...props }: TextInputProps & { label: string; testID: string }) {
+  const th = useTheme();
+  return (
+    <TextInput
+      accessibilityLabel={label}
+      testID={testID}
+      placeholder={label}
+      placeholderTextColor={th.muted}
+      multiline
+      {...props}
+      style={[font.body, { minHeight: 88, borderRadius: radius.sm, backgroundColor: th.plate, color: th.text, padding: 14, textAlignVertical: 'top', textAlign: 'auto' }, props.style]}
+    />
+  );
+}
+
+/** A small label above a block of a form. */
+export function FormLabel({ children }: { children: string }) {
+  const th = useTheme();
+  return <Text style={[font.label, { color: th.muted, marginBottom: 6, marginTop: 14 }]}>{children}</Text>;
+}
+
+/** A line « label … value » of a money summary. */
+export function SumLine({ label, value, strong, tone, testID }: { label: string; value: string; strong?: boolean; tone?: 'green' | 'red' | 'amber'; testID?: string }) {
+  const th = useTheme();
+  const color = tone ? th[tone] : th.text;
+  return (
+    <View testID={testID} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 6, gap: 12 }}>
+      <Text style={[strong ? font.bodyStrong : font.body, { color: strong ? th.text : th.textSoft, flex: 1 }]}>{label}</Text>
+      <Text style={[font.figure, { fontSize: strong ? 18 : 15, color }]}>{value}</Text>
+    </View>
+  );
+}
+
 // ---------------------------------------------------------------- states (spec M16)
 
 /** Empty: a dashed ring, one serif line, one caption. Never confused with an error. */

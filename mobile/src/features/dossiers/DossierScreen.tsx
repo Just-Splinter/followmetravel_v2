@@ -1,10 +1,15 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Linking, RefreshControl, ScrollView, Text, View } from 'react-native';
-import { useRoute } from '@react-navigation/native';
-import { usePreventScreenCapture } from 'expo-screen-capture';
+import { useNavigation, useRoute } from '@react-navigation/native';
+import { useQueryClient } from '@tanstack/react-query';
+import * as Haptics from 'expo-haptics';
+import { keys } from '@/api/endpoints';
+import { endpoints2 } from '@/api/endpoints2';
+import { toast } from '@/components/Sheet';
+import { DocumentsTab2, TravelersTab2 } from './DossierTabs2';
 import { useDossier, useMarkOpened, useRoles } from '@/api/queries';
 import type { DossierDetail, Finance, Installment, Stage } from '@/api/types';
-import { EmptyState, ErrorState, Figure, Group, IconButton, LinkButton, Page, Pill, ProgressBar, Row, SectionLabel, SkeletonBlock, SkeletonRows, StaleLine, Tap, Button } from '@/components/ui';
+import { EmptyState, ErrorState, errorMessage, ConfirmCard, Figure, Group, IconButton, LinkButton, Page, Pill, ProgressBar, Row, SectionLabel, SkeletonBlock, SkeletonRows, StaleLine, Tap, Button } from '@/components/ui';
 import { formatDayMonthLong, formatMoney, formatNumber, formatShortDate, formatTime, formatFullDate, ratio } from '@/lib/format';
 import { hasMessage, t, useLocale, type Locale, type MessageKey } from '@/lib/i18n';
 import { usePendingPayments, useOffline } from '@/lib/offline';
@@ -51,6 +56,25 @@ export function DossierScreen() {
   const data = q.data;
   const finance = data?.finance;
   const canCollect = can(roles, 'collectPayment') && !!finance && finance.remaining > 0 && summary?.stage !== 'cancelled';
+  // « Confirmer »: a pending reservation, for those who edit dossiers (the API checks again).
+  const canConfirm = can(roles, 'editDossier') && data?.reservation.status === 'pending';
+  const [confirming, setConfirming] = useState(false);
+  const [confirmBusy, setConfirmBusy] = useState(false);
+  const qc = useQueryClient();
+  const confirmReservation = async () => {
+    setConfirmBusy(true);
+    try {
+      await endpoints2.confirmReservation(id);
+      void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+      toast(t('dossier.confirmed'));
+      setConfirming(false);
+      await Promise.all([qc.invalidateQueries({ queryKey: keys.dossier(id) }), qc.invalidateQueries({ queryKey: keys.dossiersAll }), qc.invalidateQueries({ queryKey: ['pipeline'] })]);
+    } catch (e) {
+      toast(errorMessage(e) ?? t('error.generic'), { tone: 'error' });
+    } finally {
+      setConfirmBusy(false);
+    }
+  };
   const phone = summary?.phone ?? null;
   const wa = whatsappDigits(phone);
 
@@ -82,11 +106,27 @@ export function DossierScreen() {
       title={data?.reservation.packageTitle ?? summary?.title}
       right={right}
       refresh={<RefreshControl refreshing={refreshing} onRefresh={refresh} tintColor={th.brand} />}
-      footer={canCollect ? <Button title={t('dossier.collect')} onPress={() => openCollect(id)} testID="dossier.footer.encaisser" /> : undefined}
+      footer={
+        (canCollect || canConfirm) && !confirming ? (
+          <View style={{ flexDirection: 'row', gap: 10 }}>
+            {canCollect ? (
+              <View style={{ flex: 1 }}>
+                <Button title={t('dossier.collect')} variant={canConfirm ? 'tonal' : 'ink'} onPress={() => openCollect(id)} testID="dossier.footer.encaisser" />
+              </View>
+            ) : null}
+            {canConfirm ? (
+              <View style={{ flex: 1 }}>
+                <Button title={t('dossier.confirm')} onPress={() => setConfirming(true)} testID="dossier.footer.confirm" />
+              </View>
+            ) : null}
+          </View>
+        ) : undefined
+      }
     >
       {summary ? <Timeline stage={summary.stage} reached={data?.timeline.map((s) => s.stage) ?? []} /> : null}
       <TabBar tab={tab} onChange={setTab} />
       {isStaleShown(q, offline) ? <StaleLine time={formatTime(new Date(q.dataUpdatedAt || Date.now()))} testID="dossier.stale" /> : null}
+      {confirming ? <ConfirmCard testID="dossier.confirm" title={t('dossier.confirmTitle')} body={t('dossier.confirmBody')} confirm={t('dossier.confirm')} loading={confirmBusy} onConfirm={() => void confirmReservation()} onCancel={() => setConfirming(false)} /> : null}
       {!data ? (
         q.error ? (
           <ErrorState error={q.error} onRetry={() => void q.refetch()} testID="dossier.error" />
@@ -99,11 +139,11 @@ export function DossierScreen() {
       ) : tab === 'summary' ? (
         <SummaryTab d={data} locale={locale} onTab={setTab} />
       ) : tab === 'travelers' ? (
-        <TravelersTab d={data} />
+        <TravelersTab2 d={data} />
       ) : tab === 'payments' ? (
         <PaymentsTab d={data} locale={locale} pending={<PendingList items={pending} locale={locale} testID="dossier.pending" />} />
       ) : tab === 'documents' ? (
-        <DocumentsTab d={data} />
+        <DocumentsTab2 dossierId={id} />
       ) : (
         <HistoryTab d={data} locale={locale} />
       )}
@@ -191,10 +231,11 @@ function SummaryTab({ d, locale, onTab }: { d: DossierDetail; locale: Locale; on
   const r = d.reservation;
   const from = r.travelStart ?? d.summary.dateFrom;
   const to = r.travelEnd;
-  const adults = r.participants?.adults ?? r.totalPax;
-  const children = r.participants?.children ?? 0;
+  // `participants` is a count; the type of each traveller is in `travelers`.
+  const children = d.travelers.filter((x) => x.type === 'child').length;
+  const adults = d.travelers.length ? d.travelers.length - children : r.totalPax;
   const pax = [t('common.adults', { count: adults }), children ? t('common.children', { count: children }) : null].filter(Boolean).join(', ');
-  const hotels = Array.isArray(r.hotels) ? r.hotels.join(', ') : r.hotels;
+  const hotels = hotelNames(r.hotels);
   const passports = passportSummary(d.travelers);
   const phone = d.summary.phone;
   const wa = whatsappDigits(phone);
@@ -227,6 +268,7 @@ function SummaryTab({ d, locale, onTab }: { d: DossierDetail; locale: Locale; on
           last
         />
       </Group>
+      <DossierActions d={d} />
       {d.activity.length ? (
         <>
           <SectionLabel label={t('dossier.lastActivity')} />
@@ -244,38 +286,15 @@ function SummaryTab({ d, locale, onTab }: { d: DossierDetail; locale: Locale; on
   );
 }
 
-/** Screenshots are blocked while passports are on screen (spec §8). */
-function NoCapture() {
-  usePreventScreenCapture('passports');
-  return null;
+/** Hotel names of the dossier (`hotels` is a JSON list of lines { hotelId, name, rooms }). */
+export function hotelNames(hotels: unknown): string | null {
+  if (typeof hotels === 'string') return hotels || null;
+  if (!Array.isArray(hotels)) return null;
+  const names = hotels.map((h) => (typeof h === 'string' ? h : h && typeof h === 'object' && typeof (h as { name?: unknown }).name === 'string' ? (h as { name: string }).name : null)).filter(Boolean);
+  return names.length ? names.join(' → ') : null;
 }
 
-function TravelersTab({ d }: { d: DossierDetail }) {
-  const th = useTheme();
-  return (
-    <>
-      <NoCapture />
-      <Group testID="dossier.travelers">
-        {d.travelers.map((tr, i) => {
-          const p = tr.passport;
-          const caption = !p.masked ? t('dossier.travelerPassportNone') : p.valid ? t('dossier.travelerPassportValid', { date: p.expiry ? formatFullDate(p.expiry) : '—' }) : t('dossier.travelerPassportInvalid', { reason: p.reason ?? '—' });
-          return (
-            <Row
-              key={tr.id}
-              testID={`dossier.traveler.${tr.id}`}
-              title={tr.fullName}
-              caption={`${t(tr.type === 'child' ? 'dossier.travelerChild' : 'dossier.travelerAdult')} · ${caption}`}
-              captionTone={!p.masked || !p.valid ? 'amber' : 'muted'}
-              trailing={p.masked ? <Text style={[font.captionMedium, { color: th.textSoft, fontVariant: ['tabular-nums'] }]}>{p.masked}</Text> : <Pill label={t('departures.passportMissing')} tone="amber" />}
-              last={i === d.travelers.length - 1}
-            />
-          );
-        })}
-      </Group>
-      <Text style={[font.small, { color: th.muted, marginHorizontal: gutter + 4 }]}>{t('dossier.revealSoon')}</Text>
-    </>
-  );
-}
+
 
 const INSTALLMENT_TONE: Record<Installment['status'], Tone> = { paid: 'green', partial: 'amber', overdue: 'red', due: 'amber', upcoming: 'inset' };
 
@@ -331,20 +350,6 @@ function PaymentsTab({ d, locale, pending }: { d: DossierDetail; locale: Locale;
   );
 }
 
-function DocumentsTab({ d }: { d: DossierDetail }) {
-  const th = useTheme();
-  return (
-    <>
-      <NoCapture />
-      <Group testID="dossier.documents">
-        <Row testID="dossier.documents.count" title={t('dossier.documents', { received: d.documents.received, expected: d.documents.expected })} caption={d.documents.received >= d.documents.expected ? t('dossier.documentsDone') : t('dossier.documentsHint')} trailing={<Pill label={t('common.soon')} tone="inset" />} last />
-      </Group>
-      <Text testID="dossier.documents.soon" style={[font.small, { color: th.muted, marginHorizontal: gutter + 4 }]}>
-        {t('dossier.documentsSoon')}
-      </Text>
-    </>
-  );
-}
 
 function HistoryTab({ d, locale }: { d: DossierDetail; locale: Locale }) {
   const events = [
@@ -361,3 +366,22 @@ function HistoryTab({ d, locale }: { d: DossierDetail; locale: Locale }) {
   );
 }
 
+
+/** Actions on the dossier (spec M5, M7): client validation, change, discount, cancellation, client. */
+function DossierActions({ d }: { d: DossierDetail }) {
+  const nav = useNavigation();
+  const roles = useRoles();
+  const go = (name: string) => (nav.navigate as (n: string, p: object) => void)(name, { id: d.summary.id });
+  const open = !['cancelled', 'completed'].includes(d.reservation.status);
+  return (
+    <>
+      <SectionLabel label={t('dossier.actions')} />
+      <Group testID="dossier.actions">
+        <Row testID="dossier.action.validation" title={t('dossier.validation')} caption={d.reservation.validation?.validatedAt ? t('validation.done') : t('validation.pending')} captionTone={d.reservation.validation?.validatedAt ? 'green' : 'amber'} onPress={() => go('Validation')} />
+        {open ? <Row testID="dossier.action.change" title={t('dossier.change')} onPress={() => go('Change')} /> : null}
+        {open && can(roles, 'giveDiscount') ? <Row testID="dossier.action.discount" title={t('dossier.discount')} onPress={() => go('Discount')} /> : null}
+        {open && can(roles, 'cancelDossier') ? <Row testID="dossier.action.cancel" title={t('dossier.cancel')} captionTone="red" caption={null} onPress={() => go('Cancel')} last /> : null}
+      </Group>
+    </>
+  );
+}

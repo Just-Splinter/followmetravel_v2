@@ -35,17 +35,18 @@ export const todayAgency: TodayResponse = {
   kpis: { collectedMonth: 412600, collectedToday: 18400, monthTarget: 600000, deltaPrevMonthPct: 12, newProspects: 5, newReservations: 3, seatsSoldMonth: 64 },
   mine: { objective: 224000, achieved: 188400 },
   todo: [
-    { kind: 'new_reservations', count: 3, label: '3 réservations et 5 prospects', target: { screen: 'dossiers', params: { stage: 'new' } } },
+    { kind: 'new_reservations', count: 8, reservations: 3, prospects: 5, label: '3 réservations et 5 prospects', target: { screen: 'dossiers', params: { filter: 'new' } } },
     { kind: 'overdue_payments', count: 2, amount: 13900, target: { screen: 'dossiers', params: { filter: 'overdue' } } },
     { kind: 'agent_replies', count: 4, target: { screen: 'approvals' } },
-    { kind: 'missing_passports', count: 3, target: { screen: 'departure', params: { packageId: OMRA } } },
+    { kind: 'missing_passports', count: 3, target: { screen: 'departure', params: { packageId: OMRA, from: '2026-11-25' } } },
     { kind: 'posts_to_approve', count: 1, target: { screen: 'approvals', params: { tab: 'posts' } } },
+    { kind: 'requests_to_approve', count: 1, target: { screen: 'approvals', params: { tab: 'requests' } } },
   ],
   departures: [
     { packageId: OMRA, title: 'Omra Novembre', from: '2026-11-25', to: '2026-12-09', sold: 41, capacity: 45, missingPassports: 3, unpaidBalances: 2, daysLeft: 8, guaranteed: false },
     { packageId: ISTANBUL, title: 'Séjour à Istanbul 8J/7N', from: '2026-12-05', to: '2026-12-12', sold: 18, capacity: 20, missingPassports: 1, unpaidBalances: 1, daysLeft: 18, guaranteed: true },
   ],
-  settings: { transferReceiptRequiredAbove: 5000 },
+  settings: { transferReceiptRequiredAbove: 5000, discountCeilingPercent: null, monthlyTarget: null },
 };
 
 export const todayMe: TodayResponse = {
@@ -53,7 +54,18 @@ export const todayMe: TodayResponse = {
   scope: 'me',
   kpis: { ...todayAgency.kpis, collectedMonth: null, monthTarget: null, deltaPrevMonthPct: null, collectedToday: null, newProspects: 2, newReservations: 1 },
   mine: { objective: 224000, achieved: 188400 },
-  todo: todayAgency.todo.filter((i) => i.kind !== 'posts_to_approve').map((i) => (i.kind === 'new_reservations' ? { ...i, count: 1, label: null } : i)),
+  todo: todayAgency.todo.filter((i) => i.kind !== 'posts_to_approve' && i.kind !== 'requests_to_approve').map((i) => (i.kind === 'new_reservations' ? { ...i, count: 1, reservations: 1, prospects: 0, label: '1 réservation' } : i)),
+  settings: { transferReceiptRequiredAbove: 5000, discountCeilingPercent: 5, monthlyTarget: 224000 },
+};
+
+/** Accounting: the agency's takings, never the target (API matrix « Encaissements, retards »). */
+export const todayAccounting: TodayResponse = {
+  ...todayAgency,
+  scope: 'agency',
+  kpis: { ...todayAgency.kpis, monthTarget: null },
+  mine: null,
+  todo: todayAgency.todo.filter((i) => i.kind === 'overdue_payments' || i.kind === 'new_reservations'),
+  settings: { transferReceiptRequiredAbove: 5000, discountCeilingPercent: 0, monthlyTarget: null },
 };
 
 export const todayEmpty: TodayResponse = {
@@ -111,7 +123,7 @@ export const finance: Finance = {
     { id: 'balance', label: 'Solde', dueDate: '2026-11-20', amount: 9980, paid: 0, remaining: 9980, status: 'upcoming', daysToDue: 3 },
   ],
   travel: { travelStart: '2026-12-05', travelEnd: '2026-12-12' },
-  payments: [{ id: 'pay-1', amount: 4000, method: 'cash', date: '2026-11-17', by: 'Saad', clientRef: '7f1c2d4e-1111-4abc-8def-0123456789ab' }],
+  payments: [{ id: 'pay-1', amount: 4000, method: 'cash', date: '2026-11-17', by: 'Saad', clientRef: '7f1c2d4e-1111-4abc-8def-0123456789ab', receiptFileId: null }],
 };
 
 export const dossierDetail: DossierDetail = {
@@ -120,13 +132,13 @@ export const dossierDetail: DossierDetail = {
     packageId: ISTANBUL,
     packageTitle: 'Séjour à Istanbul 8J/7N',
     category: 'Premium',
-    hotels: ['Golden Age 5★'],
+    hotels: [{ hotelId: 'h-golden', name: 'Golden Age 5★', rooms: [{ type: 'Double', qty: 1 }] }],
     dateFrom: '05/12',
     dateTo: '12/12',
     travelStart: '2026-12-05',
     travelEnd: '2026-12-12',
     totalPax: 2,
-    participants: { adults: 2, children: 0 },
+    participants: 2,
     supplements: [],
     status: 'confirmed',
     priceVerified: true,
@@ -156,11 +168,14 @@ export const prospectDetail: ProspectDetail = {
   phone: '+212661234567',
   email: 'leila.m@example.ma',
   source: 'quote',
-  request: { destination: 'Thaïlande', dates: 'Février 2027', pax: 4, budget: 60000, message: 'Voyage en famille, plages et Bangkok.' },
+  request: { destination: 'Thaïlande', dates: 'Février 2027', pax: 4, budget: '60000', message: 'Voyage en famille, plages et Bangkok.' },
   createdAt: '2026-11-16T18:10:00.000Z',
   isNew: true,
   assignedTo: null,
-  notes: [],
+  callbackAt: null,
+  lost: null,
+  quotes: [],
+  notes: [{ at: '2026-11-16', source: 'Formulaire devis', author: null, text: 'Enfants de 6 et 9 ans.' }],
   suggestions: [{ packageId: 'pkg-thai', title: 'Thaïlande 10J/9N', nextDeparture: '2027-02-08', fromPrice: 14900 }],
 };
 
@@ -172,6 +187,9 @@ export const upcoming: UpcomingDeparture[] = [
 
 export const departureDetail: DepartureDetail = {
   title: 'Omra Novembre',
+  daysLeft: 8,
+  remaining: 4,
+  inCatalogue: true,
   from: '2026-11-25',
   to: '2026-12-09',
   sold: 41,
@@ -202,6 +220,7 @@ export const inbox: InboxItem[] = [
   { id: 'n3', type: 'payment_recorded', title: 'Paiement reçu · 9 980 DH', body: 'Nadia Benali · dossier soldé', url: `fmtagence://dossier/${DOSSIER_ID}`, createdAt: '2026-11-17T11:02:00.000Z', readAt: null },
   { id: 'n4', type: 'reservation_validated', title: 'Visa Omra accepté · 6 pèlerins', body: 'Omra Novembre · départ le 25/11', url: `fmtagence://departures/${OMRA}`, createdAt: '2026-11-17T08:40:00.000Z', readAt: '2026-11-17T08:50:00.000Z' },
   { id: 'n5', type: 'social_post_pending', title: 'Post Instagram à approuver', body: 'Omra Novembre · Dernières places', url: 'fmtagence://approvals', createdAt: '2026-11-16T17:20:00.000Z', readAt: '2026-11-16T18:00:00.000Z' },
+  { id: 'n6', type: 'approval_requested', title: 'Remise à valider · 8 %', body: 'Demandée par Imane', url: 'fmtagence://approvals', createdAt: '2026-11-16T16:00:00.000Z', readAt: '2026-11-16T16:30:00.000Z' },
 ];
 
 export const devices: Device[] = [

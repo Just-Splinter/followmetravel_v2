@@ -1,5 +1,5 @@
 import { createNavigationContainerRef, type NavigatorScreenParams } from '@react-navigation/native';
-import type { AppRoute, DossiersParams, SoonFeature } from './deeplink';
+import type { ApprovalTabParam, AppRoute, DossiersParams, SoonFeature } from './deeplink';
 
 export type TabsParams = {
   Today: undefined;
@@ -20,7 +20,18 @@ export type RootStack = {
   Departure: { packageId: string; from?: string };
   Notifications: undefined;
   Profile: undefined;
-  Soon: { feature: SoonFeature; conversationId?: string };
+  Soon: { feature: SoonFeature };
+  Conversation: { id: string };
+  Approvals: { tab?: ApprovalTabParam } | undefined;
+  Client: { id: string };
+  Analytics: undefined;
+  NewProspect: undefined;
+  Quote: { prospectId?: string; packageId?: string; clientName?: string; phone?: string | null; email?: string | null };
+  Validation: { id: string };
+  Change: { id: string };
+  Cancel: { id: string };
+  Discount: { id: string };
+  Traveler: { dossierId: string; travelerId: string | null };
 };
 
 export const navigationRef = createNavigationContainerRef<RootStack>();
@@ -30,6 +41,6 @@ export function openRoute(route: AppRoute, nav: { navigate: (...args: never[]) =
   const go = (nav?.navigate ?? (navigationRef.isReady() ? navigationRef.navigate : null)) as ((name: string, params?: object) => void) | null;
   if (!go) return false;
   if (route.name === 'Tabs') go('Tabs', { screen: route.params.screen, params: route.params.params });
-  else go(route.name, route.params);
+  else go(route.name, (route as { params?: object }).params);
   return true;
 }

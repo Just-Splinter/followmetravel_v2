@@ -8,7 +8,14 @@ import type { Device } from '@/api/types';
 import { toast } from '@/components/Sheet';
 import { Avatar, Button, ConfirmCard, ErrorState, errorMessage, Group, LinkButton, Page, Row, SectionLabel, Segmented, SkeletonRows, Toggle } from '@/components/ui';
 import { formatShortDate, formatTime, dayBucket } from '@/lib/format';
-import { directionPending, setLocale, t, useLocale, type Locale } from '@/lib/i18n';
+import { directionPending, setLocaleSaved, t, useLocale, type Locale } from '@/lib/i18n';
+import { reloadApp } from '@/lib/reload';
+
+/** Language change: texts at once; when the reading direction changes, the app restarts now. */
+async function changeLanguage(l: Locale) {
+  await setLocaleSaved(l);
+  if (directionPending()) await reloadApp();
+}
 import { biometricKind, biometricLabel, setBiometric, setLockDelay, useLock, type BiometricKind } from '@/lib/lock';
 import { LOCK_DELAYS, type LockDelay } from '@/lib/lockPolicy';
 import { usePendingPayments } from '@/lib/offline';
@@ -83,7 +90,7 @@ export function ProfileScreen() {
           title={t('profile.language')}
           caption={directionPending() ? t('profile.rtlNotice') : null}
           captionTone="amber"
-          trailing={<Segmented compact tone="inset" label={t('profile.language')} testID="profile.language" value={locale} onChange={(l: Locale) => setLocale(l)} options={[{ key: 'fr', label: t('profile.french') }, { key: 'ar', label: t('profile.arabic') }]} />}
+          trailing={<Segmented compact tone="inset" label={t('profile.language')} testID="profile.language" value={locale} onChange={(l: Locale) => void changeLanguage(l)} options={[{ key: 'fr', label: t('profile.french') }, { key: 'ar', label: t('profile.arabic') }]} />}
         />
         <Row
           testID="profile.theme"

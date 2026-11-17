@@ -16,6 +16,8 @@ import { searchQuery } from '@/lib/phone';
 import { useSession } from '@/lib/session';
 import { font, fontFamily, radius, useTheme } from '@/theme';
 import { closeCollect, useCollect } from './collectStore';
+import { openRoute } from '@/lib/nav';
+import { can } from '@/lib/permissions';
 
 const ReceiptCamera = lazy(() => import('./ReceiptCamera'));
 const METHODS: PaymentMethod[] = ['cash', 'transfer', 'card', 'cheque'];
@@ -46,15 +48,28 @@ export function CollectSheet() {
   );
 }
 
+/** The other quick actions of the + (lot 2): new prospect, quote; a passport is scanned from its dossier. */
+function quickAction(key: 'prospect' | 'quote' | 'passport') {
+  closeCollect();
+  if (key === 'prospect') openRoute({ name: 'NewProspect' } as never);
+  else if (key === 'quote') openRoute({ name: 'Quote', params: {} } as never);
+  else {
+    openRoute({ name: 'Tabs', params: { screen: 'Dossiers', params: { stage: 'confirmed' } } });
+    toast(t('collect.passportHint'));
+  }
+}
+
 function QuickActions() {
   const th = useTheme();
+  const roles = useSession()?.user.roles ?? [];
+  const sales = can(roles, 'manageProspects');
   return (
     <View style={{ flexDirection: 'row', gap: 8, marginBottom: 20 }}>
       {QUICK.map((a) => {
         const on = a.key === 'collect';
         const label = t(`collect.quick.${a.key}` as MessageKey);
         return (
-          <Tap key={a.key} label={on ? label : `${label}, ${t('common.soon')}`} testID={`collect.quick.${a.key}`} selected={on} onPress={() => !on && toast(t('collect.quickSoon'))} style={{ flex: 1 }}>
+          <Tap key={a.key} label={label} testID={`collect.quick.${a.key}`} selected={on} disabled={!on && !sales} onPress={() => !on && quickAction(a.key as 'prospect' | 'quote' | 'passport')} style={{ flex: 1 }}>
             <View style={{ alignItems: 'center', gap: 6 }}>
               <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: on ? th.brand : th.plate, alignItems: 'center', justifyContent: 'center' }}>
                 <Icon name={a.icon} size={22} color={on ? '#FFFFFF' : th.text} />
