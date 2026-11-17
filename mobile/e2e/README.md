@@ -1,4 +1,4 @@
-# E2E Maestro — Follow Me Agence (lots 1 et 2)
+# E2E Maestro — Follow Me Agence (lots 1 à 4)
 
 Parcours de bout en bout de la spec §10, joués sur un **build de recette** (EAS `preview`)
 contre l'**API de pré-production** remplie de données préfixées `[TEST]`. Jamais contre la
@@ -23,6 +23,11 @@ production : `run.sh` et les scripts refusent `api-followmetravel.oneiro-lego.co
 | `E-16-reponse-agent.yaml` | Réponse de l'assistant → modifier → envoyer | conseiller |
 | `E-17-mes-chiffres-sans-rentabilite.yaml` | « Mes chiffres » visibles, rentabilité / pilotage / analytics refusés même par lien | conseiller |
 | `E-19-retrait-consentement.yaml` | Retirer l'accord « offres WhatsApp » → plus de modèle marketing proposé | conseiller |
+| `E-09-caisse-cloture.yaml` | Caisse : paiements + dépense → clôture avec le compté → totaux et écart (API) → réouverture motivée | comptable + gérant |
+| `E-13-fermer-ventes.yaml` | Fermer les ventes d'un départ → plus réservable (catalogue de l'API) → rouvrir | gérant |
+| `E-14-visa-refuse.yaml` | Visa Omra refusé → alerte « Visa Omra refusé » du gérant liée au dossier → retour à « à faire » | conseiller (+ boîte du gérant) |
+| `E-15-incident-message-groupe.yaml` | Groupe en voyage : incident → message groupé (aperçu, envoi) → incident au journal (API) | gérant |
+| `E-18-depublier-voyage.yaml` | Dépublier depuis le catalogue léger → absent du site public (lecture anonyme) → republier | gérant |
 
 Sous-flux : `flows/fresh-start.yaml` (état propre), `flows/login.yaml` (connexion).
 Scripts Maestro (JavaScript, `http.*`) : `scripts/*.js`.
@@ -67,6 +72,15 @@ Les identifiants dynamiques (`dossiers.row.<id>`, `search.client.<id>`) viennent
 | `TEST_OTHER_DEPARTURE` | autre départ ouvert du voyage du dossier (JJ/MM du catalogue) | E-10 |
 | `TEST_CANCEL_DOSSIER_ID` | dossier `[TEST]` dont le départ est à J+20 | E-11 |
 | `TEST_CONVERSATION_ID` / `TEST_MARKETING_TEMPLATE` | conversation hors fenêtre et modèle MARKETING approuvé | E-19 |
+| `ACCOUNTING_EMAIL` / `ACCOUNTING_PASSWORD` | `[TEST]` comptable (`e2e-compta@`) | E-09 |
+| `TEST_OMRA_ID` | programme Omra `[TEST]` (défaut `test-pkg-omra`) | E-14 |
+| `TEST_PILGRIM_DOSSIER_ID` / `TEST_PILGRIM_TRAVELER_ID` | pèlerin du programme (défaut `test-res-08` / `0`) | E-14 |
+| `TEST_CLOSE_PACKAGE_ID` | voyage `[TEST]` au départ ouvert (défaut `test-pkg-bali`) | E-13 |
+| `TEST_CATALOGUE_ID` | voyage `[TEST]` publié (défaut `test-pkg-marrakech`) | E-18 |
+
+E-15 prend le groupe `[TEST]` en voyage aujourd'hui (`GET /v1/mobile/trips/active`, seed
+`test-res-05`) et suppose un modèle WhatsApp UTILITY approuvé sur la recette (sans WhatsApp
+configuré, l'envoi renvoie `queued: 0` et le flux passe : le contrôle porte sur l'incident).
 
 ## Lancer
 
@@ -84,6 +98,12 @@ la demande de validation (spec §9). Matrice : iPhone SE, iPhone 15, Android mil
 tablette Android ; FR et AR ; clair et sombre (E-22 couvre AR + sombre).
 
 ## Ce que les flux vérifient côté API
+
+- E-09, E-13, E-14, E-15, E-18 : `scripts/ops-check.js` (une lecture par `CHECK`) relit la
+  caisse du jour (clôture, dépense, `gap = countedCash − expectedCash`), le catalogue
+  (`nextDeparture.closed`), la boîte du gérant (`omra_visa_refused` avec le lien du dossier), les
+  incidents du départ, et le produit **sans session** comme le site public. Chaque flux remet la
+  recette dans son état (réouverture de la caisse et des ventes, visa « à faire », republication).
 
 - E-02 : après `DELETE /v1/account/devices/:id`, la requête suivante de l'app reçoit `401
   session_revoked` → écran de connexion avec le motif, cache et file effacés.

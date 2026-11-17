@@ -1,0 +1,72 @@
+# E-15 · Groupe en voyage : incident signalé → message groupé (aperçu des destinataires, puis
+# envoi du modèle approuvé) → incident au journal du groupe (relu côté API). Rôle : gérant.
+# Lot 3 (spec M10). Pré-requis : un départ [TEST] en cours (seed : test-res-05) et un modèle
+# WhatsApp UTILITY approuvé sur la recette.
+appId: ma.followmetravel.agence
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+      CHECK: active-trip
+- assertTrue: ${output.tripPackage != ""}
+- openLink: "fmtagence://trips/${output.tripPackage}/${output.tripFrom}"
+- extendedWaitUntil:
+    visible:
+      id: "trip.stay"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "trip.incident.new"
+    direction: DOWN
+- tapOn:
+    id: "trip.incident.new"
+- tapOn:
+    id: "trip.incident.kind.baggage"
+- tapOn:
+    id: "trip.incident.title"
+- inputText: "[TEST] Bagage E-15"
+- hideKeyboard
+- tapOn:
+    id: "trip.incident.save"
+- extendedWaitUntil:
+    visible:
+      id: "trip.incidents"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "trip.broadcast.open"
+    direction: DOWN
+- tapOn:
+    id: "trip.broadcast.open"
+- tapOn:
+    id: "trip.broadcast.preview"
+- extendedWaitUntil:
+    visible:
+      id: "trip.broadcast.confirm"
+    timeout: 10000
+- tapOn:
+    id: "trip.broadcast.confirm.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 15000
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+      CHECK: incident
+      PACKAGE_ID: ${output.tripPackage}
+      FROM: ${output.tripFrom}
+      TITLE: "[TEST] Bagage E-15"
+- assertTrue: ${output.incidentFound == true}
