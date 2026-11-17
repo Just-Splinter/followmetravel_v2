@@ -40,7 +40,7 @@ export interface PilgrimStepResult {
   travelerId: string;
   name: string;
   steps: PilgrimSteps;
-  alert: { kind: string } | null;
+  alert: boolean;
 }
 
 export interface ActiveTrip {
@@ -67,7 +67,7 @@ export interface TripDetail {
   guide: { name: string; phone: string } | null;
   emergency: { label: string; phone: string }[];
   rooms: { hotel: string; type: string; names: string[] }[];
-  rollCalls: { id: string; at: IsoInstant; present: number; absent: string[] }[];
+  rollCalls: { id: string; at: IsoInstant; present: number; absent: string[]; by?: string | null }[];
   travelers: number;
 }
 
@@ -93,8 +93,10 @@ export interface BroadcastResult {
 }
 
 export interface TripReturn {
-  reviewRequests: { sent: number; reviews: number; average: number | null };
-  recentReviews: { id: string; author: string; rating: number; text: string; at: IsoInstant; replied: boolean | null }[];
+  /** writeUrl: the agency's Google « leave a review » link (null when Google is not connected). */
+  reviewRequests: { sent: number; reviews: number; average: number | null; writeUrl?: string | null };
+  /** Replies happen on the Google listing (url); the API does not post replies. */
+  recentReviews: { id: string; author: string; rating: number; text: string; at: IsoInstant; replied: boolean | null; url?: string | null }[];
   suggestions: { packageId: string; title: string; nextDeparture: IsoDate | null; fromPrice: number | null }[];
 }
 
@@ -137,7 +139,7 @@ export interface CashDay {
   byMethod: { cash: number; transfer: number; card: number; cheque: number };
   collected: number;
   creditsApplied?: number;
-  payments: { id: string; dossierId: string; ref: string | null; client: string; amount: number; method: string; by: string | null; at: IsoInstant }[];
+  payments: { id: string; dossierId: string; ref: string | null; client: string; amount: number; method: string; date: IsoDate; by: string | null; at: IsoInstant | null }[];
   expenses: { id: string; kind: 'expense' | 'refund'; label: string; amount: number; method: string; receiptFileId: string | null; dossierId: string | null; by: string | null; at: IsoInstant }[];
   expectedCash: number;
   countedCash: number | null;

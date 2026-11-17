@@ -35,7 +35,7 @@ export function lot34Routes(getUser: () => SessionUser): Route[] {
       const b = body as { step: string; status: string };
       const p = F3.pilgrims.pilgrims.find((x) => x.dossierId === m[1] && x.travelerId === m[2]);
       const steps = { ...(p?.steps ?? {}), [b.step]: { status: b.status } };
-      return ok({ travelerId: m[2], name: p?.name ?? '', steps, alert: b.step === 'visa' && b.status === 'refused' ? { kind: 'visa_refused' } : null });
+      return ok({ travelerId: m[2], name: p?.name ?? '', steps, alert: b.step === 'visa' && b.status === 'refused' });
     },
     ({ method, path }) => (method === 'GET' && path === '/v1/mobile/trips/active' ? ok(F3.activeTrips) : undefined),
     ({ method, path }) => (method === 'GET' && /^\/v1\/mobile\/trips\/[^/]+\/[^/]+$/.test(path) ? ok(F3.tripDetail) : undefined),

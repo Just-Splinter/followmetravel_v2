@@ -8,14 +8,14 @@ export const OMRA_ID = 'omra-1448';
 export const omraProgram: OmraProgram = {
   id: OMRA_ID,
   title: 'Omra Novembre',
-  hijriYear: 1448,
+  hijriYear: '1448',
   status: 'published',
   lastSeats: false,
   departures: [{ id: 'd1', from: '2026-11-25', to: '2026-12-09', sold: 41, capacity: 45 }],
   formulas: [
-    { id: 'f-eco', tierLabel: 'Économique', makkah: 'Emaar Al Diwan', madinah: 'Emaar Taiba', prices: { quad: 14700, triple: 16200, double: 18900 }, sold: 14, closed: false },
-    { id: 'f-mid', tierLabel: 'Intermédiaire', makkah: 'Emaar Al Manar', madinah: 'Emaar Taiba', prices: { quad: 16000, triple: 17500, double: 20900 }, sold: 17, closed: false },
-    { id: 'f-tour', tierLabel: 'Touristique', makkah: 'Al Shohada', madinah: 'Emaar Royal', prices: { quad: 18900, double: 24900 }, sold: 10, closed: true },
+    { id: 'f-eco', tierLabel: 'Économique', makkah: 'Emaar Al Diwan', madinah: 'Emaar Taiba', prices: { quad: 14700, triple: 16200, double: 18900, single: 0 }, sold: 14, closed: false },
+    { id: 'f-mid', tierLabel: 'Intermédiaire', makkah: 'Emaar Al Manar', madinah: 'Emaar Taiba', prices: { quad: 16000, triple: 17500, double: 20900, single: 0 }, sold: 17, closed: false },
+    { id: 'f-tour', tierLabel: 'Touristique', makkah: 'Al Shohada', madinah: 'Emaar Royal', prices: { quad: 18900, triple: 0, double: 24900, single: 0 }, sold: 10, closed: true },
   ],
 };
 
@@ -49,7 +49,7 @@ export const tripDetail: TripDetail = {
     { label: 'Accompagnateur Abdelhak', phone: '+966500000000' },
   ],
   rooms: [{ hotel: 'Emaar Al Manar', type: 'quad', names: ['Youssef El Omari', 'Khadija El Omari'] }],
-  rollCalls: [{ id: 'rc1', at: '2026-11-17T07:30:00.000Z', present: 39, absent: ['Hassan Bennani', 'Khadija Bennani'] }],
+  rollCalls: [{ id: 'rc1', at: '2026-11-17T07:30:00.000Z', present: 39, absent: ['Hassan Bennani', 'Khadija Bennani'], by: 'Abdelhak' }],
   travelers: 41,
 };
 
@@ -59,10 +59,10 @@ export const incidents: Incident[] = [
 ];
 
 export const tripReturn: TripReturn = {
-  reviewRequests: { sent: 20, reviews: 9, average: 4.8 },
+  reviewRequests: { sent: 20, reviews: 9, average: 4.8, writeUrl: null },
   recentReviews: [
-    { id: 'rv1', author: 'Nadia B.', rating: 5, text: 'Organisation parfaite, hôtel très bien placé.', at: '2026-11-16T10:00:00.000Z', replied: null },
-    { id: 'rv2', author: 'Hind R.', rating: 3, text: 'Bon séjour, mais ma valise a mis deux jours à arriver.', at: '2026-11-16T12:00:00.000Z', replied: null },
+    { id: 'rv1', author: 'Nadia B.', rating: 5, text: 'Organisation parfaite, hôtel très bien placé.', at: '2026-11-16T10:00:00.000Z', replied: null, url: 'https://example.invalid/reviews' },
+    { id: 'rv2', author: 'Hind R.', rating: 3, text: 'Bon séjour, mais ma valise a mis deux jours à arriver.', at: '2026-11-16T12:00:00.000Z', replied: null, url: 'https://example.invalid/reviews' },
   ],
   suggestions: [{ packageId: 'pkg-thai', title: 'Grand Tour de Thaïlande', nextDeparture: '2027-02-14', fromPrice: 14900 }],
 };
@@ -97,8 +97,8 @@ export const cashDay: CashDay = {
   collected: 18400,
   creditsApplied: 0,
   payments: [
-    { id: 'p1', dossierId: DOSSIER_ID, ref: 'FMT-20261117-K4PZ', client: 'Nadia Benali', amount: 9980, method: 'transfer', by: 'Imane', at: '2026-11-17T11:02:00.000Z' },
-    { id: 'p2', dossierId: 'res-salma', ref: 'FMT-20261117-S7QA', client: 'Salma Kettani', amount: 3200, method: 'cash', by: 'Yassine', at: '2026-11-17T09:15:00.000Z' },
+    { id: 'p1', dossierId: DOSSIER_ID, ref: 'FMT-20261117-K4PZ', client: 'Nadia Benali', amount: 9980, method: 'transfer', date: '2026-11-17', by: 'Imane', at: '2026-11-17T11:02:00.000Z' },
+    { id: 'p2', dossierId: 'res-salma', ref: 'FMT-20261117-S7QA', client: 'Salma Kettani', amount: 3200, method: 'cash', date: '2026-11-17', by: 'Yassine', at: '2026-11-17T09:15:00.000Z' },
   ],
   expenses: [{ id: 'e1', kind: 'expense', label: 'Timbres fiscaux · visas', amount: 1220, method: 'cash', receiptFileId: 'f-ticket', dossierId: null, by: 'Yassine', at: '2026-11-17T10:00:00.000Z' }],
   expectedCash: 1980,

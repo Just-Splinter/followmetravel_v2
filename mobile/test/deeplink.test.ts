@@ -95,3 +95,14 @@ describe('U-NOTIF-01 · route du lien profond par type', () => {
     expect(routeForNotification({ type: 'inconnu' }, admin)).toEqual({ name: 'Notifications' });
   });
 });
+
+describe('notifications des lots 3 et 4', () => {
+  it('visa Omra refusé : la fiche du dossier', () => {
+    expect(routeForNotification({ type: 'omra_visa_refused', url: 'fmtagence://dossier/res-1' }, ['agent'])).toEqual({ name: 'Dossier', params: { id: 'res-1' } });
+  });
+  it('incident en voyage : « En voyage » (le lien de l’API n’a pas la date du départ)', () => {
+    expect(routeForNotification({ type: 'trip_incident', url: 'fmtagence://departures/pkg-1' }, ['admin'])).toEqual({ name: 'Trips' });
+    expect(routeForNotification({ type: 'trip_incident', url: 'fmtagence://trips/pkg-1/2026-11-15' }, ['admin'])).toEqual({ name: 'Trip', params: { packageId: 'pkg-1', from: '2026-11-15' } });
+    expect(routeForNotification({ type: 'trip_incident', data: {} }, ['admin'])).toEqual({ name: 'Trips' });
+  });
+});

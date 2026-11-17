@@ -19,7 +19,7 @@ beforeEach(() => setLocale('fr'));
 describe('Omra (M9, E-14)', () => {
   it('visa refusé : enregistré, le gérant est alerté', async () => {
     await signInAs('agent');
-    mockApi({ ...fullApi('agent'), 'PATCH /v1/mobile/dossiers/res-omra-1/travelers/t1/omra': { travelerId: 't1', name: 'Youssef El Omari', steps: { visa: { status: 'refused' } }, alert: { kind: 'visa_refused' } } });
+    mockApi({ ...fullApi('agent'), 'PATCH /v1/mobile/dossiers/res-omra-1/travelers/t1/omra': { travelerId: 't1', name: 'Youssef El Omari', steps: { visa: { status: 'refused' } }, alert: true } });
     const r = await render(<PilgrimScreen />, { programId: F3.OMRA_ID, from: '2026-11-25', dossierId: 'res-omra-1', travelerId: 't1' });
     expect(text(r)).toContain('3 sur 6 faites');
     await press(r, 'pilgrim.step.visa.status.refused');
@@ -38,7 +38,7 @@ describe('Omra (M9, E-14)', () => {
     await type(r, 'omra.price.input', '15200');
     await press(r, 'omra.price.apply');
     await press(r, 'omra.price.confirm.confirm');
-    expect(posted(`/v1/mobile/omra/${F3.OMRA_ID}/formulas/f-mid`)[1].body).toEqual({ prices: { quad: 15200, triple: 17500, double: 20900 }, confirm: true });
+    expect(posted(`/v1/mobile/omra/${F3.OMRA_ID}/formulas/f-mid`)[1].body).toEqual({ prices: { quad: 15200, triple: 17500, double: 20900, single: 0 }, confirm: true });
   });
 });
 

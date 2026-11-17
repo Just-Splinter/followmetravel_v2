@@ -115,6 +115,7 @@ export const fr3 = {
   'return.average': 'note moyenne',
   'return.recent': 'Derniers avis Google',
   'return.noReviews': 'Pas encore d’avis',
+  'return.reply': 'Répondre',
   'return.replyOnGoogle': 'Les réponses aux avis se font sur la fiche Google de l’agence.',
   'return.nextTrip': 'Proposer le prochain voyage au groupe',
 

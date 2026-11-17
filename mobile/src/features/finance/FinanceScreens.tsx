@@ -114,7 +114,7 @@ export function CashScreen({ asTab = false }: { asTab?: boolean }) {
       {d.payments.length ? (
         <Group testID="cash.payments">
           {d.payments.map((p, i) => (
-            <Row key={p.id} testID={`cash.payment.${p.id}`} title={p.client} caption={[t(`collect.method.${p.method}` as MessageKey), p.by, formatTime(p.at)].filter(Boolean).join(' · ')} trailing={<Figure>{formatMoney(p.amount, locale)}</Figure>} last={i === d.payments.length - 1} />
+            <Row key={p.id} testID={`cash.payment.${p.id}`} title={p.client} caption={[t(`collect.method.${p.method}` as MessageKey), p.by, p.at ? formatTime(p.at) : null].filter(Boolean).join(' · ')} trailing={<Figure>{formatMoney(p.amount, locale)}</Figure>} last={i === d.payments.length - 1} />
           ))}
         </Group>
       ) : (

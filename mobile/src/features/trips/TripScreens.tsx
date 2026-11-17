@@ -272,7 +272,7 @@ export function TripReturnScreen() {
           {d.recentReviews.length ? (
             <Group testID="return.reviews">
               {d.recentReviews.map((r, i) => (
-                <Row key={r.id} testID={`return.review.${r.id}`} title={`${r.author} · ${'★'.repeat(Math.round(r.rating))}`} caption={`« ${r.text} »`} captionTone={r.rating <= 3 ? 'amber' : 'muted'} last={i === d.recentReviews.length - 1} />
+                <Row key={r.id} testID={`return.review.${r.id}`} title={`${r.author} · ${'★'.repeat(Math.round(r.rating))}`} caption={`« ${r.text} »`} captionTone={r.rating <= 3 ? 'amber' : 'muted'} trailing={r.url ? <LinkButton title={t('return.reply')} testID={`return.review.${r.id}.reply`} onPress={() => void Linking.openURL(r.url!)} /> : null} last={i === d.recentReviews.length - 1} />
               ))}
             </Group>
           ) : (

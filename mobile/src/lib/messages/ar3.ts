@@ -114,6 +114,7 @@ export const ar3: Record<MessageKey3, Message> = {
   'return.average': 'متوسط التقييم',
   'return.recent': 'آخر تقييمات Google',
   'return.noReviews': 'لا تقييمات بعد',
+  'return.reply': 'الرد',
   'return.replyOnGoogle': 'يتم الرد على التقييمات من بطاقة Google للوكالة.',
   'return.nextTrip': 'اقتراح الرحلة القادمة على المجموعة',
 

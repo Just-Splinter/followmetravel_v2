@@ -161,8 +161,11 @@ export function routeForTarget(target: TodoTarget | null | undefined, roles: rea
  */
 export function routeForNotification(n: { type?: string | null; url?: string | null; data?: Record<string, unknown> | null }, roles: readonly string[] | null | undefined): AppRoute {
   const fromUrl = parseDeepLink(n.url ?? (typeof n.data?.url === 'string' ? n.data.url : null), roles);
-  if (fromUrl) return fromUrl;
   const type = n.type ?? (typeof n.data?.type === 'string' ? n.data.type : '');
+  // An incident abroad: the API links the departure without its date (fmtagence://departures/<id>);
+  // the groups abroad today are one tap closer to it than the next departure of that trip.
+  if (type === 'trip_incident' && (!fromUrl || (fromUrl.name === 'Departure' && !fromUrl.params.from))) return { name: 'Trips' };
+  if (fromUrl) return fromUrl;
   switch (type) {
     case 'reservation_new':
     case 'reservation_cancelled':
