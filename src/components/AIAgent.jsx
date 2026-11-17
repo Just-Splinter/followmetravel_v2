@@ -108,7 +108,7 @@ export function AIAgentPanel({ pkg, onUpdate }) {
             }
             return prev;
         });
-    }, [pkg?.id]); // reset greeting when package switches
+    }, [pkg?.id, pkg?.destination, pkg?.destinationAccent]); // greeting follows the package and its name
 
     useEffect(() => {
         endRef.current?.scrollIntoView({ behavior: "smooth" });

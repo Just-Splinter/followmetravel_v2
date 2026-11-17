@@ -110,7 +110,8 @@ export function wouldExceedCapacity({ draftQty, catalogTotal, globalBooked, orig
  */
 export function HotelsProvider({ children }) {
   const [hotels, setHotels] = useState([]);
-  const [loading, setLoading] = useState(false);
+  // true au départ : le catalogue est chargé dès le montage (effet plus bas).
+  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [bookedRooms, setBookedRooms] = useState({});
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
@@ -215,9 +216,14 @@ export function HotelsProvider({ children }) {
     [bookedRooms]
   );
 
+  // Chargement initial : mises à jour dans les callbacks de la promesse, pas dans le corps de l'effet.
   useEffect(() => {
-    findHotels().catch(() => {});
-    // eslint-disable-next-line react-hooks/exhaustive-deps
+    let alive = true;
+    db.listAll(Collections.HOTELS, [])
+      .then((result) => { if (alive) setHotels(result.documents ?? result); })
+      .catch((err) => { if (alive) { console.error(err); setError(err); } })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
   }, []);
 
   const value = {

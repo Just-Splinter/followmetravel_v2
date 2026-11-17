@@ -5,7 +5,8 @@ import reactRefresh from 'eslint-plugin-react-refresh'
 import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
-  globalIgnores(['dist']),
+  // Hors code source : build, maquettes HTML statiques, dossiers de travail des agents.
+  globalIgnores(['dist', 'api/dist', 'maquette', '.claude']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -17,5 +18,11 @@ export default defineConfig([
       globals: globals.browser,
       parserOptions: { ecmaFeatures: { jsx: true } },
     },
+  },
+  {
+    // Un fichier de contexte exporte volontairement son Provider et son hook (useX) :
+    // ce n'est gênant que pour le rechargement à chaud en développement.
+    files: ['src/context/**/*.{js,jsx}', 'src/marketing/i18n.jsx'],
+    rules: { 'react-refresh/only-export-components': 'off' },
   },
 ])

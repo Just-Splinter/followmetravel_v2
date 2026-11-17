@@ -24,7 +24,6 @@ const SLOT_GAP = 22;
 const ENTER_OFFSET = 320; // incoming card starts this far right of its slot
 
 // Rail
-const RAIL_X = 47;
 const RAIL_TOP = 210;
 const RAIL_STEP = 115;
 
@@ -267,7 +266,7 @@ export default function HeroFoxico({ slides }) {
           </a>
           <nav className="fx-links">
             <a href="/#">Home</a>
-            <a ="/#about">About Us</a>
+            <a href="/#about">About Us</a>
             <a href="/#destination">Destination</a>
             <a href="/#testimonial">Testimonial</a>
             <a href="/#blog">Blog</a>

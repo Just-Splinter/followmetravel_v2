@@ -61,7 +61,7 @@ export default function SearchPage() {
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
-  const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
+  const nf = useMemo(() => new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA"), [locale]);
 
   const seoPage = useSeoPage("search");
   // FAQ seulement si l'équipe en a défini une (dashboard SEO) : affichée sous les résultats + FAQPage.

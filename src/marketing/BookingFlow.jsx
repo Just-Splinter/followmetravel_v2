@@ -97,7 +97,19 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
     const n = Number(prefill?.formule);
     return Number.isInteger(n) && n >= 0 && n < categories.length ? n : 0;
   });
-  const [dateIdx, setDateIdx] = useState(initialDateIdx);
+  /* Départ présélectionné : celui demandé, sinon le plus proche de la date du formulaire d'accueil */
+  const [dateIdx, setDateIdx] = useState(() => {
+    if (initialDateIdx !== null || !prefill?.date) return initialDateIdx;
+    const list = upcomingDepartures(pkg.departureDates);
+    const wanted = new Date(prefill.date);
+    if (!list.length || isNaN(wanted)) return initialDateIdx;
+    let best = 0, bestGap = Infinity;
+    list.forEach((d, i) => {
+      const gap = Math.abs(d.when - wanted);
+      if (gap < bestGap) { bestGap = gap; best = i; }
+    });
+    return best;
+  });
   // Une seule configuration de chambres : pour l'hôtel choisi (séjour) ou
   // pour chaque étape du circuit (le même groupe passe par tous les hôtels).
   // {roomKey: qty} — pré-rempli d'après le nombre de voyageurs choisi sur la fiche.
@@ -154,20 +166,6 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
   // proposait les excursions d'Istanbul sur tous les voyages). Même règle côté API.
   const suppList = (pkg.suppliments || []).map((s) => ({ key: s.key || s.label, label: s.label, pricePerPax: Number(s.pricePerPax) || 0 }));
 
-  /* Preselect the departure nearest to the date requested in the hero form */
-  useEffect(() => {
-    if (initialDateIdx !== null || !prefill?.date || !dates.length) return;
-    const wanted = new Date(prefill.date);
-    if (isNaN(wanted)) return;
-    let best = 0, bestGap = Infinity;
-    dates.forEach((d, i) => {
-      const gap = Math.abs(d.when - wanted);
-      if (gap < bestGap) { bestGap = gap; best = i; }
-    });
-    setDateIdx(best);
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
   // Autre formule : autres types de chambres, la sélection repart de la proposition.
   const selectCategory = (i) => {
     setCatIdx(i);
@@ -212,7 +210,10 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
   const canContinue =
     dateIdx !== null && totalPax > 0 && !seatsShort && (perPerson ? ppPrice > 0 || true : !!category && breakdown.length > 0);
 
-  useEffect(() => {
+  // Une fiche voyageur par personne : la liste suit le nombre de voyageurs (ajusté pendant le rendu).
+  const [paxFor, setPaxFor] = useState(null);
+  if (paxFor !== totalPax) {
+    setPaxFor(totalPax);
     setParticipants((prev) => {
       const target = Math.max(totalPax, 1);
       if (prev.length === target) return prev;
@@ -220,7 +221,7 @@ export default function BookingFlow({ pkg, onClose, prefill, initialDateIdx = nu
         ? [...prev, ...Array.from({ length: target - prev.length }, () => ({}))]
         : prev.slice(0, target);
     });
-  }, [totalPax]);
+  }
 
   const setQty = (key, delta) => setRooms((prev) => ({ ...prev, [key]: Math.max(0, (prev[key] || 0) + delta) }));
 

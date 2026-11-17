@@ -1039,27 +1039,44 @@ export default function EmailManager() {
   const onDirtyChange = useCallback((d) => { dirtyRef.current = d; }, []);
 
   // Load templates from database
+  const fetchTemplates = useCallback(async () => {
+    const result = await findTemplates([Query.orderDesc("$updatedAt")]);
+    return (result.documents || []).map((doc) => ({
+      ...doc,
+      variables: typeof doc.variables === "string" ? JSON.parse(doc.variables || "[]") : (doc.variables || []),
+      tags: typeof doc.tags === "string" ? JSON.parse(doc.tags || "[]") : (doc.tags || []),
+    }));
+  }, [findTemplates, Query]);
+
+  const applyTemplates = useCallback((parsed) => {
+    setTemplates(parsed);
+    setSelectedId((prev) => (prev && parsed.some((t) => t.$id === prev) ? prev : null));
+  }, []);
+
+  const loadFailed = useCallback((err) => {
+    console.error(err);
+    setToast({ msg: "Erreur de chargement des templates", type: "error" });
+  }, []);
+
   const loadTemplates = useCallback(async () => {
     try {
-      const result = await findTemplates([Query.orderDesc("$updatedAt")]);
-      const parsed = (result.documents || []).map((doc) => ({
-        ...doc,
-        variables: typeof doc.variables === "string" ? JSON.parse(doc.variables || "[]") : (doc.variables || []),
-        tags: typeof doc.tags === "string" ? JSON.parse(doc.tags || "[]") : (doc.tags || []),
-      }));
-      setTemplates(parsed);
-      setSelectedId((prev) => (prev && parsed.some((t) => t.$id === prev) ? prev : null));
+      applyTemplates(await fetchTemplates());
     } catch (err) {
-      console.error(err);
-      setToast({ msg: "Erreur de chargement des templates", type: "error" });
+      loadFailed(err);
     } finally {
       setLoaded(true);
     }
-  }, [findTemplates, Query]);
+  }, [fetchTemplates, applyTemplates, loadFailed]);
 
+  // Chargement initial : mises à jour dans les callbacks de la promesse, pas dans le corps de l'effet.
   useEffect(() => {
-    loadTemplates();
-  }, [loadTemplates]);
+    let alive = true;
+    fetchTemplates()
+      .then((parsed) => { if (alive) applyTemplates(parsed); })
+      .catch((err) => { if (alive) loadFailed(err); })
+      .finally(() => { if (alive) setLoaded(true); });
+    return () => { alive = false; };
+  }, [fetchTemplates, applyTemplates, loadFailed]);
 
   useEffect(() => {
     let cancelled = false;

@@ -69,7 +69,7 @@ function Field({ label, required, children }) {
 export default function NewReservationModal({ open, onClose, onCreate, notify, reservations = [] }) {
   const [form, setForm] = useState(EMPTY);
   const [packages, setPackages] = useState([]);
-  const [loadingPkgs, setLoadingPkgs] = useState(false);
+  const [loadingPkgs, setLoadingPkgs] = useState(open);
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
 
@@ -80,14 +80,22 @@ export default function NewReservationModal({ open, onClose, onCreate, notify, r
   const [pickerOpen, setPickerOpen] = useState(false);
   const pickerRef = useRef(null);
 
+  // Formulaire remis à zéro à chaque ouverture (ajusté pendant le rendu).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setForm(EMPTY);
+      setErrors({});
+      setClientMode("new");
+      setClientQuery("");
+      setPickedClient(null);
+      setLoadingPkgs(true);
+    }
+  }
+
   useEffect(() => {
     if (!open) return;
-    setForm(EMPTY);
-    setErrors({});
-    setClientMode("new");
-    setClientQuery("");
-    setPickedClient(null);
-    setLoadingPkgs(true);
     db.listAll(Collections.PRODUCTS)
       .then((res) => setPackages((res.documents ?? res).filter((p) => p.title)))
       .catch(() => setPackages([]))

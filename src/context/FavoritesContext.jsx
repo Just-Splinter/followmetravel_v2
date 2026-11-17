@@ -19,14 +19,20 @@ export function FavoritesProvider({ children }) {
   // whole object, so writing just {favorites} would wipe any other pref key.
   const rawPrefsRef = useRef({});
 
+  // Changement d'utilisateur (ajusté pendant le rendu) : déconnecté → liste vide, sinon chargement.
+  const [prefsFor, setPrefsFor] = useState(null);
+  if (prefsFor !== user) {
+    setPrefsFor(user);
+    if (user) setLoading(true);
+    else setIds([]);
+  }
+
   useEffect(() => {
     if (!user) {
-      setIds([]);
       rawPrefsRef.current = {};
       return;
     }
     let alive = true;
-    setLoading(true);
     getPrefs()
       .then((prefs) => {
         if (!alive) return;

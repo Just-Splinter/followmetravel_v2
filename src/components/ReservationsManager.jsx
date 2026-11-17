@@ -408,7 +408,13 @@ function PaymentsTab({ res, onSave, notify, startWithForm = false }) {
   const remaining = Math.max(0, totalEstimate - totalPaid);
   const paidPct = totalEstimate > 0 ? Math.min(100, (totalPaid / totalEstimate) * 100) : 0;
 
-  useEffect(() => { setPayments(parseJSON(res.payments)); }, [res.payments, res.$id]);
+  // Recalé sur le dossier quand ses paiements changent (ajusté pendant le rendu).
+  const paymentsKey = `${res.$id}|${res.payments}`;
+  const [paymentsFor, setPaymentsFor] = useState(paymentsKey);
+  if (paymentsFor !== paymentsKey) {
+    setPaymentsFor(paymentsKey);
+    setPayments(parseJSON(res.payments));
+  }
 
   const persist = async (next) => {
     setSaving(true);
@@ -583,13 +589,15 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
   // same physical hotel can be pooled differently across packages), not on
   // the reservation itself, so checking capacity means loading the package
   // this reservation was made against.
-  const [pkgDoc, setPkgDoc] = useState(null);
+  const [loadedPkg, setLoadedPkg] = useState({ id: null, doc: null });
+  const pkgDoc = res?.packageId && loadedPkg.id === res.packageId ? loadedPkg.doc : null;
   useEffect(() => {
-    if (!res?.packageId) { setPkgDoc(null); return; }
+    const id = res?.packageId;
+    if (!id) return;
     let alive = true;
-    db.get(Collections.PRODUCTS, res.packageId)
-      .then((doc) => { if (alive) setPkgDoc(doc); })
-      .catch(() => { if (alive) setPkgDoc(null); });
+    db.get(Collections.PRODUCTS, id)
+      .then((doc) => { if (alive) setLoadedPkg({ id, doc }); })
+      .catch(() => { if (alive) setLoadedPkg({ id, doc: null }); });
     return () => { alive = false; };
   }, [res?.packageId]);
 
@@ -640,7 +648,10 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
 
   const [savingTab, setSavingTab] = useState(null);
 
-  useEffect(() => {
+  // Fermeture : retour à l'onglet Détails, sans édition en cours (ajusté pendant le rendu).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (!open) {
       setTab("details");
       setPayWithForm(false);
@@ -650,11 +661,13 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
       setEditHotels(false);
       setEditSupplements(false);
     }
-  }, [open]);
+  }
 
-  // Sync drafts when res changes
-  useEffect(() => {
-    if (!res) return;
+  // Brouillons recalés sur le dossier, et à chaque entrée ou sortie d'édition.
+  const draftsKey = `${res?.$id}|${editDetails}|${editHotels}|${editSupplements}`;
+  const [draftsFor, setDraftsFor] = useState(null);
+  if (res && draftsFor !== draftsKey) {
+    setDraftsFor(draftsKey);
     setDraftDetails({
       packageTitle:  res.packageTitle || "",
       dateFrom:      res.dateFrom || "",
@@ -667,7 +680,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
     });
     setDraftHotels(parseJSON(res.hotels));
     setDraftSupplements(parseJSON(res.supplements).map((s) => (typeof s === "string" ? { key: s, label: s } : s)));
-  }, [res?.$id, editDetails, editHotels, editSupplements]);
+  }
 
   if (!res) return null;
 
@@ -1275,8 +1288,8 @@ export default function ReservationsManager() {
     setTimeout(() => setToast(null), 3200);
   }, []);
 
+  // `loading` démarre à true : pas de mise à jour synchrone dans l'effet.
   useEffect(() => {
-    setLoading(true);
     findAllReservations().finally(() => setLoading(false));
   }, [findAllReservations]);
 

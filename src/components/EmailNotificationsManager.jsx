@@ -27,13 +27,13 @@ export default function EmailNotificationsManager() {
   // Seed local state once the singleton doc is known — mirrors
   // ContactImagesManager's approach (useState(() => ...) can't be used here
   // since `existing` isn't known until the products fetch resolves).
-  useEffect(() => {
-    if (!existing) return;
+  const [seededId, setSeededId] = useState(null);
+  if (existing && existing.$id !== seededId) {
+    setSeededId(existing.$id);
     setTriggers(existing.triggers || {});
     setAdminEmails(existing.adminEmails || "");
     setInitial({ triggers: existing.triggers || {}, adminEmails: existing.adminEmails || "" });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [existing?.$id]);
+  }
 
   // Templates live outside TravelDataContext (a separate collection, and
   // MailProvider isn't mounted on this route) — fetched directly here.

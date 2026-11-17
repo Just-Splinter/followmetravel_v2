@@ -86,7 +86,7 @@ function SlideModal({ slide, onSave, onClose }) {
     }
   };
 
-  const ImgPicker = ({ kind, url, label }) => (
+  const imgPicker = ({ kind, url, label }) => (
     <div className="em-field" style={{ flex: 1 }}>
       <label className="em-field-label">{label}</label>
       <label
@@ -140,8 +140,8 @@ function SlideModal({ slide, onSave, onClose }) {
           </div>
 
           <div style={{ display: "flex", gap: 12 }}>
-            <ImgPicker kind="bg" url={form.bgUrl} label="Image de fond (paysage)" />
-            <ImgPicker kind="card" url={form.cardUrl} label="Image de la carte (portrait)" />
+            {imgPicker({ kind: "bg", url: form.bgUrl, label: "Image de fond (paysage)" })}
+            {imgPicker({ kind: "card", url: form.cardUrl, label: "Image de la carte (portrait)" })}
           </div>
 
           <div style={{ display: "flex", gap: 12 }}>
@@ -225,7 +225,9 @@ export default function HeroSlidesManager() {
         const bg = await uploadImage(bgBlob, `hero-${s.name}-bg`, 2560, 0.82);
         const card = await uploadImage(cardBlob, `hero-${s.name}-card`, 1000, 0.85);
         setImporting(`${s.name} (${i + 1}/${todo.length}) — document…`);
-        const { bgLocal, cardLocal, ...rest } = s;
+        const rest = { ...s };
+        delete rest.bgLocal;
+        delete rest.cardLocal;
         await packageActions.create(
           heroSlideDocumentAttrs({ ...rest, bgFileId: bg.fileId, bgUrl: bg.url, cardFileId: card.fileId, cardUrl: card.url })
         );

@@ -12,12 +12,15 @@ export default function AddClientModal({ open, onClose, onCreate, notify }) {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState("");
 
-  useEffect(() => {
+  // Formulaire vidé à chaque ouverture (ajusté pendant le rendu, sans effet).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
     if (open) {
       setForm({ name: "", email: "", phone: "", notes: "" });
       setError("");
     }
-  }, [open]);
+  }
 
   useEffect(() => {
     if (!open) return;

@@ -1399,37 +1399,49 @@ function PaginBtn({ label, onClick, disabled, active, icon: Icon }) {
 // ─── EventLog ───────────────────────────────────────────────────────────────
 function EventLog({ rangeIdx, filterEvent, filterDevice, search, onSessionClick }) {
   const [rows, setRows] = useState([]);
-  const [loading, setLoading] = useState(false);
   const [page, setPage] = useState(1);
   const [total, setTotal] = useState(0);
   const [sort, setSort] = useState({ field: "createdAt", asc: false });
   const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
-  const load = useCallback(async (p, s) => {
-    setLoading(true);
-    try {
-      const since = rangeStart(RANGES[rangeIdx].days);
-      const queries = [
-        Query.greaterThanEqual("createdAt", since),
-        s.asc ? Query.orderAsc(s.field) : Query.orderDesc(s.field),
-        Query.limit(PAGE_SIZE),
-        Query.offset((p - 1) * PAGE_SIZE),
-      ];
-      if (filterEvent !== "all") queries.push(Query.equal("event", filterEvent));
-      if (filterDevice !== "all") queries.push(Query.equal("device", filterDevice));
-      if (search.trim()) queries.push(Query.search("label", search.trim()));
-      const res = await db.list(Collections.EVENTS, queries);
-      setRows(res.documents ?? res);
-      setTotal(res.total ?? (res.documents?.length ?? 0));
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  }, [rangeIdx, filterEvent, filterDevice, search]);
+  // Nouveau filtre ou tri : retour à la page 1 (ajusté pendant le rendu).
+  const filtersKey = `${rangeIdx}|${filterEvent}|${filterDevice}|${search}|${sort.field}|${sort.asc}`;
+  const [filtersFor, setFiltersFor] = useState(filtersKey);
+  if (filtersFor !== filtersKey) {
+    setFiltersFor(filtersKey);
+    setPage(1);
+  }
 
-  useEffect(() => { setPage(1); }, [rangeIdx, filterEvent, filterDevice, search, sort]);
-  useEffect(() => { load(page, sort); }, [load, page, sort]);
+  // « Chargement » tant que la requête affichée n'est pas celle demandée.
+  const requestKey = `${filtersKey}|${page}`;
+  const [loadedKey, setLoadedKey] = useState(null);
+  const loading = loadedKey !== requestKey;
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const since = rangeStart(RANGES[rangeIdx].days);
+        const queries = [
+          Query.greaterThanEqual("createdAt", since),
+          sort.asc ? Query.orderAsc(sort.field) : Query.orderDesc(sort.field),
+          Query.limit(PAGE_SIZE),
+          Query.offset((page - 1) * PAGE_SIZE),
+        ];
+        if (filterEvent !== "all") queries.push(Query.equal("event", filterEvent));
+        if (filterDevice !== "all") queries.push(Query.equal("device", filterDevice));
+        if (search.trim()) queries.push(Query.search("label", search.trim()));
+        const res = await db.list(Collections.EVENTS, queries);
+        if (!alive) return;
+        setRows(res.documents ?? res);
+        setTotal(res.total ?? (res.documents?.length ?? 0));
+      } catch (err) {
+        console.error(err);
+      } finally {
+        if (alive) setLoadedKey(requestKey);
+      }
+    })();
+    return () => { alive = false; };
+  }, [requestKey, rangeIdx, filterEvent, filterDevice, search, sort, page]);
 
   const toggleSort = (field) => setSort((s) => s.field === field ? { ...s, asc: !s.asc } : { field, asc: false });
 
@@ -1558,14 +1570,15 @@ function EventLog({ rangeIdx, filterEvent, filterDevice, search, onSessionClick 
 // ─── SessionList ────────────────────────────────────────────────────────────
 function SessionList({ rangeIdx, onSessionClick }) {
   const [sessions, setSessions] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedRange, setLoadedRange] = useState(null);
+  const loading = loadedRange !== rangeIdx;
   const [search, setSearch] = useState("");
   const [filterDev, setFilterDev] = useState("all");
   const [page, setPage] = useState(1);
   const PER_PAGE = 20;
 
   useEffect(() => {
-    setLoading(true);
+    let alive = true;
     const since = rangeStart(RANGES[rangeIdx].days);
     loadPeriodEvents(since).then((res) => {
       const docs = res.documents ?? res;
@@ -1587,9 +1600,11 @@ function SessionList({ rangeIdx, onSessionClick }) {
         if (e.createdAt > map[e.sessionId].lastAt) map[e.sessionId].lastAt = e.createdAt;
       });
       const list = Object.values(map).sort((a, b) => new Date(b.lastAt) - new Date(a.lastAt));
+      if (!alive) return;
       setSessions(list);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+      setLoadedRange(rangeIdx);
+    }).catch(() => { if (alive) setLoadedRange(rangeIdx); });
+    return () => { alive = false; };
   }, [rangeIdx]);
 
   const filtered = useMemo(() => {
@@ -1609,7 +1624,13 @@ function SessionList({ rangeIdx, onSessionClick }) {
   const totalPages = Math.max(1, Math.ceil(filtered.length / PER_PAGE));
   const paginated = filtered.slice((page - 1) * PER_PAGE, page * PER_PAGE);
 
-  useEffect(() => { setPage(1); }, [filterDev, search]);
+  // Nouveau filtre : retour à la page 1 (ajusté pendant le rendu).
+  const sessionFilters = `${filterDev}|${search}`;
+  const [sessionFiltersFor, setSessionFiltersFor] = useState(sessionFilters);
+  if (sessionFiltersFor !== sessionFilters) {
+    setSessionFiltersFor(sessionFilters);
+    setPage(1);
+  }
 
   const DeviceIcon = ({ device }) => {
     if (device === "mobile") return <Smartphone size={11} />;
@@ -1768,19 +1789,22 @@ function SessionList({ rangeIdx, onSessionClick }) {
 // ─── SessionDetail ──────────────────────────────────────────────────────────
 function SessionDetail({ sessionId, onBack }) {
   const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedSession, setLoadedSession] = useState(null);
+  const loading = loadedSession !== sessionId;
   const [activeTab, setActiveTab] = useState("timeline");
 
   useEffect(() => {
-    setLoading(true);
+    let alive = true;
     db.list(Collections.EVENTS, [
       Query.equal("sessionId", sessionId),
       Query.orderAsc("createdAt"),
       Query.limit(1000),
     ]).then((res) => {
+      if (!alive) return;
       setEvents(res.documents ?? res);
-      setLoading(false);
-    }).catch(() => setLoading(false));
+      setLoadedSession(sessionId);
+    }).catch(() => { if (alive) setLoadedSession(sessionId); });
+    return () => { alive = false; };
   }, [sessionId]);
 
   const sorted = useMemo(() => [...events].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt)), [events]);
@@ -2075,7 +2099,6 @@ export default function AnalyticsDashboard() {
   const [section, setSection] = useState("business");
   const [rangeIdx, setRangeIdx] = useState(1);
   const [events, setEvents] = useState([]);
-  const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [search, setSearch] = useState("");
   const [filterEvent, setFilterEvent] = useState("all");
@@ -2085,26 +2108,34 @@ export default function AnalyticsDashboard() {
   // Incrémenté par « Actualiser » : recharge aussi la vue business et les listes.
   const [reloadKey, setReloadKey] = useState(0);
 
-  const loadStats = useCallback(async () => {
-    setLoading(true); setError(null);
-    try {
-      const since = rangeStart(RANGES[rangeIdx].days);
-      const res = await loadPeriodEvents(since);
-      setEvents(res.documents);
-    } catch {
-      setError("Impossible de charger les données analytics.");
-    } finally {
-      setLoading(false);
-    }
-  }, [rangeIdx]);
+  // Période ou « Actualiser » : « chargement » tant que les données affichées ne sont pas celles demandées.
+  const statsKey = `${rangeIdx}|${reloadKey}`;
+  const [statsFor, setStatsFor] = useState(null);
+  const loading = statsFor !== statsKey;
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      try {
+        const since = rangeStart(RANGES[rangeIdx].days);
+        const res = await loadPeriodEvents(since);
+        if (!alive) return;
+        setEvents(res.documents);
+        setError(null);
+      } catch {
+        if (alive) setError("Impossible de charger les données analytics.");
+      } finally {
+        if (alive) {
+          setStatsFor(statsKey);
+          setRefreshing(false);
+        }
+      }
+    })();
+    return () => { alive = false; };
+  }, [statsKey, rangeIdx]);
 
-  useEffect(() => { loadStats(); }, [loadStats]);
-
-  const handleRefresh = async () => {
+  const handleRefresh = () => {
     setRefreshing(true);
     setReloadKey((k) => k + 1);
-    await loadStats();
-    setRefreshing(false);
   };
 
   const openSession = useCallback((sessionId) => {

@@ -1628,7 +1628,8 @@ export function ReservationModal({ pkg, onClose }) {
   const [activeCategoryId, setActiveCategoryId] = useState(hotelCategories[0]?.id ?? null);
   const [selectedDate, setSelectedDate] = useState(null);
   const [hotelSelections, setHotelSelections] = useState({});
-  const [supplements, setSupplements] = useState({});
+  const [supplements, setSupplements] = useState(() =>
+    Object.fromEntries(DEFAULT_SUPPLEMENTS.map((s) => [s.key, false])));
   const [participants, setParticipants] = useState([{}]);
   const [step, setStep] = useState("config");
   const [submitted, setSubmitted] = useState(false);
@@ -1642,11 +1643,6 @@ export function ReservationModal({ pkg, onClose }) {
   const activeCategory = hotelCategories.find(c => c.id === activeCategoryId) || hotelCategories[0] || null;
   const activeHotels = useMemo(() => activeCategory?.hotels || [], [activeCategory]);
 
-  useEffect(() => {
-    const init = {};
-    suppList.forEach(s => { init[s.key] = false; });
-    setSupplements(init);
-  }, [suppList]);
 
   useEffect(() => {
     const handler = (e) => { if (e.key === "Escape") onClose(); };
@@ -1732,7 +1728,10 @@ export function ReservationModal({ pkg, onClose }) {
   const grandTotal = baseTotal + suppTotal;
   const canSubmit = !!activeCategory && selectedDate !== null && hotelBreakdown.length > 0 && totalPax > 0;
 
-  useEffect(() => {
+  // Une fiche voyageur par personne : la liste suit le nombre de voyageurs (ajusté pendant le rendu).
+  const [paxFor, setPaxFor] = useState(null);
+  if (paxFor !== totalPax) {
+    setPaxFor(totalPax);
     setParticipants(prev => {
       const target = Math.max(totalPax, 1);
       if (prev.length === target) return prev;
@@ -1741,7 +1740,7 @@ export function ReservationModal({ pkg, onClose }) {
       }
       return prev.slice(0, target);
     });
-  }, [totalPax]);
+  }
 
   const handleParticipantChange = useCallback((index, data) => {
     setParticipants(prev => {

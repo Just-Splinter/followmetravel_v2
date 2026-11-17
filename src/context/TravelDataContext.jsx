@@ -145,7 +145,6 @@ export function TravelDataProvider({ children }) {
 }
 
 /** Même contexte, mais `null` hors du fournisseur (composants partagés : footer…). */
-// eslint-disable-next-line react-refresh/only-export-components -- hook du contexte, comme useTravelData
 export function useTravelDataOptional() {
   return useContext(TravelDataContext);
 }

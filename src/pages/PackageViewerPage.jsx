@@ -755,11 +755,14 @@ export default function PackageViewerPage() {
     if (pkgId) fetchById(pkgId);
   }, [pkgId, fetchById]);
 
+  // Une vue comptée par package affiché (son id et son titre, pas chaque nouvel objet).
+  const viewedId = selectedPkg?.$id;
+  const viewedTitle = selectedPkg?.title;
   useEffect(() => {
-    if (!selectedPkg) return;
+    if (!viewedId) return;
     setUserId(user.$id);
-    trackPackageView({ targetId: pkgId, label: selectedPkg.title, page: window.location.pathname });
-  }, [selectedPkg?.$id, user, pkgId, setUserId, trackPackageView]);
+    trackPackageView({ targetId: pkgId, label: viewedTitle, page: window.location.pathname });
+  }, [viewedId, viewedTitle, user, pkgId, setUserId, trackPackageView]);
 
   const pkg = { ...(selectedPkg?.data ?? selectedPkg), id: pkgId };
 

@@ -194,8 +194,8 @@ export default function ClientsManager() {
     setTimeout(() => setToast(null), 3000);
   }, []);
 
+  // `loading` démarre à true : pas de mise à jour synchrone dans l'effet.
   useEffect(() => {
-    setLoading(true);
     Promise.all([findAllReservations(), findAllClients()]).finally(() => setLoading(false));
   }, [findAllReservations, findAllClients]);
 
