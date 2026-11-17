@@ -42,7 +42,21 @@ export interface Agency {
   modifiable: boolean;
   /** Mention « N.B. » de la fiche de réservation. */
   reservationNote: string;
+  /**
+   * Application mobile (réglages internes, jamais renvoyés hors équipe) :
+   * remise maximale sans validation du gérant, par rôle (admin : sans plafond).
+   */
+  discountCeilingPercent: { agent: number; accounting: number };
+  /** Annulation par un conseiller : demande validée par le gérant. */
+  cancellationRequiresAdmin: boolean;
+  /** Virement au-delà de ce montant (DH) : photo du reçu obligatoire. */
+  transferReceiptRequiredAbove: number;
+  /** Objectifs d'encaissement du mois (DH) : agence et par membre (id du compte). */
+  monthlyTargets: { agency: number | null; users: Record<string, number> };
 }
+
+/** Réglages internes de la fiche agence : retirés de la lecture publique du singleton. */
+export const INTERNAL_AGENCY_KEYS = ["discountCeilingPercent", "cancellationRequiresAdmin", "transferReceiptRequiredAbove", "monthlyTargets"] as const;
 
 export const DEFAULT_CANCELLATION: CancellationTier[] = [
   { daysBefore: 30, feePercent: 10 },
@@ -81,7 +95,44 @@ export const DEFAULT_AGENCY: Agency = {
   refundable: false,
   modifiable: false,
   reservationNote: "Selon la loi du bureau de change, l'agence déduit un montant de la dotation touristique des clients pour régler le paiement des hôtels et des services internationaux.",
+  discountCeilingPercent: { agent: 5, accounting: 0 },
+  cancellationRequiresAdmin: true,
+  transferReceiptRequiredAbove: 5000,
+  monthlyTargets: { agency: null, users: {} },
 };
+
+const percent = (v: unknown, fallback: number) => {
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? Math.min(n, 100) : fallback;
+};
+const amount = (v: unknown): number | null => {
+  if (v === null || v === undefined || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) && n >= 0 ? n : null;
+};
+
+/** Réglages mobiles saisis sur le web → valeurs sûres (défauts si absents ou invalides). */
+export function mobileSettings(data: Record<string, unknown>) {
+  const ceiling = (data.discountCeilingPercent ?? {}) as Record<string, unknown>;
+  const targets = (data.monthlyTargets ?? {}) as Record<string, unknown>;
+  const users: Record<string, number> = {};
+  if (targets.users && typeof targets.users === "object" && !Array.isArray(targets.users)) {
+    for (const [id, v] of Object.entries(targets.users as Record<string, unknown>)) {
+      const n = amount(v);
+      if (n !== null && /^[a-zA-Z0-9._-]{1,40}$/.test(id)) users[id] = n;
+    }
+  }
+  const above = Number(data.transferReceiptRequiredAbove);
+  return {
+    discountCeilingPercent: {
+      agent: percent(ceiling.agent, DEFAULT_AGENCY.discountCeilingPercent.agent),
+      accounting: percent(ceiling.accounting, DEFAULT_AGENCY.discountCeilingPercent.accounting),
+    },
+    cancellationRequiresAdmin: typeof data.cancellationRequiresAdmin === "boolean" ? data.cancellationRequiresAdmin : DEFAULT_AGENCY.cancellationRequiresAdmin,
+    transferReceiptRequiredAbove: Number.isFinite(above) && above >= 0 && data.transferReceiptRequiredAbove !== "" && data.transferReceiptRequiredAbove !== null ? above : DEFAULT_AGENCY.transferReceiptRequiredAbove,
+    monthlyTargets: { agency: amount(targets.agency), users },
+  };
+}
 
 const NUMERIC: (keyof Agency)[] = [
   "depositPercent", "depositDueDays", "balanceDaysBeforeDeparture",
@@ -106,6 +157,7 @@ export function parseAgencyData(raw: unknown): Agency | null {
   if (!Array.isArray(agency.cancellationPolicy) || !agency.cancellationPolicy.length) {
     agency.cancellationPolicy = DEFAULT_CANCELLATION;
   }
+  Object.assign(agency, mobileSettings(data));
   return agency;
 }
 

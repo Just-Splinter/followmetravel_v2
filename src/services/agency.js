@@ -62,6 +62,12 @@ export const DEFAULT_AGENCY = {
   googleRating: "",
   googleReviewsCount: "",
   googleReviewsUrl: "",
+  // Application mobile de l'équipe (réglages internes, jamais envoyés au site public) —
+  // alignés avec api/src/agency/agency.ts.
+  discountCeilingPercent: { agent: 5, accounting: 0 },
+  cancellationRequiresAdmin: true,
+  transferReceiptRequiredAbove: 5000,
+  monthlyTargets: { agency: null, users: {} },
 };
 
 export function parseAgency(doc) {

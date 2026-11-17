@@ -1,4 +1,5 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
+import { listUsers } from "../services/operations";
 import { useTravelData } from "../context/TravelDataContext";
 import { DEFAULT_AGENCY, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, whatsappLink } from "../services/agency";
 
@@ -90,6 +91,7 @@ const TABS = [
   { id: "travelers", label: "Voyageurs" },
   { id: "stats", label: "Chiffres" },
   { id: "cgv", label: "Confiance & CGV" },
+  { id: "mobile", label: "Application mobile" },
 ];
 
 /**
@@ -125,6 +127,23 @@ export default function AgencySettingsManager() {
   const area = (key, props = {}) => (
     <textarea className="cms-input cms-textarea" value={form[key] || ""} onChange={(e) => set(key, e.target.value)} {...props} />
   );
+
+  // Équipe (objectifs mensuels par membre), chargée à l'ouverture de l'onglet « Application mobile ».
+  const [team, setTeam] = useState([]);
+  useEffect(() => {
+    if (tab !== "mobile" || team.length) return;
+    listUsers().then((r) => setTeam((r?.users || []).filter((u) => u.status && (u.roles || []).some((x) => x === "agent" || x === "admin")))).catch(() => {});
+  }, [tab, team.length]);
+  const ceiling = { ...DEFAULT_AGENCY.discountCeilingPercent, ...(form.discountCeilingPercent || {}) };
+  const targets = { agency: form.monthlyTargets?.agency ?? null, users: { ...(form.monthlyTargets?.users || {}) } };
+  const numOrNull = (v) => (v === "" || v === null || v === undefined ? null : Math.max(0, Number(v) || 0));
+  const setTarget = (userId, value) => {
+    const users = { ...targets.users };
+    const n = numOrNull(value);
+    if (n === null) delete users[userId];
+    else users[userId] = n;
+    set("monthlyTargets", { ...targets, users });
+  };
 
   const tiers = form.cancellationPolicy?.length ? form.cancellationPolicy : DEFAULT_AGENCY.cancellationPolicy;
   const setTier = (i, key, value) => set("cancellationPolicy", tiers.map((t, n) => (n === i ? { ...t, [key]: Number(value) || 0 } : t)));
@@ -342,6 +361,40 @@ export default function AgencySettingsManager() {
               <Field label="Lien vers les avis Google">{text("googleReviewsUrl", { placeholder: "https://g.page/r/…" })}</Field>
             </div>
             <StatsPreview stats={agencyStats(form)} />
+          </Card>)}
+
+          {tab === "mobile" && (
+          <Card
+            title="Application mobile de l'équipe"
+            desc="Règles appliquées par l'API pour l'application « Follow Me Agence » : remises sans validation, annulations, photo des virements et objectifs d'encaissement du mois. Jamais affichées sur le site public."
+          >
+            <div className="cms-grid">
+              <Field label="Remise max. d'un conseiller sans validation (%)" help="Au-delà : demande au gérant (À valider). Gérant : sans plafond.">
+                <input className="cms-input" type="number" min="0" max="100" value={ceiling.agent} onChange={(e) => set("discountCeilingPercent", { ...ceiling, agent: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} />
+              </Field>
+              <Field label="Remise max. de la comptabilité (%)" help="0 = aucune remise possible.">
+                <input className="cms-input" type="number" min="0" max="100" value={ceiling.accounting} onChange={(e) => set("discountCeilingPercent", { ...ceiling, accounting: Math.min(100, Math.max(0, Number(e.target.value) || 0)) })} />
+              </Field>
+              <Field label="Annulation par un conseiller">
+                <select className="cms-input" value={form.cancellationRequiresAdmin === false ? "0" : "1"} onChange={(e) => set("cancellationRequiresAdmin", e.target.value === "1")}>
+                  <option value="1">Demande validée par le gérant</option>
+                  <option value="0">Directe</option>
+                </select>
+              </Field>
+              <Field label="Photo du reçu obligatoire pour un virement au-delà de (DH)">{num("transferReceiptRequiredAbove")}</Field>
+              <Field label="Objectif d'encaissement mensuel de l'agence (DH)" help="Vide : pas d'objectif affiché.">
+                <input className="cms-input" type="number" min="0" value={targets.agency ?? ""} onChange={(e) => set("monthlyTargets", { ...targets, agency: numOrNull(e.target.value) })} />
+              </Field>
+            </div>
+            {team.length > 0 && (
+              <div className="cms-grid" style={{ marginTop: 12 }}>
+                {team.map((u) => (
+                  <Field key={u.$id} label={`Objectif mensuel — ${u.name || u.email} (DH)`}>
+                    <input className="cms-input" type="number" min="0" value={targets.users[u.$id] ?? ""} onChange={(e) => setTarget(u.$id, e.target.value)} />
+                  </Field>
+                ))}
+              </div>
+            )}
           </Card>)}
 
           {tab === "cgv" && (

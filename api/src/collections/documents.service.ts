@@ -6,7 +6,7 @@ import { DbService } from "../db/db.service";
 import { travelPeriod } from "../reservations/travel-dates";
 import { Caller, POLICIES, Policy, STAFF, allows, hasFullAccess, hasRole, todayUtc } from "./policies";
 import { ParsedQuery, buildListPlan, cursorCondition } from "./query";
-import { AgencyService } from "../agency/agency";
+import { AgencyService, INTERNAL_AGENCY_KEYS } from "../agency/agency";
 import { assertPassports } from "../reservations/passport";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
@@ -57,6 +57,22 @@ export function normalizeReservation(
 }
 
 const COLUMNS = "collection, id, data, created_at, updated_at";
+
+/**
+ * Fiche agence lue hors équipe (site public) : sans les réglages internes de
+ * l'application mobile (plafonds de remise, objectifs). Autres documents inchangés.
+ */
+export function publicAgencyBlob(blob: unknown): unknown {
+  if (typeof blob !== "string" || !blob.includes('"kind":"agency"')) return blob;
+  try {
+    const data = JSON.parse(blob) as Record<string, unknown>;
+    if (data?.kind !== "agency" || !INTERNAL_AGENCY_KEYS.some((k) => k in data)) return blob;
+    for (const k of INTERNAL_AGENCY_KEYS) delete data[k];
+    return JSON.stringify(data);
+  } catch {
+    return blob;
+  }
+}
 
 /**
  * Nettoyage après la suppression d'un document (SEO, posts des réseaux…).
@@ -115,6 +131,7 @@ export class DocumentsService {
     if (policy.privateFields && !hasFullAccess(policy.read, caller, policy.privileged)) {
       for (const f of policy.privateFields) delete doc[f];
     }
+    if (row.collection === "products" && !hasRole(caller, STAFF)) doc.data = publicAgencyBlob(doc.data);
     return doc;
   }
 
@@ -242,18 +259,27 @@ export class DocumentsService {
       }
     }
     const updated = await this.patch(collection, id, patch);
-    // Annulation par le client, paiement enregistré : notification push à l'équipe (sans attendre).
-    if (collection === "reservations") this.push?.notifyReservationChange(id, row.data, patch, caller);
-    for (const hook of this.updateHooks) {
-      void hook.fn(collection, id, row.data, patch, caller).catch((e: Error) =>
-        this.logger.warn(`suite « ${hook.name} » de la mise à jour ${collection}/${id} en échec : ${e.message}`),
-      );
-    }
+    this.afterUpdate(collection, id, row.data, patch, caller);
     if (this.audited(policy)) {
       const changes = diff(row.data, patch);
       if (Object.keys(changes).length) await this.audit.record({ caller, collection, documentId: id, action: "update", changes });
     }
     return this.present(policy, { ...row, data: { ...row.data, ...patch }, updated_at: new Date(updated.$updatedAt) }, caller);
+  }
+
+  /**
+   * Suites d'une mise à jour (jamais bloquantes) : notifications push
+   * (annulation par le client, paiement enregistré) et modules inscrits
+   * (WhatsApp : reçu de paiement selon le consentement). Appelé par update()
+   * et par les services qui écrivent un dossier eux-mêmes (app mobile).
+   */
+  afterUpdate(collection: string, id: string, before: Record<string, unknown>, patch: Record<string, unknown>, caller: Caller | null) {
+    if (collection === "reservations") this.push?.notifyReservationChange(id, before, patch, caller);
+    for (const hook of this.updateHooks) {
+      void hook.fn(collection, id, before, patch, caller).catch((e: Error) =>
+        this.logger.warn(`suite « ${hook.name} » de la mise à jour ${collection}/${id} en échec : ${e.message}`),
+      );
+    }
   }
 
   /** Mise à jour partielle sans contrôle d'accès — pour les services serveur. */
