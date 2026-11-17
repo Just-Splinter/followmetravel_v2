@@ -6,11 +6,20 @@ React 19.2 · TypeScript strict · Hermes.
 
 - Spécifications : `../docs/mobile/SPECS.html` (rôles §2, architecture §3, modules M1–M16, UI §6,
   performance §7, sécurité §8, tests §9, E2E §10, lots §12).
-- Contrat d'API v1 : `../docs/mobile/API_CONTRACT.md` (l'app le suit à la lettre ; les écarts
-  supposés sont listés plus bas).
-- Ce dossier contient le **lot 1** : socle (connexion + Face ID, rôles, thème clair / sombre,
-  FR / AR + RTL, hors ligne, notifications), Aujourd'hui, Dossiers, fiche dossier, Encaisser,
-  Prochains départs, centre de notifications, Profil, états (vide / erreur / hors ligne / chargement).
+- Contrat d'API v1 : `../docs/mobile/API_CONTRACT.md` (section « Implémentation des lots 1 et 2 »)
+  et `../docs/mobile/API_CONTRACT_LOT3-4.md`, implémentés sur `feat/mobile-api`. Les fixtures de
+  l'app sont vérifiées contre la source de l'API (`test/contract*.test.ts`) ; les différences
+  restantes sont listées en fin de document.
+- **Lot 1** : socle (connexion + Face ID, rôles, thème clair / sombre, FR / AR + RTL, hors ligne,
+  notifications), Aujourd'hui, Dossiers, fiche dossier (« Confirmer »), Encaisser, Prochains
+  départs, centre de notifications, Profil (signature, journal des passeports consultés).
+- **Lot 2** : prospects et devis, messages (fenêtre de 24 h, modèles), validations (réponses de
+  l'assistant, publications, campagnes, demandes), fiche client et accords, Pilotage / Mes
+  chiffres / analytics, voyageurs (scan de passeport) et documents, modifier / annuler / remise.
+- **Lots 3 et 4** : Omra (programme, groupe, pèlerin), en voyage (appel, incidents, message
+  groupé), retour (avis, prochain voyage), catalogue léger et partage, liste des chambres,
+  caisse du jour (dépenses, clôture, réouverture, remboursements, avoirs), utilisation d'un avoir
+  sur un dossier, export comptable, rentabilité, équipe.
 
 Projet npm autonome (le dépôt n'est pas un workspace) : tout se lance depuis `mobile/`.
 
@@ -35,7 +44,9 @@ ou EAS), pas Expo Go.
 | Variable | Où | Rôle |
 | --- | --- | --- |
 | `EXPO_PUBLIC_API_URL` | environnement EAS du profil (development / preview / production), ou shell en local | URL de l'API. `mock` = fixtures locales. Production : `https://api-followmetravel.oneiro-lego.com` (environnement EAS `production`, pas le code). |
-| `EAS_PROJECT_ID` | environnement EAS | Identifiant public du projet EAS (jetons Expo Push). |
+| `EAS_PROJECT_ID` | environnement EAS | Identifiant public du projet EAS (jetons Expo Push, URL d'EAS Update). Absent : mises à jour OTA désactivées. |
+| `EXPO_PUBLIC_SENTRY_DSN` | environnement EAS | DSN Sentry (public par nature). Absent : Sentry n'est pas démarré. |
+| `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | secret EAS / CI | Envoi des source maps par `sentry-cli` (voir « Sentry »), jamais dans le code. |
 
 Aucun secret dans le code ni dans `app.config.ts` : le jeton de session vit dans le Keychain /
 Keystore (expo-secure-store), créé à la connexion.
@@ -50,7 +61,7 @@ Keystore (expo-secure-store), créé à la connexion.
 | `npm test` | vitest : logique pure + écrans |
 | `npm run bundle:android` / `bundle:ios` | `expo export` : vérifie que le paquet JS se construit (Hermes) |
 | `npm run check` | typecheck + tests + paquet Android |
-| `bash e2e/run.sh` | parcours Maestro du lot 1 sur la recette (voir `e2e/README.md`) |
+| `bash e2e/run.sh` | parcours Maestro des lots 1 à 4 sur la recette (voir `e2e/README.md`) |
 
 ## Architecture (spec §3)
 
@@ -63,10 +74,10 @@ mobile/
     api/
       client.ts            fetch + en-têtes (Bearer, X-Fmt-Client, X-App-Version, Accept-Language),
                            erreurs typées, 401 → déconnexion + purge, upload multipart (XHR)
-      endpoints.ts         chaque route du lot 1 + clés de requêtes + staleTime par écran
-      queries.ts           hooks TanStack Query (Aujourd'hui, pipeline, dossier, départs, boîte)
-      types.ts             types du contrat v1
-      fixtures.ts mock.ts  réponses réalistes du contrat (tests, mode `mock`)
+      endpoints.ts endpoints2.ts endpoints3.ts   routes des lots 1, 2, 3–4 + clés + staleTime
+      queries.ts queries2.ts queries3.ts         hooks TanStack Query
+      types.ts types2.ts types3.ts               types alignés sur la source de l'API
+      fixtures*.ts mock*.ts  réponses réalistes du contrat (tests, mode `mock`)
     lib/
       i18n.ts messages/    FR / AR (tables vérifiées par tsc), pluriels arabes, RTL au lancement
       format.ts            montants « 13 980 DH » (U+202F), pourcentages, dates FR / AR (sans Intl)
@@ -78,6 +89,12 @@ mobile/
       lock.ts lockPolicy.ts verrou Face ID / empreinte après 1, 5 ou 15 min en arrière-plan
       push.ts deeplink.ts nav.ts  notifications natives, liens fmtagence://, navigation
       query.ts viewState.ts amount.ts  cache persisté, états d'écran, contrôle du montant
+      chat.ts decisions.ts quote.ts passport.ts  fenêtre WhatsApp, validations, accords,
+                           devis (options lues du catalogue), passeport (lot 2)
+      ops.ts files.ts      étapes Omra, chambres, appel, écart de caisse ; fichiers privés
+                           (lien signé de 10 min, jamais stocké), exports partagés
+      scrub.ts sentry.ts   client Sentry (envelope), beforeSend / beforeBreadcrumb sans données personnelles
+      reload.ts            rechargement après changement de direction (expo-updates)
     theme/                 jetons Follow Me clair / sombre (sombre dessiné, pas inversé), polices
     components/            Masthead Page Group Row Pill Segmented Toggle Dock Sheet Toast
                            EmptyState ErrorState SkeletonRows StaleLine ConfirmCard OfflineBanner…
@@ -90,9 +107,12 @@ mobile/
       departures/          prochains départs, détail d'un départ, fermer les ventes (gérant)
       notifications/       centre de notifications et réglages des alertes
       profile/             langue, thème, Face ID, appareils, file d'envoi, déconnexion
-      soon/                onglets et écrans des lots suivants (« Bientôt »), Mes chiffres
-  test/                    vitest : unitaires + écrans (stubs des modules natifs)
-  e2e/                     flux Maestro E-01 … E-22 du lot 1
+      prospects/ messages/ approvals/ clients/ pilotage/ changes/ travelers/   lot 2
+      omra/ trips/ catalogue/ finance/   lots 3 et 4 (catalogue/ : catalogue, partage, chambres ;
+                           finance/ : caisse, rentabilité, équipe)
+      soon/                écran « Bientôt » restant (fonction absente pour un rôle)
+  test/                    vitest : unitaires, écrans, parcours, contrat (stubs des modules natifs)
+  e2e/                     flux Maestro (lots 1 à 4)
 ```
 
 ### Points clés
@@ -117,8 +137,30 @@ mobile/
   sauvegarde Android désactivée, purge complète à la déconnexion / révocation (les préférences
   de langue et de thème restent : elles appartiennent à l'appareil).
 - **Liens profonds** : schéma `fmtagence://` (`dossier/<id>`, `prospect/<id>`,
-  `messages/<id>`, `approvals`, `departures/<packageId>[/<from>]`, `today`, + `departures`,
-  `notifications`, `search`, `pilotage`), branchés aux notifications (`data.url`).
+  `messages/<id>`, `approvals[/<onglet>]`, `client/<id>`, `departures/<packageId>[/<from>]`,
+  `today`, `notifications`, `search`, `pilotage`, `analytics`, `omra/<id>`,
+  `trips[/<packageId>/<from>]`, `rooming/<packageId>/<from>`, `catalogue`, `caisse`,
+  `rentabilite`, `equipe`), branchés aux notifications (`data.url`, traduit par l'API depuis le
+  lien du dashboard). Pilotage, analytics, rentabilité et équipe sont refusés par rôle (E-17).
+- **Fichiers privés** (passeports, reçus, pièces) : `GET /v1/files/:id/url` à chaque ouverture
+  (lien signé de 10 min, audité), jamais mis en cache ni stocké.
+- **Session** : un 401 avec jeton (dont `session_revoked` après réutilisation d'un jeton de
+  renouvellement) déconnecte, efface le cache, la file et le verrou, et affiche le motif.
+- **Écritures sensibles** : encaissement, dépense, remboursement, utilisation d'un avoir portent
+  `X-Idempotency-Key` (identifiant stable par formulaire) ; les 409 précis (`cash_closed`,
+  `formula_closed`, `credit_other_client`, `credit_used`, `credit_expired`, `nothing_due`,
+  `departure_closed`, `receipt_required`…) ont chacun leur message FR / AR.
+- **Mises à jour** : expo-updates sur les canaux `preview` / `production` (`runtimeVersion` =
+  version de l'app) ; passer de l'arabe au français (ou l'inverse) recharge l'app tout de suite
+  pour appliquer la direction.
+- **Sentry** (`src/lib/sentry.ts`) : client maison du protocole d'envelope de Sentry, sans le
+  SDK `@sentry/react-native` (880 Ko de JavaScript, 1,3 Mo de bytecode, surtout le client
+  navigateur, le replay et le widget de retour). Démarré seulement avec `EXPO_PUBLIC_SENTRY_DSN` :
+  erreurs JS (gestionnaire global, rejets de promesses Hermes, ErrorBoundary), fil d'Ariane de
+  navigation, id du membre. `beforeSend` / `beforeBreadcrumb` = `scrubEvent` / `scrubBreadcrumb`
+  (`src/lib/scrub.ts`) : téléphones, e-mails, noms, montants, références, passeports, jetons et
+  requêtes d'URL retirés (testé). Pas de rapport natif (plantage Java / Objective-C) ni de
+  traces de performance : à ajouter avec le SDK si le budget du paquet le permet un jour.
 - **Performance** : FlashList v2 (mesure automatique, plus d'`estimatedItemSize`), lignes
   `memo`, `expo-image`, caméra chargée à la demande (`React.lazy`), un appel agrégé par écran
   principal, aucun calcul financier sur l'appareil (seulement des comparaisons d'affichage).
@@ -130,7 +172,7 @@ mobile/
   (formes arabes zéro / un / deux / quelques / beaucoup).
 - **RTL** : uniquement `start` / `end` (`marginStart`, `paddingEnd`…), jamais left / right ;
   icônes directionnelles inversées en arabe ; chiffres latins pour montants et références.
-  Changer de langue applique textes et polices tout de suite, la direction au lancement suivant.
+  Changer de langue applique textes, polices et direction tout de suite (rechargement).
 - **Montants** : `formatMoney()` → `13 980 DH` avec espace fine insécable (U+202F), chiffres
   tabulaires (`fontVariant: tabular-nums`). Dates « 17/11 », « mar. 17 nov. », mois marocains en arabe.
 - **Couleurs** : orange `#E8630A` pour les remplissages et signaux, jamais pour du petit texte ;
@@ -154,9 +196,16 @@ npm run typecheck
 - **Unitaires** (`test/*.test.ts`) : formats FR / AR, téléphones (U-SEARCH-01), droits et menus
   (U-AUTH-02, U-TODAY-01/02), liens profonds (U-NOTIF-01, E-17), étapes (U-PIPE-01), file hors
   ligne (U-PAY-01/02), contrôle du montant (U-PAY-03), client d'API et session (U-AUTH-01/03,
-  E-02), i18n, verrou, états (U-STATE-01).
-- **Écrans** (`test/screens.test.tsx`) : chaque écran du lot 1 en états chargement / vide /
-  erreur / données, gérant et conseiller, français et arabe, rendu dans Node avec
+  E-02), i18n, verrou, états (U-STATE-01) ; lot 2 (`lot2.test.ts` : fenêtre WhatsApp, modèles,
+  validations, accords, devis, passeport) ; Sentry (`scrub.test.ts`, `sentry.test.ts`) ; lots 3–4
+  (`lot34.test.ts` : étapes Omra, chambres, appel, écart de caisse, exports, numéro d'avoir).
+- **Contrat** (`test/contract.test.ts`, `test/contract3.test.ts`) : fixtures, routes, clés
+  d'idempotence et codes d'erreur contre la source de l'API (`FMT_API_SRC`, `../api/src` après
+  fusion, ou le worktree voisin `fmt-mobile-api`) ; sautés si la source est absente.
+- **Parcours** (`flows*.test.tsx`) : interactions complètes (corps envoyés, en-têtes, toasts,
+  erreurs 409) pour chaque lot.
+- **Écrans** (`screens*.test.tsx`) : chaque écran en états chargement / vide / erreur /
+  données, pour chaque rôle qui l'ouvre, en français et en arabe, rendu dans Node avec
   react-test-renderer et des stubs des modules natifs (`test/stubs`), comme l'app de référence
   business-network. Les stubs gardent la règle de React Native qui ferme l'app en release
   (texte hors `<Text>`). La spec §9 cite jest-expo + RNTL : vitest a été retenu pour rester sur
@@ -184,22 +233,62 @@ reçus), Face ID ; micro et stockage externe bloqués sur Android.
 sûre de 66 %), `assets/splash.png` et `assets/notification-icon.png` (monochrome) sont des
 images provisoires générées depuis le logo du site.
 
-## Écarts au contrat supposés (à aligner avec l'équipe API)
+## Paquet JS
 
-1. `GET /v1/mobile/dossiers/:id` → `finance.payments: [{ id, amount, method, date, by, clientRef }]`
-   (la réponse de `/v1/reservations/:id/finance` ne liste pas les paiements ; l'onglet
-   Paiements et le contrôle E-08 en ont besoin).
-2. `GET /v1/mobile/today` → `settings.transferReceiptRequiredAbove` (seuil de photo obligatoire
-   pour un virement) : sans lui l'app rend la photo facultative et s'appuie sur le 400 du serveur.
-3. Détail d'un départ : `GET /v1/mobile/departures/:packageId/:from` appelé avec `from` =
-   date de départ ISO `YYYY-MM-DD` (le `from` de `today.departures`, le `start` de
-   `/v1/departures/upcoming`, dont le `from` est au format « JJ/MM »).
-4. Cible « À traiter » `{ screen: "dossiers", params: { stage: "new" } }` : lue comme le filtre
-   `filter=new` (« new » n'est pas une étape).
-5. Erreur de trop-perçu : acceptée sous la forme `409 { type: "overpay", remaining }` ou
-   `409 { type: "conflict", code: "overpay", remaining }`.
-6. Notifications : la cible vient de `data.url` ; sans url, l'app route d'après `data.type`
-   (événements `STAFF_EVENTS`). Réglages : routes existantes `GET/PUT /v1/push/prefs` avec le
-   jeton porteur ; les heures calmes restent sur le web (pas de route).
-7. Upload du reçu : `POST /v1/storage/files` multipart, champ `file` (+ `purpose`,
-   `reservationId`), réponse `{ id }`.
+Hermes (`expo export`, `.hbc`) : Android **3,38 Mo**, iOS **3,37 Mo** (budget : 4 Mo).
+
+| Étape | Android |
+| --- | --- |
+| Lot 1 avec Reanimated et gesture-handler | 4,2 Mo |
+| Animations natives (`Animated`), sans Reanimated ni gesture-handler | 2,99 Mo |
+| Lots 2 à 4 + `@sentry/react-native` | 4,86 Mo |
+| Client Sentry maison, fixtures exclues hors mode `mock` (`metro.config.js`) | **3,38 Mo** |
+
+Le build `EXPO_PUBLIC_API_URL=mock` embarque les fixtures (3,44 Mo).
+
+## Sentry
+
+Symbolication : envoyer le paquet et sa carte pour la release
+`ma.followmetravel.agence@<version>` (et `dist` = id de la mise à jour EAS si publiée par EAS
+Update), par exemple après `npx expo export --source-maps` :
+
+```bash
+npx @sentry/cli sourcemaps upload --org "$SENTRY_ORG" --project "$SENTRY_PROJECT" \
+  --release "ma.followmetravel.agence@1.0.0" dist/_expo/static/js
+```
+
+Les cadres des événements pointent vers `app:///index.android.bundle` / `index.ios.bundle`.
+
+## Différences restantes avec l'API (feat/mobile-api)
+
+Alignées et vérifiées par les tests de contrat : formes des lots 1 à 4, routes, idempotence,
+codes 409. Ce qui reste :
+
+1. **Validations** : une réponse de l'assistant n'inclut pas le message entrant du client ;
+   l'app affiche le brouillon seul.
+2. **Devis** : pas de route des options (catégories, hôtels, chambres) ; l'app les lit dans le
+   document du catalogue (`quoteOptionsFromDocument`), le prix reste calculé par le serveur.
+3. **Fiche dossier** : pas de `clientId` ; le lien vers la fiche client passe par la recherche.
+4. **Pilotage** : `/v1/mobile/kpis` sans séries, sources ni variation ; l'app affiche les
+   chiffres de la période sans courbe.
+5. **Messages** : l'app lit `/v1/conversations` (et non `/v1/chat-admin`, réservé au web).
+6. **Journal des passeports** : supposé `GET /v1/audit?action=passport_viewed` (route d'audit
+   générique).
+7. **Confirmer** : `PATCH /v1/collections/reservations/documents/:id { status }` comme le web
+   (contrôlé par le serveur), pas de route mobile dédiée.
+8. **Remise** : pas d'aperçu `dryRun` ; l'app estime avec le plafond de `today.settings` et le
+   serveur décide (application ou demande).
+9. **Annulation** : la réponse ne contient pas la grille des paliers ; l'app montre le palier
+   appliqué.
+10. **Voyage en cours** : `travelers` est un nombre ; l'appel du matin prend les noms de la
+    liste des chambres (`dossierId:travelerId`).
+11. **Notifications** : « incident en voyage » pointe vers `departures/<packageId>` sans la date ;
+    l'app ouvre « En voyage ». `omra_visa_refused` ouvre bien le dossier, mais le signalement
+    (`omraAlert`) n'est pas exposé par la fiche dossier : pas de badge dans l'app.
+12. **Avis** : réponse aux avis Google non gérée par l'API ; l'app ouvre la fiche Google (`url`).
+13. **Vaccin** : l'étape ne prend que le statut ; la photo du certificat (`fileId`) n'est pas
+    branchée dans l'app.
+14. **Profil** : la signature est la préférence `messageSignature` du compte, ajoutée par l'app
+    au texte des réponses.
+15. **Heures calmes** des notifications : sur le web uniquement (pas de route).
+16. **E-05** : la réservation depuis le lien pré-rempli se termine sur le site (E2E web).
