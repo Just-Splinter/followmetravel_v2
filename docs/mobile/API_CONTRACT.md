@@ -211,9 +211,10 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
   `GET /v1/reservations/:id/documents/:type`.
 - **Photo (reçu, passeport)** : `POST /v1/storage/files` multipart, champ `file` (JPEG/PNG/WebP/PDF,
   20 Mo au plus ; l'app envoie un JPEG ≤ 1600 px sans EXIF), champs facultatifs `purpose`
-  (`payment_receipt` | `passport` | `document` : pas de copies WebP pour le site) et
-  `reservationId` (accepté, non utilisé). Ouvert à toute l'équipe (comptabilité comprise).
-  Réponse `{ id, … }` (l'ancien format Appwrite `$id` reste présent).
+  (`payment_receipt` | `passport` | `document` | `vaccine` | `expense_receipt` | `photo` | `visa` :
+  bucket **privé**, `url: null`, lecture par lien signé de 10 min `GET /v1/files/:id/url`, voir
+  API_CONTRACT_LOT3-4.md) et `reservationId` (accepté, non utilisé). Ouvert à toute l'équipe
+  (comptabilité comprise). Réponse `{ id, … }` (l'ancien format Appwrite `$id` reste présent).
 - **Voyageurs** : `travelerId` = `id` du voyageur, sinon son index ; PUT sur l'index suivant =
   ajout. Passeport en clair : gérant et conseillers. Lien de demande : `{ channel?: whatsapp|email }`
   (sans canal : lien à partager) ; WhatsApp = modèle « passeports à compléter » selon l'accord.

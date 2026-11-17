@@ -30,7 +30,7 @@ function setup(agency = {}) {
   const accounting = new AccountingService(env.repo, env.ops, env.audit as never);
   const profitability = new ProfitabilityService(env.repo, finance, agencyService as never);
   const team = new TeamService(env.repo, env.ops, env.audit as never, env.dossiers, env.kpis, env.push as never);
-  return { ...env, finance, cash, accounting, profitability, team };
+  return { ...env, planning: finance, cash, accounting, profitability, team };
 }
 
 describe("caisse du jour", () => {
@@ -192,7 +192,7 @@ describe("rentabilité", () => {
     const from = inDays(-30);
     const to = inDays(180);
     const p = await env.profitability.view(from, to);
-    const planning = await env.finance.planning(from, to);
+    const planning = await env.planning.planning(from, to);
     const line = planning.departures.find((d) => d.packageId === "pkg1")!;
     const dep = p.departures.find((d) => d.packageId === "pkg1")!;
     expect([dep.revenue, dep.costs, dep.margin, dep.sold]).toEqual([line.revenue, line.costs, line.margin, line.pax]);

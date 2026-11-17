@@ -109,3 +109,63 @@ rooming : non-affectés détectés, export ; partage : lien court créé et comp
 Lot 4 : idempotence des dépenses ; clôture de caisse (écart, verrouillage, réouverture admin) ; totaux par mode =
 somme des paiements ; export comptable (contenu, droits) ; rentabilité = planning (mêmes chiffres) ; point mort (cas limites) ;
 équipe : agent ne voit que lui, réaffectation auditée.
+
+## Implémentation (API, branche feat/mobile-api) — précisions et écarts
+
+Réserves de sécurité (préalables à la production) :
+- **Pièces sensibles** : `POST /v1/storage/files` avec `purpose` = `payment_receipt`, `passport`,
+  `document`, `vaccine`, `expense_receipt`, `photo` ou `visa` → bucket MinIO **privé**
+  (`S3_PRIVATE_BUCKET`), réponse `{ id, url: null, private: true }`. Lecture : `GET /v1/files/:id/url?dossierId=`
+  (équipe, journalisé `file_viewed`) → `{ url, expiresAt }` valable **10 minutes**, servi par
+  `GET /v1/files/:id/content?exp=&t=` (sans en-tête, `Cache-Control: no-store`). Fichiers déjà envoyés :
+  `node dist/cli/move-sensitive-files.js --dry-run` puis `--apply` (voir infra/k8s/README.md).
+- **Jeton rejoué** : un jeton remplacé présenté après ses 60 s de grâce (requête ou refresh) →
+  `401 session_revoked` et toutes les sessions de la même connexion (famille) révoquées.
+- **Notifications fr / ar** : langue de l'appareil (`locale` de `POST /v1/push/devices`) ; historique :
+  `GET /v1/push/inbox?lang=ar` ou `Accept-Language`.
+
+Lot 3 :
+- `GET /v1/mobile/omra/:programId` : `title` (texte FR, sinon AR), `departures[].to` peut être null.
+  `PATCH …/formulas/:id` : changement de prix sans `confirm: true` → `409 { type: "confirm_required" }`.
+  Formule fermée : `409 formula_closed` à la réservation publique (`POST /v1/reservations`) et au devis ;
+  le site masque la formule. Un départ fermé est aussi refusé au devis (`409 departure_closed`) ;
+  la modification d'un dossier déjà sur ce départ reste possible.
+- Étapes : `PATCH …/travelers/:travelerId/omra` répond `{ travelerId, name, steps, alert }` ;
+  visa refusé → `data.omraAlert` sur le dossier + push `omra_visa_refused`.
+- Groupe : la réponse ajoute `from`, `to`, `flights`, `stays` (dates JJ/MM du web ramenées à l'année
+  du départ), `travelers`. `day` = null hors des dates du voyage. Appel :
+  `absent: ["<dossierId>:<travelerId>"]` (un id de voyageur n'est unique que dans son dossier).
+- Incidents : push `trip_incident`. Message groupé et offre : `{ templateName, language?, variables, dryRun }`
+  → `{ dryRun, recipients, withoutConsent, queued }` ; un message par client (voyageur principal),
+  par la file d'envoi WhatsApp (heures calmes, consentement revérifié à l'envoi). Offre : modèle
+  MARKETING obligatoire + `packageId` du voyage proposé.
+- Avis : `POST /v1/jobs/review-requests` (CronJob `review-requests`, X-Cron-Token, ou gérant) — J+1 après
+  le retour (rattrapage 7 jours), une fois par client, déclencheur WhatsApp existant `reservation_completed`
+  avec `review_url`. `recentReviews` = avis Google de l'agence (pas par départ) ; `replied` = null (API Google
+  Business non branchée).
+- Catalogue : `PATCH` accepte `status: published|draft` (rangé `active` / `draft` comme le dashboard) ;
+  conseiller : `lastSeats` seulement, comptable : aucun accès (matrice des rôles). Prix : Omra exclu
+  (prix par formule). Partage : `{ code, url, text, imageUrl }`, lien `https://<site>/go/<code>`
+  (même table et même comptage que les liens des Réseaux) ; clics : `GET /v1/mobile/share/:code`.
+- Liste des chambres : `GET` renvoie aussi `saved` (sinon proposition depuis les dossiers) ; `PUT` contrôle
+  les types, la capacité de chaque chambre et les voyageurs (`409`/`400 rooming_invalid`). Envoi : PDF + Excel.
+- Éditeur de package (web) : par départ, vols, hôtels par étape (JJ/MM) et coûts fournisseurs.
+
+Lot 4 :
+- Caisse : réponse + `userId`, `collected`, `refundsDue` (gérant / comptable). Clôture : `userId` facultatif
+  pour le gérant / la comptabilité (absent = caisse de l'agence, qui verrouille toute l'équipe) ;
+  journée close → `409 cash_closed` sur dépenses **et** encaissements. Réouverture :
+  `POST /v1/mobile/cash/reopen { date, userId?, note }` (gérant, motif obligatoire).
+  Remboursement : `POST /v1/mobile/cash/refunds/:reservationId { method, date? }` (`X-Idempotency-Key`,
+  gérant / comptable) → sortie de caisse, `cancellation.refundStatus` passe à `paid`.
+- Factures : numérotation existante conservée (`F2026-0001`, pas `FMT-YYYY-NNNN` : pas de rupture de série).
+  Avoirs : `AV-AAAA-NNNN`, créés à l'annulation avec avoir (statut `expired` calculé à la lecture).
+- Export : feuilles Synthèse / Factures / Avoirs / Encaissements / Dépenses ; CSV `;` UTF-8 avec BOM,
+  colonne `type`. TVA non calculée (régime à confirmer avec le comptable).
+- Rentabilité : chiffres du planning ; `breakEvenSeats` = coûts fixes fournisseurs (à défaut : coûts du
+  planning) ÷ (prix moyen − coût par voyageur), null si jamais rentable ; `cashflow30d.toCollect` = échéances
+  clients à 30 jours.
+- Équipe : `firstResponseMedianMin` sur les conversations attribuées ; `prospectsWonPct` = ventes ÷
+  (ventes + prospects) de la période ; push `dossier_assigned` au seul nouveau responsable.
+  `GET /v1/mobile/me/kpis` : ses propres chiffres pour tout membre (format `scope: "me"` de `/kpis`).
+
