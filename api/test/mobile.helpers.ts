@@ -34,7 +34,7 @@ let seq = 0;
 export const nextId = (p = "id") => `${p}${String(++seq).padStart(6, "0")}`;
 
 export class MemRepo extends MobileRepo {
-  docs = new Map<string, Map<string, Row>>();
+  tables = new Map<string, Map<string, Row>>();
   refs = new Map<string, PaymentRef>();
   approvalRows: ApprovalRow[] = [];
   quoteRows: QuoteRow[] = [];
@@ -51,8 +51,8 @@ export class MemRepo extends MobileRepo {
   }
 
   col(name: string) {
-    if (!this.docs.has(name)) this.docs.set(name, new Map());
-    return this.docs.get(name)!;
+    if (!this.tables.has(name)) this.tables.set(name, new Map());
+    return this.tables.get(name)!;
   }
 
   put(collection: string, id: string, data: Record<string, unknown>, created = new Date(Date.now() - 86_400_000), updated?: Date) {

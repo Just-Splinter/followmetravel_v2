@@ -105,7 +105,7 @@ export class ChangesService {
     const afterTotal = round2(priced.total - discountTotal);
     const lines = [...priced.lines.filter((l) => !/^Remise|Ajustement/.test(l.label)), ...discounts.map((x) => ({ label: `Remise${x.reason ? ` — ${x.reason}` : ""}`, quantity: "", amount: -Number(x.amount) }))];
     const preview = { before: { total: before }, after: { total: afterTotal, lines }, delta: round2(afterTotal - before), requiresClientValidation: true };
-    if (dryRun) return { ...preview, dryRun: true };
+    if (dryRun) return { ...preview, dryRun: true, finance: null as ReturnType<typeof financeFor> | null };
 
     const r = priced.reservation as Record<string, unknown>;
     const patch: Record<string, unknown> = {
@@ -139,7 +139,7 @@ export class ChangesService {
     });
     this.invalidate();
     const fresh = await this.reservation(id);
-    return { ...preview, dryRun: false, finance: financeFor(fresh, await this.agency.get(), caller) };
+    return { ...preview, dryRun: false, finance: financeFor(fresh, await this.agency.get(), caller) as ReturnType<typeof financeFor> | null };
   }
 
   /* ── Annulation ───────────────────────────────────────────────────── */
@@ -162,16 +162,16 @@ export class ChangesService {
     const row = await this.reservation(id);
     if (!OPEN.includes(String(row.data.status ?? "pending"))) throw conflict("not_cancellable", "Ce dossier ne peut plus être annulé.");
     const { quote, agency } = await this.cancelPreview(row, body);
-    if (dryRun) return { ...quote, dryRun: true };
+    if (dryRun) return { ...quote, dryRun: true, applied: false, request: null as { id: string; status: string } | null };
     const reason = String(body?.reason ?? "").trim().slice(0, 500);
     if (!reason) throw badRequest("Raison de l'annulation obligatoire.", "reason_required");
     if (!hasRole(caller, EDITORS)) throw forbidden("Annulation : gérant (ou demande d'un conseiller).");
     if (isAgentOnly(caller) && agency.cancellationRequiresAdmin) {
       const request = await this.requestApproval("cancel", row, caller, { reason, settlement: quote.settlement, refundAmount: quote.refundAmount, preview: quote });
-      return { ...quote, dryRun: false, applied: false, request: { id: request.id, status: request.status } };
+      return { ...quote, dryRun: false, applied: false, request: { id: request.id, status: request.status } as { id: string; status: string } | null };
     }
     await this.applyCancel(row, caller, { reason, settlement: quote.settlement, refundAmount: quote.refundAmount }, null);
-    return { ...quote, dryRun: false, applied: true };
+    return { ...quote, dryRun: false, applied: true, request: null as { id: string; status: string } | null };
   }
 
   /** Annulation effective (barème recalculé au moment de l'application). */

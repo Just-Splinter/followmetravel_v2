@@ -142,6 +142,78 @@ Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+21
 - Messages : routes existantes `/v1/chat-admin/*`.
 - Pilotage : `GET /v1/mobile/kpis?period=week|month|year` ; analytics : `/v1/analytics/summary` (existant).
 
+## Implémentation des lots 1 et 2 (API, branche feat/mobile-api) — précisions et écarts
+
+Écarts minimes au contrat ci-dessus, à suivre par l'app :
+
+- **Erreurs** : pour l'app (jeton porteur ou `X-Fmt-Client: mobile`), `type` = catégorie
+  (`session_expired`, `session_revoked`, `unauthorized`, `forbidden`, `validation`, `not_found`,
+  `conflict`, `rate_limited`, `server_error`) et `code` = raison précise. Le dépassement du reste dû
+  est donc `409 { type: "conflict", code: "overpay", remaining }` (et non `type: "overpay"`).
+  Autres codes utiles : `idempotency_key_required`, `idempotency_conflict`, `receipt_required`,
+  `reservation_cancelled`, `passport_expiry`, `price_unverified`, `departure_full`,
+  `departure_closed`, `request_pending`, `stale`, `wa_window_closed`, `reason_required`.
+  Le site et le dashboard gardent leur format.
+- **Aujourd'hui** : la comptable voit les encaissements (`collectedMonth`, `collectedToday`,
+  `deltaPrevMonthPct`) mais pas `monthTarget` (matrice des rôles : « Encaissements, retards ») ; le
+  conseiller ne voit jamais l'argent de l'agence (`null`). Portée : gérant au choix (défaut
+  `agency`), conseiller `me` forcé (ses dossiers + nouveaux non attribués), comptable `agency`.
+  `todo` ne contient que les éléments non nuls ; `new_reservations` porte aussi `reservations` et
+  `prospects` ; nouveau type `requests_to_approve` (gérant) ; `missing_passports.target.params`
+  contient `packageId` et `from`. Les requêtes partent en parallèle (index des dossiers,
+  catalogue, compteurs à valider), cache 30 s par membre.
+- **Dossiers** : `stage=new` est accepté comme alias de `filter=new` (cible de « À traiter »).
+  Fiche dossier : `reservation.participants` = nombre de voyageurs saisis (détail masqué dans
+  `travelers`) ; `finance` sans `costs` ni `margin` pour un conseiller. `source` vaut `manual`
+  pour un dossier saisi sans compte client.
+- **Prospect** : fiche `clients` ; `notes` = `[{ at, source, author, text }]` ; PATCH `notes` (texte
+  ajouté), `lost: { reason: prix|dates|concurrence|sans_reponse|autre, note? } | null`,
+  `callbackAt`, `assignedTo` (un conseiller ne peut attribuer qu'à lui-même). Réponse avec
+  `quotes`, `lost`, `callbackAt`. Création : `{ name, phone|email, destination?, dates?, pax?,
+  budget?, message? }` ; un client déjà connu (même téléphone ou email) est complété (`existing: true`).
+- **Encaissement** : clé `X-Idempotency-Key` de 8 à 80 caractères `[A-Za-z0-9_-]` ; le chèque
+  est rangé `check` comme dans le dashboard (renvoyé `cheque`) ; réponse + `receipt`
+  (`whatsapp` | `email` | null) et `replayed`. Le seuil du virement est strict (« au-delà de »).
+- **Départs** : `:from` = date AAAA-MM-JJ (ou JJ/MM : prochaine occurrence). Réponse + `daysLeft`,
+  `remaining`, `inCatalogue` ; `balanceDue` porté par le premier voyageur de chaque dossier.
+- **Notifications** : `POST /v1/push/devices` exige que `deviceId` soit celui de la session ;
+  `id` des éléments de l'historique = chaîne. Nouvel événement `approval_requested` (gérant).
+  Jeton d'accès Expo facultatif : variable `EXPO_ACCESS_TOKEN`.
+- **Devis** : `hotels` = ids ou index des hôtels de la formule (ou lignes `{ hotelId, rooms }`),
+  `rooms: [{ type: "double"|"triple"|"single" (Omra : "quad"…), qty }]`, `children` (2–5 ans /
+  tarif enfant Omra), `pax` pour un voyage au prix par personne ; Omra : `hotels` = id de la
+  formule, `departureFrom` ISO. `pdfUrl` = lien signé valable 30 jours (aussi envoyé au client) ;
+  `bookingUrl` = `/reserver/:id?depart=&formule=&hotel=&adults=&quote=` (Omra : page Omra sans
+  pré-remplissage). La réservation créée depuis ce lien garde `quoteId`. `GET /v1/quotes/:id` ajouté.
+  Envoi : `{ channel, phone?, email? }` ; WhatsApp seulement dans la fenêtre de 24 h (sinon 409
+  `wa_window_closed` : modèle depuis Messages, ou email).
+- **Modifier** : accepte aussi `rooms`, `children` ; réponse + `finance` une fois appliquée ;
+  conseiller ou gérant (la comptable peut seulement voir l'aperçu).
+- **Annuler** : palier = premier palier du barème (package, sinon agence) tel que jours restants ≥ N
+  (« à partir de N jours ») ; départ passé : 100 %. Réponse + `daysBefore`, `refundAmount`,
+  `creditAmount`, `applied`, `request`. Remboursement noté `refundStatus: "to_pay"` (exécution
+  par la comptabilité : lot 4).
+- **Remise** : plafond appliqué au cumul des remises du dossier (% du prix avant remises) ;
+  comptable à plafond 0 → 403 ; conseiller → toujours une demande au-delà. Ligne « Remise — motif »
+  sur facture et devis.
+- **Validations** : `GET /v1/mobile/approvals?tab=` → `{ tab, tabs, counts, items }` ; `kind` de la
+  décision : `reply`, `post`, `campaign`, `request`. `edit` seulement pour les réponses de
+  l'assistant ; refuser un post exige `text` (motif) ; refuser une campagne l'annule.
+- **Documents** : clés `passport:<voyageur>`, `visa:<voyageur>`, `receipt:<paiement>`, `tickets`,
+  `voucher`, `insurance`, `photo`, `other` (suffixe facultatif) ; `type` = PDF de
+  `GET /v1/reservations/:id/documents/:type`. Envoi de fichiers (`POST /v1/storage/files`) ouvert à
+  toute l'équipe (reçus de la comptabilité).
+- **Voyageurs** : `travelerId` = `id` du voyageur, sinon son index ; PUT sur l'index suivant =
+  ajout. Passeport en clair : gérant et conseillers. Lien de demande : `{ channel?: whatsapp|email }`
+  (sans canal : lien à partager) ; WhatsApp = modèle « passeports à compléter » selon l'accord.
+  Relance de validation : `email` par défaut (fiche + facture + CGV), `whatsapp` dans la fenêtre de 24 h.
+- **Clients** : `:id` = fiche `clients`. Consentements `whatsapp_utility`, `whatsapp_marketing`,
+  `email_marketing` (alias `email`). Le retrait est appliqué immédiatement (contrôle d'envoi
+  WhatsApp existant, relance « réservation abandonnée » par email refusée).
+- **Pilotage** : `{ period, from, to, role, scope, mine | agency + treasury + team | treasury }`.
+- **Réglages agence** : édités dans Paramètres → Agence → « Application mobile » ; jamais renvoyés
+  au site public.
+
 ## Lots 3 et 4 (à détailler avant développement)
 Omra (étapes pèlerin, groupe), en voyage (incidents, message groupé), catalogue léger, liste des chambres,
 caisse et dépenses, export comptable, rentabilité (coûts par départ), équipe.

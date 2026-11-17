@@ -96,7 +96,7 @@ export class PaymentsService {
     if (ref.reservation_id !== id) throw conflict("idempotency_conflict", "Cette clé d'idempotence a déjà servi pour un autre dossier.");
     const row = await this.repo.findRow("reservations", id);
     const p = parseJSON<Record<string, unknown>[]>(row.data.payments, []).find((x) => String(x.id ?? x.$id) === ref.payment_id);
-    return { status: 200 as const, body: { payment: this.paymentView(p, ref), finance: financeFor(row, await this.agency.get(), caller), replayed: true } };
+    return { status: 200 as const, body: { payment: this.paymentView(p, ref), finance: financeFor(row, await this.agency.get(), caller), receipt: null as "whatsapp" | "email" | null, replayed: true } };
   }
 
   async record(id: string, caller: Caller, key: unknown, body: Record<string, unknown>) {
@@ -158,6 +158,7 @@ export class PaymentsService {
         payment: this.paymentView(payment, { client_ref: clientRef, reservation_id: id, payment_id: payment.id, amount: payment.amount, method: payment.method, paid_on: payment.date, receipt_file_id: payment.receiptFileId, created_by: caller.id, created_at: new Date() }),
         finance: financeFor(row, agency, caller),
         receipt,
+        replayed: false,
       },
     };
   }

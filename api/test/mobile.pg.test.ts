@@ -8,6 +8,7 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { AgencyService } from "../src/agency/agency";
 import { AuditService } from "../src/audit/audit.service";
 import { MobileSessionsService, parseDevice } from "../src/auth/mobile-sessions";
+import type { UserRow } from "../src/auth/users";
 import { DocumentsService } from "../src/collections/documents.service";
 import type { Config } from "../src/config";
 import { DbService } from "../src/db/db.service";
@@ -68,7 +69,7 @@ describe.skipIf(!URL_)("SQL de l'app mobile sur PostgreSQL", () => {
 
   it("sessions mobiles : création, lecture, glissement, rotation, révocation, appareils", async () => {
     const sessions = new MobileSessionsService(db);
-    const user = (await db.query("SELECT * FROM users WHERE id = 'agent1'")).rows[0];
+    const user = (await db.query<UserRow>("SELECT * FROM users WHERE id = 'agent1'")).rows[0];
     const device = parseDevice({ id: "device-pg-0001", name: "iPhone", platform: "ios", appVersion: "1.0.0" }) as never;
     const { token } = await sessions.create(user, device, { ip: "1.2.3.4" });
     const r = await sessions.resolve(token);
