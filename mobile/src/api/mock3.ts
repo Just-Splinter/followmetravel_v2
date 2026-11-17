@@ -81,6 +81,15 @@ export function lot34Routes(getUser: () => SessionUser): Route[] {
       return ok({ ok: true }, 201);
     },
     ({ method, path }) => (method === 'GET' && path === '/v1/mobile/credits' ? ok(F3.credits) : undefined),
+    ({ method, path, headers }) => {
+      const m = /^\/v1\/mobile\/credits\/([^/]+)\/apply$/.exec(path);
+      if (method !== 'POST' || !m) return;
+      if (!isAdmin() && !getUser().roles.includes('accounting')) return forbidden;
+      if (!headers['X-Idempotency-Key']) return { status: 400, body: { statusCode: 400, message: 'Clé requise', type: 'validation', code: 'idempotency_key_required' } };
+      const credit = F3.credits.find((c) => c.id === m[1] || c.number === m[1]);
+      if (!credit) return { status: 404, body: { statusCode: 404, message: 'Avoir introuvable', type: 'not_found' } };
+      return ok({ credit: { ...credit, used: credit.amount, remaining: 0, status: 'used' } }, 201);
+    },
     ({ method, path }) => (method === 'GET' && path === '/v1/mobile/profitability' ? (isAdmin() ? ok(F3.profitability) : forbidden) : undefined),
     ({ method, path }) => (method === 'GET' && path === '/v1/mobile/team' ? (isAdmin() ? ok(F3.team) : forbidden) : undefined),
     ({ method, path }) => (method === 'POST' && path === '/v1/mobile/team/reassign' ? ok({ ok: true }) : undefined),

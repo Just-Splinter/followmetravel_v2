@@ -107,6 +107,7 @@ export function CashScreen({ asTab = false }: { asTab?: boolean }) {
           ))}
         </View>
       </View>
+      {d.creditsApplied ? <Text testID="cash.creditsApplied" style={[font.caption, { color: th.textSoft, marginHorizontal: gutter + 4, marginTop: -8, marginBottom: 12 }]}>{t('credit.appliedToday', { amount: formatMoney(d.creditsApplied, locale) })}</Text> : null}
       {closed ? <View style={{ marginHorizontal: gutter, marginBottom: 12 }}><Pill label={t('cash.closedAt', { time: formatTime(d.closedAt!) })} tone="green" testID="cash.closed" /></View> : null}
 
       <SectionLabel label={t('cash.payments', { count: d.payments.length })} />

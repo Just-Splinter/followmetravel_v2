@@ -8,6 +8,7 @@ import { endpoints2 } from '@/api/endpoints2';
 import { toast } from '@/components/Sheet';
 import { DocumentsTab2, TravelersTab2 } from './DossierTabs2';
 import { openPrivateFile } from '@/lib/files';
+import { ApplyCredit } from './ApplyCredit';
 import { useDossier, useMarkOpened, useRoles } from '@/api/queries';
 import type { DossierDetail, Finance, Installment, Stage } from '@/api/types';
 import { EmptyState, ErrorState, errorMessage, ConfirmCard, Figure, Group, IconButton, LinkButton, Page, Pill, ProgressBar, Row, SectionLabel, SkeletonBlock, SkeletonRows, StaleLine, Tap, Button } from '@/components/ui';
@@ -307,6 +308,7 @@ function PaymentsTab({ d, locale, pending }: { d: DossierDetail; locale: Locale;
     <>
       <FinanceCard f={f} priceVerified={d.reservation.priceVerified} locale={locale} />
       {pending}
+      <ApplyCredit dossierId={d.summary.id} />
       {f.installments.length ? (
         <>
           <SectionLabel label={t('dossier.schedule')} />

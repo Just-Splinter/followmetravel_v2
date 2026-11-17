@@ -235,6 +235,17 @@ export const fr3 = {
   'error.code.passport_expiry': 'Passeport trop court pour ce voyage.',
   'error.code.price_unverified': 'Prix impossible à calculer pour ce choix : à faire sur le dashboard.',
   'dossier.receipt': 'Voir le reçu',
+  'error.code.credit_other_client': 'Cet avoir appartient à un autre client.',
+  'error.code.credit_used': 'Cet avoir est déjà entièrement utilisé.',
+  'error.code.credit_expired': 'Cet avoir a expiré.',
+  'error.code.nothing_due': 'Rien à payer sur ce dossier.',
+  'credit.use': 'Utiliser un avoir',
+  'credit.number': 'Numéro de l’avoir',
+  'credit.apply': 'Utiliser l’avoir',
+  'credit.confirmTitle': 'Utiliser l’avoir {number} sur ce dossier ?',
+  'credit.confirmBody': 'Le serveur vérifie le client, la validité et le reste dû ; le paiement est noté « avoir », jamais en espèces.',
+  'credit.applied': 'Avoir utilisé sur le dossier',
+  'credit.appliedToday': 'Avoirs utilisés ce jour (hors caisse) : {amount}',
 
   // navigation links
   'links.title': 'Gestion',

@@ -503,7 +503,7 @@ export function errorMessage(error: unknown): string | null {
   if (e.name === 'NetworkError') return t('error.network');
   // Precise reasons of the API (409 type / code) that deserve their own sentence.
   const code = e.code ?? null;
-  if (code && ['cash_closed', 'formula_closed', 'departure_closed', 'departure_full', 'receipt_required', 'request_pending', 'wa_window_closed', 'stale', 'confirm_required', 'rooming_invalid', 'passport_expiry', 'price_unverified'].includes(code)) return t(`error.code.${code}` as MessageKey);
+  if (code && ['cash_closed', 'formula_closed', 'departure_closed', 'departure_full', 'receipt_required', 'request_pending', 'wa_window_closed', 'stale', 'confirm_required', 'rooming_invalid', 'passport_expiry', 'price_unverified', 'credit_other_client', 'credit_used', 'credit_expired', 'nothing_due'].includes(code)) return t(`error.code.${code}` as MessageKey);
   switch (e.kind) {
     case 'forbidden':
       return t('error.forbidden');
