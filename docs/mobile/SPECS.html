@@ -1,0 +1,487 @@
+<title>Follow Me Agence — spécifications</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=Instrument+Sans:wght@400;500;600&family=JetBrains+Mono:wght@400;500&display=swap">
+<style>
+/* Layout : document long, sommaire collant à gauche sur grand écran, une colonne de lecture ~72ch. */
+:root{
+  --bg:#FFFFFF; --bg-2:#F5F5F4; --fg:#1B1713; --fg-2:#4A433C; --muted:#6B6259; --line:rgba(27,23,19,.12);
+  --brand:#E8630A; --brand-text:#C25105; --brand-soft:#FFF1E6;
+  --ok:#15803D; --ok-bg:#F0FDF4; --warn:#92400E; --warn-bg:#FFFBEB; --bad:#B91C1C; --bad-bg:#FEF2F2; --info:#1D4ED8; --info-bg:#EFF6FF;
+  --serif:"Fraunces","Times New Roman",serif; --sans:"Instrument Sans","Helvetica Neue",Arial,sans-serif; --mono:"JetBrains Mono",ui-monospace,Menlo,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#141210; --bg-2:#1E1B18; --fg:#F2EDE3; --fg-2:#D9D2C6; --muted:#A89E92; --line:rgba(242,237,227,.14);
+  --brand:#F07A2A; --brand-text:#F59A55; --brand-soft:#2A1C10;
+  --ok:#4ADE80; --ok-bg:#10261A; --warn:#FBBF24; --warn-bg:#2A2110; --bad:#F87171; --bad-bg:#2C1414; --info:#93C5FD; --info-bg:#132036; color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#141210; --bg-2:#1E1B18; --fg:#F2EDE3; --fg-2:#D9D2C6; --muted:#A89E92; --line:rgba(242,237,227,.14);
+  --brand:#F07A2A; --brand-text:#F59A55; --brand-soft:#2A1C10;
+  --ok:#4ADE80; --ok-bg:#10261A; --warn:#FBBF24; --warn-bg:#2A2110; --bad:#F87171; --bad-bg:#2C1414; --info:#93C5FD; --info-bg:#132036; color-scheme:dark}
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--fg);font:400 16px/1.6 var(--sans);padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.wrap{max-width:1180px;margin:0 auto;display:grid;grid-template-columns:240px minmax(0,1fr);gap:48px;padding-block:40px 80px}
+@media (max-width:900px){.wrap{grid-template-columns:minmax(0,1fr);gap:24px}nav.toc{position:static!important;max-height:none!important}}
+nav.toc{position:sticky;top:24px;align-self:start;max-height:calc(100vh - 48px);overflow:auto;font-size:14px}
+nav.toc a{display:block;color:var(--fg-2);text-decoration:none;padding:3px 0}
+nav.toc a:hover{color:var(--brand-text)}
+nav.toc .lab{font:600 11px/1 var(--sans);letter-spacing:.12em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+main{min-width:0;max-width:78ch}
+h1{font:600 clamp(32px,5vw,46px)/1.08 var(--serif);letter-spacing:-.02em;margin:0 0 12px;text-wrap:balance}
+h2{font:600 28px/1.2 var(--serif);letter-spacing:-.01em;margin:56px 0 12px;padding-top:20px;border-top:1px solid var(--line);text-wrap:balance}
+h3{font:600 19px/1.3 var(--serif);margin:32px 0 8px}
+h4{font:600 13px/1.3 var(--sans);letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 6px}
+p,li{color:var(--fg)}
+ul,ol{padding-left:22px}
+li{margin:3px 0}
+a{color:var(--brand-text)}
+code,.mono{font:500 13.5px/1.5 var(--mono);background:var(--bg-2);padding:1px 5px;border-radius:5px}
+.lede{font-size:18px;color:var(--fg-2);max-width:66ch}
+.meta{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0 8px}
+.chip{display:inline-flex;align-items:center;gap:6px;height:26px;padding:0 10px;border-radius:999px;background:var(--bg-2);font:500 13px var(--sans);color:var(--fg-2)}
+.chip.brand{background:var(--brand-soft);color:var(--brand-text)}
+.tag{display:inline-block;font:600 11px/20px var(--sans);letter-spacing:.04em;text-transform:uppercase;padding:0 8px;border-radius:999px;white-space:nowrap}
+.p0{background:var(--bad-bg);color:var(--bad)}.p1{background:var(--warn-bg);color:var(--warn)}.p2{background:var(--info-bg);color:var(--info)}
+.new{background:var(--brand-soft);color:var(--brand-text)}.ok{background:var(--ok-bg);color:var(--ok)}
+.tbl{overflow-x:auto;margin:12px 0 18px;border:1px solid var(--line);border-radius:12px}
+table{border-collapse:collapse;width:100%;font-size:14px;min-width:560px}
+th{text-align:left;font:600 12px/1.3 var(--sans);letter-spacing:.04em;text-transform:uppercase;color:var(--muted);background:var(--bg-2);padding:10px 12px;border-bottom:1px solid var(--line)}
+td{padding:9px 12px;border-bottom:1px solid var(--line);vertical-align:top}
+tr:last-child td{border-bottom:none}
+td.c{text-align:center}
+.mod{border:1px solid var(--line);border-radius:16px;padding:4px 20px 14px;margin:20px 0}
+.mod h3{margin-top:18px}
+.ac li{list-style:none;margin-left:-22px;padding-left:22px;position:relative}
+.ac li::before{content:"✓";position:absolute;left:0;color:var(--ok);font-weight:600}
+.note{background:var(--brand-soft);border-radius:12px;padding:12px 16px;margin:14px 0;color:var(--fg)}
+.note b{color:var(--brand-text)}
+.grid2{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:12px;margin:12px 0}
+.card{background:var(--bg-2);border-radius:14px;padding:12px 16px}
+.card h4{margin-top:4px}
+:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Sommaire">
+  <p class="lab">Sommaire</p>
+  <a href="#objet">1. Objet et périmètre</a>
+  <a href="#roles">2. Rôles et droits</a>
+  <a href="#archi">3. Architecture technique</a>
+  <a href="#api">4. Évolutions de l'API</a>
+  <a href="#modules">5. Modules fonctionnels</a>
+  <a href="#ux">6. Règles UI / UX</a>
+  <a href="#perf">7. Performance</a>
+  <a href="#secu">8. Sécurité et données</a>
+  <a href="#tests">9. Stratégie de tests</a>
+  <a href="#e2e">10. Scénarios E2E</a>
+  <a href="#dod">11. Définition de « terminé »</a>
+  <a href="#lots">12. Lots et questions ouvertes</a>
+</nav>
+
+<main>
+<p class="chip brand" style="margin:0 0 14px">Spécifications · version 1.0 · 17/11/2026</p>
+<h1>Follow Me Agence — application mobile</h1>
+<p class="lede">L'agence dans la poche : suivre, décider et agir sur chaque dossier, du premier contact au retour du voyage. Ce document guide le développement et sert de référence pour valider chaque livraison, en particulier par les tests unitaires et E2E.</p>
+<div class="meta">
+  <span class="chip">App native iOS + Android</span>
+  <span class="chip">Gérant, conseillers, comptable</span>
+  <span class="chip">FR / العربية</span>
+  <span class="chip">API NestJS existante</span>
+</div>
+<p>Maquettes de référence : canevas « Follow Me Agence — app mobile » (36 écrans). Chaque module ci-dessous cite les écrans concernés par leur nom.</p>
+
+<h2 id="objet">1. Objet et périmètre</h2>
+<p>Application native pour l'équipe Follow Me Travel. Elle couvre <b>toute la vie d'un dossier</b> (prospect, devis, réservation, paiements, documents, modification, annulation, départ, voyage, retour) et le <b>pilotage de l'agence</b> (encaissements, rentabilité, équipe, analytics).</p>
+<div class="grid2">
+  <div class="card"><h4>Dans l'app</h4><ul>
+    <li>Suivi et actions sur les dossiers, prospects, devis</li>
+    <li>Encaissements, caisse du jour, remboursements</li>
+    <li>Voyageurs, passeports, visas Omra, documents</li>
+    <li>Messages WhatsApp et chat, validations</li>
+    <li>Départs, groupes en voyage, incidents</li>
+    <li>Pilotage, analytics, rentabilité, équipe</li>
+    <li>Catalogue léger : publier, prix, dernières places</li>
+  </ul></div>
+  <div class="card"><h4>Hors app (dashboard web)</h4><ul>
+    <li>Configuration : intégrations, modèles IA, SEO, e-mails</li>
+    <li>Édition complète d'un package ou d'un programme Omra</li>
+    <li>Gestion des comptes, modèles de messages, agent IA</li>
+    <li>Réglages de l'agence : CGV, barème d'annulation, plafonds</li>
+  </ul></div>
+</div>
+<p><b>Principe directeur :</b> aucune configuration technique dans l'app. Tout réglage reste sur le web ; l'app lit ces réglages et les applique.</p>
+
+<h2 id="roles">2. Rôles et droits</h2>
+<p>Les trois rôles existent déjà dans l'API (<code>admin</code>, <code>agent</code>, <code>accounting</code>). L'app adapte les onglets et les actions au rôle ; <b>l'API reste la seule garante des droits</b> : un bouton masqué n'est jamais une sécurité.</p>
+<div class="tbl"><table>
+<thead><tr><th>Fonction</th><th>Gérant (admin)</th><th>Conseiller (agent)</th><th>Comptable (accounting)</th></tr></thead>
+<tbody>
+<tr><td>Aujourd'hui</td><td>Agence entière</td><td>Ses dossiers, ses rappels, son objectif</td><td>Encaissements, retards</td></tr>
+<tr><td>Prospects, devis, dossiers</td><td class="c">Tous</td><td class="c">Tous (filtre « à moi » par défaut)</td><td class="c">Lecture</td></tr>
+<tr><td>Encaisser</td><td class="c">Oui</td><td class="c">Oui</td><td class="c">Oui</td></tr>
+<tr><td>Remise / geste commercial</td><td class="c">Sans plafond</td><td class="c">Jusqu'à son plafond, au-delà : validation du gérant</td><td class="c">Non</td></tr>
+<tr><td>Annulation, remboursement, avoir</td><td class="c">Oui</td><td class="c">Demande, validée par le gérant</td><td class="c">Exécute le remboursement</td></tr>
+<tr><td>Voir un passeport en clair</td><td class="c">Oui, tracé</td><td class="c">Oui, tracé</td><td class="c">Non</td></tr>
+<tr><td>Valider réponses agent, posts, campagnes</td><td class="c">Oui</td><td class="c">Réponses agent seulement</td><td class="c">Non</td></tr>
+<tr><td>Pilotage, rentabilité, équipe</td><td class="c">Oui</td><td class="c">« Mes chiffres » seulement</td><td class="c">Trésorerie et caisse</td></tr>
+<tr><td>Catalogue léger</td><td class="c">Oui</td><td class="c">Dernières places, partager</td><td class="c">Non</td></tr>
+<tr><td>Caisse du jour, export comptable</td><td class="c">Oui</td><td class="c">Sa caisse</td><td class="c">Oui</td></tr>
+</tbody></table></div>
+<p>Nouveaux réglages côté web (fiche agence) : <code>discountCeilingPercent</code> par rôle, <code>cancellationRequiresAdmin</code>. À ajouter dans <code>api/src/agency/agency.ts</code>.</p>
+
+<h2 id="archi">3. Architecture technique</h2>
+<h3>Pile retenue</h3>
+<div class="tbl"><table>
+<thead><tr><th>Sujet</th><th>Choix</th><th>Pourquoi</th></tr></thead>
+<tbody>
+<tr><td>Framework</td><td>Expo (SDK courant) + React Native, TypeScript strict, Hermes</td><td>Même pile que <code>business-network/apps/mobile</code> : code et savoir-faire réutilisables</td></tr>
+<tr><td>Navigation</td><td>React Navigation : onglets du bas + piles natives</td><td>Gestes natifs, liens profonds depuis les notifications</td></tr>
+<tr><td>Données</td><td>TanStack Query, cache persisté (AsyncStorage), invalidation ciblée</td><td>Écran « Aujourd'hui » affiché instantanément depuis le cache</td></tr>
+<tr><td>Hors ligne</td><td>File d'actions persistée (encaissements, notes, photos) avec <code>clientRef</code> unique, envoi au retour du réseau</td><td>Un encaissement ne doit jamais échouer à cause du réseau</td></tr>
+<tr><td>Listes</td><td>FlashList</td><td>Listes de dossiers longues fluides à 60 i/s</td></tr>
+<tr><td>Images</td><td>expo-image, variantes WebP w640 déjà générées par l'API</td><td>Poids divisé par 10 à 20</td></tr>
+<tr><td>Caméra / scan</td><td>expo-camera, expo-image-manipulator (sans EXIF, ≤ 1600 px)</td><td>Passeports, reçus, tickets</td></tr>
+<tr><td>Sécurité</td><td>expo-secure-store (jeton), expo-local-authentication (Face ID), expo-screen-capture sur les écrans sensibles</td><td>Voir §8</td></tr>
+<tr><td>Notifications</td><td>Expo Notifications (APNs / FCM) via le service push de l'API</td><td>Les alertes équipe existent déjà en web push</td></tr>
+<tr><td>i18n</td><td>FR / AR, RTL appliqué au lancement, <code>start/end</code> partout</td><td>Comme business-network</td></tr>
+<tr><td>Builds</td><td>EAS Build + EAS Update (mises à jour OTA du JavaScript), canaux <code>preview</code> et <code>production</code></td><td>Correctifs sans repasser par les stores</td></tr>
+<tr><td>Suivi d'erreurs</td><td>Sentry (sans données personnelles dans les événements)</td><td>Crashs et lenteurs visibles</td></tr>
+</tbody></table></div>
+<h3>Organisation du code</h3>
+<p>Nouveau dossier <code>mobile/</code> dans le dépôt <code>followmetravel_v2</code>. Les règles métier pures déjà écrites et testées côté web sont <b>partagées</b>, pas recopiées : <code>src/services/omra.js</code>, <code>roomTypes.js</code>, <code>formules.js</code>, mise en forme des montants et des dates. Un module <code>shared/</code> (ou import relatif) évite deux vérités.</p>
+<pre class="mono" style="display:block;overflow-x:auto;padding:12px 14px;border-radius:12px">mobile/
+  app.config.ts        eas.json
+  src/
+    api/          client HTTP, jeton, erreurs, idempotence
+    features/     today/ dossiers/ prospects/ devis/ payments/ travelers/
+                  documents/ departures/ omra/ trip/ messages/ approvals/
+                  analytics/ catalogue/ clients/ cash/ notifications/ profile/
+    components/   Masthead Page Group Row Pill Dock Sheet Skeleton ErrorLine…
+    lib/          offline.ts format.ts permissions.ts i18n.ts
+    theme/        tokens Follow Me (clair / sombre), polices
+  test/           unit (vitest) · components (jest-expo + RNTL)
+  e2e/            flows Maestro (.yaml) · données de test</pre>
+<h3>Environnements</h3>
+<p><b>Recette</b> : API de pré-production avec base de test (données préfixées <code>[TEST]</code>, aucun e-mail ni WhatsApp réel : <code>MAIL_REDIRECT_TO</code> et Kapso en bac à sable). <b>Production</b> : <code>api-followmetravel.oneiro-lego.com</code>. L'URL d'API vient de la configuration EAS, jamais du code.</p>
+
+<h2 id="api">4. Évolutions de l'API</h2>
+<p>L'app réutilise l'API existante. Ces ajouts sont nécessaires ; chacun arrive avec ses tests API (vitest, base en mémoire, comme <code>api/test/*</code>).</p>
+<div class="tbl"><table>
+<thead><tr><th>Besoin</th><th>Existant</th><th>À faire</th><th>Priorité</th></tr></thead>
+<tbody>
+<tr><td>Authentification mobile</td><td>Session par cookie (<code>/v1/account/sessions/email</code>)</td><td>Jeton porteur (<code>Authorization: Bearer</code>) sur la même table <code>sessions</code>, rotation, révocation par appareil</td><td><span class="tag p0">Lot 1</span></td></tr>
+<tr><td>Appareils connectés</td><td>—</td><td><code>GET/DELETE /v1/account/devices</code> (déconnexion à distance)</td><td><span class="tag p0">Lot 1</span></td></tr>
+<tr><td>Notifications natives</td><td>Web push (VAPID) et préférences <code>push_prefs</code></td><td>Enregistrement du jeton Expo, envoi APNs/FCM, mêmes événements équipe, lien profond par événement</td><td><span class="tag p0">Lot 1</span></td></tr>
+<tr><td>Écran « Aujourd'hui »</td><td>Données dispersées</td><td><code>GET /v1/mobile/today?scope=agency|me</code> : un seul appel agrégé (&lt; 300 ms)</td><td><span class="tag p0">Lot 1</span></td></tr>
+<tr><td>Encaissement idempotent</td><td>Paiements dans la réservation</td><td>En-tête <code>X-Idempotency-Key</code> = <code>clientRef</code> : un même encaissement rejoué n'est jamais doublé</td><td><span class="tag p0">Lot 1</span></td></tr>
+<tr><td>Pipeline</td><td>Réservations + clients (prospects)</td><td>Compteurs par étape, filtre « à moi », pagination curseur</td><td><span class="tag p0">Lot 1</span></td></tr>
+<tr><td>Devis</td><td><code>computeServerPrice</code>, <code>omraServerPrice</code></td><td><code>POST /v1/quotes</code> (prix calculé serveur, PDF, lien de réservation pré-rempli)</td><td><span class="tag p1">Lot 2</span></td></tr>
+<tr><td>Modifier un dossier</td><td>Mise à jour libre</td><td><code>POST /v1/reservations/:id/change</code> avec aperçu (<code>dryRun</code>) : nouveau prix, écart, nouvelle fiche à valider</td><td><span class="tag p1">Lot 2</span></td></tr>
+<tr><td>Annulation</td><td>Barème <code>cancellationPolicy</code> de l'agence</td><td><code>POST /v1/reservations/:id/cancel</code> : frais calculés serveur, remboursement / avoir, places rendues au départ</td><td><span class="tag p1">Lot 2</span></td></tr>
+<tr><td>Remise</td><td>Ligne « Remise / ajustement » des factures</td><td>Remise tracée avec plafond par rôle, demande de validation au gérant</td><td><span class="tag p1">Lot 2</span></td></tr>
+<tr><td>Documents</td><td><code>GET /:id/documents/:type</code>, <code>send-documents</code>, stockage</td><td>Liste unifiée par dossier (générés, reçus, voyage), statut attendu / reçu, envoi du « carnet de voyage »</td><td><span class="tag p1">Lot 2</span></td></tr>
+<tr><td>Passeport en clair</td><td>Données masquées dans les listes</td><td><code>POST /v1/travelers/:id/reveal</code> : renvoie le numéro et journalise qui l'a vu</td><td><span class="tag p1">Lot 2</span></td></tr>
+<tr><td>Étapes Omra du pèlerin</td><td>—</td><td>Champs visa (déposé / accepté / refusé), vaccin, photo, réunion, avec dates</td><td><span class="tag p1">Lot 3</span></td></tr>
+<tr><td>Liste des chambres</td><td><code>planning/export</code></td><td>Export par départ (PDF, Excel) groupé par hôtel et type de chambre</td><td><span class="tag p1">Lot 3</span></td></tr>
+<tr><td>En voyage</td><td>—</td><td>Incidents par départ, message groupé, appel du groupe</td><td><span class="tag p2">Lot 3</span></td></tr>
+<tr><td>Caisse et dépenses</td><td>Paiements, factures numérotées</td><td>Dépenses avec photo, clôture de caisse, export comptable mensuel</td><td><span class="tag p2">Lot 4</span></td></tr>
+<tr><td>Rentabilité</td><td>Champ <code>costs</code> du dossier</td><td>Coûts par départ, échéances fournisseurs, point mort</td><td><span class="tag p2">Lot 4</span></td></tr>
+<tr><td>Recherche</td><td>Filtres par collection</td><td><code>GET /v1/search?q=</code> : clients, dossiers, téléphones, voyages en un appel</td><td><span class="tag p1">Lot 2</span></td></tr>
+</tbody></table></div>
+<div class="note"><b>Règle d'or des prix :</b> l'app n'affiche jamais un prix qu'elle a calculé elle-même comme prix final. Tout montant engageant (devis, modification, annulation, remise) vient du serveur. L'app peut seulement afficher une estimation, signalée comme telle.</div>
+
+<h2 id="modules">5. Modules fonctionnels</h2>
+<p>Pour chaque module : écrans de la maquette, règles métier, critères d'acceptation, puis les tests attendus. Les identifiants <code>U-…</code> (unitaires) et <code>E-…</code> (E2E) servent de référence dans la recette.</p>
+
+<div class="mod" id="m1"><h3>M1 · Connexion et sécurité</h3>
+<p><b>Écrans :</b> Connexion, Profil. <span class="tag p0">Lot 1</span></p>
+<h4>Règles</h4><ul>
+<li>Connexion par e-mail et mot de passe (comptes existants). Après la première connexion, Face ID / empreinte déverrouille l'app.</li>
+<li>Verrouillage après 5 min en arrière-plan (réglable : 1, 5, 15 min).</li>
+<li>Jeton dans le stockage sécurisé, jamais dans AsyncStorage. Révocation depuis le web ou depuis « Appareils connectés ».</li>
+<li>Compte désactivé ou jeton révoqué : retour immédiat à l'écran de connexion, cache effacé.</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>Un conseiller voit ses onglets et pas « Rentabilité ».</li>
+<li>Après révocation à distance, la prochaine requête déconnecte l'appareil et vide les données locales.</li>
+<li>Mauvais mot de passe : message clair, aucune indication sur l'existence du compte.</li></ul>
+<h4>Tests</h4><p><code>U-AUTH-01</code> stockage et rotation du jeton · <code>U-AUTH-02</code> menu par rôle · <code>U-AUTH-03</code> purge du cache à la déconnexion · <code>E-01</code> connexion + Face ID · <code>E-02</code> révocation à distance.</p></div>
+
+<div class="mod" id="m2"><h3>M2 · Aujourd'hui</h3>
+<p><b>Écrans :</b> Aujourd'hui (gérant), Aujourd'hui — vue conseiller. <span class="tag p0">Lot 1</span></p>
+<h4>Règles</h4><ul>
+<li>Un seul appel <code>/v1/mobile/today</code> ; affichage instantané depuis le cache, puis rafraîchissement silencieux.</li>
+<li>« À traiter » : nouvelles réservations et prospects jamais ouverts (orange clair + point), paiements en retard, réponses de l'agent à valider, passeports manquants, posts à approuver.</li>
+<li>Ouvrir un élément le marque « ouvert » pour toute l'équipe (route existante <code>POST /:id/opened</code>).</li>
+<li>Tirer vers le bas pour rafraîchir. Chaque ligne mène à l'écran d'action concerné.</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>Hors ligne, l'écran affiche les dernières données avec la mention « mis à jour à HH:MM ».</li>
+<li>Après ouverture d'une nouvelle réservation par un collègue, le fond orange disparaît au rafraîchissement suivant.</li>
+<li>Le conseiller ne voit jamais le chiffre d'affaires de l'agence.</li></ul>
+<h4>Tests</h4><p><code>U-TODAY-01</code> tri et regroupement « à traiter » · <code>U-TODAY-02</code> masquage par rôle · <code>E-03</code> nouvelle réservation → ouverte → plus en orange.</p></div>
+
+<div class="mod" id="m3"><h3>M3 · Dossiers et pipeline</h3>
+<p><b>Écrans :</b> Dossiers, Recherche globale. <span class="tag p0">Lot 1</span></p>
+<h4>Règles</h4><ul>
+<li>Étapes : Prospect → Devis → Réservé → Confirmé → Soldé → En voyage → Terminé, plus Annulé et Perdu.</li>
+<li>Le passage d'étape suit les événements (paiement, validation, départ) ; seuls « Perdu » et « Annulé » sont manuels.</li>
+<li>Filtres : à moi, nouveaux, retards. Pagination par curseur, 30 éléments.</li>
+<li>Recherche : nom, téléphone (avec ou sans 0 / +212), référence <code>FMT-…</code>.</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>« 0612345678 » et « +212 612 345 678 » trouvent le même client.</li>
+<li>Les compteurs par étape correspondent aux listes.</li></ul>
+<h4>Tests</h4><p><code>U-PIPE-01</code> calcul de l'étape depuis un dossier · <code>U-SEARCH-01</code> normalisation des numéros marocains · <code>E-04</code> recherche par téléphone → fiche dossier.</p></div>
+
+<div class="mod" id="m4"><h3>M4 · Prospect et devis</h3>
+<p><b>Écrans :</b> Prospect, Devis en 1 minute, Partager un voyage. <span class="tag p1">Lot 2</span></p>
+<h4>Règles</h4><ul>
+<li>Un prospect vient du formulaire devis, du chat, de WhatsApp ou d'une saisie manuelle (bouton +).</li>
+<li>Le devis choisit voyage, départ, formule, chambres ; le prix total vient de l'API. Envoi en PDF ou sur WhatsApp avec lien de réservation pré-rempli et suivi.</li>
+<li>Un prospect sans action depuis 48 h remonte dans « À traiter ». « Perdu » demande une raison (prix, dates, concurrence, sans réponse).</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>Le prix affiché du devis est identique au prix recalculé à la réservation.</li>
+<li>Le lien envoyé ouvre la réservation avec le départ, la formule et l'hôtel déjà choisis.</li></ul>
+<h4>Tests</h4><p><code>U-QUOTE-01</code> construction de la demande de devis · <code>U-QUOTE-02</code> lien pré-rempli (formule, hôtel) · <code>E-05</code> prospect → devis → envoi WhatsApp (bac à sable) → réservation créée depuis le lien.</p></div>
+
+<div class="mod" id="m5"><h3>M5 · Fiche dossier, voyageurs, documents, validation client</h3>
+<p><b>Écrans :</b> Fiche dossier, Voyageurs, Documents, Validation client. <span class="tag p0">Lot 1</span> (résumé, paiements) · <span class="tag p1">Lot 2</span> (documents, voyageurs)</p>
+<h4>Règles</h4><ul>
+<li>Onglets : Résumé · Voyageurs · Paiements · Documents · Historique. Frise des étapes en tête.</li>
+<li>Passeports masqués (<code>VX•••••42</code>) ; « Voir » appelle <code>reveal</code>, journalisé. Contrôle de validité : au moins <code>passportValidityMonths</code> après le retour.</li>
+<li>Scan de passeport : photo recadrée, sans EXIF, envoyée chiffrée en transit ; la lecture automatique des champs est une aide, toujours relue par l'humain.</li>
+<li>Documents en trois familles : de l'agence (fiche, facture, programme), du client (passeports, reçus), du voyage (billets, vouchers). Chaque document attendu a un statut.</li>
+<li>« Envoyer le carnet » envoie un seul lien sécurisé vers l'espace client.</li>
+<li>Validation client : fiche envoyée / ouverte / validée, CGV acceptées ; relance WhatsApp ou e-mail.</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>Un passeport qui expire avant retour + 6 mois est signalé en orange avec le motif.</li>
+<li>Aucune image de passeport n'est conservée dans la galerie ni dans le cache disque de l'app.</li>
+<li>Le journal montre qui a vu un passeport en clair, quand, sur quel dossier.</li></ul>
+<h4>Tests</h4><p><code>U-PASS-01</code> validité du passeport selon la date de retour · <code>U-PASS-02</code> masquage · <code>U-DOC-01</code> statut attendu / reçu par famille · <code>E-06</code> scanner un passeport → voyageur complet · <code>E-07</code> envoyer le carnet.</p></div>
+
+<div class="mod" id="m6"><h3>M6 · Encaissement et caisse</h3>
+<p><b>Écrans :</b> Bouton + / Encaisser, Caisse du jour. <span class="tag p0">Lot 1</span> (encaisser) · <span class="tag p2">Lot 4</span> (caisse, dépenses, export)</p>
+<h4>Règles</h4><ul>
+<li>Montant pré-rempli avec le prochain dû ; modes : espèces, virement, carte, chèque. Photo du reçu facultative (obligatoire pour un virement au-delà d'un seuil réglable).</li>
+<li>Hors ligne : l'encaissement va dans la file avec un <code>clientRef</code> ; il apparaît « en attente d'envoi » et part seul au retour du réseau.</li>
+<li>Reçu envoyé au client (WhatsApp ou e-mail selon son consentement). Facture numérotée par l'API, jamais par l'app.</li>
+<li>Caisse du jour : total par mode, dépenses avec ticket, écart, clôture ; export mensuel pour le comptable.</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>Un encaissement rejoué trois fois (réseau instable) n'est enregistré qu'une fois.</li>
+<li>Un montant supérieur au reste dû demande une confirmation explicite.</li>
+<li>Le total de la caisse égale la somme des encaissements du jour par mode.</li></ul>
+<h4>Tests</h4><p><code>U-PAY-01</code> file hors ligne (ajout, reprise, échec définitif) · <code>U-PAY-02</code> clé d'idempotence stable · <code>U-PAY-03</code> contrôle du montant · <code>U-CASH-01</code> totaux par mode · <code>E-08</code> encaisser en mode avion → retour réseau → un seul paiement · <code>E-09</code> clôture de caisse.</p></div>
+
+<div class="mod" id="m7"><h3>M7 · Modifier, annuler, remise</h3>
+<p><b>Écrans :</b> Modifier un dossier, Annulation et remboursement, Remise. <span class="tag p1">Lot 2</span></p>
+<h4>Règles</h4><ul>
+<li>Modifier : date, formule, hôtel, voyageurs. Aperçu serveur (<code>dryRun</code>) : ancien prix, nouveau prix, écart. Nouvelle fiche à valider par le client.</li>
+<li>Annuler : raison obligatoire ; frais selon le barème de l'agence (aujourd'hui 10 % à J-30, 30 % à J-15, 50 % à J-7…) ; choix remboursement, avoir (12 mois) ou partiel ; places rendues au départ.</li>
+<li>Conseiller : l'annulation et la remise au-delà du plafond deviennent une demande, validée par le gérant depuis « À valider ».</li>
+<li>Toute remise apparaît sur la facture et dans le journal.</li></ul>
+<h4>Critères d'acceptation</h4><ul class="ac">
+<li>À J-20, un dossier de 13 980 DH a des frais de 30 % calculés par le serveur, identiques dans l'app et sur le document.</li>
+<li>Une remise de 8 % par un conseiller plafonné à 5 % n'est pas appliquée tant que le gérant ne l'a pas validée.</li>
+<li>Annuler demande une seconde confirmation dans l'écran (pas de boîte système).</li></ul>
+<h4>Tests</h4><p><code>U-CHG-01</code> affichage de l'écart · <code>U-CXL-01</code> palier du barème selon la date · <code>U-DISC-01</code> plafond par rôle · <code>E-10</code> modifier la date → écart → fiche à valider · <code>E-11</code> annulation avec avoir · <code>E-12</code> remise hors plafond → validation gérant.</p></div>
+
+<div class="mod" id="m8"><h3>M8 · Départs et liste des chambres</h3>
+<p><b>Écrans :</b> Prochains départs, Liste des chambres. <span class="tag p0">Lot 1</span> (départs) · <span class="tag p1">Lot 3</span> (liste des chambres)</p>
+<ul><li>Remplissage, passeports et soldes manquants, « Prévenir le groupe », « Fermer les ventes ».</li>
+<li>Liste des chambres groupée par hôtel et type ; voyageurs sans chambre signalés ; export PDF / Excel et envoi au fournisseur.</li></ul>
+<h4>Tests</h4><p><code>U-ROOM-01</code> répartition et détection des non-affectés · <code>E-13</code> fermer les ventes → le départ disparaît de la réservation publique.</p></div>
+
+<div class="mod" id="m9"><h3>M9 · Omra : programme, pèlerins, groupe</h3>
+<p><b>Écrans :</b> Programme Omra, Étapes d'un pèlerin, Groupe sur place. <span class="tag p1">Lot 3</span></p>
+<ul><li>Places par formule, fermeture d'une formule, prix de dernière minute (avec confirmation), « dernières places ». Le modèle Omra v2 existant (<code>src/services/omra.js</code>) est la référence.</li>
+<li>Étapes par pèlerin : passeport, photo, visa (déposé, accepté, refusé), vaccin méningite, réunion de préparation, solde. Vue groupe : « 38 visas acceptés sur 41 ».</li>
+<li>Sur place : accompagnateur, chambres, appel du matin (présent / absent), contact d'urgence.</li></ul>
+<h4>Tests</h4><p><code>U-OMRA-01</code> agrégation des étapes du groupe · <code>U-OMRA-02</code> prix d'une formule fermée non proposé · <code>E-14</code> visa refusé → alerte gérant + dossier marqué.</p></div>
+
+<div class="mod" id="m10"><h3>M10 · En voyage et retour</h3>
+<p><b>Écrans :</b> Mode en voyage, Retour. <span class="tag p2">Lot 3</span></p>
+<ul><li>Groupes à l'étranger, incidents (vol retardé, bagage, santé) avec statut ; message à tout le groupe en un geste (modèle WhatsApp validé).</li>
+<li>Retour : demande d'avis Google automatique (une seule fois par client), réponses aux avis, proposition du prochain voyage.</li></ul>
+<h4>Tests</h4><p><code>U-TRIP-01</code> groupes « en voyage » selon les dates · <code>E-15</code> incident → message groupé (bac à sable) → journal.</p></div>
+
+<div class="mod" id="m11"><h3>M11 · Messages et validations</h3>
+<p><b>Écrans :</b> Messages, À valider. <span class="tag p1">Lot 2</span></p>
+<ul><li>WhatsApp et chat du site dans une seule liste (API <code>/v1/chat-admin</code> existante). Filtres : à répondre, à moi, toutes.</li>
+<li>Réponse de l'agent : Envoyer, Modifier, Rejeter, ou glisser. La mention « prix vérifiés » vient du validateur de l'API.</li>
+<li>Hors de la fenêtre de 24 h WhatsApp : seul l'envoi d'un modèle est possible.</li></ul>
+<h4>Tests</h4><p><code>U-MSG-01</code> calcul de la fenêtre 24 h · <code>U-APPR-01</code> geste de glissement → action · <code>E-16</code> valider une réponse de l'agent → message envoyé (bac à sable).</p></div>
+
+<div class="mod" id="m12"><h3>M12 · Pilotage, analytics, rentabilité, équipe</h3>
+<p><b>Écrans :</b> Pilotage, Analytics, Rentabilité, Équipe. <span class="tag p1">Lot 2</span> (pilotage, analytics) · <span class="tag p2">Lot 4</span> (rentabilité)</p>
+<ul><li>Chiffres calculés côté API (<code>/v1/analytics/summary</code>, receivables, planning) ; l'app ne refait aucun calcul financier.</li>
+<li>Entonnoir visiteurs → payé, voyages vus et vendus, provenance, paniers abandonnés à relancer.</li>
+<li>Rentabilité réservée au gérant : marge par départ, point mort, trésorerie 30 jours.</li>
+<li>Équipe : dossiers, chiffre, délai de première réponse, objectif ; réaffectation.</li></ul>
+<h4>Tests</h4><p><code>U-KPI-01</code> mise en forme des montants et pourcentages · <code>U-KPI-02</code> masquage selon le rôle · <code>E-17</code> conseiller → « Mes chiffres » sans rentabilité.</p></div>
+
+<div class="mod" id="m13"><h3>M13 · Catalogue léger et partage</h3>
+<p><b>Écrans :</b> Catalogue léger, Partager un voyage. <span class="tag p1">Lot 3</span></p>
+<ul><li>Publier / dépublier, « dernières places », changer un prix (confirmation, journal), fermer un départ complet. L'édition complète reste sur le web.</li>
+<li>Partager : carte du voyage, lien court suivi, WhatsApp en un geste.</li></ul>
+<h4>Tests</h4><p><code>U-CAT-01</code> validation d'un nouveau prix · <code>E-18</code> dépublier → absent du site public.</p></div>
+
+<div class="mod" id="m14"><h3>M14 · Clients et consentements</h3>
+<p><b>Écrans :</b> Fiche client. <span class="tag p1">Lot 2</span></p>
+<ul><li>Dossiers, paiements, conversations, documents, notes internes, total dépensé.</li>
+<li>Consentements (loi 09-08) : suivi WhatsApp, offres WhatsApp, e-mail, avec date et source ; « Retirer l'accord » journalisé et appliqué immédiatement aux envois.</li></ul>
+<h4>Tests</h4><p><code>U-CONS-01</code> un retrait bloque les envois marketing · <code>E-19</code> retirer l'accord → la relance marketing n'est plus proposée.</p></div>
+
+<div class="mod" id="m15"><h3>M15 · Notifications et profil</h3>
+<p><b>Écrans :</b> Centre de notifications, Profil. <span class="tag p0">Lot 1</span></p>
+<ul><li>Événements équipe existants (nouvelle réservation, paiement, client en attente, validation…) en notifications natives, avec lien profond vers l'écran.</li>
+<li>Réglages par catégorie et heures calmes ; historique 30 jours.</li>
+<li>Profil : langue, thème, signature, Face ID, appareils, journal d'accès, déconnexion.</li></ul>
+<h4>Tests</h4><p><code>U-NOTIF-01</code> route du lien profond par type · <code>E-20</code> notification « nouvelle réservation » → ouvre la fiche.</p></div>
+
+<div class="mod" id="m16"><h3>M16 · États vides, erreurs, hors ligne</h3>
+<p><b>Écran :</b> États. <span class="tag p0">Lot 1</span></p>
+<ul><li>Chargement : squelettes à la forme du contenu, jamais un écran blanc.</li>
+<li>Une erreur ne ressemble jamais à une liste vide : message + « Réessayer ».</li>
+<li>Hors ligne : bandeau discret, actions en file avec leur nombre.</li></ul>
+<h4>Tests</h4><p><code>U-STATE-01</code> erreur ≠ vide · <code>E-21</code> mode avion sur chaque onglet : aucun crash, bandeau visible.</p></div>
+
+<h2 id="ux">6. Règles UI / UX</h2>
+<h3>Charte Follow Me</h3>
+<div class="tbl"><table>
+<thead><tr><th>Jeton</th><th>Clair</th><th>Usage</th></tr></thead>
+<tbody>
+<tr><td>Fond</td><td><code>#FFFFFF</code> / <code>#F5F5F4</code></td><td>Page / plaques tonales (groupes de lignes)</td></tr>
+<tr><td>Encre</td><td><code>#1B1713</code></td><td>Texte principal, bouton d'action principal</td></tr>
+<tr><td>Texte secondaire</td><td><code>#6B6259</code></td><td>Légendes, libellés (contraste AA)</td></tr>
+<tr><td>Orange marque</td><td><code>#E8630A</code></td><td>Bouton +, progression, points « nouveau », onglet actif — jamais pour du petit texte</td></tr>
+<tr><td>Orange texte</td><td><code>#C25105</code></td><td>Liens, chiffres clés, badges (texte blanc dessus : 5,6:1)</td></tr>
+<tr><td>Orange clair</td><td><code>#FFF1E6</code></td><td>Fond des éléments à traiter / nouveaux</td></tr>
+<tr><td>États</td><td>vert <code>#15803D</code>, ambre <code>#92400E</code>, rouge <code>#B91C1C</code>, bleu <code>#1D4ED8</code></td><td>Payé / attention / bloquant / agent IA — toujours avec un libellé</td></tr>
+<tr><td>Polices</td><td>Fraunces · Instrument Sans · Amiri + IBM Plex Sans Arabic</td><td>Titres · texte · arabe</td></tr>
+</tbody></table></div>
+<h3>Règles d'interaction</h3>
+<ul>
+<li><b>Une seule action principale par écran</b>, en bas, à portée du pouce (bouton encre). Les actions secondaires sont tonales.</li>
+<li>Zones tactiles ≥ 44 × 44 pt ; espacement de 20 pt sur les bords.</li>
+<li>Actions destructives (annuler, rejeter) : confirmation dans l'écran avec résumé de l'impact, jamais de boîte système.</li>
+<li>Mises à jour optimistes pour les actions simples (marquer reçu, ouvrir), avec retour arrière si l'API refuse. Les montants ne sont <b>jamais</b> optimistes.</li>
+<li>Toast après chaque action (« Encaissement enregistré »), avec « Annuler » quand c'est possible.</li>
+<li>Retour haptique léger sur les actions qui comptent : encaisser, valider, envoyer.</li>
+<li>Montants : <code>13 980 DH</code> (espace fine insécable), chiffres tabulaires ; dates <code>17/11</code> ou « mar. 17 nov. ».</li>
+<li>Arabe : mise en page de droite à gauche, <code>start/end</code> uniquement, icônes directionnelles inversées, chiffres latins conservés pour les montants et références.</li>
+<li>Accessibilité : libellés VoiceOver / TalkBack sur chaque icône, taille de texte système jusqu'à 130 % sans coupure, contraste AA vérifié.</li>
+<li>Mode sombre : jetons dédiés, pas une inversion automatique.</li>
+</ul>
+
+<h2 id="perf">7. Performance</h2>
+<div class="tbl"><table>
+<thead><tr><th>Mesure</th><th>Objectif</th><th>Appareil de référence</th></tr></thead>
+<tbody>
+<tr><td>Démarrage à froid jusqu'à « Aujourd'hui » affiché (cache)</td><td>&lt; 2,0 s</td><td>Android milieu de gamme (ex. Galaxy A15), iPhone 12</td></tr>
+<tr><td>Données fraîches d'« Aujourd'hui » (4G)</td><td>&lt; 1,0 s après affichage</td><td>Réseau 4G simulé</td></tr>
+<tr><td>Défilement des listes de dossiers</td><td>60 i/s, aucune image saccadée</td><td>Liste de 500 dossiers</td></tr>
+<tr><td>Ouverture d'une fiche dossier</td><td>&lt; 300 ms (données en cache)</td><td>—</td></tr>
+<tr><td>Taille du paquet JavaScript</td><td>&lt; 4 Mo (Hermes)</td><td>—</td></tr>
+<tr><td>Consommation mémoire</td><td>&lt; 250 Mo en usage normal</td><td>—</td></tr>
+</tbody></table></div>
+<h3>Astuces à appliquer</h3>
+<ul>
+<li>FlashList avec <code>estimatedItemSize</code> et des lignes mémorisées (<code>React.memo</code>), clés stables.</li>
+<li>Images : variantes <code>_v/&lt;id&gt;/w640.webp</code> générées par l'API, <code>expo-image</code> avec cache disque (sauf documents sensibles).</li>
+<li>TanStack Query : <code>staleTime</code> adapté par écran (Aujourd'hui 30 s, catalogue 10 min), cache persisté, préchargement de la fiche au toucher d'une ligne.</li>
+<li>Un endpoint agrégé par écran principal plutôt que cinq appels.</li>
+<li>Animations avec Reanimated sur le thread natif ; une seule animation d'entrée (fondu + 10 pt), désactivée si « réduire les animations ».</li>
+<li>Chargement différé des modules lourds (caméra, PDF, graphiques) à l'ouverture de l'écran.</li>
+<li>Pas de calcul financier côté app ; pas de grosses listes en mémoire : pagination par curseur.</li>
+<li>Budget vérifié en CI : taille du paquet, temps de démarrage mesuré par un flux Maestro chronométré.</li>
+</ul>
+
+<h2 id="secu">8. Sécurité et données personnelles</h2>
+<ul>
+<li>Jeton dans le stockage sécurisé (Keychain / Keystore), déverrouillage biométrique, verrouillage automatique.</li>
+<li>Captures d'écran bloquées sur les écrans passeport et documents (<code>expo-screen-capture</code>).</li>
+<li>Aucune pièce d'identité stockée sur l'appareil : affichage en mémoire, pas de cache disque, pas d'enregistrement dans la galerie.</li>
+<li>Journal d'accès : chaque affichage d'un passeport en clair est tracé (qui, quand, dossier).</li>
+<li>Consentements respectés à l'envoi (WhatsApp, e-mail, offres) ; retrait immédiat.</li>
+<li>Sentry sans données personnelles : noms, téléphones, montants et références filtrés avant envoi.</li>
+<li>Sessions : déconnexion à distance depuis le web ; effacement des données locales à la déconnexion.</li>
+<li>Déclaration CNDP à mettre à jour (traitement mobile, sous-traitants : Expo, Sentry, Kapso).</li>
+</ul>
+
+<h2 id="tests">9. Stratégie de tests</h2>
+<div class="grid2">
+  <div class="card"><h4>Unitaires (beaucoup)</h4><p>Vitest pour la logique pure : formats, droits par rôle, file hors ligne, calculs d'affichage, normalisation des numéros, étapes du pipeline. Rapides, sans réseau. Les règles partagées avec le web gardent leurs tests existants.</p></div>
+  <div class="card"><h4>Composants (assez)</h4><p>jest-expo + React Native Testing Library : chaque écran en états chargement / vide / erreur / données, par rôle, en FR et en AR. Requêtes simulées avec MSW.</p></div>
+  <div class="card"><h4>API (déjà en place)</h4><p>Vitest dans <code>api/test</code> pour chaque nouvel endpoint : droits, idempotence, calculs serveur (devis, annulation, remise).</p></div>
+  <div class="card"><h4>E2E (les parcours clés)</h4><p>Maestro sur build de recette (EAS <code>preview</code>), contre l'API de pré-production remplie de données <code>[TEST]</code>. Un flux = un parcours métier de bout en bout.</p></div>
+</div>
+<h3>Conventions</h3>
+<ul>
+<li>Chaque élément interactif a un <code>testID</code> stable : <code>ecran.element.action</code> (ex. <code>dossier.footer.encaisser</code>). Les textes ne servent pas de sélecteurs (FR / AR).</li>
+<li>Données de test : script de remplissage idempotent (<code>e2e/seed.ts</code>) créant comptes admin / conseiller / comptable, 3 départs, 10 dossiers à toutes les étapes, un programme Omra ; tout est préfixé <code>[TEST]</code> et supprimé en fin de campagne.</li>
+<li>Aucun envoi réel : e-mails redirigés, WhatsApp et paiements en bac à sable.</li>
+<li>Matrice d'appareils : iPhone SE (petit écran), iPhone 15, Android milieu de gamme, tablette Android ; FR et AR ; thème clair et sombre.</li>
+<li>CI : unitaires et composants à chaque push ; E2E sur chaque build de recette ; rapport (vidéos Maestro) joint à la demande de validation.</li>
+<li>Couverture visée : 90 % sur <code>lib/</code> et règles métier, 70 % sur les écrans ; 100 % des parcours <span class="tag p0">Lot 1</span> en E2E.</li>
+</ul>
+
+<h2 id="e2e">10. Catalogue des scénarios E2E</h2>
+<div class="tbl"><table>
+<thead><tr><th>ID</th><th>Parcours</th><th>Rôle</th><th>Lot</th></tr></thead>
+<tbody>
+<tr><td>E-01</td><td>Connexion e-mail, activation Face ID, relance de l'app déverrouillée par Face ID</td><td>Tous</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-02</td><td>Révocation de l'appareil depuis le web → déconnexion et données effacées</td><td>Admin</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-03</td><td>Nouvelle réservation créée sur le site → apparaît en orange → ouverte → plus en orange pour un collègue</td><td>Admin + conseiller</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-04</td><td>Recherche « 06… » → client → dossier</td><td>Conseiller</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-05</td><td>Prospect → devis → envoi WhatsApp → réservation depuis le lien → dossier « Réservé »</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-06</td><td>Scanner un passeport → voyageur complet → contrôle de validité</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-07</td><td>Envoyer le carnet de voyage → le client reçoit un seul lien</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-08</td><td>Encaisser en mode avion → file d'attente → retour du réseau → un seul paiement, reçu envoyé</td><td>Conseiller</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-09</td><td>Caisse du jour : encaissements + dépense → clôture → totaux exacts</td><td>Comptable</td><td><span class="tag p2">4</span></td></tr>
+<tr><td>E-10</td><td>Modifier la date → aperçu de l'écart → enregistrer → fiche à valider envoyée</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-11</td><td>Annulation à J-20 → frais 30 % → avoir créé → places rendues</td><td>Admin</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-12</td><td>Remise hors plafond → demande → validation par le gérant → facture à jour</td><td>Conseiller + admin</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-13</td><td>Fermer les ventes d'un départ → plus réservable sur le site</td><td>Admin</td><td><span class="tag p1">3</span></td></tr>
+<tr><td>E-14</td><td>Visa Omra refusé → alerte gérant → dossier signalé</td><td>Conseiller</td><td><span class="tag p1">3</span></td></tr>
+<tr><td>E-15</td><td>Incident en voyage → message groupé → journal</td><td>Admin</td><td><span class="tag p2">3</span></td></tr>
+<tr><td>E-16</td><td>Réponse de l'agent → modifier → envoyer</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-17</td><td>Conseiller : « Mes chiffres » visibles, rentabilité inaccessible (même par lien profond)</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-18</td><td>Dépublier un voyage → absent du site public</td><td>Admin</td><td><span class="tag p1">3</span></td></tr>
+<tr><td>E-19</td><td>Retirer le consentement offres → plus de relance marketing proposée</td><td>Conseiller</td><td><span class="tag p1">2</span></td></tr>
+<tr><td>E-20</td><td>Notification « nouvelle réservation » → ouvre directement la fiche</td><td>Admin</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-21</td><td>Mode avion sur chaque onglet → bandeau hors ligne, aucun crash</td><td>Tous</td><td><span class="tag p0">1</span></td></tr>
+<tr><td>E-22</td><td>Parcours E-03, E-08 et E-20 en arabe (RTL) et en thème sombre</td><td>Admin</td><td><span class="tag p0">1</span></td></tr>
+</tbody></table></div>
+
+<h2 id="dod">11. Définition de « terminé » (par écran ou fonction)</h2>
+<ul class="ac">
+<li>Conforme à la maquette (écarts validés par écrit).</li>
+<li>Fonctionne en FR et en AR (RTL), thème clair et sombre.</li>
+<li>États chargement, vide, erreur, hors ligne traités.</li>
+<li>Droits vérifiés côté API pour chaque rôle, tests API à l'appui.</li>
+<li>Tests unitaires et de composants écrits et verts ; scénario E2E du parcours vert sur la matrice d'appareils.</li>
+<li>Budget de performance respecté (mesure jointe).</li>
+<li>Libellés d'accessibilité, contraste AA, taille de texte 130 %.</li>
+<li>Événements analytics posés (ouverture d'écran, action principale).</li>
+<li>Aucune donnée personnelle dans les journaux ni dans Sentry.</li>
+<li>Démo sur build de recette et validation par le gérant.</li>
+</ul>
+
+<h2 id="lots">12. Lots de livraison et questions ouvertes</h2>
+<div class="tbl"><table>
+<thead><tr><th>Lot</th><th>Contenu</th><th>Validation</th></tr></thead>
+<tbody>
+<tr><td><span class="tag p0">Lot 1</span></td><td>Socle (connexion, rôles, thème, i18n, hors ligne, notifications), Aujourd'hui, Dossiers, Fiche dossier (résumé, paiements), Encaisser, Départs, États</td><td>E-01 → E-04, E-08, E-20 → E-22</td></tr>
+<tr><td><span class="tag p1">Lot 2</span></td><td>Prospect, devis, voyageurs, documents, validation client, modifier / annuler / remise, messages et validations, fiche client, recherche, pilotage et analytics</td><td>E-05 → E-07, E-10 → E-12, E-16, E-17, E-19</td></tr>
+<tr><td><span class="tag p1">Lot 3</span></td><td>Omra (programme, pèlerins, groupe), en voyage, retour, catalogue léger, liste des chambres</td><td>E-13 → E-15, E-18</td></tr>
+<tr><td><span class="tag p2">Lot 4</span></td><td>Caisse et dépenses, export comptable, rentabilité, équipe, widget, publication sur les stores</td><td>E-09 + recette complète</td></tr>
+</tbody></table></div>
+<h3>Questions à trancher</h3>
+<ol>
+<li>Plafond de remise par conseiller (proposition : 5 %) et seuil de photo obligatoire pour un virement.</li>
+<li>Les conseillers peuvent-ils voir le chiffre d'affaires total de l'agence ? (proposition : non)</li>
+<li>Coûts fournisseurs : saisis par départ dans le dashboard web, ou importés ? Nécessaire pour la rentabilité.</li>
+<li>Données de vol et d'hôtel par départ (numéros, horaires) : qui les saisit ? Nécessaire pour le mode « en voyage ».</li>
+<li>Comptes Apple Developer et Google Play au nom de l'agence (nom affiché : « Follow Me Agence » ?).</li>
+<li>Appareils fournis par l'agence ou personnels ? (impacte le verrouillage et l'effacement à distance)</li>
+</ol>
+<p style="color:var(--muted);font-size:14px;margin-top:40px">Les montants et noms cités dans les critères d'acceptation reprennent les exemples de la maquette ; le barème d'annulation cité est celui configuré aujourd'hui dans la fiche agence.</p>
+</main>
+</div>

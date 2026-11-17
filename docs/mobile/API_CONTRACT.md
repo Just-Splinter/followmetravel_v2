@@ -1,0 +1,147 @@
+# Follow Me Agence — contrat d'API mobile (v1)
+
+Référence commune entre l'API NestJS (`api/`) et l'app native (`mobile/`).
+Spécifications fonctionnelles : `docs/mobile/SPECS.html` (copie de
+https://claude.ai/artifact/1T5ybzbNXFGponkv3pAsX4). Maquettes : https://claude.ai/artifact/3K36GfzR9fpvPP4ZNQChqf
+
+Règles générales
+- Base : `https://api-followmetravel.oneiro-lego.com` (prod) / URL de recette via `EXPO_PUBLIC_API_URL`.
+- En-têtes envoyés par l'app : `Authorization: Bearer <token>`, `X-Fmt-Client: mobile`,
+  `X-App-Version: <semver>`, `Accept-Language: fr|ar`. Les écritures mobiles sont exemptées du
+  contrôle CSRF par cookie (jeton porteur) mais gardent `X-Fmt-Client`.
+- Erreurs : format existant `{ statusCode, message, type?, code? }`. Types attendus par l'app :
+  `session_expired`, `session_revoked` (401 → déconnexion + purge locale), `forbidden` (403),
+  `conflict` (409, ex. `overpay`, `stale`), `validation` (400), `not_found` (404).
+- Montants : nombres en DH (entiers ou 2 décimales). Dates : ISO `YYYY-MM-DD`, horodatages ISO 8601 UTC.
+- Les droits sont vérifiés par l'API (rôles `admin`, `agent`, `accounting`) ; l'app n'est jamais la garantie.
+- Les montants engageants (devis, modification, annulation, remise) sont calculés par le serveur.
+
+## Lot 1
+
+### Authentification par jeton
+`POST /v1/account/sessions/token`
+```json
+{ "email": "…", "password": "…",
+  "device": { "id": "uuid-stable-par-installation", "name": "iPhone de Saad", "platform": "ios|android", "model": "iPhone15,2", "appVersion": "1.0.0" } }
+```
+201 → `{ "token": "opaque", "expiresAt": "…", "user": { "id", "name", "email", "roles": ["admin"] } }`
+- Jeton opaque aléatoire (≥ 32 octets), stocké en SHA-256 dans `sessions` (provider `mobile`) avec les champs appareil.
+- Expiration glissante 30 jours. `POST /v1/account/sessions/token/refresh` → nouveau jeton (l'ancien reste valable 60 s).
+- `DELETE /v1/account/sessions/current` → déconnexion (révoque aussi le jeton push de l'appareil).
+- Comptes clients (sans rôle staff) : 403 `forbidden` — l'app est réservée à l'équipe.
+- Limitation : 10 essais / min / IP, comme la connexion web.
+
+`GET /v1/account/devices` → `[{ "id", "name", "platform", "model", "appVersion", "lastSeenAt", "current": true }]`
+`DELETE /v1/account/devices/:id` → révoque les sessions et le jeton push de cet appareil (audit).
+Un admin peut révoquer les appareils d'un membre : `DELETE /v1/users/:userId/devices/:id`.
+
+### Notifications natives
+`POST /v1/push/devices` `{ "deviceId", "expoPushToken", "locale": "fr|ar" }` (staff) · `DELETE /v1/push/devices/:deviceId`
+- Les événements équipe existants (`STAFF_EVENTS`, préférences `push_prefs`) sont aussi envoyés aux jetons Expo
+  (API Expo Push, par lots de 100, reçus vérifiés, jetons `DeviceNotRegistered` supprimés).
+- `data` de chaque notification : `{ "type": "<événement>", "url": "fmtagence://<route>" }`
+  Routes : `dossier/<id>`, `prospect/<id>`, `messages/<conversationId>`, `approvals`, `departures/<packageId>`, `today`.
+- Historique : `GET /v1/push/inbox?cursor=` → `{ items: [{ id, type, title, body, url, createdAt, readAt }], nextCursor }`,
+  `POST /v1/push/inbox/read` `{ ids: [] | "all" }`.
+
+### Aujourd'hui
+`GET /v1/mobile/today?scope=agency|me` (agent/accounting : `me` forcé pour l'argent de l'agence)
+```json
+{ "generatedAt": "…", "scope": "agency",
+  "kpis": { "collectedMonth": 412600, "collectedToday": 18400, "monthTarget": 600000, "deltaPrevMonthPct": 12,
+            "newProspects": 5, "newReservations": 3, "seatsSoldMonth": 64 },
+  "mine": { "objective": 224000, "achieved": 188400 },
+  "todo": [ { "kind": "new_reservations", "count": 3, "label": "3 réservations et 5 prospects", "target": { "screen": "dossiers", "params": { "stage": "new" } } },
+            { "kind": "overdue_payments", "count": 2, "amount": 13900, "target": { "screen": "dossiers", "params": { "filter": "overdue" } } },
+            { "kind": "agent_replies", "count": 4, "target": { "screen": "approvals" } },
+            { "kind": "missing_passports", "count": 3, "target": { "screen": "departure", "params": { "packageId": "…" } } },
+            { "kind": "posts_to_approve", "count": 1, "target": { "screen": "approvals", "params": { "tab": "posts" } } } ],
+  "departures": [ { "packageId", "title", "from": "2026-11-25", "to", "sold": 41, "capacity": 45, "missingPassports": 3, "unpaidBalances": 2, "daysLeft": 8, "guaranteed": false } ] }
+```
+- Pour `agent` : `kpis.collectedMonth/monthTarget/deltaPrevMonthPct` = `null` (jamais l'argent de l'agence) ; `mine` rempli.
+- Un seul appel, cible < 300 ms ; cache serveur 30 s par (rôle, utilisateur).
+
+### Dossiers et pipeline
+Étapes (calculées serveur, fonction pure testée `api/src/mobile/stage.ts`) :
+`prospect → quote → reserved → confirmed → paid → travelling → completed`, plus `cancelled`, `lost`.
+- prospect : client/lead sans réservation ; quote : devis envoyé ; reserved : réservation `pending` ;
+  confirmed : `confirmed` avec reste à payer ; paid : soldé avant départ ; travelling : aujourd'hui ∈ [travelStart, travelEnd] ;
+  completed : après travelEnd ou statut `completed` ; cancelled ; lost (prospect marqué perdu).
+
+`GET /v1/mobile/pipeline/counts?mine=0|1` → `{ "prospect": 5, "quote": 4, "reserved": 3, "confirmed": 12, "paid": 31, "travelling": 6, "completed": 67, "cancelled": 2, "lost": 9 }`
+
+`GET /v1/mobile/dossiers?stage=&filter=new|overdue|mine&q=&cursor=&limit=30`
+→ `{ "items": [DossierSummary], "nextCursor": "…|null" }`
+```json
+DossierSummary = { "id", "kind": "reservation|prospect", "ref": "FMT-20261117-K4PZ|null", "clientName", "phone": "+2126…|null",
+  "title": "Istanbul 8J/7N", "dateFrom": "2026-12-05|null", "pax": 2, "total": 13980, "paid": 4000, "stage": "reserved",
+  "status": "pending", "isNew": true, "overdue": false, "assignedTo": "userId|null", "source": "site|chat|whatsapp|quote|manual", "updatedAt" }
+```
+Tri : nouveaux d'abord, puis `updatedAt` décroissant. Pagination par curseur opaque.
+
+`GET /v1/mobile/dossiers/:id` (réservation) →
+```json
+{ "summary": DossierSummary,
+  "reservation": { "packageId", "packageTitle", "category", "hotels", "dateFrom", "dateTo", "travelStart", "travelEnd", "totalPax", "participants", "supplements", "status", "priceVerified", "assignedTo", "validation": { "sentAt", "openedAt", "validatedAt", "cgvAcceptedAt" } },
+  "finance": <réponse de GET /v1/reservations/:id/finance>,
+  "travelers": [ { "id", "fullName", "type": "adult|child", "passport": { "masked": "VX•••••42|null", "expiry": "2031-03-01|null", "valid": true, "reason": null } } ],
+  "documents": { "expected": 8, "received": 5 },
+  "timeline": [ { "stage": "prospect", "at": "…" } ],
+  "activity": [ { "at", "who", "message" } ] }
+```
+Prospect : `GET /v1/mobile/prospects/:id` → `{ id, name, phone, email, source, request: { destination, dates, pax, budget, message }, createdAt, isNew, assignedTo, notes: [], suggestions: [ { packageId, title, nextDeparture, fromPrice } ] }`.
+`POST /v1/mobile/prospects` (création manuelle) · `PATCH /v1/mobile/prospects/:id` (`assignedTo`, `notes`, `lost: { reason }`, `callbackAt`).
+Ouverture : `POST /v1/reservations/:id/opened` (existant) et `POST /v1/mobile/prospects/:id/opened`.
+
+### Encaissement (idempotent)
+`POST /v1/reservations/:id/payments` — en-tête obligatoire `X-Idempotency-Key: <clientRef uuid v4>`
+```json
+{ "amount": 9980, "method": "cash|transfer|card|cheque", "date": "2026-11-17", "receiptFileId": "…|null", "note": "", "confirmOverpay": false }
+```
+- 201 → `{ "payment": { "id", "amount", "method", "date", "by", "clientRef" }, "finance": <finance à jour> }`.
+- Même clé rejouée → 200 avec le même paiement (aucun doublon, même sur deux pods : contrainte unique).
+- Montant > reste dû sans `confirmOverpay` → 409 `{ type: "overpay", remaining }`.
+- Virement au-delà de `agency.transferReceiptRequiredAbove` sans `receiptFileId` → 400.
+- Effets : `payments` du dossier, audit, événement push `payment_recorded`, reçu (e-mail / WhatsApp selon consentement), facture si soldé (logique existante).
+Photo : `POST /v1/storage/files` (existant, multipart) → `{ id }`, JPEG ≤ 1600 px sans EXIF.
+
+### Départs
+`GET /v1/departures/upcoming?days=60&limit=20` (existant) + `GET /v1/mobile/departures/:packageId/:from` →
+`{ title, from, to, sold, capacity, closed, guaranteed, travelers: [ { dossierId, name, passportOk, balanceDue } ], missingPassports, unpaidBalances }`.
+`POST /v1/mobile/departures/:packageId/:from/close` `{ closed: true|false }` (admin).
+
+### Recherche
+`GET /v1/search?q=` (staff, ≥ 2 caractères) → `{ "clients": [ { id, name, phone } ], "dossiers": [DossierSummary], "packages": [ { id, title } ] }`.
+Numéros normalisés en E.164 (`06…`, `6…`, `+2126…`, `002126…` → `+2126…`).
+
+### Réglages agence ajoutés (`api/src/agency/agency.ts`, édités sur le web)
+`discountCeilingPercent: { agent: 5, accounting: 0 }`, `cancellationRequiresAdmin: true`,
+`transferReceiptRequiredAbove: 5000`, `monthlyTargets: { agency: number|null, users: { [userId]: number } }`.
+
+## Lot 2
+
+- Devis : `POST /v1/quotes` `{ prospectId?, packageId, departureFrom, category?, hotels, rooms, children }` →
+  `{ id, total, lines: [ { label, quantity, unit, amount } ], pdfUrl, bookingUrl }` (prix serveur : `computeServerPrice` / `omraServerPrice`).
+  `POST /v1/quotes/:id/send` `{ channel: "whatsapp|email" }`.
+- Modifier : `POST /v1/reservations/:id/change` `{ dryRun: true|false, dateFrom?, category?, hotels?, participants? }` →
+  `{ before: { total }, after: { total, lines }, delta, requiresClientValidation: true }`.
+- Annuler : `POST /v1/reservations/:id/cancel` `{ dryRun, reason, settlement: "refund|credit|partial", refundAmount? }` →
+  `{ feePercent, fee, paid, refundable, settlement, creditExpiresAt }` ; agent + `cancellationRequiresAdmin` → crée une demande (`approvals`).
+- Remise : `POST /v1/reservations/:id/discount` `{ amount? , percent?, reason }` → appliquée si ≤ plafond du rôle, sinon demande.
+- Validations : `GET /v1/mobile/approvals?tab=replies|posts|campaigns|requests` (agrège réponses de l'agent `chat-admin`, posts réseaux, campagnes push, demandes de remise / annulation) ;
+  `POST /v1/mobile/approvals/:kind/:id` `{ decision: "approve|reject|edit", text? }`.
+- Documents : `GET /v1/mobile/dossiers/:id/documents` →
+  `[ { key, family: "agency|client|trip", label, status: "expected|received|sent", fileId?, type?, at? } ]` ;
+  `POST /v1/mobile/dossiers/:id/documents` `{ key, fileId }` ; `POST /v1/reservations/:id/send-documents` (existant, « carnet »).
+- Voyageurs : `PUT /v1/mobile/dossiers/:id/travelers/:travelerId` (champs passeport) ;
+  `POST /v1/mobile/travelers/:dossierId/:travelerId/reveal` → numéro complet + audit `passport_viewed` ;
+  `POST /v1/mobile/travelers/:dossierId/:travelerId/request` → lien sécurisé vers l'espace client.
+- Validation client : `POST /v1/reservations/:id/validate` (existant) ; relance `POST /v1/mobile/dossiers/:id/validation/remind` `{ channel }`.
+- Clients : `GET /v1/mobile/clients/:id` (dossiers, paiements, conversations, consentements) ;
+  `DELETE /v1/mobile/clients/:id/consents/:kind` (retrait journalisé, appliqué aux envois).
+- Messages : routes existantes `/v1/chat-admin/*`.
+- Pilotage : `GET /v1/mobile/kpis?period=week|month|year` ; analytics : `/v1/analytics/summary` (existant).
+
+## Lots 3 et 4 (à détailler avant développement)
+Omra (étapes pèlerin, groupe), en voyage (incidents, message groupé), catalogue léger, liste des chambres,
+caisse et dépenses, export comptable, rentabilité (coûts par départ), équipe.
