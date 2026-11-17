@@ -1,0 +1,60 @@
+# E-06 · Scanner un passeport → voyageur complet → contrôle de validité. Rôle : conseiller. Lot 2.
+# La caméra du simulateur / de l'émulateur fournit une image de démonstration (aucun vrai
+# passeport). Pas de lecture automatique : les champs sont saisis et relus par l'humain.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.timeline"
+    timeout: 10000
+- tapOn:
+    id: "dossier.tab.travelers"
+- tapOn:
+    id: "dossier.traveler.${TEST_TRAVELER_ID}.scan"
+- extendedWaitUntil:
+    visible:
+      id: "traveler.screen"
+    timeout: 10000
+- tapOn:
+    id: "traveler.scan"
+- extendedWaitUntil:
+    visible:
+      id: "passportCamera.shoot.button"
+    timeout: 10000
+- tapOn:
+    id: "passportCamera.shoot.button"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 20000
+# Champs relus et saisis.
+- tapOn:
+    id: "traveler.passportNumber.input"
+- inputText: "TE1234567"
+- tapOn:
+    id: "traveler.passportExpiry.input"
+- eraseText: 12
+- inputText: "2027-01-10"
+- hideKeyboard
+# Expire moins de 6 mois après le retour : signalé.
+- assertVisible:
+    id: "traveler.validity"
+- tapOn:
+    id: "traveler.passportExpiry.input"
+- eraseText: 12
+- inputText: "2031-03-01"
+- hideKeyboard
+- tapOn:
+    id: "traveler.footer.save"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.travelers"
+    timeout: 10000
+- assertNotVisible:
+    id: "dossier.traveler.${TEST_TRAVELER_ID}.scan"

@@ -1,0 +1,43 @@
+# E-10 · Modifier la date → aperçu de l'écart → enregistrer → fiche à valider envoyée.
+# Rôle : conseiller. Lot 2. Le dossier [TEST] confirmé (TEST_DOSSIER_ID) a au moins deux départs
+# ouverts ; TEST_OTHER_DEPARTURE est le « from » du catalogue de l'autre (JJ/MM).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.actions"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "dossier.action.change"
+    direction: DOWN
+- tapOn:
+    id: "dossier.action.change"
+- extendedWaitUntil:
+    visible:
+      id: "change.screen"
+    timeout: 10000
+- tapOn:
+    id: "change.departure.${TEST_OTHER_DEPARTURE}"
+- extendedWaitUntil:
+    visible:
+      id: "change.preview"
+    timeout: 15000
+- assertVisible:
+    id: "change.delta"
+- tapOn:
+    id: "change.footer.save"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.screen"
+    timeout: 15000
+- tapOn:
+    id: "dossier.action.validation"
+- assertVisible:
+    id: "validation.step.sent"

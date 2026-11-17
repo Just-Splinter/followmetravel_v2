@@ -9,15 +9,16 @@ cd "$(dirname "$0")"
 case "$API_URL" in
   *api-followmetravel.oneiro-lego.com*) echo "Refus : API de production. Les E2E tournent sur la recette." >&2; exit 2 ;;
 esac
-for v in ADMIN_EMAIL ADMIN_PASSWORD AGENT_EMAIL AGENT_PASSWORD TEST_CLIENT_ID TEST_CLIENT_PHONE_LOCAL TEST_CLIENT_PHONE_INTL TEST_DOSSIER_ID; do
+for v in ADMIN_EMAIL ADMIN_PASSWORD AGENT_EMAIL AGENT_PASSWORD TEST_CLIENT_ID TEST_CLIENT_PHONE_LOCAL TEST_CLIENT_PHONE_INTL TEST_DOSSIER_ID TEST_TRAVELER_ID TEST_PROSPECT_ID TEST_OTHER_DEPARTURE TEST_CANCEL_DOSSIER_ID TEST_CONVERSATION_ID TEST_MARKETING_TEMPLATE; do
   : "${!v:?$v is required}"
 done
 
-# Fresh [TEST] reservations for E-03 and E-20, created by the recette seed (spec §9, e2e/seed.ts,
-# provided with the API). SEED_CMD prints the new reservation id for a tag.
-SEED_CMD="${SEED_CMD:-npx tsx ../../api/e2e/seed.ts new-reservation}"
-NEW_RESERVATION_E03="${NEW_RESERVATION_E03:-$($SEED_CMD E03)}"
-NEW_RESERVATION_E20="${NEW_RESERVATION_E20:-$($SEED_CMD E20)}"
+# Fresh [TEST] reservations for E-03 and E-20, created through the site's service by the API's
+# recette CLI (api/src/cli/seed-e2e.ts, refused on production, needs E2E_SEED=1 and the recette
+# DATABASE_URL). Its only stdout is the new reservation id.
+SEED_CMD="${SEED_CMD:-node ../../api/dist/cli/seed-e2e.js create-reservation}"
+NEW_RESERVATION_E03="${NEW_RESERVATION_E03:-$(E2E_SEED=1 $SEED_CMD)}"
+NEW_RESERVATION_E20="${NEW_RESERVATION_E20:-$(E2E_SEED=1 $SEED_CMD)}"
 
 flows=("$@")
 [ ${#flows[@]} -eq 0 ] && flows=(E-*.yaml)
@@ -37,7 +38,7 @@ maestro test \
   -e ADMIN_EMAIL="$ADMIN_EMAIL" -e ADMIN_PASSWORD="$ADMIN_PASSWORD" \
   -e AGENT_EMAIL="$AGENT_EMAIL" -e AGENT_PASSWORD="$AGENT_PASSWORD" \
   -e TEST_CLIENT_ID="$TEST_CLIENT_ID" -e TEST_CLIENT_PHONE_LOCAL="$TEST_CLIENT_PHONE_LOCAL" -e TEST_CLIENT_PHONE_INTL="$TEST_CLIENT_PHONE_INTL" \
-  -e TEST_DOSSIER_ID="$TEST_DOSSIER_ID" \
+  -e TEST_DOSSIER_ID="$TEST_DOSSIER_ID" -e TEST_TRAVELER_ID="$TEST_TRAVELER_ID" -e TEST_PROSPECT_ID="$TEST_PROSPECT_ID"   -e TEST_OTHER_DEPARTURE="$TEST_OTHER_DEPARTURE" -e TEST_CANCEL_DOSSIER_ID="$TEST_CANCEL_DOSSIER_ID"   -e TEST_CONVERSATION_ID="$TEST_CONVERSATION_ID" -e TEST_MARKETING_TEMPLATE="$TEST_MARKETING_TEMPLATE" \
   -e NEW_RESERVATION_E03="$NEW_RESERVATION_E03" -e NEW_RESERVATION_E20="$NEW_RESERVATION_E20" \
   -e KEEP_PREFS=0 \
   --format junit --output report.xml \

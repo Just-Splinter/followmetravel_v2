@@ -1,0 +1,39 @@
+# E-19 · Retirer le consentement offres → plus de relance marketing proposée. Rôle : conseiller.
+# Lot 2. Le client [TEST] (TEST_CLIENT_ID) a accepté les offres WhatsApp ; sa conversation
+# (TEST_CONVERSATION_ID) est hors fenêtre de 24 h, donc seuls les modèles sont proposés.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://client/${TEST_CLIENT_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "client.consents"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "client.consent.whatsapp_marketing.withdraw"
+    direction: DOWN
+- tapOn:
+    id: "client.consent.whatsapp_marketing.withdraw"
+- tapOn:
+    id: "client.withdraw.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+- assertNotVisible:
+    id: "client.consent.whatsapp_marketing.withdraw"
+# Les modèles MARKETING ne sont plus proposés dans la conversation.
+- openLink: "fmtagence://messages/${TEST_CONVERSATION_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "conversation.composer.template"
+    timeout: 10000
+- tapOn:
+    id: "conversation.composer.template"
+- assertNotVisible:
+    id: "conversation.template.${TEST_MARKETING_TEMPLATE}"

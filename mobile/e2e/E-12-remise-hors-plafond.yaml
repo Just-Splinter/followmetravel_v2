@@ -1,0 +1,58 @@
+# E-12 · Remise hors plafond → demande → validation par le gérant → facture à jour.
+# Rôles : conseiller puis gérant. Lot 2. Plafond du conseiller : 5 % (réglage agence de recette).
+appId: ma.followmetravel.agence
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${AGENT_EMAIL}
+      PASSWORD: ${AGENT_PASSWORD}
+- openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.actions"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "dossier.action.discount"
+    direction: DOWN
+- tapOn:
+    id: "dossier.action.discount"
+- tapOn:
+    id: "discount.mode.percent"
+- tapOn:
+    id: "discount.value.input"
+- inputText: "8"
+- hideKeyboard
+- tapOn:
+    id: "discount.reason.loyalty"
+- tapOn:
+    id: "discount.footer.submit"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+# Le gérant valide la demande.
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+- openLink: "fmtagence://approvals/requests"
+- extendedWaitUntil:
+    visible:
+      id: "approvals.screen"
+    timeout: 10000
+- tapOn:
+    id: "approvals.action.approve"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+- openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.finance"
+    timeout: 10000

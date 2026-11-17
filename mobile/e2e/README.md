@@ -1,4 +1,4 @@
-# E2E Maestro — Follow Me Agence (lot 1)
+# E2E Maestro — Follow Me Agence (lots 1 et 2)
 
 Parcours de bout en bout de la spec §10, joués sur un **build de recette** (EAS `preview`)
 contre l'**API de pré-production** remplie de données préfixées `[TEST]`. Jamais contre la
@@ -14,6 +14,15 @@ production : `run.sh` et les scripts refusent `api-followmetravel.oneiro-lego.co
 | `E-20-notification-ouvre-fiche.yaml` | Lien de la notification « nouvelle réservation » → fiche ; idem depuis le centre | gérant |
 | `E-21-mode-avion-onglets.yaml` | Mode avion sur chaque onglet → bandeau, aucun crash | tous |
 | `E-22-arabe-rtl-sombre.yaml` | E-03, E-08, E-20 en arabe (RTL) et en thème sombre | gérant |
+| `E-05-prospect-devis-whatsapp.yaml` | Prospect → devis (prix serveur) → envoi WhatsApp / e-mail → lien de réservation pré-rempli | conseiller |
+| `E-06-scanner-passeport.yaml` | Scanner un passeport → voyageur complet → contrôle de validité | conseiller |
+| `E-07-envoyer-carnet.yaml` | Envoyer le carnet de voyage (un seul lien) | conseiller |
+| `E-10-modifier-date.yaml` | Modifier la date → aperçu de l'écart → enregistrer → fiche à valider | conseiller |
+| `E-11-annulation-avoir.yaml` | Annulation à J-20 → frais du palier → avoir | gérant |
+| `E-12-remise-hors-plafond.yaml` | Remise hors plafond → demande → validation par le gérant | conseiller + gérant |
+| `E-16-reponse-agent.yaml` | Réponse de l'assistant → modifier → envoyer | conseiller |
+| `E-17-mes-chiffres-sans-rentabilite.yaml` | « Mes chiffres » visibles, rentabilité / pilotage / analytics refusés même par lien | conseiller |
+| `E-19-retrait-consentement.yaml` | Retirer l'accord « offres WhatsApp » → plus de modèle marketing proposé | conseiller |
 
 Sous-flux : `flows/fresh-start.yaml` (état propre), `flows/login.yaml` (connexion).
 Scripts Maestro (JavaScript, `http.*`) : `scripts/*.js`.
@@ -36,11 +45,11 @@ Les identifiants dynamiques (`dossiers.row.<id>`, `search.client.<id>`) viennent
    (`simctl … fingerTouch.match` / `adb -e emu finger touch 1`) pendant E-01.
 4. Mode avion : `setAirplaneMode` pilote Android. Sur simulateur iOS, couper le réseau de l'hôte
    (Network Link Conditioner « 100% Loss ») pendant E-08 / E-21.
-5. Le jeu de recette (spec §9) : script idempotent `e2e/seed.ts` côté API, qui crée les comptes
-   gérant / conseiller / comptable, 3 départs, 10 dossiers à toutes les étapes et un client
-   `[TEST]` avec un téléphone marocain, et qui sait créer une réservation « comme le site »
-   (`new-reservation <TAG>` → imprime son id). Tout est préfixé `[TEST]` et supprimé en fin de
-   campagne. `run.sh` l'appelle via `SEED_CMD`.
+5. Le jeu de recette (spec §9) : CLI de l'API `api/src/cli/seed-e2e.ts` (compilé en
+   `dist/cli/seed-e2e.js`, refusé en production, `E2E_SEED=1`) : `seed` (comptes
+   `e2e-admin@`, `e2e-agent@`, `e2e-compta@`, `e2e-client@test.followmetravel.ma`, voyages, Omra,
+   8 dossiers et 3 prospects à toutes les étapes), `create-reservation` (réservation passée par le
+   service du site ; seule sortie : l'id) et `purge`. `run.sh` l'appelle via `SEED_CMD`.
 
 ## Variables
 
@@ -52,7 +61,12 @@ Les identifiants dynamiques (`dossiers.row.<id>`, `search.client.<id>`) viennent
 | `TEST_CLIENT_ID` | id du client `[TEST] Nadia` | E-04 |
 | `TEST_CLIENT_PHONE_LOCAL` / `_INTL` | `0612345618` / `+212 612 345 618` | E-04 |
 | `TEST_DOSSIER_ID` | dossier `[TEST]` confirmé avec un reste dû | E-04, E-08 |
-| `SEED_CMD` | `npx tsx ../../api/e2e/seed.ts new-reservation` | E-03, E-20 |
+| `SEED_CMD` | `node ../../api/dist/cli/seed-e2e.js create-reservation` (API, `E2E_SEED=1`) | E-03, E-20 |
+| `TEST_TRAVELER_ID` | voyageur sans passeport du dossier `TEST_DOSSIER_ID` | E-06 |
+| `TEST_PROSPECT_ID` | prospect `[TEST]` « devis envoyé » | E-05 |
+| `TEST_OTHER_DEPARTURE` | autre départ ouvert du voyage du dossier (JJ/MM du catalogue) | E-10 |
+| `TEST_CANCEL_DOSSIER_ID` | dossier `[TEST]` dont le départ est à J+20 | E-11 |
+| `TEST_CONVERSATION_ID` / `TEST_MARKETING_TEMPLATE` | conversation hors fenêtre et modèle MARKETING approuvé | E-19 |
 
 ## Lancer
 

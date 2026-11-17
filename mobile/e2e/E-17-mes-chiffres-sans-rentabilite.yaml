@@ -1,0 +1,37 @@
+# E-17 · Conseiller : « Mes chiffres » visibles, rentabilité inaccessible (même par lien profond).
+# Rôle : conseiller. Lot 2.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- tapOn:
+    id: "dock.tab.MyFigures"
+- extendedWaitUntil:
+    visible:
+      id: "myFigures.screen"
+    timeout: 10000
+- assertVisible:
+    id: "pilotage.collected"
+- assertNotVisible:
+    id: "pilotage.team"
+- assertNotVisible:
+    id: "dock.tab.Pilotage"
+# Liens profonds vers la rentabilité, le pilotage et les analytics : retour à Aujourd'hui.
+- openLink: "fmtagence://rentabilite"
+- extendedWaitUntil:
+    visible:
+      id: "today.screen"
+    timeout: 10000
+- assertNotVisible:
+    id: "soon.profitability"
+- openLink: "fmtagence://pilotage"
+- assertVisible:
+    id: "today.screen"
+- openLink: "fmtagence://analytics"
+- assertVisible:
+    id: "today.screen"
+- assertNotVisible:
+    id: "analytics.screen"
