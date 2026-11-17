@@ -1,4 +1,4 @@
-import { lazy, Suspense, useState } from 'react';
+import { lazy, Suspense, useEffect, useState } from 'react';
 import { Text, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
@@ -51,6 +51,11 @@ export function TravelerScreen() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const set = (k: keyof typeof f) => (v: string) => setF((x) => ({ ...x, [k]: v }));
+  // The dossier may arrive after the first render (not cached): fill what was not typed yet.
+  useEffect(() => {
+    if (!traveler) return;
+    setF((x) => ({ ...x, fullName: x.fullName || traveler.fullName, type: x.fullName ? x.type : traveler.type, passportExpiry: x.passportExpiry || (traveler.passport.expiry ?? '') }));
+  }, [traveler]);
   const id = travelerId ?? String(index);
   const travelEnd = q.data?.reservation.travelEnd ?? null;
   const issue = f.passportNumber || f.passportExpiry ? passportIssue({ number: f.passportNumber || traveler?.passport.masked, expiry: f.passportExpiry, travelEnd, today: isoDay() }) : traveler ? (traveler.passport.valid ? null : 'missing') : null;

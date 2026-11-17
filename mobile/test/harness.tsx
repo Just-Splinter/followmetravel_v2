@@ -4,6 +4,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { setTransport } from '@/api/client';
 import { jsonResponse } from '@/api/mock';
 import * as F from '@/api/fixtures';
+import * as F2 from '@/api/fixtures2';
 import { setLocale, type Locale } from '@/lib/i18n';
 import { loadSession, SESSION_KEY } from '@/lib/session';
 import { queryClient as appClient } from '@/lib/query';
@@ -58,6 +59,27 @@ export function fullApi(role: 'admin' | 'agent' | 'accounting' = 'admin') {
     'POST /v1/push/inbox/read': {},
     'GET /v1/push/prefs': { events: F.pushPrefs },
     'GET /v1/account/devices': F.devices,
+    'GET /v1/account/prefs': { messageSignature: 'Saad — Follow Me Travel' },
+    'GET /v1/audit': { total: 1, entries: F2.passportJournal },
+    // lot 2
+    'GET /v1/mobile/prospects/pr-leila': F2.prospectFull,
+    'GET /v1/collections/products/documents/pkg-thai': F2.packageDocument,
+    'GET /v1/collections/products/documents/pkg-istanbul': F2.packageDocument,
+    'POST /v1/quotes': F2.quote,
+    'POST /v1/quotes/q-1/send': { sent: true, channel: 'whatsapp', to: null, pdfUrl: F2.quote.pdfUrl, bookingUrl: F2.quote.bookingUrl },
+    'GET /v1/conversations': { conversations: F2.conversations },
+    'GET /v1/conversations/conv-youssef': F2.conversationDetail,
+    'GET /v1/conversations/conv-karim': F2.conversationClosedWindow,
+    'PATCH /v1/conversations/conv-youssef': {},
+    'PATCH /v1/conversations/conv-karim': {},
+    'GET /v1/chat-admin/overview': F2.chatOverview,
+    'GET /v1/mobile/approvals': role === 'admin' ? F2.approvalsReplies : F2.approvalsAgent,
+    'GET /v1/mobile/clients/c-nadia': F2.clientDetail,
+    'GET /v1/mobile/kpis': role === 'admin' ? F2.kpisAdmin : role === 'agent' ? F2.kpisAgent : F2.kpisAccounting,
+    'GET /v1/analytics/summary': F2.analytics,
+    [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}/documents`]: F2.documents,
+    [`POST /v1/reservations/${F.DOSSIER_ID}/change`]: F2.changePreview,
+    [`POST /v1/reservations/${F.DOSSIER_ID}/cancel`]: F2.cancelPreview,
   } as Record<string, Reply>;
 }
 
@@ -71,6 +93,10 @@ export function emptyApi() {
     'GET /v1/push/inbox': { items: [], nextCursor: null },
     'GET /v1/push/prefs': { events: [] },
     'GET /v1/account/devices': [F.devices[0]],
+    'GET /v1/conversations': { conversations: [] },
+    'GET /v1/mobile/approvals': { ...F2.approvalsAgent, items: [], counts: { replies: 0 } },
+    'GET /v1/analytics/summary': { ...F2.analytics, funnel: F2.analytics.funnel.map((f) => ({ ...f, value: 0 })), packages: [], sources: [] },
+    'GET /v1/chat-admin/overview': { ...F2.chatOverview, templates: [] },
   } as Record<string, Reply>;
 }
 
