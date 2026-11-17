@@ -6,7 +6,7 @@ import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
 import { font, fontFamily, gutter, radius, space, toneColors, touch, useTheme, type Tone } from '@/theme';
-import { t } from '@/lib/i18n';
+import { t, type MessageKey } from '@/lib/i18n';
 import { initials as initialsOf } from '@/lib/format';
 import { Icon, type IconName } from './Icon';
 
@@ -499,8 +499,11 @@ export function ErrorState({ title, error, onRetry, testID = 'state.error' }: { 
 /** A short, translated reason for an error (never a raw server message for network faults). */
 export function errorMessage(error: unknown): string | null {
   if (!error) return null;
-  const e = error as { name?: string; kind?: string };
+  const e = error as { name?: string; kind?: string; code?: string | null };
   if (e.name === 'NetworkError') return t('error.network');
+  // Precise reasons of the API (409 type / code) that deserve their own sentence.
+  const code = e.code ?? null;
+  if (code && ['cash_closed', 'formula_closed', 'departure_closed', 'departure_full', 'receipt_required', 'request_pending', 'wa_window_closed', 'stale', 'confirm_required', 'rooming_invalid', 'passport_expiry', 'price_unverified'].includes(code)) return t(`error.code.${code}` as MessageKey);
   switch (e.kind) {
     case 'forbidden':
       return t('error.forbidden');

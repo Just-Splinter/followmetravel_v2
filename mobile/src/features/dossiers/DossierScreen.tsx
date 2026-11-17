@@ -7,6 +7,7 @@ import { keys } from '@/api/endpoints';
 import { endpoints2 } from '@/api/endpoints2';
 import { toast } from '@/components/Sheet';
 import { DocumentsTab2, TravelersTab2 } from './DossierTabs2';
+import { openPrivateFile } from '@/lib/files';
 import { useDossier, useMarkOpened, useRoles } from '@/api/queries';
 import type { DossierDetail, Finance, Installment, Stage } from '@/api/types';
 import { EmptyState, ErrorState, errorMessage, ConfirmCard, Figure, Group, IconButton, LinkButton, Page, Pill, ProgressBar, Row, SectionLabel, SkeletonBlock, SkeletonRows, StaleLine, Tap, Button } from '@/components/ui';
@@ -337,6 +338,7 @@ function PaymentsTab({ d, locale, pending }: { d: DossierDetail; locale: Locale;
               testID={`dossier.payment.${p.id}`}
               title={formatMoney(p.amount, locale)}
               caption={t('dossier.paymentBy', { method: hasMessage(`collect.method.${p.method}`) ? t(`collect.method.${p.method}` as MessageKey) : p.method, date: formatShortDate(p.date), by: p.by ?? '—' })}
+              trailing={p.receiptFileId ? <LinkButton title={t('dossier.receipt')} testID={`dossier.payment.${p.id}.receipt`} onPress={() => void openPrivateFile(p.receiptFileId!, d.summary.id).catch((e) => toast(errorMessage(e) ?? t('error.generic'), { tone: 'error' }))} /> : undefined}
               last={n === payments.length - 1}
             />
           ))}

@@ -5,6 +5,7 @@ import { setTransport } from '@/api/client';
 import { jsonResponse } from '@/api/mock';
 import * as F from '@/api/fixtures';
 import * as F2 from '@/api/fixtures2';
+import * as F3 from '@/api/fixtures3';
 import { setLocale, type Locale } from '@/lib/i18n';
 import { loadSession, SESSION_KEY } from '@/lib/session';
 import { queryClient as appClient } from '@/lib/query';
@@ -79,6 +80,20 @@ export function fullApi(role: 'admin' | 'agent' | 'accounting' = 'admin') {
     [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}/documents`]: F2.documents,
     [`POST /v1/reservations/${F.DOSSIER_ID}/change`]: F2.changePreview,
     [`POST /v1/reservations/${F.DOSSIER_ID}/cancel`]: F2.cancelPreview,
+    // lots 3 and 4
+    [`GET /v1/mobile/omra/${F3.OMRA_ID}`]: F3.omraProgram,
+    [`GET /v1/mobile/omra/${F3.OMRA_ID}/departures/2026-11-25/pilgrims`]: F3.pilgrims,
+    'GET /v1/mobile/trips/active': F3.activeTrips,
+    'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15': F3.tripDetail,
+    'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15/incidents': F3.incidents,
+    'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15/return': F3.tripReturn,
+    'GET /v1/mobile/departures/pkg-omra-nov/2026-11-15/rooming': F3.rooming,
+    'GET /v1/mobile/departures/pkg-omra-nov/2026-11-25/rooming': F3.rooming,
+    'GET /v1/mobile/catalogue': F3.catalogue,
+    'GET /v1/mobile/cash': role === 'agent' ? { ...F3.cashDay, refundsDue: [] } : F3.cashDay,
+    'GET /v1/mobile/credits': F3.credits,
+    'GET /v1/mobile/profitability': F3.profitability,
+    'GET /v1/mobile/team': F3.team,
   } as Record<string, Reply>;
 }
 
@@ -96,6 +111,11 @@ export function emptyApi() {
     'GET /v1/mobile/approvals': { ...F2.approvalsAgent, items: [], counts: { replies: 0 } },
     'GET /v1/analytics/summary': { ...F2.analytics, funnel: F2.analytics.funnel.map((f) => ({ ...f, value: 0 })), packages: [], sources: [] },
     'GET /v1/chat-admin/overview': { ...F2.chatOverview, templates: [] },
+    'GET /v1/mobile/trips/active': [],
+    'GET /v1/mobile/catalogue': [],
+    [`GET /v1/mobile/omra/${F3.OMRA_ID}/departures/2026-11-25/pilgrims`]: { ...F3.pilgrims, pilgrims: [] },
+    'GET /v1/mobile/departures/pkg-omra-nov/2026-11-25/rooming': { hotels: [], unassigned: [] },
+    'GET /v1/mobile/cash': { ...F3.cashDay, payments: [], expenses: [], refundsDue: [], collected: 0 },
   } as Record<string, Reply>;
 }
 

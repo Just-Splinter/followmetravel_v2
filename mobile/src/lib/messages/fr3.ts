@@ -221,6 +221,21 @@ export const fr3 = {
   'team.assistantLine': '{conversations} conversations · 1re réponse {seconds} s · {pct} sans conseiller',
   'team.recent': 'Dernières actions',
 
+  // precise API errors
+  'error.code.cash_closed': 'Caisse déjà clôturée pour ce jour : encaissement refusé. Le gérant peut la rouvrir.',
+  'error.code.formula_closed': 'Cette formule est fermée à la vente.',
+  'error.code.departure_closed': 'Ce départ est fermé à la vente.',
+  'error.code.departure_full': 'Ce départ est complet.',
+  'error.code.receipt_required': 'Photo du reçu obligatoire pour ce virement.',
+  'error.code.request_pending': 'Une demande est déjà en attente du gérant pour ce dossier.',
+  'error.code.wa_window_closed': 'Fenêtre WhatsApp de 24 h fermée : envoyez un modèle ou un e-mail.',
+  'error.code.stale': 'Le dossier a changé entre-temps : rechargez-le.',
+  'error.code.confirm_required': 'Confirmation nécessaire pour ce changement de prix.',
+  'error.code.rooming_invalid': 'Chambre pleine ou voyageur inconnu : la liste n’a pas été enregistrée.',
+  'error.code.passport_expiry': 'Passeport trop court pour ce voyage.',
+  'error.code.price_unverified': 'Prix impossible à calculer pour ce choix : à faire sur le dashboard.',
+  'dossier.receipt': 'Voir le reçu',
+
   // navigation links
   'links.title': 'Gestion',
   'links.profitability': 'Rentabilité',

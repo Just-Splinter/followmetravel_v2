@@ -33,7 +33,8 @@ export const endpoints = {
   // push
   registerPush: (deviceId: string, expoPushToken: string, locale: string) => api.post<void>('/v1/push/devices', { deviceId, expoPushToken, locale }),
   unregisterPush: (deviceId: string) => api.del<void>(`/v1/push/devices/${enc(deviceId)}`),
-  inbox: (cursor?: string | null) => api.get<InboxPage>(`/v1/push/inbox${qs({ cursor })}`),
+  /** Localised by the API (device language, or `lang`). */
+  inbox: (cursor?: string | null, lang?: string) => api.get<InboxPage>(`/v1/push/inbox${qs({ cursor, lang })}`),
   markRead: (ids: string[] | 'all') => api.post<void>('/v1/push/inbox/read', { ids }),
   pushPrefs: () => api.get<{ events: PushPref[] }>('/v1/push/prefs'),
   savePushPrefs: (prefs: { event: string; enabled: boolean; scope: 'all' | 'mine' }[]) => api.put<{ events: PushPref[] }>('/v1/push/prefs', { prefs }),

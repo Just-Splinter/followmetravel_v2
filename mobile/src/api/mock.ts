@@ -1,5 +1,6 @@
 import * as F from './fixtures';
 import { lot2Routes } from './mock2';
+import { lot34Routes } from './mock3';
 import type { DossierSummary, PaymentInput, SessionUser } from './types';
 
 /**
@@ -136,7 +137,7 @@ export function createMockApi() {
     },
   ];
 
-  routes.push(...lot2Routes(() => user));
+  routes.push(...lot2Routes(() => user), ...lot34Routes(() => user));
 
   function handle(method: string, url: string, body: unknown, headers: Record<string, string>): Reply {
     const { path, query } = splitUrl(url);

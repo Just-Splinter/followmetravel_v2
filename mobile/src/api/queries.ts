@@ -1,4 +1,5 @@
 import { useInfiniteQuery, useQuery, useQueryClient } from '@tanstack/react-query';
+import { currentLocale } from '@/lib/i18n';
 import { todayScope } from '@/lib/permissions';
 import { useSession } from '@/lib/session';
 import { endpoints, keys, stale } from './endpoints';
@@ -65,7 +66,7 @@ export function useDeparture(packageId: string, from: string | undefined) {
 export function useInbox() {
   return useInfiniteQuery({
     queryKey: keys.inbox,
-    queryFn: ({ pageParam }) => endpoints.inbox(pageParam),
+    queryFn: ({ pageParam }) => endpoints.inbox(pageParam, currentLocale()),
     initialPageParam: null as string | null,
     getNextPageParam: (last) => last.nextCursor ?? undefined,
     staleTime: stale.inbox,
