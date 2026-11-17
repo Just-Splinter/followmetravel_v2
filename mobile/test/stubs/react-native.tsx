@@ -53,4 +53,30 @@ export const AppState = { currentState: 'active', addEventListener: () => ({ rem
 export const useColorScheme = () => 'light';
 export const useWindowDimensions = () => ({ width: 390, height: 844 });
 export const Keyboard = { dismiss() {} };
-export const AccessibilityInfo = { isReduceMotionEnabled: async () => false };
+export const AccessibilityInfo = { isReduceMotionEnabled: async () => false, addEventListener: () => ({ remove() {} }) };
+
+// Animated: values are plain numbers here; animations finish at once.
+class AnimatedValue {
+  constructor(public value: number) {}
+  setValue(v: number) {
+    this.value = v;
+  }
+  interpolate() {
+    return this;
+  }
+}
+const done = { start: (cb?: () => void) => cb?.(), stop() {} };
+export const Animated = {
+  Value: AnimatedValue,
+  View: host('AnimatedView'),
+  spring: () => done,
+  timing: () => done,
+  loop: () => done,
+  sequence: () => done,
+  parallel: () => done,
+  event: () => () => undefined,
+};
+export const Easing = { bezier: () => (t: number) => t, inOut: (f: unknown) => f, ease: (t: number) => t, out: (f: unknown) => f };
+export const PanResponder = { create: (handlers: Record<string, unknown>) => ({ panHandlers: { __handlers: handlers } }) };
+export const Clipboard = { setString() {} };
+export const Share = { share: async () => ({ action: 'sharedAction' }) };

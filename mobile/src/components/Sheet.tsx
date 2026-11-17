@@ -1,6 +1,6 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
-import Animated, { FadeIn, FadeInDown, FadeOutDown, SlideInDown } from 'react-native-reanimated';
+import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { useEntrance } from '@/lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, gutter, radius, shadow, space, useTheme } from '@/theme';
 import { t } from '@/lib/i18n';
@@ -14,20 +14,39 @@ export function Sheet({ open, onClose, children, footer, testID, label }: { open
   const th = useTheme();
   const insets = useSafeAreaInsets();
   return (
-    <Modal visible={open} transparent animationType="none" onRequestClose={onClose} statusBarTranslucent>
+    <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
       <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
-        <Animated.View entering={FadeIn.duration(160)} style={[StyleSheet.absoluteFill, { backgroundColor: th.overlay }]}>
+        <View style={[StyleSheet.absoluteFill, { backgroundColor: th.overlay }]}>
           <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} testID={`${testID}.backdrop`} />
-        </Animated.View>
-        <Animated.View entering={SlideInDown.duration(300)} accessibilityViewIsModal accessibilityLabel={label} testID={testID} style={[styles.panel, { backgroundColor: th.elevated, paddingBottom: insets.bottom + space.md }, shadow(th, 'float')]}>
+        </View>
+        <SheetPanel accessibilityViewIsModal accessibilityLabel={label} testID={testID} style={[styles.panel, { backgroundColor: th.elevated, paddingBottom: insets.bottom + space.md }, shadow(th, 'float')]}>
           <View style={[styles.grab, { backgroundColor: th.faint }]} />
           <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: space.md }} bounces={false}>
             {children}
           </ScrollView>
           {footer ? <View style={{ paddingHorizontal: gutter, paddingTop: space.sm }}>{footer}</View> : null}
-        </Animated.View>
+        </SheetPanel>
       </KeyboardAvoidingView>
     </Modal>
+  );
+}
+
+/** The panel rises from below once, with the native driver. */
+function SheetPanel({ children, style, ...props }: { children: ReactNode; style: unknown; accessibilityViewIsModal: boolean; accessibilityLabel: string; testID: string }) {
+  const entrance = useEntrance(320, 280);
+  return (
+    <Animated.View {...props} style={[style as object, entrance]}>
+      {children}
+    </Animated.View>
+  );
+}
+
+function ToastView({ children, style, testID }: { children: ReactNode; style: unknown; testID: string }) {
+  const entrance = useEntrance(10, 200);
+  return (
+    <Animated.View accessibilityLiveRegion="polite" testID={testID} style={[style as object, entrance]}>
+      {children}
+    </Animated.View>
   );
 }
 
@@ -65,7 +84,7 @@ export function ToastHost() {
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', paddingBottom: insets.bottom + 100, paddingHorizontal: gutter, gap: space.sm }]}>
       {list.map((i) => (
-        <Animated.View key={i.id} entering={FadeInDown.duration(200)} exiting={FadeOutDown.duration(160)} accessibilityLiveRegion="polite" testID="app.toast" style={[styles.toast, { backgroundColor: th.banner }, shadow(th, 'md')]}>
+        <ToastView key={i.id} testID="app.toast" style={[styles.toast, { backgroundColor: th.banner }, shadow(th, 'md')]}>
           <Text style={[font.captionMedium, { color: i.tone === 'error' ? (th.isDark ? th.red : '#FCA5A5') : th.onBanner, flex: 1 }]}>{i.message}</Text>
           {i.action ? (
             <Tap
@@ -80,7 +99,7 @@ export function ToastHost() {
               <Text style={[font.captionMedium, { color: th.brand }]}>{i.action.label}</Text>
             </Tap>
           ) : null}
-        </Animated.View>
+        </ToastView>
       ))}
     </View>
   );

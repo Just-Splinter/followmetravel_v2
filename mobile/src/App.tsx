@@ -1,4 +1,3 @@
-import 'react-native-gesture-handler';
 import { useEffect, useState, type ComponentType } from 'react';
 import { StatusBar, View } from 'react-native';
 import * as SplashScreen from 'expo-splash-screen';
@@ -19,7 +18,6 @@ import { DarkTheme, DefaultTheme, NavigationContainer, type LinkingOptions } fro
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { createBottomTabNavigator } from '@react-navigation/bottom-tabs';
 import { PersistQueryClientProvider } from '@tanstack/react-query-persist-client';
-import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { useRoles, useToday } from '@/api/queries';
 import { Dock } from '@/components/Dock';
@@ -174,7 +172,6 @@ export default function App() {
   }, [ready, fonts]);
   if (!ready || !fonts) return null;
   return (
-    <GestureHandlerRootView style={{ flex: 1 }}>
       <SafeAreaProvider>
         <PersistQueryClientProvider client={queryClient} persistOptions={{ persister, maxAge: 24 * 3_600_000, buster: CACHE_BUSTER }}>
           <ErrorBoundary>
@@ -182,6 +179,5 @@ export default function App() {
           </ErrorBoundary>
         </PersistQueryClientProvider>
       </SafeAreaProvider>
-    </GestureHandlerRootView>
   );
 }

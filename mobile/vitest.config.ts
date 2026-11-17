@@ -20,8 +20,6 @@ const modules = [
   'expo-notifications',
   'expo-screen-capture',
   'expo-splash-screen',
-  'react-native-gesture-handler',
-  'react-native-reanimated',
   'react-native-safe-area-context',
   'react-native-svg',
   '@shopify/flash-list',

@@ -1,7 +1,7 @@
-import { memo, useEffect, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { memo, useState, type ReactNode } from 'react';
+import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import Animated, { useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming } from 'react-native-reanimated';
+import { usePressScale, usePulse } from '@/lib/motion';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
 import { useNavigation } from '@react-navigation/native';
@@ -41,9 +41,7 @@ export function Tap({
   selected?: boolean;
   haptic?: boolean;
 }) {
-  const reduce = useReducedMotion();
-  const scale = useSharedValue(1);
-  const anim = useAnimatedStyle(() => ({ transform: [{ scale: scale.value }] }));
+  const press = usePressScale();
   const { outer, inner } = splitStyle(style);
   return (
     <Pressable
@@ -54,18 +52,16 @@ export function Tap({
       testID={testID}
       disabled={disabled}
       onPressIn={() => {
-        if (!reduce) scale.value = withSpring(0.97, { damping: 18, stiffness: 280, mass: 0.5 });
+        press.pressIn();
         if (haptic) void Haptics.selectionAsync();
         onPressIn?.();
       }}
-      onPressOut={() => {
-        scale.value = withSpring(1, { damping: 18, stiffness: 280, mass: 0.5 });
-      }}
+      onPressOut={press.pressOut}
       onPress={onPress}
       hitSlop={8}
       style={outer}
     >
-      <Animated.View style={[inner, anim, disabled && { opacity: 0.45 }]}>{children}</Animated.View>
+      <Animated.View style={[inner, press.style, disabled && { opacity: 0.45 }]}>{children}</Animated.View>
     </Pressable>
   );
 }
@@ -446,14 +442,9 @@ export function errorMessage(error: unknown): string | null {
 /** Loading in the shape of the content (row skeletons), never a white screen. */
 export function SkeletonRows({ count = 3, avatar = true, testID = 'state.loading' }: { count?: number; avatar?: boolean; testID?: string }) {
   const th = useTheme();
-  const reduce = useReducedMotion();
-  const o = useSharedValue(0.55);
-  useEffect(() => {
-    if (!reduce) o.value = withRepeat(withTiming(1, { duration: 800 }), -1, true);
-  }, [o, reduce]);
-  const anim = useAnimatedStyle(() => ({ opacity: o.value }));
+  const pulse = usePulse();
   return (
-    <Animated.View testID={testID} accessibilityLabel="…" style={[{ marginHorizontal: gutter, marginBottom: 14, padding: space.lg, borderRadius: 20, borderWidth: 1, borderColor: th.hairline, gap: 14 }, anim]}>
+    <Animated.View testID={testID} accessibilityLabel="…" style={[{ marginHorizontal: gutter, marginBottom: 14, padding: space.lg, borderRadius: 20, borderWidth: 1, borderColor: th.hairline, gap: 14 }, pulse]}>
       {Array.from({ length: count }, (_, i) => (
         <View key={i} style={{ flexDirection: 'row', gap: 12, alignItems: 'center' }}>
           {avatar ? <View style={{ width: 40, height: 40, borderRadius: 20, backgroundColor: th.plate }} /> : null}
