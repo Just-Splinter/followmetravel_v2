@@ -24,7 +24,6 @@ const modules = [
   'react-native-svg',
   '@shopify/flash-list',
   'expo-updates',
-  '@sentry/react-native',
   'expo-document-picker',
   'expo-clipboard',
 ];

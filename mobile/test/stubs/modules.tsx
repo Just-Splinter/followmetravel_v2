@@ -100,11 +100,6 @@ export const channel = 'test';
 export const updateId = null;
 export const reloadAsync = async () => void (updates.reloads += 1);
 
-// Sentry
-export const sentry = { events: [] as unknown[], inits: [] as unknown[] };
-export const init = (o: unknown) => void sentry.inits.push(o);
-export const captureException = (e: unknown) => void sentry.events.push(e);
-export const setUser = () => undefined;
 
 // document picker, clipboard
 export const picker = { result: { canceled: false, assets: [{ uri: 'file:///cache/billet.pdf', name: 'billet.pdf', mimeType: 'application/pdf' }] } as unknown };

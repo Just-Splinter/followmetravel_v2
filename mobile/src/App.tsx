@@ -33,7 +33,7 @@ import { tabsFor, type TabName } from '@/lib/permissions';
 import { listenToNotifications, registerPush, unregisterPush } from '@/lib/push';
 import { CACHE_BUSTER, persister, queryClient, wireQueryManagers } from '@/lib/query';
 import { getSession, loadSession, onSignOut, renewIfNeeded, useSession } from '@/lib/session';
-import { startSentry, setSentryUser } from '@/lib/sentry';
+import { addBreadcrumb, startSentry, setSentryUser } from '@/lib/sentry';
 import { loadThemePreference, useTheme } from '@/theme';
 import { BiometricOffer, LockScreen } from '@/features/auth/LockScreen';
 import { LoginScreen } from '@/features/auth/LoginScreen';
@@ -132,7 +132,7 @@ function Root() {
   return (
     <View style={{ flex: 1, backgroundColor: th.bg }}>
       <StatusBar barStyle={th.isDark ? 'light-content' : 'dark-content'} />
-      <NavigationContainer ref={navigationRef} linking={session ? linking : undefined} theme={{ ...base, colors: { ...base.colors, background: th.bg, card: th.bg, text: th.text, primary: th.brand, border: th.hairline } }}>
+      <NavigationContainer ref={navigationRef} linking={session ? linking : undefined} onStateChange={() => addBreadcrumb({ category: 'navigation', message: navigationRef.getCurrentRoute()?.name })} theme={{ ...base, colors: { ...base.colors, background: th.bg, card: th.bg, text: th.text, primary: th.brand, border: th.hairline } }}>
         {session ? (
           <Stack.Navigator screenOptions={{ headerShown: false, contentStyle: { backgroundColor: th.bg } }}>
             <Stack.Screen name="Tabs" component={MainTabs} />

@@ -83,7 +83,7 @@ export function configureClient(next: Partial<ClientHooks>) {
   hooks = { ...hooks, ...next };
 }
 
-type Transport = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
+export type Transport = (url: string, init: { method: string; headers: Record<string, string>; body?: string; signal?: AbortSignal }) => Promise<Response>;
 let transport: Transport | null = null;
 /** Replaces fetch (mock mode, tests). */
 export function setTransport(t: Transport | null) {

@@ -56,8 +56,6 @@ const config: ExpoConfig = {
     ['expo-localization', { supportsRTL: true }],
     ['expo-notifications', { icon: './assets/notification-icon.png', color: '#E8630A' }],
     'expo-updates',
-    // Source maps upload to Sentry only when the build has its organization and project (EAS env).
-    ...(process.env.SENTRY_ORG && process.env.SENTRY_PROJECT ? [['@sentry/react-native/expo', { organization: process.env.SENTRY_ORG, project: process.env.SENTRY_PROJECT }] as [string, Record<string, string>]] : []),
     ['expo-splash-screen', { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#FFFFFF', imageWidth: 200, dark: { backgroundColor: '#14110E' } }],
   ],
   extra: {
