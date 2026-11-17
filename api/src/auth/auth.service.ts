@@ -42,7 +42,7 @@ export class AuthService {
     const { rows } = await this.db.query<UserRow>(
       `SELECT ${USER_COLUMNS.split(", ").map((c) => `u.${c}`).join(", ")}
        FROM sessions s JOIN users u ON u.id = s.user_id
-       WHERE s.token_hash = $1 AND s.expires_at > now() AND u.status`,
+       WHERE s.token_hash = $1 AND s.expires_at > now() AND s.revoked_at IS NULL AND u.status`,
       [sha256(token)],
     );
     return rows[0] ?? null;

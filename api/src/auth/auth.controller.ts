@@ -1,4 +1,5 @@
-import { Body, Controller, Delete, Get, HttpCode, Inject, Logger, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
+import { Body, Controller, Delete, Get, HttpCode, Inject, Logger, Optional, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
+import { MobileSessionsService } from "./mobile-sessions";
 import { Throttle } from "@nestjs/throttler";
 import type { CookieOptions, Request, Response } from "express";
 import { randomBytes } from "node:crypto";
@@ -23,6 +24,7 @@ export class AuthController {
   constructor(
     private readonly auth: AuthService,
     @Inject(CONFIG) private readonly config: Config,
+    @Optional() private readonly mobile?: MobileSessionsService,
   ) {}
 
   private sessionCookie(expires?: Date): CookieOptions {
@@ -64,6 +66,11 @@ export class AuthController {
   @Delete("sessions/current")
   @HttpCode(204)
   async logout(@Req() req: Request, @Res({ passthrough: true }) res: Response) {
+    // Application mobile (jeton porteur) : session révoquée, jeton push de l'appareil retiré.
+    if (req.mobileSession && this.mobile) {
+      await this.mobile.revoke(req.mobileSession);
+      return;
+    }
     await this.auth.deleteSession(req.cookies?.[SESSION_COOKIE]);
     res.clearCookie(SESSION_COOKIE, this.sessionCookie());
   }

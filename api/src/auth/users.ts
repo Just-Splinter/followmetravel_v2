@@ -54,5 +54,7 @@ declare module "express-serve-static-core" {
   interface Request {
     /** Renseigné par SessionMiddleware à partir du cookie de session. */
     user?: UserRow | null;
+    /** Application mobile : session du jeton porteur (Authorization: Bearer). */
+    mobileSession?: import("./mobile-sessions").MobileSession | null;
   }
 }
