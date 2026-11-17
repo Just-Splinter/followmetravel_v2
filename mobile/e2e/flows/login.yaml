@@ -1,0 +1,26 @@
+# Sous-flux : connexion e-mail / mot de passe (comptes [TEST] de la recette).
+# Paramètres : EMAIL, PASSWORD. Ferme la proposition Face ID si elle apparaît.
+appId: ma.followmetravel.agence
+---
+- assertVisible:
+    id: "login.screen"
+- tapOn:
+    id: "login.email.input"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "login.password.input"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login.submit.button"
+- runFlow:
+    when:
+      visible:
+        id: "login.biometric.sheet"
+    commands:
+      - tapOn:
+          id: "login.biometric.skip"
+- extendedWaitUntil:
+    visible:
+      id: "today.screen"
+    timeout: 15000

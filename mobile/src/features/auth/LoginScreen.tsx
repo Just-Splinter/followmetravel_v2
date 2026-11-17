@@ -9,7 +9,7 @@ import { t, useLocale } from '@/lib/i18n';
 import { consumeEndReason, signIn, signInErrorKey } from '@/lib/session';
 import { font, gutter, radius, useTheme } from '@/theme';
 
-const LOGO = require('../../../assets/logo.png');
+import LOGO from '../../../assets/logo.png';
 
 /**
  * Connexion (mockup): e-mail + password of the existing staff accounts. A wrong password says so

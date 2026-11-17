@@ -1,0 +1,167 @@
+import type { ReactElement } from 'react';
+import { act, create, type ReactTestInstance, type ReactTestRenderer } from 'react-test-renderer';
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
+import { setTransport } from '@/api/client';
+import { jsonResponse } from '@/api/mock';
+import * as F from '@/api/fixtures';
+import { setLocale, type Locale } from '@/lib/i18n';
+import { loadSession, SESSION_KEY } from '@/lib/session';
+import { queryClient as appClient } from '@/lib/query';
+import { secure } from './stubs/secure-store';
+import { nav } from './stubs/navigation';
+
+/**
+ * Screens without a phone: a fake API answering by "METHOD /path" (query ignored), a signed-in
+ * role, a language, and a renderer whose tree is searched by testID (the same ids as Maestro).
+ */
+export const PENDING = Symbol('pending');
+export type Reply = unknown | typeof PENDING | { status: number; body?: unknown; __reply: true };
+export const fail = (status: number, body: Record<string, unknown> = {}) => ({ status, body: { statusCode: status, message: 'erreur', ...body }, __reply: true as const });
+
+export type Call = { method: string; path: string; url: string; headers: Record<string, string>; body: unknown };
+export const calls: Call[] = [];
+
+export function mockApi(routes: Record<string, Reply | ((c: Call) => Reply)>) {
+  calls.length = 0;
+  setTransport(async (url, init) => {
+    const path = url.replace(/^https?:\/\/[^/]+/, '').split('?')[0];
+    const call = { method: init.method, path, url, headers: init.headers, body: init.body ? JSON.parse(init.body) : undefined };
+    calls.push(call);
+    const key = `${init.method} ${path}`;
+    let reply = key in routes ? routes[key] : undefined;
+    if (typeof reply === 'function') reply = (reply as (c: Call) => Reply)(call);
+    if (reply === PENDING) return new Promise<Response>(() => undefined);
+    if (reply === undefined) return jsonResponse(404, { statusCode: 404, message: `no route ${key}`, type: 'not_found' });
+    if (reply && typeof reply === 'object' && '__reply' in reply) return jsonResponse((reply as { status: number }).status, (reply as { body: unknown }).body);
+    return jsonResponse(init.method === 'POST' ? 201 : 200, reply);
+  });
+}
+
+/** The answers of a full, healthy API for each role (fixtures of the contract). */
+export function fullApi(role: 'admin' | 'agent' | 'accounting' = 'admin') {
+  const today = role === 'admin' ? F.todayAgency : F.todayMe;
+  return {
+    'GET /v1/mobile/today': today,
+    'GET /v1/mobile/pipeline/counts': F.counts,
+    'GET /v1/mobile/dossiers': { items: F.dossierList, nextCursor: null },
+    [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: F.dossierDetail,
+    'GET /v1/mobile/prospects/pr-leila': F.prospectDetail,
+    'POST /v1/reservations/res-salma/opened': undefined,
+    'POST /v1/mobile/prospects/pr-leila/opened': undefined,
+    'GET /v1/departures/upcoming': F.upcoming,
+    'GET /v1/mobile/departures/pkg-omra-nov/2026-11-25': F.departureDetail,
+    'GET /v1/search': F.searchResult,
+    'GET /v1/push/inbox': { items: F.inbox, nextCursor: null },
+    'POST /v1/push/inbox/read': {},
+    'GET /v1/push/prefs': { events: F.pushPrefs },
+    'GET /v1/account/devices': F.devices,
+  } as Record<string, Reply>;
+}
+
+export function emptyApi() {
+  return {
+    'GET /v1/mobile/today': F.todayEmpty,
+    'GET /v1/mobile/pipeline/counts': F.countsEmpty,
+    'GET /v1/mobile/dossiers': { items: [], nextCursor: null },
+    'GET /v1/departures/upcoming': [],
+    'GET /v1/search': { clients: [], dossiers: [], packages: [] },
+    'GET /v1/push/inbox': { items: [], nextCursor: null },
+    'GET /v1/push/prefs': { events: [] },
+    'GET /v1/account/devices': [F.devices[0]],
+  } as Record<string, Reply>;
+}
+
+/** Every GET fails with a server error. */
+export function downApi() {
+  return new Proxy({} as Record<string, Reply>, { has: () => true, get: () => fail(503, { type: 'server' }) });
+}
+
+export function pendingApi() {
+  return new Proxy({} as Record<string, Reply>, { has: () => true, get: () => PENDING });
+}
+
+export async function signInAs(role: 'admin' | 'agent' | 'accounting') {
+  secure.set(SESSION_KEY, JSON.stringify({ token: `tok-${role}`, expiresAt: '2026-12-31T00:00:00.000Z', user: F.USERS[role] }));
+  await loadSession();
+}
+
+export function withLocale(locale: Locale) {
+  setLocale(locale);
+}
+
+export async function flush(times = 6) {
+  for (let i = 0; i < times; i++) {
+    await act(async () => {
+      await new Promise((r) => setTimeout(r, 0));
+    });
+  }
+}
+
+let mounted: ReactTestRenderer | null = null;
+
+export async function render(ui: ReactElement, params?: Record<string, unknown>): Promise<ReactTestRenderer> {
+  // One screen at a time: the previous one would still listen to language and session changes.
+  if (mounted) {
+    const previous = mounted;
+    await act(async () => previous.unmount());
+    mounted = null;
+  }
+  nav.route = { params };
+  nav.calls.length = 0;
+  appClient.clear();
+  const client = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: Infinity }, mutations: { retry: false } } });
+  let r!: ReactTestRenderer;
+  await act(async () => {
+    r = create(<QueryClientProvider client={client}>{ui}</QueryClientProvider>);
+  });
+  mounted = r;
+  await flush();
+  return r;
+}
+
+export const byId = (r: ReactTestRenderer, id: string): ReactTestInstance[] => r.root.findAll((n) => n.props?.testID === id && typeof n.type === 'string');
+export const has = (r: ReactTestRenderer, id: string) => byId(r, id).length > 0;
+export const one = (r: ReactTestRenderer, id: string) => {
+  const found = byId(r, id);
+  if (!found.length) throw new Error(`testID not found: ${id}`);
+  return found[0];
+};
+export const idsWithPrefix = (r: ReactTestRenderer, prefix: string) => [...new Set(r.root.findAll((n) => typeof n.type === 'string' && typeof n.props?.testID === 'string' && n.props.testID.startsWith(prefix)).map((n) => n.props.testID as string))];
+
+/** All the text on screen, joined. */
+export function text(r: ReactTestRenderer): string {
+  const out: string[] = [];
+  const walk = (n: ReactTestInstance | string) => {
+    if (typeof n === 'string') return void out.push(n);
+    n.children.forEach(walk);
+  };
+  walk(r.root);
+  return out.join(' ');
+}
+
+export async function press(r: ReactTestRenderer, id: string) {
+  const node = one(r, id);
+  await act(async () => {
+    (node.props.onPressIn as (() => void) | undefined)?.();
+    (node.props.onPress as () => void)();
+  });
+  await flush();
+}
+
+export async function type(r: ReactTestRenderer, id: string, value: string) {
+  const node = one(r, id);
+  await act(async () => {
+    (node.props.onChangeText as (v: string) => void)(value);
+  });
+  await flush();
+}
+
+/** Interactive elements without a label: an accessibility failure (spec §6). */
+export function unlabelled(r: ReactTestRenderer): string[] {
+  return r.root.findAll((n) => n.type === 'Pressable' && !n.props.accessibilityLabel).map((n) => String(n.props.testID));
+}
+
+/** Interactive elements without a testID: Maestro could not reach them (spec §9). */
+export function withoutTestId(r: ReactTestRenderer): number {
+  return r.root.findAll((n) => (n.type === 'Pressable' || n.type === 'TextInput') && !n.props.testID).length;
+}

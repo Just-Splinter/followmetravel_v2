@@ -28,12 +28,12 @@ import { OfflineBanner } from '@/components/OfflineBanner';
 import { ToastHost } from '@/components/Sheet';
 import { parseDeepLink, SCHEME, stateForRoute } from '@/lib/deeplink';
 import { loadLocale, useLocale } from '@/lib/i18n';
-import { loadLock, resetLock, useLock, watchAppState } from '@/lib/lock';
+import { loadLock, useLock, watchAppState } from '@/lib/lock';
 import { navigationRef, type RootStack, type TabsParams } from '@/lib/nav';
-import { queue, startQueue, stopQueueTimer } from '@/lib/offline';
+import { startQueue } from '@/lib/offline';
 import { tabsFor, type TabName } from '@/lib/permissions';
 import { listenToNotifications, registerPush, unregisterPush } from '@/lib/push';
-import { CACHE_BUSTER, persister, purgeQueryCache, queryClient, wireQueryManagers } from '@/lib/query';
+import { CACHE_BUSTER, persister, queryClient, wireQueryManagers } from '@/lib/query';
 import { getSession, loadSession, onSignOut, renewIfNeeded, useSession } from '@/lib/session';
 import { loadThemePreference, useTheme } from '@/theme';
 import { BiometricOffer, LockScreen } from '@/features/auth/LockScreen';
@@ -66,13 +66,9 @@ const TAB_SCREENS: Record<TabName, ComponentType> = {
   Cash: CashTab,
 };
 
-// What leaves with the session (sign-out, expiry, remote revocation): spec §8, U-AUTH-03.
+// Signing out on purpose also stops this phone's notifications (the API revokes them on 401).
 onSignOut(async (reason) => {
   if (reason === 'user') await unregisterPush();
-  stopQueueTimer();
-  await queue.clear();
-  await purgeQueryCache();
-  await resetLock();
 });
 
 function MainTabs() {

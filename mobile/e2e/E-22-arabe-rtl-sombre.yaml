@@ -1,0 +1,41 @@
+# E-22 · Parcours E-03, E-08 et E-20 en arabe (RTL) et en thème sombre. Rôle : admin.
+# La langue et le thème se choisissent dans Profil ; la direction RTL s'applique au lancement
+# suivant (relance). Ce sont des préférences de l'appareil : les parcours repartent ensuite
+# avec KEEP_PREFS = "1" (déconnexion par Profil au lieu d'une réinstallation), donc en arabe
+# et en sombre. Les sélecteurs sont des testID : les mêmes flux tournent sans changement.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${ADMIN_EMAIL}
+  PASSWORD: ${ADMIN_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- tapOn:
+    id: "today.header.profile"
+- tapOn:
+    id: "profile.language.ar"
+- tapOn:
+    id: "profile.theme.dark"
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "today.screen"
+    timeout: 15000
+- assertVisible:
+    text: "اليوم"
+- takeScreenshot: E-22-aujourdhui-ar-sombre
+- runFlow:
+    file: E-03-nouvelle-reservation-ouverte.yaml
+    env:
+      KEEP_PREFS: "1"
+- runFlow:
+    file: E-08-encaisser-hors-ligne.yaml
+    env:
+      KEEP_PREFS: "1"
+- runFlow:
+    file: E-20-notification-ouvre-fiche.yaml
+    env:
+      KEEP_PREFS: "1"
+- takeScreenshot: E-22-fiche-ar-sombre

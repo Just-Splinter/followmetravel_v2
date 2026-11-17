@@ -1,0 +1,39 @@
+# Sous-flux : repart d'un état connu, sur l'écran de connexion.
+# - par défaut (KEEP_PREFS = "0") : app réinitialisée et trousseau vidé ;
+# - KEEP_PREFS = "1" (E-22) : déconnexion par Profil, qui efface les données du compte mais
+#   garde les préférences de l'appareil (langue, thème) — c'est le comportement voulu (§8).
+# KEEP_PREFS est toujours défini par e2e/run.sh.
+appId: ma.followmetravel.agence
+---
+- runFlow:
+    when:
+      true: ${KEEP_PREFS != "1"}
+    commands:
+      - launchApp:
+          clearState: true
+          clearKeychain: true
+- runFlow:
+    when:
+      true: ${KEEP_PREFS == "1"}
+    commands:
+      - launchApp:
+          clearState: false
+      - runFlow:
+          when:
+            visible:
+              id: "today.screen"
+          commands:
+            - tapOn:
+                id: "today.header.profile"
+            - scrollUntilVisible:
+                element:
+                  id: "profile.logout.button"
+                direction: DOWN
+            - tapOn:
+                id: "profile.logout.button"
+            - tapOn:
+                id: "profile.logout.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "login.screen"
+    timeout: 15000

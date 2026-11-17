@@ -1,0 +1,44 @@
+#!/usr/bin/env bash
+# Runs the Lot 1 Maestro flows against the RECETTE API with [TEST] data (never production).
+# Usage: e2e/run.sh [flow.yaml ...]   (all E-*.yaml by default)
+# Required environment: see e2e/README.md (API_URL, *_EMAIL, *_PASSWORD, TEST_*).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+: "${API_URL:?API_URL (recette) is required}"
+case "$API_URL" in
+  *api-followmetravel.oneiro-lego.com*) echo "Refus : API de production. Les E2E tournent sur la recette." >&2; exit 2 ;;
+esac
+for v in ADMIN_EMAIL ADMIN_PASSWORD AGENT_EMAIL AGENT_PASSWORD TEST_CLIENT_ID TEST_CLIENT_PHONE_LOCAL TEST_CLIENT_PHONE_INTL TEST_DOSSIER_ID; do
+  : "${!v:?$v is required}"
+done
+
+# Fresh [TEST] reservations for E-03 and E-20, created by the recette seed (spec §9, e2e/seed.ts,
+# provided with the API). SEED_CMD prints the new reservation id for a tag.
+SEED_CMD="${SEED_CMD:-npx tsx ../../api/e2e/seed.ts new-reservation}"
+NEW_RESERVATION_E03="${NEW_RESERVATION_E03:-$($SEED_CMD E03)}"
+NEW_RESERVATION_E20="${NEW_RESERVATION_E20:-$($SEED_CMD E20)}"
+
+flows=("$@")
+[ ${#flows[@]} -eq 0 ] && flows=(E-*.yaml)
+
+# Face ID / fingerprint match for E-01, sent in the background while the flow waits.
+biometric_loop() {
+  while sleep 2; do
+    if command -v xcrun >/dev/null 2>&1; then xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.fingerTouch.match >/dev/null 2>&1 || true; fi
+    if command -v adb >/dev/null 2>&1; then adb -e emu finger touch 1 >/dev/null 2>&1 || true; fi
+  done
+}
+biometric_loop & BIO=$!
+trap 'kill $BIO 2>/dev/null || true' EXIT
+
+maestro test \
+  -e API_URL="$API_URL" \
+  -e ADMIN_EMAIL="$ADMIN_EMAIL" -e ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+  -e AGENT_EMAIL="$AGENT_EMAIL" -e AGENT_PASSWORD="$AGENT_PASSWORD" \
+  -e TEST_CLIENT_ID="$TEST_CLIENT_ID" -e TEST_CLIENT_PHONE_LOCAL="$TEST_CLIENT_PHONE_LOCAL" -e TEST_CLIENT_PHONE_INTL="$TEST_CLIENT_PHONE_INTL" \
+  -e TEST_DOSSIER_ID="$TEST_DOSSIER_ID" \
+  -e NEW_RESERVATION_E03="$NEW_RESERVATION_E03" -e NEW_RESERVATION_E20="$NEW_RESERVATION_E20" \
+  -e KEEP_PREFS=0 \
+  --format junit --output report.xml \
+  "${flows[@]}"

@@ -1,0 +1,50 @@
+# E-01 · Connexion e-mail, activation Face ID, relance de l'app déverrouillée par Face ID.
+# Rôle : tous (lancé ici avec le conseiller [TEST]). Lot 1.
+# Biométrie : simulateur iOS avec « Features › Face ID › Enrolled » coché (ou empreinte
+# enregistrée sur l'émulateur Android). La correspondance est envoyée par le lanceur
+# (e2e/run.sh : xcrun simctl … / adb -e emu finger touch 1) entre les étapes marquées MATCH.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- tapOn:
+    id: "login.email.input"
+- inputText: ${EMAIL}
+- tapOn:
+    id: "login.password.input"
+- inputText: ${PASSWORD}
+- hideKeyboard
+- tapOn:
+    id: "login.submit.button"
+- extendedWaitUntil:
+    visible:
+      id: "login.biometric.sheet"
+    timeout: 15000
+# MATCH : l'activation demande Face ID une première fois.
+- tapOn:
+    id: "login.biometric.enable"
+- extendedWaitUntil:
+    visible:
+      id: "today.screen"
+    timeout: 15000
+- assertNotVisible:
+    id: "login.biometric.sheet"
+# Relance à froid : l'app démarre verrouillée.
+- stopApp
+- launchApp:
+    clearState: false
+- extendedWaitUntil:
+    visible:
+      id: "lock.screen"
+    timeout: 10000
+# MATCH : le déverrouillage.
+- tapOn:
+    id: "lock.biometric.unlock"
+- extendedWaitUntil:
+    visible:
+      id: "today.screen"
+    timeout: 10000
+- assertNotVisible:
+    id: "lock.screen"

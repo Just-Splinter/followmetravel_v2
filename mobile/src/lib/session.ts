@@ -5,6 +5,9 @@ import { ApiError, configureClient, type ErrorKind } from '@/api/client';
 import { endpoints } from '@/api/endpoints';
 import type { SessionUser, TokenResponse } from '@/api/types';
 import { deviceInfo } from './device';
+import { resetLock } from './lock';
+import { queue, stopQueueTimer } from './offline';
+import { purgeQueryCache } from './query';
 import { currentLocale } from './i18n';
 import { isStaff } from './permissions';
 
@@ -34,6 +37,14 @@ const cleanups: Cleanup[] = [];
 export function onSignOut(fn: Cleanup) {
   cleanups.push(fn);
 }
+
+// What always leaves with the session (spec §8, U-AUTH-03): unsent queue, cached data, lock choice.
+onSignOut(async () => {
+  stopQueueTimer();
+  await queue.clear();
+  await purgeQueryCache();
+  await resetLock();
+});
 
 export async function loadSession() {
   const raw = await SecureStore.getItemAsync(SESSION_KEY).catch(() => null);

@@ -119,7 +119,7 @@ export function LinkButton({ title, onPress, testID, tone = 'brand' }: { title: 
 
 // ---------------------------------------------------------------- page structure
 
-const LOGO = require('../../assets/logo.png');
+import LOGO from '../../assets/logo.png';
 
 /** Tab masthead: logo + date kicker + profile, then the serif title and its count. */
 export function Masthead({ title, count, kicker, right, subtitle, logo = false, testID }: { title: string; count?: number | string | null; kicker?: string; right?: ReactNode; subtitle?: string; logo?: boolean; testID: string }) {

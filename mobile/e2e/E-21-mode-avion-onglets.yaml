@@ -1,0 +1,75 @@
+# E-21 · Mode avion sur chaque onglet → bandeau hors ligne, aucun crash. Rôles : tous.
+# Lancé avec le gérant ; la matrice relance le flux avec EMAIL / PASSWORD du conseiller et du
+# comptable (les onglets absents d'un rôle sont « optional »).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${ADMIN_EMAIL}
+  PASSWORD: ${ADMIN_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible:
+      id: "app.offline.banner"
+    timeout: 10000
+- assertVisible:
+    id: "today.screen"
+- tapOn:
+    id: "dock.tab.Dossiers"
+- assertVisible:
+    id: "dossiers.screen"
+- assertVisible:
+    id: "app.offline.banner"
+- tapOn:
+    id: "dock.tab.Messages"
+    optional: true
+- tapOn:
+    id: "dock.tab.Pilotage"
+    optional: true
+- tapOn:
+    id: "dock.tab.MyFigures"
+    optional: true
+- tapOn:
+    id: "dock.tab.DeparturesTab"
+    optional: true
+- tapOn:
+    id: "dock.tab.Cash"
+    optional: true
+- assertVisible:
+    id: "app.offline.banner"
+- assertNotVisible:
+    id: "app.crash"
+- tapOn:
+    id: "dock.actions.open"
+- assertVisible:
+    id: "collect.sheet"
+- tapOn:
+    id: "collect.sheet.backdrop"
+- tapOn:
+    id: "dock.tab.Today"
+- tapOn:
+    id: "today.departures.planning"
+- assertVisible:
+    id: "departures.screen"
+- tapOn:
+    id: "departures.header.back"
+- tapOn:
+    id: "today.header.notifications"
+- assertVisible:
+    id: "notifications.screen"
+- tapOn:
+    id: "notifications.header.back"
+- tapOn:
+    id: "today.header.profile"
+- assertVisible:
+    id: "profile.screen"
+- assertVisible:
+    id: "app.offline.banner"
+- assertNotVisible:
+    id: "app.crash"
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible:
+      id: "app.offline.banner"
+    timeout: 20000

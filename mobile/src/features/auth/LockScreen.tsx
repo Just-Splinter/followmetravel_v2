@@ -9,7 +9,7 @@ import { biometricKind, biometricLabel, lockState, markBiometricOffered, setBiom
 import { signOut, useSession } from '@/lib/session';
 import { font, gutter, useTheme } from '@/theme';
 
-const LOGO = require('../../../assets/logo.png');
+import LOGO from '../../../assets/logo.png';
 
 /**
  * The lock (mockup Connexion › "Continuer avec Face ID"): an opaque layer over the app while it
