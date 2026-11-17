@@ -1,0 +1,39 @@
+# E-20 · Notification « nouvelle réservation » → ouvre directement la fiche. Rôle : admin.
+# Maestro ne touche pas une notification système de façon portable : le flux ouvre le lien que
+# porte la notification (data.url = fmtagence://dossier/<id>, contrat), comme l'app au toucher,
+# puis refait le parcours depuis le centre de notifications (même événement, même lien).
+# La réservation « [TEST] E20 » est créée par le jeu de recette juste avant (NEW_RESERVATION_E20).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${ADMIN_EMAIL}
+  PASSWORD: ${ADMIN_PASSWORD}
+---
+- runScript:
+    file: scripts/create-test-reservation.js
+    env:
+      API_URL: ${API_URL}
+      RESERVATION_ID: ${NEW_RESERVATION_E20}
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://dossier/${output.reservationId}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.screen"
+    timeout: 10000
+- assertVisible:
+    id: "dossier.finance"
+- tapOn:
+    id: "dossier.header.back"
+- assertVisible:
+    id: "today.screen"
+# Depuis le centre de notifications (historique 30 jours).
+- tapOn:
+    id: "today.header.notifications"
+- assertVisible:
+    id: "notifications.screen"
+- tapOn:
+    text: ".*\\[TEST\\] E20.*"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.screen"
+    timeout: 10000

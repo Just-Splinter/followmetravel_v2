@@ -1,0 +1,51 @@
+# E-13 · Fermer les ventes d'un départ → le départ n'est plus réservable (catalogue de l'API) ;
+# puis réouverture pour laisser la recette rejouable. Rôle : gérant. Lot 3 (spec M8).
+appId: ma.followmetravel.agence
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+      CHECK: departure
+      PACKAGE_ID: ${TEST_CLOSE_PACKAGE_ID}
+- assertTrue: ${output.departureFrom != ""}
+- assertTrue: ${output.departureClosed == false}
+- openLink: "fmtagence://departures/${TEST_CLOSE_PACKAGE_ID}/${output.departureFrom}"
+- extendedWaitUntil:
+    visible:
+      id: "departure.summary"
+    timeout: 15000
+- tapOn:
+    id: "departure.footer.sales"
+- tapOn:
+    id: "departure.confirm.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+      CHECK: departure
+      PACKAGE_ID: ${TEST_CLOSE_PACKAGE_ID}
+- assertTrue: ${output.departureClosed == true}
+# Réouverture.
+- tapOn:
+    id: "departure.footer.sales"
+- tapOn:
+    id: "departure.confirm.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000

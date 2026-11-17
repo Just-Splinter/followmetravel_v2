@@ -1,0 +1,94 @@
+# E-09 · Caisse du jour : paiements du jour + une dépense → clôture avec le compté → totaux et écart
+# relus côté API ; puis réouverture (gérant) pour laisser la recette rejouable. Lot 4.
+# Rôles : comptable (dépense, clôture), gérant (réouverture motivée).
+appId: ma.followmetravel.agence
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ACCOUNTING_EMAIL}
+      PASSWORD: ${ACCOUNTING_PASSWORD}
+- openLink: "fmtagence://caisse"
+- extendedWaitUntil:
+    visible:
+      id: "cash.summary"
+    timeout: 15000
+- tapOn:
+    id: "cash.expense.new"
+- tapOn:
+    id: "cash.expense.label"
+- inputText: "[TEST] Timbres E-09"
+- tapOn:
+    id: "cash.expense.amount"
+- inputText: "35"
+- hideKeyboard
+- tapOn:
+    id: "cash.expense.save"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "cash.close"
+    direction: DOWN
+- tapOn:
+    id: "cash.close"
+- tapOn:
+    id: "cash.close.counted"
+- inputText: "0"
+- hideKeyboard
+- assertVisible:
+    id: "cash.close.gap"
+- tapOn:
+    id: "cash.close.next"
+- tapOn:
+    id: "cash.close.confirm.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "cash.closed"
+    timeout: 10000
+# Côté API : journée close, dépense présente, écart = compté − attendu.
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ACCOUNTING_EMAIL}
+      PASSWORD: ${ACCOUNTING_PASSWORD}
+      CHECK: cash
+      LABEL: "[TEST] Timbres E-09"
+- assertTrue: ${output.cashClosed == true}
+- assertTrue: ${output.expenseFound == true}
+- assertTrue: ${output.gapOk == true}
+# Journée close : plus d'ajout de dépense.
+- assertNotVisible:
+    id: "cash.expense.new"
+# Le gérant rouvre la journée (motif obligatoire, audité).
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+- openLink: "fmtagence://caisse"
+- extendedWaitUntil:
+    visible:
+      id: "cash.summary"
+    timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "cash.reopen"
+    direction: DOWN
+- tapOn:
+    id: "cash.reopen"
+- tapOn:
+    id: "cash.reopen.note"
+- inputText: "[TEST] réouverture E-09"
+- hideKeyboard
+- tapOn:
+    id: "cash.reopen.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "cash.expense.new"
+    timeout: 10000

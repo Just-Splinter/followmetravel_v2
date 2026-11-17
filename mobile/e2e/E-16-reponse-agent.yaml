@@ -1,0 +1,33 @@
+# E-16 · Réponse de l'agent → modifier → envoyer (bac à sable). Rôle : conseiller. Lot 2.
+# Le jeu de recette laisse une réponse de l'assistant en attente (conversation WhatsApp [TEST]).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- tapOn:
+    id: "dock.tab.Messages"
+- extendedWaitUntil:
+    visible:
+      id: "messages.screen"
+    timeout: 10000
+- tapOn:
+    id: "messages.header.approvals"
+- extendedWaitUntil:
+    visible:
+      id: "approvals.screen"
+    timeout: 10000
+- tapOn:
+    id: "approvals.action.edit"
+- tapOn:
+    id: "approvals.edit.input"
+- inputText: " — Imane, Follow Me Travel"
+- hideKeyboard
+- tapOn:
+    id: "approvals.action.approve"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 15000

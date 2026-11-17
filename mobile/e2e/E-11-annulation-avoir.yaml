@@ -1,0 +1,52 @@
+# E-11 · Annulation à J-20 → frais 30 % → avoir créé → places rendues. Rôle : gérant. Lot 2.
+# Le jeu de recette contient un dossier [TEST] dont le départ est à J+20 (TEST_CANCEL_DOSSIER_ID).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${ADMIN_EMAIL}
+  PASSWORD: ${ADMIN_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://dossier/${TEST_CANCEL_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.actions"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "dossier.action.cancel"
+    direction: DOWN
+- tapOn:
+    id: "dossier.action.cancel"
+- extendedWaitUntil:
+    visible:
+      id: "cancel.preview"
+    timeout: 15000
+- assertVisible:
+    id: "cancel.tier"
+- tapOn:
+    id: "cancel.reason.personal"
+- tapOn:
+    id: "cancel.settlement.credit"
+- extendedWaitUntil:
+    visible:
+      id: "cancel.line.credit"
+    timeout: 10000
+- tapOn:
+    id: "cancel.footer.confirm"
+- assertVisible:
+    id: "cancel.confirm"
+- tapOn:
+    id: "cancel.confirm.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.stage.ended"
+    timeout: 15000
+- runScript:
+    file: scripts/check-cancel.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      DOSSIER_ID: ${TEST_CANCEL_DOSSIER_ID}
+- assertTrue: ${output.status == "cancelled"}

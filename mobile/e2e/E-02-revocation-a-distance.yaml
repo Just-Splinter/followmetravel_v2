@@ -1,0 +1,45 @@
+# E-02 · Révocation de l'appareil depuis le web → déconnexion et données effacées. Rôle : admin.
+# La révocation passe par l'API de recette (DELETE /v1/account/devices/:id depuis une seconde
+# session du même compte), exactement ce que fait « Équipe & accès » sur le dashboard web.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${ADMIN_EMAIL}
+  PASSWORD: ${ADMIN_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+# Des données en cache : la liste des dossiers a été vue.
+- tapOn:
+    id: "dock.tab.Dossiers"
+- extendedWaitUntil:
+    visible:
+      id: "dossiers.list"
+    timeout: 10000
+- runScript:
+    file: scripts/revoke-other-devices.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+- assertTrue: ${output.revoked >= 1}
+# La requête suivante reçoit 401 session_revoked : retour à la connexion avec le motif.
+- tapOn:
+    id: "dock.tab.Today"
+- swipe:
+    direction: DOWN
+- extendedWaitUntil:
+    visible:
+      id: "login.screen"
+    timeout: 15000
+- assertVisible:
+    id: "login.notice"
+# Relance : toujours déconnecté, aucune donnée du compte affichée.
+- stopApp
+- launchApp:
+    clearState: false
+- assertVisible:
+    id: "login.screen"
+- assertNotVisible:
+    id: "dossiers.list"
+- assertNotVisible:
+    id: "today.screen"

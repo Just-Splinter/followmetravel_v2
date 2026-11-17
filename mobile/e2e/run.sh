@@ -1,0 +1,54 @@
+#!/usr/bin/env bash
+# Runs the Maestro flows (lots 1 to 4) against the RECETTE API with [TEST] data (never production).
+# Usage: e2e/run.sh [flow.yaml ...]   (all E-*.yaml by default)
+# Required environment: see e2e/README.md (API_URL, *_EMAIL, *_PASSWORD, TEST_*).
+set -euo pipefail
+cd "$(dirname "$0")"
+
+: "${API_URL:?API_URL (recette) is required}"
+case "$API_URL" in
+  *api-followmetravel.oneiro-lego.com*) echo "Refus : API de production. Les E2E tournent sur la recette." >&2; exit 2 ;;
+esac
+for v in ADMIN_EMAIL ADMIN_PASSWORD AGENT_EMAIL AGENT_PASSWORD TEST_CLIENT_ID TEST_CLIENT_PHONE_LOCAL TEST_CLIENT_PHONE_INTL TEST_DOSSIER_ID TEST_TRAVELER_ID TEST_PROSPECT_ID TEST_OTHER_DEPARTURE TEST_CANCEL_DOSSIER_ID TEST_CONVERSATION_ID TEST_MARKETING_TEMPLATE; do
+  : "${!v:?$v is required}"
+done
+
+# Fresh [TEST] reservations for E-03 and E-20, created through the site's service by the API's
+# recette CLI (api/src/cli/seed-e2e.ts, refused on production, needs E2E_SEED=1 and the recette
+# DATABASE_URL). Its only stdout is the new reservation id.
+# Lots 3 and 4: the recette seed's ids by default (api/src/cli/seed-e2e.ts).
+: "${ACCOUNTING_EMAIL:?ACCOUNTING_EMAIL is required (E-09)}"
+: "${ACCOUNTING_PASSWORD:?ACCOUNTING_PASSWORD is required (E-09)}"
+TEST_OMRA_ID="${TEST_OMRA_ID:-test-pkg-omra}"
+TEST_PILGRIM_DOSSIER_ID="${TEST_PILGRIM_DOSSIER_ID:-test-res-08}"
+TEST_PILGRIM_TRAVELER_ID="${TEST_PILGRIM_TRAVELER_ID:-0}"
+TEST_CLOSE_PACKAGE_ID="${TEST_CLOSE_PACKAGE_ID:-test-pkg-bali}"
+TEST_CATALOGUE_ID="${TEST_CATALOGUE_ID:-test-pkg-marrakech}"
+
+SEED_CMD="${SEED_CMD:-node ../../api/dist/cli/seed-e2e.js create-reservation}"
+NEW_RESERVATION_E03="${NEW_RESERVATION_E03:-$(E2E_SEED=1 $SEED_CMD)}"
+NEW_RESERVATION_E20="${NEW_RESERVATION_E20:-$(E2E_SEED=1 $SEED_CMD)}"
+
+flows=("$@")
+[ ${#flows[@]} -eq 0 ] && flows=(E-*.yaml)
+
+# Face ID / fingerprint match for E-01, sent in the background while the flow waits.
+biometric_loop() {
+  while sleep 2; do
+    if command -v xcrun >/dev/null 2>&1; then xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.fingerTouch.match >/dev/null 2>&1 || true; fi
+    if command -v adb >/dev/null 2>&1; then adb -e emu finger touch 1 >/dev/null 2>&1 || true; fi
+  done
+}
+biometric_loop & BIO=$!
+trap 'kill $BIO 2>/dev/null || true' EXIT
+
+maestro test \
+  -e API_URL="$API_URL" \
+  -e ADMIN_EMAIL="$ADMIN_EMAIL" -e ADMIN_PASSWORD="$ADMIN_PASSWORD" \
+  -e AGENT_EMAIL="$AGENT_EMAIL" -e AGENT_PASSWORD="$AGENT_PASSWORD" \
+  -e TEST_CLIENT_ID="$TEST_CLIENT_ID" -e TEST_CLIENT_PHONE_LOCAL="$TEST_CLIENT_PHONE_LOCAL" -e TEST_CLIENT_PHONE_INTL="$TEST_CLIENT_PHONE_INTL" \
+  -e TEST_DOSSIER_ID="$TEST_DOSSIER_ID" -e TEST_TRAVELER_ID="$TEST_TRAVELER_ID" -e TEST_PROSPECT_ID="$TEST_PROSPECT_ID"   -e TEST_OTHER_DEPARTURE="$TEST_OTHER_DEPARTURE" -e TEST_CANCEL_DOSSIER_ID="$TEST_CANCEL_DOSSIER_ID"   -e TEST_CONVERSATION_ID="$TEST_CONVERSATION_ID" -e TEST_MARKETING_TEMPLATE="$TEST_MARKETING_TEMPLATE" \
+  -e ACCOUNTING_EMAIL="$ACCOUNTING_EMAIL" -e ACCOUNTING_PASSWORD="$ACCOUNTING_PASSWORD"   -e TEST_OMRA_ID="$TEST_OMRA_ID" -e TEST_PILGRIM_DOSSIER_ID="$TEST_PILGRIM_DOSSIER_ID" -e TEST_PILGRIM_TRAVELER_ID="$TEST_PILGRIM_TRAVELER_ID"   -e TEST_CLOSE_PACKAGE_ID="$TEST_CLOSE_PACKAGE_ID" -e TEST_CATALOGUE_ID="$TEST_CATALOGUE_ID"   -e NEW_RESERVATION_E03="$NEW_RESERVATION_E03" -e NEW_RESERVATION_E20="$NEW_RESERVATION_E20" \
+  -e KEEP_PREFS=0 \
+  --format junit --output report.xml \
+  "${flows[@]}"

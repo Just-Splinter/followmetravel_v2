@@ -1,0 +1,49 @@
+# E-18 · Dépublier un voyage depuis le catalogue léger → absent du site public (lecture anonyme
+# de l'API, comme le site) → republier → de nouveau visible. Rôle : gérant. Lot 3 (spec M13).
+appId: ma.followmetravel.agence
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      CHECK: public-product
+      PACKAGE_ID: ${TEST_CATALOGUE_ID}
+- assertTrue: ${output.publicVisible == true}
+- openLink: "fmtagence://catalogue"
+- extendedWaitUntil:
+    visible:
+      id: "catalogue.item.${TEST_CATALOGUE_ID}"
+    timeout: 15000
+- tapOn:
+    id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      CHECK: public-product
+      PACKAGE_ID: ${TEST_CATALOGUE_ID}
+- assertTrue: ${output.publicVisible == false}
+# Republier.
+- tapOn:
+    id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 10000
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      CHECK: public-product
+      PACKAGE_ID: ${TEST_CATALOGUE_ID}
+- assertTrue: ${output.publicVisible == true}

@@ -1,0 +1,61 @@
+# E-08 · Encaisser en mode avion → file d'attente → retour du réseau → un seul paiement, reçu
+# envoyé (bac à sable). Rôle : conseiller. `setAirplaneMode` fonctionne sur Android ; sur un
+# simulateur iOS, le lanceur coupe le réseau de l'hôte (voir e2e/README.md).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+  AMOUNT: "100"
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+# La fiche est ouverte une fois en ligne (elle reste dans le cache persisté).
+- openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.finance"
+    timeout: 10000
+- setAirplaneMode: enabled
+- extendedWaitUntil:
+    visible:
+      id: "app.offline.banner"
+    timeout: 10000
+- tapOn:
+    id: "dossier.footer.encaisser"
+- assertVisible:
+    id: "collect.form"
+- tapOn:
+    id: "collect.amount.input"
+- eraseText: 12
+- inputText: ${AMOUNT}
+- hideKeyboard
+- tapOn:
+    id: "collect.method.cash"
+- tapOn:
+    id: "collect.submit.save"
+- assertVisible:
+    id: "app.toast"
+- assertVisible:
+    id: "app.offline.banner"
+- tapOn:
+    id: "dossier.tab.payments"
+- assertVisible:
+    id: "dossier.pending"
+# Réseau instable : coupures et retours successifs avant le retour définitif.
+- setAirplaneMode: disabled
+- setAirplaneMode: enabled
+- setAirplaneMode: disabled
+- extendedWaitUntil:
+    notVisible:
+      id: "dossier.pending"
+    timeout: 90000
+# Un seul paiement de ce montant aujourd'hui sur le dossier, côté API.
+- runScript:
+    file: scripts/count-payments.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      DOSSIER_ID: ${TEST_DOSSIER_ID}
+      AMOUNT: ${AMOUNT}
+- assertTrue: ${output.paymentsOfAmountToday == 1}

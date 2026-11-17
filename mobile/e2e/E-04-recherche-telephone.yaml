@@ -1,0 +1,45 @@
+# E-04 · Recherche « 06… » → client → dossier. Rôle : conseiller.
+# Données du jeu de recette (e2e/README.md) : client [TEST] avec TEST_CLIENT_ID, téléphone
+# TEST_CLIENT_PHONE_LOCAL (0612…) / TEST_CLIENT_PHONE_INTL (+212 612…), dossier TEST_DOSSIER_ID.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- tapOn:
+    id: "dock.tab.Dossiers"
+- tapOn:
+    id: "dossiers.header.search"
+- assertVisible:
+    id: "search.screen"
+- tapOn:
+    id: "search.query.input"
+- inputText: ${TEST_CLIENT_PHONE_LOCAL}
+- extendedWaitUntil:
+    visible:
+      id: "search.client.${TEST_CLIENT_ID}"
+    timeout: 10000
+# Le même client avec le format international (U-SEARCH-01).
+- eraseText: 24
+- inputText: ${TEST_CLIENT_PHONE_INTL}
+- extendedWaitUntil:
+    visible:
+      id: "search.client.${TEST_CLIENT_ID}"
+    timeout: 10000
+- tapOn:
+    id: "search.client.${TEST_CLIENT_ID}"
+- assertVisible:
+    id: "dossiers.screen"
+- scrollUntilVisible:
+    element:
+      id: "dossiers.row.${TEST_DOSSIER_ID}"
+    direction: DOWN
+    timeout: 10000
+- tapOn:
+    id: "dossiers.row.${TEST_DOSSIER_ID}"
+- assertVisible:
+    id: "dossier.screen"
+- assertVisible:
+    id: "dossier.finance"

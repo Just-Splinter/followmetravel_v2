@@ -1,0 +1,51 @@
+# E-05 · Prospect → devis → envoi WhatsApp (bac à sable) → réservation depuis le lien → dossier
+# « Réservé ». Rôle : conseiller. Lot 2. Le prospect [TEST] « devis envoyé » du jeu de recette
+# (TEST_PROSPECT_ID) a un téléphone dans la fenêtre de 24 h du bac à sable Kapso ; sinon l'envoi
+# passe par e-mail (MAIL_REDIRECT_TO). scripts/check-quote.js vérifie côté API que le devis est
+# envoyé et que son lien de réservation est pré-rempli (départ, formule, hôtel, adultes). La
+# réservation faite depuis ce lien est un parcours du site (E2E web) : elle garde `quoteId`.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://prospect/${TEST_PROSPECT_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "prospect.screen"
+    timeout: 10000
+- tapOn:
+    id: "prospect.footer.quote"
+- extendedWaitUntil:
+    visible:
+      id: "quote.screen"
+    timeout: 10000
+- tapOn:
+    id: "quote.room.double.plus"
+- tapOn:
+    id: "quote.footer.compute"
+- extendedWaitUntil:
+    visible:
+      id: "quote.result"
+    timeout: 15000
+- tapOn:
+    id: "quote.footer.whatsapp"
+- runFlow:
+    when:
+      visible:
+        id: "quote.problem"
+    commands:
+      - tapOn:
+          id: "quote.footer.email"
+- assertVisible:
+    id: "app.toast"
+- runScript:
+    file: scripts/check-quote.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      PROSPECT_ID: ${TEST_PROSPECT_ID}
+- assertTrue: ${output.sent && output.prefilled}

@@ -1,0 +1,35 @@
+# E-07 · Envoyer le carnet de voyage → le client reçoit un seul lien. Rôle : conseiller. Lot 2.
+# L'e-mail part vers MAIL_REDIRECT_TO (recette) ; scripts/last-mail.js vérifie qu'un seul
+# message est parti avec un seul lien vers l'espace client (optionnel si la boîte n'est pas lisible).
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${AGENT_EMAIL}
+  PASSWORD: ${AGENT_PASSWORD}
+---
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+- openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "dossier.timeline"
+    timeout: 10000
+- tapOn:
+    id: "dossier.tab.documents"
+- extendedWaitUntil:
+    visible:
+      id: "documents.agency"
+    timeout: 10000
+- scrollUntilVisible:
+    element:
+      id: "documents.sendPack"
+    direction: DOWN
+- tapOn:
+    id: "documents.sendPack"
+- assertVisible:
+    id: "documents.pack"
+- tapOn:
+    id: "documents.pack.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 15000

@@ -1,0 +1,54 @@
+# E-03 · Nouvelle réservation sur le site → orange → ouverte → plus en orange pour un collègue.
+# Rôles : admin puis conseiller. La réservation « [TEST] E03 » est créée juste avant par le jeu
+# de recette (e2e/run.sh › seed, comme une réservation du site : aucun envoi réel) ; son id
+# arrive dans NEW_RESERVATION_E03 et scripts/create-test-reservation.js le rend au flux.
+appId: ma.followmetravel.agence
+---
+- runScript:
+    file: scripts/create-test-reservation.js
+    env:
+      API_URL: ${API_URL}
+      RESERVATION_ID: ${NEW_RESERVATION_E03}
+# Le gérant voit le dossier en orange et l'ouvre.
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+- assertVisible:
+    id: "today.todo.new_reservations"
+- tapOn:
+    id: "today.todo.new_reservations"
+- scrollUntilVisible:
+    element:
+      id: "dossiers.row.${output.reservationId}.new"
+    direction: DOWN
+    timeout: 15000
+- tapOn:
+    id: "dossiers.row.${output.reservationId}"
+- assertVisible:
+    id: "dossier.screen"
+- tapOn:
+    id: "dossier.header.back"
+- assertNotVisible:
+    id: "dossiers.row.${output.reservationId}.new"
+# Un collègue (conseiller) ne le voit plus en orange après rafraîchissement.
+- runFlow: flows/fresh-start.yaml
+- runFlow:
+    file: flows/login.yaml
+    env:
+      EMAIL: ${AGENT_EMAIL}
+      PASSWORD: ${AGENT_PASSWORD}
+- tapOn:
+    id: "dock.tab.Dossiers"
+# Le conseiller arrive sur « à moi » : on affiche tous les dossiers.
+- tapOn:
+    id: "dossiers.filter.mine"
+- scrollUntilVisible:
+    element:
+      id: "dossiers.row.${output.reservationId}"
+    direction: DOWN
+    timeout: 15000
+- assertNotVisible:
+    id: "dossiers.row.${output.reservationId}.new"
