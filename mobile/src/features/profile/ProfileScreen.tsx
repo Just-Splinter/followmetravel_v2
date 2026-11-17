@@ -23,6 +23,7 @@ import { primaryRole } from '@/lib/permissions';
 import { signOut, useSession } from '@/lib/session';
 import { font, fontFamily, gutter, setThemePreference, useTheme, useThemePreference, type ThemePreference } from '@/theme';
 import { PendingList } from '../payments/PendingList';
+import { PassportJournal, SignatureRow } from './ProfileExtras';
 
 function lastSeen(d: Device) {
   if (!d.lastSeenAt) return null;
@@ -97,7 +98,8 @@ export function ProfileScreen() {
           title={t('profile.theme')}
           trailing={<Segmented compact tone="inset" label={t('profile.theme')} testID="profile.theme" value={pref} onChange={(p: ThemePreference) => setThemePreference(p)} options={[{ key: 'system', label: t('profile.theme.system') }, { key: 'light', label: t('profile.theme.light') }, { key: 'dark', label: t('profile.theme.dark') }]} />}
         />
-        <Row testID="profile.notifications" title={t('profile.notifications')} onPress={() => nav.navigate('Notifications' as never)} last />
+        <Row testID="profile.notifications" title={t('profile.notifications')} onPress={() => nav.navigate('Notifications' as never)} />
+        <SignatureRow />
       </Group>
 
       <SectionLabel label={t('profile.security')} />
@@ -130,6 +132,8 @@ export function ProfileScreen() {
       {revoking ? (
         <ConfirmCard testID="profile.revoke" danger title={t('profile.revokeTitle', { name: revoking.name })} body={t('profile.revokeBody')} confirm={t('profile.revoke')} onConfirm={() => void revoke()} onCancel={() => setRevoking(null)} loading={busy} />
       ) : null}
+
+      <PassportJournal />
 
       <PendingList items={pending} locale={locale} testID="profile.pending" />
 

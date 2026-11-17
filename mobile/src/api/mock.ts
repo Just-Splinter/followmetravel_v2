@@ -1,4 +1,5 @@
 import * as F from './fixtures';
+import { lot2Routes } from './mock2';
 import type { DossierSummary, PaymentInput, SessionUser } from './types';
 
 /**
@@ -49,18 +50,19 @@ export function createMockApi() {
     ({ method, path }) => (method === 'GET' && path === '/v1/push/inbox' ? ok({ items: F.inbox, nextCursor: null }) : undefined),
     ({ method, path }) => (method === 'POST' && path === '/v1/push/inbox/read' ? ok(undefined, 204) : undefined),
     ({ path }) => (path === '/v1/push/prefs' ? ok({ events: F.pushPrefs }) : undefined),
-    ({ method, path, query }) => {
+    ({ method, path }) => {
       if (method !== 'GET' || path !== '/v1/mobile/today') return;
-      const agency = query.get('scope') === 'agency' && user.roles.includes('admin');
-      const base = agency ? F.todayAgency : F.todayMe;
+      // API: manager « agency » (default), accounting « agency » without the target, agent « me » forced.
+      const base = user.roles.includes('admin') ? F.todayAgency : user.roles.includes('accounting') ? F.todayAccounting : F.todayMe;
       const fresh = list().filter((d) => d.isNew).length;
-      return ok({ ...base, todo: base.todo.map((i) => (i.kind === 'new_reservations' ? { ...i, count: fresh, label: null } : i)).filter((i) => i.count > 0) });
+      return ok({ ...base, todo: base.todo.map((i) => (i.kind === 'new_reservations' ? { ...i, count: fresh, reservations: list().filter((d) => d.isNew && d.kind === 'reservation').length, prospects: list().filter((d) => d.isNew && d.kind === 'prospect').length } : i)).filter((i) => i.count > 0) });
     },
     ({ method, path }) => (method === 'GET' && path === '/v1/mobile/pipeline/counts' ? ok(F.counts) : undefined),
     ({ method, path, query }) => {
       if (method !== 'GET' || path !== '/v1/mobile/dossiers') return;
-      const stage = query.get('stage');
-      const filter = query.get('filter');
+      // `stage=new` is an alias of `filter=new` (API).
+      const stage = query.get('stage') === 'new' ? null : query.get('stage');
+      const filter = query.get('stage') === 'new' ? 'new' : query.get('filter');
       const q = (query.get('q') ?? '').toLowerCase();
       const items = list()
         .filter((d) => !stage || d.stage === stage)
@@ -98,13 +100,16 @@ export function createMockApi() {
       const m = /^\/v1\/reservations\/([^/]+)\/payments$/.exec(path);
       if (method !== 'POST' || !m) return;
       const key = headers['X-Idempotency-Key'];
-      if (!key) return { status: 400, body: { statusCode: 400, message: 'X-Idempotency-Key requis', type: 'validation' } };
-      if (payments.has(key)) return ok(payments.get(key));
+      if (!key || !/^[A-Za-z0-9_-]{8,80}$/.test(key)) return { status: 400, body: { statusCode: 400, message: 'X-Idempotency-Key requis', type: 'validation', code: 'idempotency_key_required' } };
+      // Same key replayed: 200 with the same payment (no duplicate).
+      if (payments.has(key)) return ok({ ...(payments.get(key) as object), replayed: true }, 200);
       const input = body as PaymentInput;
       const s = F.dossierList.find((d) => d.id === m[1]);
       const remaining = s ? Math.max(0, s.total - s.paid) : 0;
-      if (input.amount > remaining && !input.confirmOverpay) return { status: 409, body: { statusCode: 409, message: 'Montant supérieur au reste dû', type: 'overpay', remaining } };
-      const result = { payment: { id: `pay-${payments.size + 2}`, amount: input.amount, method: input.method, date: input.date, by: user.name, clientRef: key }, finance: { ...F.finance, paid: F.finance.paid + input.amount, remaining: Math.max(0, remaining - input.amount) } };
+      if (input.amount > remaining && !input.confirmOverpay) return { status: 409, body: { statusCode: 409, message: 'Montant supérieur au reste dû', type: 'overpay', code: 'overpay', remaining } };
+      if (input.method === 'transfer' && input.amount > 5000 && !input.receiptFileId) return { status: 400, body: { statusCode: 400, message: 'Photo du reçu obligatoire', type: 'validation', code: 'receipt_required' } };
+      const payment = { id: `pay-${payments.size + 2}`, amount: input.amount, method: input.method, date: input.date, by: user.name, clientRef: key, receiptFileId: input.receiptFileId };
+      const result = { payment, finance: { ...F.finance, paid: F.finance.paid + input.amount, remaining: Math.max(0, remaining - input.amount), payments: [...(F.finance.payments ?? []), payment] }, receipt: 'email', replayed: false };
       payments.set(key, result);
       return ok(result, 201);
     },
@@ -114,7 +119,7 @@ export function createMockApi() {
       if (!m) return;
       const k = `${m[1]}|${m[2]}`;
       if (method === 'POST' && m[3]) {
-        if (!user.roles.includes('admin')) return { status: 403, body: { statusCode: 403, message: 'Réservé au gérant', type: 'forbidden' } };
+        if (!user.roles.includes('admin')) return { status: 403, body: { statusCode: 403, message: 'Réservé au gérant', type: 'forbidden', code: 'forbidden' } };
         if ((body as { closed?: boolean })?.closed) closed.add(k);
         else closed.delete(k);
       }
@@ -130,6 +135,8 @@ export function createMockApi() {
       return ok(empty ? { clients: [], dossiers: [], packages: [] } : F.searchResult);
     },
   ];
+
+  routes.push(...lot2Routes(() => user));
 
   function handle(method: string, url: string, body: unknown, headers: Record<string, string>): Reply {
     const { path, query } = splitUrl(url);

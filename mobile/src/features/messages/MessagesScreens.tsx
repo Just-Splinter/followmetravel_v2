@@ -100,7 +100,6 @@ export function MessagesTab() {
 const ConversationRow = memo(function ConversationRow({ c, last, onPress }: { c: ConversationSummary; last: boolean; onPress: () => void }) {
   const th = useTheme();
   const status = conversationStatus(c);
-  const statusColor = status === 'suggestion' ? th.blue : status === 'handoff' ? th.amber : th.muted;
   return (
     <Row
       testID={`messages.row.${c.id}`}
@@ -122,7 +121,6 @@ const ConversationRow = memo(function ConversationRow({ c, last, onPress }: { c:
       last={last}
     />
   );
-  void statusColor;
 });
 
 /** One conversation: the thread, the assistant's suggestion, the reply box or the templates. */
