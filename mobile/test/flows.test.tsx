@@ -17,7 +17,7 @@ import { mergeDepartures, departurePill } from '@/features/departures/Departures
 import { NotificationsScreen, groupByDay } from '@/features/notifications/NotificationsScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import { pushRecent } from '@/features/search/SearchScreen';
-import { calls, fail, flush, fullApi, has, mockApi, one, press, render, signInAs, text, type } from './harness';
+import { calls, fail, flush, type Call, fullApi, has, mockApi, one, press, render, signInAs, text, type } from './harness';
 import { nav } from './stubs/navigation';
 import { setNetwork } from './stubs/netinfo';
 import { auth, captureKeys } from './stubs/modules';
@@ -254,7 +254,7 @@ describe('Encaisser (M6, E-08)', () => {
     const keys: string[] = [];
     mockApi({
       ...fullApi('agent'),
-      [`POST /v1/reservations/${F.DOSSIER_ID}/payments`]: (c) => {
+      [`POST /v1/reservations/${F.DOSSIER_ID}/payments`]: (c: Call) => {
         keys.push(c.headers['X-Idempotency-Key']);
         return online ? { payment: { id: 'p4' }, finance: F.finance } : fail(503, { type: 'server' });
       },

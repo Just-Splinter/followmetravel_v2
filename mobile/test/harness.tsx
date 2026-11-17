@@ -32,7 +32,10 @@ export function mockApi(routes: Record<string, Reply | ((c: Call) => Reply)>) {
     if (typeof reply === 'function') reply = (reply as (c: Call) => Reply)(call);
     if (reply === PENDING) return new Promise<Response>(() => undefined);
     if (reply === undefined) return jsonResponse(404, { statusCode: 404, message: `no route ${key}`, type: 'not_found' });
-    if (reply && typeof reply === 'object' && '__reply' in reply) return jsonResponse((reply as { status: number }).status, (reply as { body: unknown }).body);
+    if (reply && typeof reply === 'object' && '__reply' in reply) {
+      const r = reply as unknown as { status: number; body: unknown };
+      return jsonResponse(r.status, r.body);
+    }
     return jsonResponse(init.method === 'POST' ? 201 : 200, reply);
   });
 }
@@ -158,10 +161,10 @@ export async function type(r: ReactTestRenderer, id: string, value: string) {
 
 /** Interactive elements without a label: an accessibility failure (spec §6). */
 export function unlabelled(r: ReactTestRenderer): string[] {
-  return r.root.findAll((n) => n.type === 'Pressable' && !n.props.accessibilityLabel).map((n) => String(n.props.testID));
+  return r.root.findAll((n) => (n.type as unknown) === 'Pressable' && !n.props.accessibilityLabel).map((n) => String(n.props.testID));
 }
 
 /** Interactive elements without a testID: Maestro could not reach them (spec §9). */
 export function withoutTestId(r: ReactTestRenderer): number {
-  return r.root.findAll((n) => (n.type === 'Pressable' || n.type === 'TextInput') && !n.props.testID).length;
+  return r.root.findAll((n) => ((n.type as unknown) === 'Pressable' || (n.type as unknown) === 'TextInput') && !n.props.testID).length;
 }
