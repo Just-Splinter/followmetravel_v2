@@ -106,6 +106,10 @@ export function DepartureScreen() {
               <Text style={[font.caption, { color: th.textSoft }]}>{t('departures.placesOpen', { sold: d.sold })}</Text>
             )}
           </View>
+          <Group testID="departure.links">
+            <Row testID="departure.link.rooming" title={t('links.rooming')} onPress={() => (nav.navigate as (n: string, p: object) => void)('Rooming', { packageId: params.packageId, from: d.from, title: d.title })} />
+            <Row testID="departure.link.trip" title={t('links.trips')} onPress={() => (nav.navigate as (n: string, p: object) => void)('Trip', { packageId: params.packageId, from: d.from })} last />
+          </Group>
           <SectionLabel label={t('departures.travelers')} />
           {d.travelers.length === 0 ? (
             <EmptyState title={t('departures.noTravelers')} testID="departure.travelers.empty" />

@@ -7,13 +7,15 @@ import { ar } from './messages/ar';
 import { ar2 } from './messages/ar2';
 import { fr, type Message, type MessageKey as MessageKey1 } from './messages/fr';
 import { fr2, type MessageKey2 } from './messages/fr2';
+import { ar3 } from './messages/ar3';
+import { fr3, type MessageKey3 } from './messages/fr3';
 import { isLocale, pluralForm, type Locale } from './plural';
 
 export type { Locale };
 
-export type MessageKey = MessageKey1 | MessageKey2;
-const FR: Record<MessageKey, Message> = { ...fr, ...fr2 };
-const TABLES: Record<Locale, Record<MessageKey, Message>> = { fr: FR, ar: { ...ar, ...ar2 } };
+export type MessageKey = MessageKey1 | MessageKey2 | MessageKey3;
+const FR: Record<MessageKey, Message> = { ...fr, ...fr2, ...fr3 };
+const TABLES: Record<Locale, Record<MessageKey, Message>> = { fr: FR, ar: { ...ar, ...ar2, ...ar3 } };
 const KEY = 'fmt.pref.locale';
 let locale: Locale = 'fr';
 const listeners = new Set<() => void>();

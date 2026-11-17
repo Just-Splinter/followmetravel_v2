@@ -32,6 +32,18 @@ export type RootStack = {
   Cancel: { id: string };
   Discount: { id: string };
   Traveler: { dossierId: string; travelerId: string | null };
+  Omra: { id: string };
+  Pilgrims: { programId: string; from: string; title?: string };
+  Pilgrim: { programId: string; from: string; dossierId: string; travelerId: string };
+  Trips: undefined;
+  Trip: { packageId: string; from: string };
+  TripReturn: { packageId: string; from: string; title?: string };
+  Catalogue: undefined;
+  ShareTrip: { id: string; title: string; from: string | null };
+  Rooming: { packageId: string; from: string; title?: string };
+  Cash: undefined;
+  Profitability: undefined;
+  Team: undefined;
 };
 
 export const navigationRef = createNavigationContainerRef<RootStack>();

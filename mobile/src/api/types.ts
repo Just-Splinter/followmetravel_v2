@@ -332,3 +332,4 @@ export interface SearchResult {
 }
 
 export * from './types2';
+export * from './types3';

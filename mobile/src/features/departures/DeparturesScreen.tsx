@@ -5,11 +5,11 @@ import { useQueryClient } from '@tanstack/react-query';
 import { keys } from '@/api/endpoints';
 import { useRoles, useUpcoming } from '@/api/queries';
 import type { TodayResponse, UpcomingDeparture } from '@/api/types';
-import { EmptyState, ErrorState, Page, Pill, ProgressBar, SkeletonRows, StaleLine, Tap } from '@/components/ui';
+import { EmptyState, ErrorState, LinkButton, Page, Pill, ProgressBar, SkeletonRows, StaleLine, Tap } from '@/components/ui';
 import { daysUntil, formatDayMonth, formatMonthShort, formatTime, toDate } from '@/lib/format';
 import { t, useLocale, type Locale } from '@/lib/i18n';
 import { useOffline } from '@/lib/offline';
-import { todayScope } from '@/lib/permissions';
+import { can, todayScope } from '@/lib/permissions';
 import { isStaleShown } from '@/lib/viewState';
 import { font, fontFamily, gutter, radius, useTheme, type Tone } from '@/theme';
 
@@ -81,6 +81,10 @@ export function DeparturesScreen({ asTab = false }: { asTab?: boolean }) {
               </Tap>
             ))}
           </ScrollView>
+          <View style={{ flexDirection: 'row', gap: 16, marginHorizontal: gutter + 4, marginBottom: 12 }}>
+            <LinkButton title={t('links.trips')} testID="departures.link.trips" onPress={() => nav.navigate('Trips' as never)} />
+            {can(roles, 'manageProspects') ? <LinkButton title={t('links.catalogue')} testID="departures.link.catalogue" onPress={() => nav.navigate('Catalogue' as never)} /> : null}
+          </View>
           {cards.map((d) => (
             <DepartureCardView key={`${d.packageId}-${d.start}`} d={d} locale={locale} onOpen={() => open(d)} />
           ))}

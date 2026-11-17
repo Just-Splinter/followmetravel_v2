@@ -54,7 +54,11 @@ import { DeparturesScreen, DeparturesTabScreen } from '@/features/departures/Dep
 import { DepartureScreen } from '@/features/departures/DepartureScreen';
 import { NotificationsScreen } from '@/features/notifications/NotificationsScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
-import { CashTab, SoonScreen } from '@/features/soon/SoonScreen';
+import { SoonScreen } from '@/features/soon/SoonScreen';
+import { CashScreen, CashTab, ProfitabilityScreen, TeamScreen } from '@/features/finance/FinanceScreens';
+import { OmraProgramScreen, PilgrimScreen, PilgrimsScreen } from '@/features/omra/OmraScreens';
+import { ActiveTripsScreen, TripReturnScreen, TripScreen } from '@/features/trips/TripScreens';
+import { CatalogueScreen, RoomingScreen, ShareTripScreen } from '@/features/catalogue/CatalogueScreens';
 import { CollectSheet } from '@/features/payments/CollectSheet';
 import { openCollect } from '@/features/payments/collectStore';
 
@@ -151,6 +155,18 @@ function Root() {
             <Stack.Screen name="Cancel" component={CancelScreen} />
             <Stack.Screen name="Discount" component={DiscountScreen} options={{ presentation: 'modal' }} />
             <Stack.Screen name="Traveler" component={TravelerScreen} />
+            <Stack.Screen name="Omra" component={OmraProgramScreen} />
+            <Stack.Screen name="Pilgrims" component={PilgrimsScreen} />
+            <Stack.Screen name="Pilgrim" component={PilgrimScreen} />
+            <Stack.Screen name="Trips" component={ActiveTripsScreen} />
+            <Stack.Screen name="Trip" component={TripScreen} />
+            <Stack.Screen name="TripReturn" component={TripReturnScreen} />
+            <Stack.Screen name="Catalogue" component={CatalogueScreen} />
+            <Stack.Screen name="ShareTrip" component={ShareTripScreen} />
+            <Stack.Screen name="Rooming" component={RoomingScreen} />
+            <Stack.Screen name="Cash" component={CashScreen as never} />
+            <Stack.Screen name="Profitability" component={ProfitabilityScreen} />
+            <Stack.Screen name="Team" component={TeamScreen} />
           </Stack.Navigator>
         ) : (
           <LoginScreen />

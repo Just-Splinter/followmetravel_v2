@@ -44,7 +44,13 @@ describe('liens profonds fmtagence://', () => {
     expect(parseDeepLink('fmtagence://approvals', accounting)).toEqual(TODAY);
     expect(parseDeepLink('fmtagence://rentabilite', agent)).toEqual(TODAY);
     expect(parseDeepLink('fmtagence://analytics', agent)).toEqual(TODAY);
-    expect(parseDeepLink('fmtagence://rentabilite', admin)).toEqual({ name: 'Soon', params: { feature: 'profitability' } });
+    expect(parseDeepLink('fmtagence://rentabilite', admin)).toEqual({ name: 'Profitability' });
+    expect(parseDeepLink('fmtagence://equipe', agent)).toEqual(TODAY);
+    expect(parseDeepLink('fmtagence://catalogue', accounting)).toEqual(TODAY);
+    expect(parseDeepLink('fmtagence://omra/omra-1448', agent)).toEqual({ name: 'Omra', params: { id: 'omra-1448' } });
+    expect(parseDeepLink('fmtagence://trips/pkg-1/2026-11-25', agent)).toEqual({ name: 'Trip', params: { packageId: 'pkg-1', from: '2026-11-25' } });
+    expect(parseDeepLink('fmtagence://rooming/pkg-1/2026-11-25', agent)).toEqual({ name: 'Rooming', params: { packageId: 'pkg-1', from: '2026-11-25' } });
+    expect(parseDeepLink('fmtagence://caisse', accounting)).toEqual({ name: 'Cash' });
   });
   it('état de navigation : la fiche s’ouvre au-dessus des onglets', () => {
     expect(stateForRoute({ name: 'Dossier', params: { id: 'x' } })).toEqual({ routes: [{ name: 'Tabs' }, { name: 'Dossier', params: { id: 'x' } }] });

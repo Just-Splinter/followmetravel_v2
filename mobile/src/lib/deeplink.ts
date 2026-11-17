@@ -29,6 +29,14 @@ export type AppRoute =
   | { name: 'Approvals'; params?: { tab?: ApprovalTabParam } }
   | { name: 'Client'; params: { id: string } }
   | { name: 'Analytics'; params?: undefined }
+  | { name: 'Omra'; params: { id: string } }
+  | { name: 'Trips'; params?: undefined }
+  | { name: 'Trip'; params: { packageId: string; from: string } }
+  | { name: 'Rooming'; params: { packageId: string; from: string } }
+  | { name: 'Catalogue'; params?: undefined }
+  | { name: 'Cash'; params?: undefined }
+  | { name: 'Profitability'; params?: undefined }
+  | { name: 'Team'; params?: undefined }
   | { name: 'Soon'; params: { feature: SoonFeature } };
 
 const ID = /^[A-Za-z0-9_-]{1,80}$/;
@@ -75,8 +83,21 @@ export function parseDeepLink(url: string | null | undefined, roles: readonly st
     case 'analytics':
       return can(roles, 'viewAnalytics') ? { name: 'Analytics' } : TODAY;
     case 'rentabilite':
-      // Profitability: manager only, lot 4 (E-17: never reachable by an agent, even by link).
-      return can(roles, 'viewProfitability') ? { name: 'Soon', params: { feature: 'profitability' } } : TODAY;
+      // Profitability: manager only (E-17: never reachable by an agent, even by link).
+      return can(roles, 'viewProfitability') ? { name: 'Profitability' } : TODAY;
+    case 'equipe':
+      return can(roles, 'viewTeam') ? { name: 'Team' } : TODAY;
+    case 'caisse':
+      return { name: 'Cash' };
+    case 'catalogue':
+      return can(roles, 'manageProspects') ? { name: 'Catalogue' } : TODAY;
+    case 'omra':
+      return a && ID.test(a) ? { name: 'Omra', params: { id: a } } : null;
+    case 'trips':
+      if (!a) return { name: 'Trips' };
+      return ID.test(a) && b && ISO_DATE.test(b) ? { name: 'Trip', params: { packageId: a, from: b } } : null;
+    case 'rooming':
+      return a && ID.test(a) && b && ISO_DATE.test(b) ? { name: 'Rooming', params: { packageId: a, from: b } } : null;
     case 'departures':
       if (!a) return { name: 'Departures' };
       if (!ID.test(a)) return null;

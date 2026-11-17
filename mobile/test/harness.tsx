@@ -49,7 +49,6 @@ export function fullApi(role: 'admin' | 'agent' | 'accounting' = 'admin') {
     'GET /v1/mobile/pipeline/counts': F.counts,
     'GET /v1/mobile/dossiers': { items: F.dossierList, nextCursor: null },
     [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: F.dossierDetail,
-    'GET /v1/mobile/prospects/pr-leila': F.prospectDetail,
     'POST /v1/reservations/res-salma/opened': undefined,
     'POST /v1/mobile/prospects/pr-leila/opened': undefined,
     'GET /v1/departures/upcoming': F.upcoming,

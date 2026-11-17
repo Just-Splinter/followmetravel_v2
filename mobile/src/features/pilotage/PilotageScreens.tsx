@@ -134,12 +134,27 @@ function KpisBody({ data, locale }: { data: KpisResponse; locale: Locale }) {
         </>
       ) : null}
       {data.role === 'admin' ? (
-        <Group testID="pilotage.links">
-          <Row testID="pilotage.link.analytics" title={t('pilotage.analytics')} onPress={() => go('Analytics')} />
-          <Row testID="pilotage.link.approvals" title={t('pilotage.approvals')} onPress={() => go('Approvals')} last />
-        </Group>
+        <>
+          <SectionLabel label={t('links.title')} />
+          <Group testID="pilotage.links">
+            <Row testID="pilotage.link.analytics" title={t('pilotage.analytics')} onPress={() => go('Analytics')} />
+            <Row testID="pilotage.link.approvals" title={t('pilotage.approvals')} onPress={() => go('Approvals')} />
+            <Row testID="pilotage.link.profitability" title={t('links.profitability')} onPress={() => go('Profitability')} />
+            <Row testID="pilotage.link.team" title={t('links.team')} onPress={() => go('Team')} />
+            <Row testID="pilotage.link.cash" title={t('links.cash')} onPress={() => go('Cash')} />
+            <Row testID="pilotage.link.catalogue" title={t('links.catalogue')} onPress={() => go('Catalogue')} />
+            <Row testID="pilotage.link.trips" title={t('links.trips')} onPress={() => go('Trips')} last />
+          </Group>
+        </>
       ) : can(roles, 'viewMyFigures') ? (
-        <Text style={[font.small, { color: th.muted, marginHorizontal: gutter + 4 }]}>{t('pilotage.noProfitability')}</Text>
+        <>
+          <Group testID="pilotage.links">
+            <Row testID="pilotage.link.cash" title={t('cash.kickerMine')} onPress={() => go('Cash')} />
+            <Row testID="pilotage.link.catalogue" title={t('links.catalogue')} onPress={() => go('Catalogue')} />
+            <Row testID="pilotage.link.trips" title={t('links.trips')} onPress={() => go('Trips')} last />
+          </Group>
+          <Text style={[font.small, { color: th.muted, marginHorizontal: gutter + 4 }]}>{t('pilotage.noProfitability')}</Text>
+        </>
       ) : null}
     </>
   );

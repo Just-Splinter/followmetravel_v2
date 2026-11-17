@@ -1,7 +1,6 @@
 import { Text, View } from 'react-native';
 import { useRoute } from '@react-navigation/native';
-import { Masthead, Page } from '@/components/ui';
-import { DOCK_SPACE } from '@/components/Dock';
+import { Page } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import type { SoonFeature } from '@/lib/deeplink';
 import { t, useLocale, type MessageKey } from '@/lib/i18n';
@@ -34,14 +33,3 @@ export function SoonScreen() {
   );
 }
 
-/** The cash desk tab of accounting (lot 4): the dock stays complete. */
-export function CashTab() {
-  useLocale();
-  const th = useTheme();
-  return (
-    <View testID="tab.cash.screen" style={{ flex: 1, backgroundColor: th.bg, paddingBottom: DOCK_SPACE }}>
-      <Masthead testID="tab.cash.header" kicker={t('common.soon')} title={t('soon.cash')} />
-      <SoonCard feature="cash" />
-    </View>
-  );
-}
