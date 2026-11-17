@@ -1,0 +1,312 @@
+/**
+ * Types of the mobile API v1 (docs/mobile/API_CONTRACT.md). Coded against the contract exactly;
+ * the few fields the app reads beyond it are optional and listed in the README ("Écarts").
+ */
+
+export type Role = 'admin' | 'agent' | 'accounting';
+export type Platform = 'ios' | 'android';
+export type IsoDate = string; // YYYY-MM-DD
+export type IsoInstant = string; // ISO 8601 UTC
+
+// ---------------------------------------------------------------- errors
+
+/** Error body of the API: `{ statusCode, message, type?, code? }` (+ extra fields such as `remaining`). */
+export interface ApiErrorBody {
+  statusCode?: number;
+  message?: string | string[];
+  type?: string;
+  code?: string;
+  remaining?: number;
+  [k: string]: unknown;
+}
+
+// ---------------------------------------------------------------- auth
+
+export interface DeviceInfo {
+  id: string;
+  name: string;
+  platform: Platform;
+  model: string;
+  appVersion: string;
+}
+
+export interface SessionUser {
+  id: string;
+  name: string;
+  email: string;
+  roles: Role[];
+}
+
+export interface TokenResponse {
+  token: string;
+  expiresAt: IsoInstant;
+  user: SessionUser;
+}
+
+export interface Device {
+  id: string;
+  name: string;
+  platform: Platform;
+  model: string;
+  appVersion: string;
+  lastSeenAt: IsoInstant | null;
+  current: boolean;
+}
+
+// ---------------------------------------------------------------- push
+
+export interface InboxItem {
+  id: string;
+  type: string;
+  title: string;
+  body: string;
+  url: string | null;
+  createdAt: IsoInstant;
+  readAt: IsoInstant | null;
+}
+
+export interface InboxPage {
+  items: InboxItem[];
+  nextCursor: string | null;
+}
+
+/** GET /v1/push/prefs (existing, staff). */
+export interface PushPref {
+  event: string;
+  label: string;
+  description: string;
+  group: string;
+  status: string;
+  scoped: boolean;
+  enabled: boolean;
+  scope: 'all' | 'mine';
+  isDefault: boolean;
+}
+
+// ---------------------------------------------------------------- today
+
+export type TodoKind = 'new_reservations' | 'overdue_payments' | 'agent_replies' | 'missing_passports' | 'posts_to_approve';
+export type TargetScreen = 'dossiers' | 'dossier' | 'approvals' | 'departure' | 'departures' | 'messages' | 'today';
+
+export interface TodoTarget {
+  screen: TargetScreen | string;
+  params?: Record<string, string | number | boolean | null | undefined>;
+}
+
+export interface TodoItem {
+  kind: TodoKind | string;
+  count: number;
+  amount?: number | null;
+  label?: string | null;
+  target: TodoTarget;
+}
+
+export interface TodayDeparture {
+  packageId: string;
+  title: string;
+  from: IsoDate;
+  to: IsoDate;
+  sold: number;
+  capacity: number | null;
+  missingPassports: number;
+  unpaidBalances: number;
+  daysLeft: number;
+  guaranteed: boolean;
+}
+
+export interface TodayKpis {
+  collectedMonth: number | null;
+  collectedToday: number | null;
+  monthTarget: number | null;
+  deltaPrevMonthPct: number | null;
+  newProspects: number;
+  newReservations: number;
+  seatsSoldMonth: number;
+}
+
+export interface TodayResponse {
+  generatedAt: IsoInstant;
+  scope: 'agency' | 'me';
+  kpis: TodayKpis;
+  mine: { objective: number | null; achieved: number } | null;
+  todo: TodoItem[];
+  departures: TodayDeparture[];
+  /** Assumed (README › Écarts): agency settings the app needs to apply, read from the web settings. */
+  settings?: { transferReceiptRequiredAbove?: number | null };
+}
+
+// ---------------------------------------------------------------- pipeline
+
+export type Stage = 'prospect' | 'quote' | 'reserved' | 'confirmed' | 'paid' | 'travelling' | 'completed' | 'cancelled' | 'lost';
+export type PipelineCounts = Record<Stage, number>;
+export type DossierFilter = 'new' | 'overdue' | 'mine';
+export type DossierSource = 'site' | 'chat' | 'whatsapp' | 'quote' | 'manual';
+
+export interface DossierSummary {
+  id: string;
+  kind: 'reservation' | 'prospect';
+  ref: string | null;
+  clientName: string;
+  phone: string | null;
+  title: string;
+  dateFrom: IsoDate | null;
+  pax: number;
+  total: number;
+  paid: number;
+  stage: Stage;
+  status: string;
+  isNew: boolean;
+  overdue: boolean;
+  assignedTo: string | null;
+  source: DossierSource | string;
+  updatedAt: IsoInstant;
+}
+
+export interface DossierPage {
+  items: DossierSummary[];
+  nextCursor: string | null;
+}
+
+export type InstallmentStatus = 'paid' | 'partial' | 'overdue' | 'due' | 'upcoming';
+export interface Installment {
+  id: string;
+  label: string;
+  dueDate: IsoDate;
+  amount: number;
+  paid: number;
+  remaining: number;
+  status: InstallmentStatus;
+  daysToDue: number;
+}
+
+export type PaymentMethod = 'cash' | 'transfer' | 'card' | 'cheque';
+
+export interface Payment {
+  id: string;
+  amount: number;
+  method: PaymentMethod | string;
+  date: IsoDate;
+  by: string | null;
+  clientRef?: string | null;
+}
+
+/** GET /v1/reservations/:id/finance (existing). */
+export interface Finance {
+  reservationId: string;
+  total: number;
+  paid: number;
+  remaining: number;
+  overdue: number;
+  custom: boolean;
+  mismatch: boolean;
+  next: Installment | null;
+  installments: Installment[];
+  travel: { travelStart: IsoDate; travelEnd: IsoDate } | null;
+  /** Assumed (README › Écarts): the payments themselves, for the Paiements tab. */
+  payments?: Payment[];
+}
+
+export interface Traveler {
+  id: string;
+  fullName: string;
+  type: 'adult' | 'child';
+  passport: { masked: string | null; expiry: IsoDate | null; valid: boolean; reason: string | null };
+}
+
+export interface DossierDetail {
+  summary: DossierSummary;
+  reservation: {
+    packageId: string;
+    packageTitle: string;
+    category: string | null;
+    hotels: string | string[] | null;
+    dateFrom: string | null;
+    dateTo: string | null;
+    travelStart: IsoDate | null;
+    travelEnd: IsoDate | null;
+    totalPax: number;
+    participants: { adults?: number; children?: number; [k: string]: unknown } | null;
+    supplements: unknown;
+    status: string;
+    priceVerified: boolean;
+    assignedTo: string | null;
+    validation: { sentAt: IsoInstant | null; openedAt: IsoInstant | null; validatedAt: IsoInstant | null; cgvAcceptedAt: IsoInstant | null } | null;
+  };
+  finance: Finance;
+  travelers: Traveler[];
+  documents: { expected: number; received: number };
+  timeline: { stage: Stage; at: IsoInstant }[];
+  activity: { at: IsoInstant; who: string | null; message: string }[];
+}
+
+export interface ProspectDetail {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  source: DossierSource | string;
+  request: { destination: string | null; dates: string | null; pax: number | null; budget: number | null; message: string | null };
+  createdAt: IsoInstant;
+  isNew: boolean;
+  assignedTo: string | null;
+  notes: { at?: IsoInstant; who?: string; text: string }[] | string[];
+  suggestions: { packageId: string; title: string; nextDeparture: IsoDate | null; fromPrice: number | null }[];
+}
+
+// ---------------------------------------------------------------- payments
+
+export interface PaymentInput {
+  amount: number;
+  method: PaymentMethod;
+  date: IsoDate;
+  receiptFileId: string | null;
+  note: string;
+  confirmOverpay: boolean;
+}
+
+export interface PaymentResult {
+  payment: Payment;
+  finance: Finance;
+}
+
+// ---------------------------------------------------------------- departures
+
+/** GET /v1/departures/upcoming (existing, public). */
+export interface UpcomingDeparture {
+  packageId: string;
+  title: string;
+  country?: string;
+  image?: string;
+  durationLabel?: string;
+  from: string;
+  to: string;
+  /** Travel dates, ISO: `start` is the key of the departure detail route. */
+  start: IsoDate;
+  end: IsoDate;
+  price?: number;
+  capacity: number | null;
+  remaining: number | null;
+  guaranteed: boolean;
+  closed: boolean;
+}
+
+export interface DepartureDetail {
+  title: string;
+  from: IsoDate;
+  to: IsoDate;
+  sold: number;
+  capacity: number | null;
+  closed: boolean;
+  guaranteed: boolean;
+  travelers: { dossierId: string; name: string; passportOk: boolean; balanceDue: number }[];
+  missingPassports: number;
+  unpaidBalances: number;
+}
+
+// ---------------------------------------------------------------- search
+
+export interface SearchResult {
+  clients: { id: string; name: string; phone: string | null }[];
+  dossiers: DossierSummary[];
+  packages: { id: string; title: string }[];
+}
