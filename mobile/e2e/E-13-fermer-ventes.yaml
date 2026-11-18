@@ -27,10 +27,7 @@ appId: ma.followmetravel.agence
     id: "departure.footer.sales"
 - tapOn:
     id: "departure.confirm.confirm"
-- extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 10000
+# Preuve durable (le toast est trop bref) : le départ relu fermé côté API (ops-check relit).
 - runScript:
     file: scripts/ops-check.js
     env:
@@ -39,13 +36,20 @@ appId: ma.followmetravel.agence
       PASSWORD: ${ADMIN_PASSWORD}
       CHECK: departure
       PACKAGE_ID: ${TEST_CLOSE_PACKAGE_ID}
+      EXPECT: "true"
 - assertTrue: ${output.departureClosed == true}
 # Réouverture.
 - tapOn:
     id: "departure.footer.sales"
 - tapOn:
     id: "departure.confirm.confirm"
-- extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 10000
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+      CHECK: departure
+      PACKAGE_ID: ${TEST_CLOSE_PACKAGE_ID}
+      EXPECT: "false"
+- assertTrue: ${output.departureClosed == false}

@@ -25,10 +25,11 @@ appId: ma.followmetravel.agence
 - hideKeyboard
 - tapOn:
     id: "cash.expense.save"
+# La feuille ne se ferme qu'une fois la dépense enregistrée (relue ensuite par ops-check cash).
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 10000
+    notVisible:
+      id: "cash.expense.sheet"
+    timeout: 15000
 - scrollUntilVisible:
     element:
       id: "cash.close"

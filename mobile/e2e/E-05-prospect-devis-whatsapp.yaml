@@ -40,10 +40,8 @@ env:
     timeout: 20000
 - tapOn:
     id: "quote.footer.email"
-- extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 20000
+# L'écran ne change pas après l'envoi et son toast est trop bref pour être une preuve : c'est le
+# devis marqué « envoyé » côté API qui l'est (check-quote relit jusqu'à l'envoi).
 - runScript:
     file: scripts/check-quote.js
     env:

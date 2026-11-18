@@ -2,7 +2,7 @@
 // puts what the flow asserts in `output`. CHECK picks the reading:
 //   omra-departure  PROGRAM_ID                → output.omraFrom (first departure of the programme)
 //   active-trip     -                         → output.tripPackage, output.tripFrom ([TEST] group abroad today)
-//   departure       PACKAGE_ID                → output.departureFrom, output.departureClosed (catalogue view)
+//   departure       PACKAGE_ID [EXPECT]       → output.departureFrom, output.departureClosed (catalogue view)
 //   public-product  PACKAGE_ID [EXPECT]       → output.publicVisible (anonymous read, as the public site does)
 //   cash            LABEL                     → output.cashClosed, output.expenseFound, output.gapOk
 //   incident        PACKAGE_ID FROM TITLE     → output.incidentFound
@@ -25,21 +25,24 @@ function get(path, headers) {
   return { status: res.status, body: res.status === 200 ? json(res.body) : null };
 }
 const enc = encodeURIComponent;
+// Read again until done(v) (about twenty calls, the time for a write made in the app to land):
+// Maestro's scripts have no sleep, and a success toast is too short to be the proof.
+function until(read, done) {
+  let v = read();
+  for (let i = 0; !done(v) && i < 20; i++) v = read();
+  return v;
+}
 const now = new Date();
 const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 
 if (CHECK === 'public-product') {
   // Anonymous, like the public site: a draft product is not readable.
-  // EXPECT ("true" / "false", optional): read again until that state, about twenty calls, the time
-  // for the toggle's write to land (Maestro's scripts have no sleep).
-  const visible = function () {
+  // EXPECT ("true" / "false", optional): read again until that state.
+  const expected = typeof EXPECT === 'undefined' ? null : String(EXPECT);
+  output.publicVisible = until(function () {
     const r = get('/v1/collections/products/documents/' + enc(PACKAGE_ID));
     return r.status === 200 && !!r.body && (r.body.status === 'published' || r.body.status === 'active');
-  };
-  const expected = typeof EXPECT === 'undefined' ? null : String(EXPECT);
-  let v = visible();
-  for (let i = 0; expected !== null && String(v) !== expected && i < 20; i++) v = visible();
-  output.publicVisible = v;
+  }, function (v) { return expected === null || String(v) === expected; });
 } else {
   const h = session();
   if (CHECK === 'omra-departure') {
@@ -52,9 +55,14 @@ if (CHECK === 'public-product') {
     output.tripPackage = trip ? trip.packageId : '';
     output.tripFrom = trip ? trip.from : '';
   } else if (CHECK === 'departure') {
-    const items = get('/v1/mobile/catalogue', h).body || [];
-    let item = null;
-    for (let i = 0; i < items.length; i++) if (items[i].id === PACKAGE_ID) item = items[i];
+    // EXPECT ("true" / "false", optional): read again until departureClosed has that value.
+    const expected = typeof EXPECT === 'undefined' ? null : String(EXPECT);
+    const item = until(function () {
+      const items = get('/v1/mobile/catalogue', h).body || [];
+      let it = null;
+      for (let i = 0; i < items.length; i++) if (items[i].id === PACKAGE_ID) it = items[i];
+      return it;
+    }, function (it) { return expected === null || String(!!(it && it.nextDeparture && it.nextDeparture.closed)) === expected; });
     output.departureFrom = item && item.nextDeparture ? item.nextDeparture.from : '';
     output.departureClosed = !!(item && item.nextDeparture && item.nextDeparture.closed);
   } else if (CHECK === 'cash') {
@@ -65,10 +73,12 @@ if (CHECK === 'public-product') {
     output.expenseFound = found;
     output.gapOk = !!(day && day.gap !== null && Math.abs(day.gap - (day.countedCash - day.expectedCash)) < 0.01);
   } else if (CHECK === 'incident') {
-    const list = get('/v1/mobile/trips/' + enc(PACKAGE_ID) + '/' + enc(FROM) + '/incidents', h).body || [];
-    let found = false;
-    for (let i = 0; i < list.length; i++) if (list[i].title === TITLE) found = true;
-    output.incidentFound = found;
+    output.incidentFound = until(function () {
+      const list = get('/v1/mobile/trips/' + enc(PACKAGE_ID) + '/' + enc(FROM) + '/incidents', h).body || [];
+      let found = false;
+      for (let i = 0; i < list.length; i++) if (list[i].title === TITLE) found = true;
+      return found;
+    }, function (found) { return found; });
   } else if (CHECK === 'visa-alert') {
     const page = get('/v1/push/inbox', h).body;
     const items = (page && page.items) || [];

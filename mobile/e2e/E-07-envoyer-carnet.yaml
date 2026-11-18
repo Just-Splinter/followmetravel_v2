@@ -35,7 +35,8 @@ env:
     id: "documents.pack"
 - tapOn:
     id: "documents.pack.confirm"
+# La confirmation ne se ferme qu'une fois le carnet envoyé (en cas d'erreur elle reste ouverte).
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 15000
+    notVisible:
+      id: "documents.pack"
+    timeout: 20000

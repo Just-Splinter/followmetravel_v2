@@ -29,9 +29,15 @@ env:
     timeout: 10000
 - tapOn:
     id: "passportCamera.shoot.button"
+# Passeport lu : la caméra se ferme et la fiche du voyageur revient (preuve durable ; le toast
+# est trop bref).
+- extendedWaitUntil:
+    notVisible:
+      id: "passportCamera.shoot.button"
+    timeout: 20000
 - extendedWaitUntil:
     visible:
-      id: "app.toast"
+      id: "traveler.passportNumber.input"
     timeout: 20000
 # Champs relus et saisis.
 - tapOn:

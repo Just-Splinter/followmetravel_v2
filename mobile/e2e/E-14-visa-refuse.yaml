@@ -66,7 +66,9 @@ appId: ma.followmetravel.agence
 # Remise à l'état initial.
 - tapOn:
     id: "pilgrim.step.visa.status.todo"
+# Simple remise en état (le seed la refait de toute façon) : le toast n'est pas exigé.
 - extendedWaitUntil:
     visible:
       id: "app.toast"
     timeout: 10000
+    optional: true

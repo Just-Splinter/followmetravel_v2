@@ -36,12 +36,11 @@ env:
     id: "client.consent.whatsapp_marketing.withdraw"
 - tapOn:
     id: "client.withdraw.confirm"
+# Consentement retiré : le bouton « Retirer » disparaît (preuve durable ; le toast est trop bref).
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 10000
-- assertNotVisible:
-    id: "client.consent.whatsapp_marketing.withdraw"
+    notVisible:
+      id: "client.consent.whatsapp_marketing.withdraw"
+    timeout: 15000
 # Les modèles MARKETING ne sont plus proposés dans la conversation.
 - openLink: "fmtagence://messages/${TEST_CONVERSATION_ID}"
 - extendedWaitUntil:

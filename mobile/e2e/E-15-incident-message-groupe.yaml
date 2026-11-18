@@ -57,9 +57,11 @@ appId: ma.followmetravel.agence
     timeout: 10000
 - tapOn:
     id: "trip.broadcast.confirm.confirm"
+# Preuve durable (le toast est trop bref) : la confirmation se ferme, puis l'incident est relu
+# côté API (ops-check relit jusqu'à le trouver).
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
+    notVisible:
+      id: "trip.broadcast.confirm"
     timeout: 15000
 - runScript:
     file: scripts/ops-check.js

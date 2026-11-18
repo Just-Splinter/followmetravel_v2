@@ -27,7 +27,8 @@ env:
 - hideKeyboard
 - tapOn:
     id: "approvals.action.approve"
+# Réponse envoyée : elle quitte la liste avec son champ d'édition (preuve durable).
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
+    notVisible:
+      id: "approvals.edit.input"
     timeout: 15000

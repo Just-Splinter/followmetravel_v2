@@ -11,8 +11,14 @@ function apiSession(apiUrl, email, password) {
 }
 
 const headers = apiSession(API_URL, EMAIL, PASSWORD);
-const prospect = json(http.get(API_URL + '/v1/mobile/prospects/' + encodeURIComponent(PROSPECT_ID), { headers: headers }).body);
-const last = (prospect.quotes || [])[0];
+// Read again until the last quote is marked sent (about twenty calls: the e-mail leaves after the
+// tap, and its toast is too short to be the proof). Maestro's scripts have no sleep.
+const lastQuote = function () {
+  const prospect = json(http.get(API_URL + '/v1/mobile/prospects/' + encodeURIComponent(PROSPECT_ID), { headers: headers }).body);
+  return (prospect.quotes || [])[0];
+};
+let last = lastQuote();
+for (let i = 0; !(last && last.sentAt) && i < 20; i++) last = lastQuote();
 output.sent = !!(last && last.sentAt);
 if (last) {
   const quote = json(http.get(API_URL + '/v1/quotes/' + encodeURIComponent(last.id), { headers: headers }).body);
