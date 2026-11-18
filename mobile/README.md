@@ -301,8 +301,12 @@ cd mobile
 eas env:create --environment preview --name EXPO_PUBLIC_API_URL \
   --value https://api-recette-followmetravel.oneiro-lego.com --visibility plaintext
 eas build --profile preview --platform android            # APK interne
-#    ou, sans EAS, un build release local sur l'émulateur démarré :
-EXPO_PUBLIC_API_URL=https://api-recette-followmetravel.oneiro-lego.com npx expo run:android --variant release
+#    ou, sans EAS, un build release local sur l'émulateur démarré. L'URL est inscrite dans le
+#    paquet au moment du build : vider d'abord le cache Metro, sinon un paquet déjà en cache
+#    garde l'ancienne valeur (EAS part toujours d'un cache vide).
+export EXPO_PUBLIC_API_URL=https://api-recette-followmetravel.oneiro-lego.com
+npx expo export --clear --platform android --output-dir dist-check/android   # vide le cache, vérifie le paquet
+npx expo run:android --variant release
 # 2. Installer l'APK : adb install -r <fichier>.apk
 # 3. Données [TEST] (dans le pod de recette) :
 kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js seed

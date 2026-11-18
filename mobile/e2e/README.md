@@ -48,8 +48,11 @@ Les identifiants dynamiques (`dossiers.row.<id>`, `search.client.<id>`) viennent
    - EAS : `eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value
      https://api-recette-followmetravel.oneiro-lego.com --visibility plaintext`, puis
      `eas build --profile preview --platform android` et `adb install -r <apk>` ;
-   - sans EAS : `EXPO_PUBLIC_API_URL=https://api-recette-followmetravel.oneiro-lego.com
-     npx expo run:android --variant release` (émulateur démarré, `adb devices`).
+   - sans EAS (émulateur démarré, `adb devices`) : `export
+     EXPO_PUBLIC_API_URL=https://api-recette-followmetravel.oneiro-lego.com`, puis
+     `npx expo export --clear --platform android --output-dir dist-check/android` (vide le cache
+     Metro : sans cela un paquet en cache garde l'ancienne URL) et
+     `npx expo run:android --variant release`.
 3. Biométrie enregistrée : simulateur iOS « Features › Face ID › Enrolled », ou empreinte
    enregistrée dans les réglages de l'émulateur Android. `run.sh` envoie la correspondance
    (`simctl … fingerTouch.match` / `adb -e emu finger touch 1`) pendant E-01.
