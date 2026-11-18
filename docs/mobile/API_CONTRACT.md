@@ -40,7 +40,8 @@ Un admin peut révoquer les appareils d'un membre : `DELETE /v1/users/:userId/de
 - Les événements équipe existants (`STAFF_EVENTS`, préférences `push_prefs`) sont aussi envoyés aux jetons Expo
   (API Expo Push, par lots de 100, reçus vérifiés, jetons `DeviceNotRegistered` supprimés).
 - `data` de chaque notification : `{ "type": "<événement>", "url": "fmtagence://<route>" }`
-  Routes : `dossier/<id>`, `prospect/<id>`, `messages/<conversationId>`, `approvals`, `departures/<packageId>`, `today`.
+  Routes : `dossier/<id>`, `prospect/<id>`, `messages/<conversationId>`, `approvals`, `departures/<packageId>`,
+  `trips/<packageId>/<from>` (incident en voyage), `today`.
 - Historique : `GET /v1/push/inbox?cursor=` → `{ items: [{ id, type, title, body, url, createdAt, readAt }], nextCursor }`,
   `POST /v1/push/inbox/read` `{ ids: [] | "all" }`.
 
@@ -243,3 +244,47 @@ si l'hôte ou la base ressemble à la production (`postgres.followmetravel.svc�
 ## Lots 3 et 4 (à détailler avant développement)
 Omra (étapes pèlerin, groupe), en voyage (incidents, message groupé), catalogue léger, liste des chambres,
 caisse et dépenses, export comptable, rentabilité (coûts par départ), équipe.
+
+## Alignement avec l'app (branche feat/mobile-gaps, numéros de mobile/README.md « différences restantes »)
+
+1. **Validations** : chaque réponse de l'assistant (`tab=replies`) porte
+   `incoming: { text, channel: "whatsapp" | "web", at } | null` — le dernier message du client avant la
+   suggestion (texte, ou transcription d'un audio).
+3. **Fiche dossier** : `clientId` (fiche `clients` du même email, sinon du même téléphone ; null si aucune)
+   → `GET /v1/mobile/clients/:clientId`.
+4. **Pilotage** (`GET /v1/mobile/kpis`) : en plus des blocs existants, `series: [{ date, revenue, collected,
+   newDossiers, reservations }]` (un point par jour de la période ; `collected` hors règlements par avoir),
+   `sources: [{ source: site|chat|whatsapp|quote|manual, dossiers, reservations, revenue }]` (réservations
+   non annulées et prospects de la période), `previous: { from, to, reservations, sales, seats, cancelled,
+   collected, avgBasket }` (période précédente de même durée) et `variation: { sales, collected,
+   reservations, seats }` (en %, null si la période précédente est à zéro). Conseiller : sur ses seuls dossiers.
+5. **Messages** : l'inbox de l'équipe est bien `/v1/conversations` (liste, détail, réponse, modèle,
+   prise en main) — admin et conseillers, la comptabilité n'y a pas accès. `/v1/chat-admin/overview`
+   reste lisible par l'admin et les conseillers (modèles WhatsApp pour l'envoi hors fenêtre de 24 h) ;
+   les autres routes `/v1/chat-admin/*` sont des réglages du dashboard (admin).
+6. **Journal des passeports** : `GET /v1/mobile/audit/passports?userId=&limit=` (≤ 100) →
+   `{ total, entries: [{ id, at, userId, userName, collection, documentId, action, changes, message }] }` :
+   conseiller et comptable : leurs propres affichages ; gérant : tous, ou ceux de `userId`.
+   (`/v1/audit` accepte aussi `action=`, mais reste réservé à l'admin hors historique d'un dossier.)
+7. **Confirmer** : `POST /v1/mobile/dossiers/:id/confirm` (équipe) → `{ id, status: "confirmed", confirmedAt,
+   finance }` ; seulement depuis `pending` (409 `already_confirmed` / `not_confirmable`). Mêmes suites que le
+   dashboard : journal (frise des étapes), notifications, email « réservation confirmée » et WhatsApp
+   équivalent selon l'accord du client. Ne plus passer par le PATCH générique.
+8. **Remise** : `POST /v1/reservations/:id/discount { dryRun: true, amount? | percent? }` (motif facultatif) →
+   `{ dryRun: true, applied: false, amount, percent, cumulativePercent, ceiling (null = gérant, sans plafond),
+   action: "apply" | "request" | "forbidden", requiresApproval, totalAfter }` ; rien n'est écrit.
+9. **Annulation** (dryRun et application) : en plus, `tiers: [{ daysBefore, feePercent }]` (grille appliquée,
+   du plus tôt au plus tard), `appliedTier: { daysBefore, feePercent } | null`, `policySource: "package" | "agency"` ;
+   remboursement et avoir calculés : `refundAmount`, `creditAmount`, `creditExpiresAt`.
+10. **Voyage en cours** : `travelers` reste un nombre. Appel du matin :
+    `GET /v1/mobile/trips/:packageId/:from/travelers` → `[{ dossierId, travelerId, name, phone }]` ;
+    `POST …/roll-calls { absent: ["<dossierId>:<travelerId>"] }`.
+11. **Liens et signalements** : push `trip_incident` → `data.url = fmtagence://trips/<packageId>/<from>` ;
+    fiche dossier : `omraAlert: { kind: "visa_refused", travelerId, at, by } | null`.
+13. **Étapes Omra** : `PATCH /v1/mobile/dossiers/:id/travelers/:travelerId/omra { step, status, fileId? }` —
+    `fileId` (vaccin, photo ou visa) doit être un fichier du bucket privé (envoyé avec `purpose` `vaccine`,
+    `photo` ou `visa`), sinon 400 `file_not_private` ; il est renvoyé dans `steps.<étape>.fileId` (réponse et
+    liste des pèlerins). Lecture : `GET /v1/files/:id/url`.
+14. **Signature** : préférence `messageSignature` des préférences du compte — `PATCH /v1/account/prefs
+    { prefs: { …, messageSignature } }` remplace l'objet entier (fusion côté app), `GET /v1/account/prefs` la relit ;
+    fonctionne avec le jeton porteur. L'API ne l'ajoute pas aux messages : c'est l'app qui l'ajoute au texte.
