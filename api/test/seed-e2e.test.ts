@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
-import { assertSafeTarget, seedPlan } from "../src/cli/seed-e2e";
+import { assertSafeConnection, assertSafeTarget, seedPlan } from "../src/cli/seed-e2e";
 import { prospectItem, reservationItem } from "../src/mobile/dossiers.core";
 import { STAGES } from "../src/mobile/stage";
 
@@ -15,6 +15,22 @@ describe("données E2E (api/src/cli/seed-e2e.ts)", () => {
     expect(() => assertSafeTarget("postgres://followmetravel:x@postgres.followmetravel.svc.cluster.local:5432/followmetravel", ok)).toThrow(/production/);
     expect(() => assertSafeTarget("postgres://u:p@db-prod.example.com/app", ok)).toThrow(/production/);
     expect(() => assertSafeTarget(undefined, ok)).toThrow(/DATABASE_URL/);
+  });
+
+  it("serveur partagé avec la prod : rôle et schéma de recette exigés", async () => {
+    const shared = "postgres://fmt_recette:x@postgres.followmetravel.svc.cluster.local:5432/followmetravel";
+    const env = { E2E_SEED: "1", E2E_SCHEMA: "recette" } as NodeJS.ProcessEnv;
+    expect(() => assertSafeTarget(shared, env)).not.toThrow();
+    expect(() => assertSafeTarget(shared, { E2E_SEED: "1" } as NodeJS.ProcessEnv)).toThrow(/production/);
+    expect(() => assertSafeTarget(shared, { ...env, E2E_SCHEMA: "public" })).toThrow(/production/);
+    expect(() => assertSafeTarget(shared.replace("fmt_recette", "followmetravel"), env)).toThrow(/production/);
+
+    const db = (schema: string, readable: number) => ({ query: async () => ({ rows: [{ schema, readable }] }) });
+    await expect(assertSafeConnection(db("recette", 0), shared, env)).resolves.toBeUndefined();
+    await expect(assertSafeConnection(db("public", 0), shared, env)).rejects.toThrow(/schéma/);
+    await expect(assertSafeConnection(db("recette", 3), shared, env)).rejects.toThrow(/lire 3/);
+    // Autre serveur (base jetable) : pas de vérification supplémentaire.
+    await expect(assertSafeConnection(db("public", 9), "postgres://u:p@localhost:5432/fmt_recette", env)).resolves.toBeUndefined();
   });
 
   it("préfixe [TEST], ids test-…, toutes les étapes du pipeline couvertes", () => {

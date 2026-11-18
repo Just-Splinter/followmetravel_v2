@@ -20,21 +20,63 @@ export const TEST_EMAIL_DOMAIN = "test.followmetravel.ma";
 /** Hôte de la base de production (infra/k8s/README.md). */
 const PRODUCTION_HOSTS = ["postgres.followmetravel.svc.cluster.local", "postgres.followmetravel.svc", "postgres.followmetravel"];
 
-/** Lève si la cible ressemble à la production. */
+/** Rôles PostgreSQL de la production : jamais utilisés pour les données E2E. */
+const PRODUCTION_ROLES = ["followmetravel", "postgres"];
+
+const isSharedServer = (databaseUrl: string) => {
+  try {
+    return PRODUCTION_HOSTS.includes(new URL(databaseUrl).hostname.toLowerCase());
+  } catch {
+    return false;
+  }
+};
+
+/**
+ * Lève si la cible ressemble à la production.
+ * La recette peut partager le serveur PostgreSQL de la prod (infra/k8s/recette) : c'est accepté
+ * seulement avec son propre rôle et son schéma (E2E_SCHEMA), vérifiés ensuite par assertSafeConnection.
+ */
 export function assertSafeTarget(databaseUrl: string | undefined, env: NodeJS.ProcessEnv = process.env) {
   if (env.NODE_ENV === "production") throw new Error("refusé : NODE_ENV=production");
   if (env.E2E_SEED !== "1") throw new Error("refusé : définir E2E_SEED=1 (base de recette uniquement)");
   if (!databaseUrl) throw new Error("DATABASE_URL manquant");
   let host = "";
   let db = "";
+  let user = "";
   try {
     const u = new URL(databaseUrl);
     host = u.hostname.toLowerCase();
     db = u.pathname.replace(/^\//, "").toLowerCase();
+    user = decodeURIComponent(u.username).toLowerCase();
   } catch {
     throw new Error("DATABASE_URL invalide");
   }
-  if (PRODUCTION_HOSTS.includes(host) || /prod/.test(host) || /prod/.test(db)) throw new Error(`refusé : ${host}/${db} ressemble à la base de production`);
+  if (PRODUCTION_HOSTS.includes(host)) {
+    const schema = (env.E2E_SCHEMA || "").trim().toLowerCase();
+    if (!schema || schema === "public" || PRODUCTION_ROLES.includes(user))
+      throw new Error(`refusé : ${host}/${db} est le serveur de production (rôle et schéma de recette exigés, E2E_SCHEMA)`);
+    return;
+  }
+  if (/prod/.test(host) || /prod/.test(db)) throw new Error(`refusé : ${host}/${db} ressemble à la base de production`);
+}
+
+type Queryable = { query: (sql: string) => Promise<{ rows: Record<string, unknown>[] }> };
+
+/**
+ * Serveur partagé avec la prod : vérifie la connexion réelle — schéma courant = E2E_SCHEMA
+ * et aucune table du schéma public (la prod) lisible par ce rôle.
+ */
+export async function assertSafeConnection(db: Queryable, databaseUrl: string, env: NodeJS.ProcessEnv = process.env) {
+  if (!isSharedServer(databaseUrl)) return;
+  const { rows } = await db.query(
+    `SELECT current_schema() AS schema,
+            (SELECT count(*)::int FROM pg_tables t
+              WHERE t.schemaname = 'public' AND has_table_privilege(format('%I.%I', t.schemaname, t.tablename), 'SELECT')) AS readable`,
+  );
+  const schema = String(rows[0]?.schema ?? "");
+  const readable = Number(rows[0]?.readable ?? 0);
+  if (schema !== (env.E2E_SCHEMA || "").trim().toLowerCase()) throw new Error(`refusé : schéma courant « ${schema} » ≠ E2E_SCHEMA`);
+  if (readable > 0) throw new Error(`refusé : ce rôle peut lire ${readable} table(s) de la production (schéma public)`);
 }
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -207,9 +249,10 @@ async function createReservation() {
 async function main() {
   const cmd = process.argv[2] ?? "seed";
   assertSafeTarget(process.env.DATABASE_URL);
-  if (cmd === "create-reservation") return createReservation();
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
+    await assertSafeConnection(pool, process.env.DATABASE_URL as string);
+    if (cmd === "create-reservation") return await createReservation();
     if (cmd === "seed") await seed(pool);
     else if (cmd === "purge") await purge(pool);
     else throw new Error("usage : seed-e2e seed | create-reservation | purge");

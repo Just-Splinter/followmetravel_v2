@@ -1,0 +1,117 @@
+# Recette : même namespace, même PostgreSQL (schéma `recette`, rôle `fmt_recette` sans accès
+# aux tables de prod) et même MinIO (buckets followmetravel-recette*, utilisateur dédié).
+# Aucun email (pas de SMTP_URL), aucun WhatsApp ni réseau social (planificateurs coupés).
+# Secret `api-env-recette` créé hors git — voir README.md, section « Recette ».
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: api-config-recette
+data:
+  PORT: "3000"
+  FRONT_ORIGINS: "http://localhost:5173"
+  API_PUBLIC_URL: "https://api-recette-followmetravel.oneiro-lego.com"
+  COOKIE_SECURE: "true"
+  COOKIE_SAMESITE: "none"
+  S3_ENDPOINT: "http://minio:9000"
+  S3_BUCKET: "followmetravel-recette"
+  S3_PRIVATE_BUCKET: "followmetravel-recette-private"
+  MEDIA_PUBLIC_URL: "https://s3-followmetravel.oneiro-lego.com/followmetravel-recette"
+  MAIL_FROM: "Follow Me Travel recette <admin@followmetravel.ma>"
+  WHATSAPP_SCHEDULER: "off"
+  SOCIAL_SCHEDULER: "off"
+  RECAPTCHA_DISABLED: "true"
+  # Données E2E (api/src/cli/seed-e2e.ts) : autorisées seulement dans ce schéma.
+  E2E_SEED: "1"
+  E2E_SCHEMA: "recette"
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-recette
+  labels:
+    app: api-recette
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-recette
+  template:
+    metadata:
+      labels:
+        app: api-recette
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+      containers:
+        - name: api
+          image: followmetravel/api # remplacé par kustomization.yaml (images)
+          ports:
+            - name: http
+              containerPort: 3000
+          envFrom:
+            - configMapRef:
+                name: api-config-recette
+            - secretRef:
+                name: api-env-recette
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 30
+            periodSeconds: 20
+            failureThreshold: 3
+          resources:
+            requests: { cpu: 20m, memory: 192Mi }
+            limits: { memory: 768Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-recette
+  labels:
+    app: api-recette
+spec:
+  selector:
+    app: api-recette
+  ports:
+    - name: http
+      port: 3000
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-recette
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api-recette-followmetravel.oneiro-lego.com]
+      secretName: api-recette-tls
+  rules:
+    - host: api-recette-followmetravel.oneiro-lego.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api-recette
+                port: { name: http }

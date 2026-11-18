@@ -498,3 +498,45 @@ kubectl -n followmetravel port-forward svc/minio 9001:9001      # console http:/
 - Stockage `local-path` sur l'unique nœud : **pas de réplication**. Prévoir une
   sauvegarde (pg_dump + `mc mirror`) avant la mise en production.
 - Volumes en `Retain` : supprimer le StatefulSet ne supprime pas les données.
+
+## Recette (E2E de l'app mobile)
+
+Même namespace et mêmes serveurs que la prod, mais **isolée** :
+
+- **PostgreSQL** : schéma `recette`, rôle `fmt_recette` (propriétaire du schéma, `search_path = recette`).
+  Ce rôle ne peut lire **aucune** table du schéma `public` (la prod) — vérifié aussi par `seed-e2e`.
+- **MinIO** : buckets `followmetravel-recette` (lecture publique) et `followmetravel-recette-private`,
+  utilisateur `fmt-recette-api` limité à ces deux buckets (Job `minio-recette-init`).
+- **API** : Deployment `api-recette`, https://api-recette-followmetravel.oneiro-lego.com.
+  Pas de `SMTP_URL` (aucun email), WhatsApp et réseaux coupés, reCAPTCHA désactivé, pas de CronJob.
+- Manifestes à part : `infra/k8s/recette/` (**non inclus** dans le déploiement de la prod).
+
+Création (une seule fois, mots de passe aléatoires jamais affichés) :
+
+```bash
+P=$(openssl rand -hex 24)
+kubectl -n followmetravel exec -i postgres-0 -- sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
+CREATE ROLE fmt_recette LOGIN PASSWORD '$P' CONNECTION LIMIT 20;
+CREATE SCHEMA recette AUTHORIZATION fmt_recette;
+ALTER ROLE fmt_recette SET search_path = recette;
+REVOKE CREATE ON SCHEMA public FROM fmt_recette;
+SQL
+kubectl -n followmetravel create secret generic api-env-recette \
+  --from-literal=DATABASE_URL="postgres://fmt_recette:${P}@postgres.followmetravel.svc.cluster.local:5432/followmetravel" \
+  --from-literal=SESSION_SECRET="$(openssl rand -hex 32)" --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
+  --from-literal=S3_ACCESS_KEY=fmt-recette-api --from-literal=S3_SECRET_KEY="$(openssl rand -hex 24)" \
+  --from-literal=CRON_TOKEN="$(openssl rand -hex 32)" --from-literal=E2E_PASSWORD="E2e-$(openssl rand -hex 8)"
+unset P
+kubectl apply -k infra/k8s/recette
+```
+
+Données de test (`[TEST]`, comptes `e2e-admin|agent|compta@test.followmetravel.ma`, mot de passe `E2E_PASSWORD`) :
+
+```bash
+kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js seed
+kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js purge
+```
+
+Nouvelle image : changer `newTag` dans `infra/k8s/recette/kustomization.yaml` puis `kubectl apply -k infra/k8s/recette`.
+Supprimer la recette : `kubectl delete -k infra/k8s/recette`, `kubectl -n followmetravel delete secret api-env-recette`,
+puis `DROP SCHEMA recette CASCADE; DROP ROLE fmt_recette;` et `mc rb --force` des deux buckets.

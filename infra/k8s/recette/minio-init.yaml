@@ -1,0 +1,52 @@
+# Buckets de la recette dans le MinIO de prod + utilisateur `S3_ACCESS_KEY` (de api-env-recette)
+# limité à ces deux buckets. Idempotent : supprimer le Job avant de le ré-appliquer.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: minio-recette-init
+spec:
+  backoffLimit: 10
+  ttlSecondsAfterFinished: 86400
+  template:
+    spec:
+      restartPolicy: OnFailure
+      containers:
+        - name: mc
+          image: pgsty/mc:RELEASE.2026-09-16T00-00-00Z
+          command:
+            - sh
+            - -c
+            - |
+              set -e
+              until mc alias set fmt http://minio:9000 "$MINIO_ROOT_USER" "$MINIO_ROOT_PASSWORD"; do sleep 3; done
+              mc mb --ignore-existing "fmt/$BUCKET"
+              cat > /tmp/public.json <<POLICY
+              {"Version":"2012-10-17","Statement":[{"Effect":"Allow","Principal":{"AWS":["*"]},"Action":["s3:GetObject"],"Resource":["arn:aws:s3:::$BUCKET/*"]}]}
+              POLICY
+              mc anonymous set-json /tmp/public.json "fmt/$BUCKET"
+              mc mb --ignore-existing "fmt/$PRIVATE_BUCKET"
+              mc anonymous set none "fmt/$PRIVATE_BUCKET"
+              cat > /tmp/user.json <<POLICY
+              {"Version":"2012-10-17","Statement":[
+                {"Effect":"Allow","Action":["s3:ListBucket","s3:GetBucketLocation"],"Resource":["arn:aws:s3:::$BUCKET","arn:aws:s3:::$PRIVATE_BUCKET"]},
+                {"Effect":"Allow","Action":["s3:GetObject","s3:PutObject","s3:DeleteObject"],"Resource":["arn:aws:s3:::$BUCKET/*","arn:aws:s3:::$PRIVATE_BUCKET/*"]}]}
+              POLICY
+              mc admin user add fmt "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
+              mc admin policy create fmt fmt-recette /tmp/user.json
+              mc admin policy attach fmt fmt-recette --user "$S3_ACCESS_KEY" || true
+              mc admin user info fmt "$S3_ACCESS_KEY" | grep -i policy
+          env:
+            - name: HOME
+              value: /tmp
+            - name: BUCKET
+              value: followmetravel-recette
+            - name: PRIVATE_BUCKET
+              value: followmetravel-recette-private
+            - name: MINIO_ROOT_USER
+              valueFrom: { secretKeyRef: { name: minio-credentials, key: MINIO_ROOT_USER } }
+            - name: MINIO_ROOT_PASSWORD
+              valueFrom: { secretKeyRef: { name: minio-credentials, key: MINIO_ROOT_PASSWORD } }
+            - name: S3_ACCESS_KEY
+              valueFrom: { secretKeyRef: { name: api-env-recette, key: S3_ACCESS_KEY } }
+            - name: S3_SECRET_KEY
+              valueFrom: { secretKeyRef: { name: api-env-recette, key: S3_SECRET_KEY } }
