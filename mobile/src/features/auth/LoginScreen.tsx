@@ -3,7 +3,7 @@ import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-na
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Image } from 'expo-image';
 import * as Haptics from 'expo-haptics';
-import { Button, Field, LinkButton, PasswordField } from '@/components/ui';
+import { Button, Field, keyboardBehavior, LinkButton, PasswordField } from '@/components/ui';
 import { Icon } from '@/components/Icon';
 import { t, useLocale } from '@/lib/i18n';
 import { consumeEndReason, signIn, signInErrorKey } from '@/lib/session';
@@ -50,7 +50,7 @@ export function LoginScreen() {
   };
 
   return (
-    <KeyboardAvoidingView testID="login.screen" behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: th.bg }}>
+    <KeyboardAvoidingView testID="login.screen" behavior={keyboardBehavior()} style={{ flex: 1, backgroundColor: th.bg }}>
       <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ flexGrow: 1, paddingTop: insets.top + 40, paddingBottom: insets.bottom + 24, paddingHorizontal: gutter + 4 }}>
         <Image source={LOGO} style={{ height: 44, width: 60 }} contentFit="contain" accessibilityLabel="Follow Me Travel" />
         <Text style={[font.label, { color: th.muted, marginTop: 40 }]}>{t('login.kicker')}</Text>

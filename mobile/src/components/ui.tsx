@@ -1,5 +1,5 @@
 import { memo, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Animated, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
+import { ActivityIndicator, Animated, KeyboardAvoidingView, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View, type StyleProp, type TextInputProps, type TextStyle, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { usePressScale, usePulse } from '@/lib/motion';
 import { Image } from 'expo-image';
@@ -142,6 +142,15 @@ export function Masthead({ title, count, kicker, right, subtitle, logo = false, 
 }
 
 /** Pushed screens: back button, eyebrow, serif title, content, a pinned bottom action. */
+/**
+ * Keyboard avoidance. Android builds are edge-to-edge (android/gradle.properties
+ * edgeToEdgeEnabled): `adjustResize` no longer shrinks the window, so screens pad themselves on
+ * both platforms, otherwise the keyboard hides the field being typed and the footer's buttons.
+ */
+export function keyboardBehavior(os: string = Platform.OS): 'padding' | undefined {
+  return os === 'ios' || os === 'android' ? 'padding' : undefined;
+}
+
 export function Page({ eyebrow, title, titleExtra, children, footer, right, scroll = true, testID, refresh, back = true, bottomSpace = 0 }: { eyebrow?: string; title?: string; titleExtra?: ReactNode; children: ReactNode; footer?: ReactNode; right?: ReactNode; scroll?: boolean; testID: string; refresh?: ReactNode; back?: boolean; bottomSpace?: number }) {
   const th = useTheme();
   const insets = useSafeAreaInsets();
@@ -164,7 +173,7 @@ export function Page({ eyebrow, title, titleExtra, children, footer, right, scro
     </>
   );
   return (
-    <View testID={testID} style={{ flex: 1, backgroundColor: th.bg }}>
+    <KeyboardAvoidingView testID={testID} behavior={keyboardBehavior()} style={{ flex: 1, backgroundColor: th.bg }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
         {back ? <IconButton name="back" label={t('common.back')} testID={`${testID.split('.')[0]}.header.back`} onPress={() => nav.goBack()} /> : <View style={{ height: 40 }} />}
         {right ? <View style={{ flexDirection: 'row', gap: space.sm, alignItems: 'center' }}>{right}</View> : null}
@@ -181,7 +190,7 @@ export function Page({ eyebrow, title, titleExtra, children, footer, right, scro
         </View>
       )}
       {footer ? <View style={[styles.footer, { paddingBottom: Math.max(insets.bottom, 12) + 12, backgroundColor: th.bg }]}>{footer}</View> : null}
-    </View>
+    </KeyboardAvoidingView>
   );
 }
 

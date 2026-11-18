@@ -1,10 +1,10 @@
 import { useSyncExternalStore, type ReactNode } from 'react';
-import { Animated, KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { Animated, KeyboardAvoidingView, Modal, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { useEntrance } from '@/lib/motion';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { font, gutter, radius, shadow, space, useTheme } from '@/theme';
 import { t } from '@/lib/i18n';
-import { Tap } from './ui';
+import { keyboardBehavior, Tap } from './ui';
 
 /**
  * A bottom sheet over the dimmed context (mockup Encaisser): grab handle, 32 pt top corners,
@@ -15,7 +15,7 @@ export function Sheet({ open, onClose, children, footer, testID, label }: { open
   const insets = useSafeAreaInsets();
   return (
     <Modal visible={open} transparent animationType="fade" onRequestClose={onClose} statusBarTranslucent>
-      <KeyboardAvoidingView behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, justifyContent: 'flex-end' }}>
+      <KeyboardAvoidingView behavior={keyboardBehavior()} style={{ flex: 1, justifyContent: 'flex-end' }}>
         <View style={[StyleSheet.absoluteFill, { backgroundColor: th.overlay }]}>
           <Pressable style={{ flex: 1 }} onPress={onClose} accessibilityRole="button" accessibilityLabel={t('common.close')} testID={`${testID}.backdrop`} />
         </View>
@@ -52,6 +52,9 @@ function ToastView({ children, style, testID }: { children: ReactNode; style: un
 
 // ---------------------------------------------------------------- toasts
 
+/** « app.toast » for a success, « app.toast.error » for an error (E2E flows wait for the former). */
+export const toastTestID = (tone: 'ok' | 'error') => (tone === 'error' ? 'app.toast.error' : 'app.toast');
+
 type ToastItem = { id: number; message: string; tone: 'ok' | 'error'; action?: { label: string; onPress: () => void } };
 let items: ToastItem[] = [];
 const listeners = new Set<() => void>();
@@ -84,7 +87,7 @@ export function ToastHost() {
   return (
     <View pointerEvents="box-none" style={[StyleSheet.absoluteFill, { justifyContent: 'flex-end', paddingBottom: insets.bottom + 100, paddingHorizontal: gutter, gap: space.sm }]}>
       {list.map((i) => (
-        <ToastView key={i.id} testID="app.toast" style={[styles.toast, { backgroundColor: th.banner }, shadow(th, 'md')]}>
+        <ToastView key={i.id} testID={toastTestID(i.tone)} style={[styles.toast, { backgroundColor: th.banner }, shadow(th, 'md')]}>
           <Text style={[font.captionMedium, { color: i.tone === 'error' ? (th.isDark ? th.red : '#FCA5A5') : th.onBanner, flex: 1 }]}>{i.message}</Text>
           {i.action ? (
             <Tap

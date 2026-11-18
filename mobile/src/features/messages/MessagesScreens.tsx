@@ -12,7 +12,7 @@ import type { ChatMessage, ConversationSummary } from '@/api/types';
 import { DOCK_SPACE } from '@/components/Dock';
 import { Icon } from '@/components/Icon';
 import { Sheet, toast } from '@/components/Sheet';
-import { Avatar, Button, EmptyState, ErrorState, errorMessage, IconButton, LinkButton, Masthead, Pill, Row, Segmented, SkeletonRows, Tap } from '@/components/ui';
+import { Avatar, Button, EmptyState, ErrorState, errorMessage, IconButton, keyboardBehavior, LinkButton, Masthead, Pill, Row, Segmented, SkeletonRows, Tap } from '@/components/ui';
 import { allowedTemplates, conversationStatus, filterConversations, needsAnswer, windowState, type ConversationFilter } from '@/lib/chat';
 import { formatStamp, formatTime } from '@/lib/format';
 import { t, useLocale } from '@/lib/i18n';
@@ -184,7 +184,7 @@ export function ConversationScreen() {
   }
 
   return (
-    <KeyboardAvoidingView testID="conversation.screen" behavior={Platform.OS === 'ios' ? 'padding' : undefined} style={{ flex: 1, backgroundColor: th.bg }}>
+    <KeyboardAvoidingView testID="conversation.screen" behavior={keyboardBehavior()} style={{ flex: 1, backgroundColor: th.bg }}>
       <View style={{ paddingTop: insets.top + 6, paddingHorizontal: 16, paddingBottom: 8, flexDirection: 'row', alignItems: 'center', gap: 10 }}>
         <IconButton name="back" label={t('common.back')} testID="conversation.header.back" onPress={() => nav.goBack()} />
         <View style={{ flex: 1 }}>

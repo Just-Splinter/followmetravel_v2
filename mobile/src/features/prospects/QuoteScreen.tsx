@@ -77,7 +77,10 @@ export function QuoteScreen() {
       if (params.prospectId) void qc.invalidateQueries({ queryKey: keys.prospect(params.prospectId) });
     } catch (e) {
       const closed = e instanceof ApiError && (e.code === 'wa_window_closed' || e.body.type === 'wa_window_closed');
-      setError(closed ? t('quote.windowClosed') : (errorMessage(e) ?? t('error.generic')));
+      const message = closed ? t('quote.windowClosed') : (errorMessage(e) ?? t('error.generic'));
+      setError(message);
+      // The inline line sits under the result, often behind the footer: the error is also toasted.
+      toast(message, { tone: 'error' });
     } finally {
       setBusy(null);
     }

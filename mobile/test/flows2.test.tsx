@@ -52,6 +52,10 @@ describe('Devis (M4, E-05)', () => {
     await press(r, 'quote.footer.compute');
     await press(r, 'quote.footer.whatsapp');
     expect(text(r)).toContain('Fenêtre WhatsApp de 24 h fermée');
+    // The inline line can sit behind the footer: the error is also toasted, as an error.
+    const last = toastsNow().at(-1)!;
+    expect(last.tone).toBe('error');
+    expect(last.message).toContain('Fenêtre WhatsApp de 24 h fermée');
   });
   it('modifier une option après le calcul demande un nouveau prix', async () => {
     await signInAs('agent');
