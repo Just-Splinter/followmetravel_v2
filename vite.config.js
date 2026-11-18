@@ -78,7 +78,7 @@ export default defineConfig({
     environment: 'node',
     globals: false,
     // pdfIngest.test.js uses node:test (run: node --test src/services/pdfIngest.test.js)
-    // api/ has its own vitest config (cd api && npm test)
-    exclude: [...configDefaults.exclude, '**/pdfIngest.test.js', 'api/**'],
+    // api/ and mobile/ have their own vitest config (cd api && npm test, cd mobile && npm test)
+    exclude: [...configDefaults.exclude, '**/pdfIngest.test.js', 'api/**', 'mobile/**'],
   },
 })
