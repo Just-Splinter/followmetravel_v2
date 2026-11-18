@@ -88,7 +88,12 @@ echo "Flux : ${run[*]}"
 biometric_loop() {
   while sleep 2; do
     if command -v xcrun >/dev/null 2>&1; then xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.fingerTouch.match >/dev/null 2>&1 || true; fi
-    if command -v adb >/dev/null 2>&1; then adb -e emu finger touch 1 >/dev/null 2>&1 || true; fi
+    # Android : poser puis relever le doigt (un doigt resté posé ne déclenche pas de nouvelle lecture).
+    if command -v adb >/dev/null 2>&1; then
+      adb -e emu finger touch 1 >/dev/null 2>&1 || true
+      sleep 0.5
+      adb -e emu finger remove 1 >/dev/null 2>&1 || true
+    fi
   done
 }
 biometric_loop & BIO=$!

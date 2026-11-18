@@ -39,9 +39,11 @@ env:
     visible:
       id: "lock.screen"
     timeout: 10000
-# MATCH : le déverrouillage.
+# MATCH : le déverrouillage. L'écran demande la biométrie dès son affichage ; si la lecture
+# a déjà réussi, le bouton a disparu (l'app est déverrouillée) : le clic est alors facultatif.
 - tapOn:
     id: "lock.biometric.unlock"
+    optional: true
 - extendedWaitUntil:
     visible:
       id: "today.screen"
