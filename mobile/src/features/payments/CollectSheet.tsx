@@ -241,6 +241,9 @@ function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: ()
         <TextInput
           testID="collect.amount.input"
           accessibilityLabel={t('collect.amountLabel')}
+          // Prefilled with what is left to pay: selected on focus, so typing replaces it (a tap
+          // in the middle used to leave digits behind: 100 typed over « 20 800 » gave 10 000).
+          selectTextOnFocus
           value={text}
           onChangeText={(v) => {
             setTouched(true);

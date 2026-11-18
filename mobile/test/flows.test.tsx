@@ -208,6 +208,8 @@ describe('Encaisser (M6, E-08)', () => {
     mockApi(fullApi('agent'));
     const r = await openSheet();
     expect(one(r, 'collect.amount.input').props.value).toBe(`9${N}980`);
+    // Selected on focus: typing replaces the prefilled amount (E-08 on the emulator typed 100 → 10 000).
+    expect(one(r, 'collect.amount.input').props.selectTextOnFocus).toBe(true);
     expect(text(r)).toContain('Solde le dossier');
     expect(text(r)).toContain(`Enregistrer 9${N}980${N}DH`);
   });
