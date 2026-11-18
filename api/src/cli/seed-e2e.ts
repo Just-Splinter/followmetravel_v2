@@ -182,6 +182,25 @@ export function seedPlan(today = todayIso()): { docs: SeedDoc[]; quotes: { id: s
   return { docs, quotes: [{ id: "test-quote-1", prospectId: "test-cl-2", packageId: "test-pkg-istanbul", total: 13800 }] };
 }
 
+/**
+ * Réservations créées par les parcours (`create-reservation`, E-03, E-20, E-22) : supprimées à
+ * chaque seed, sinon elles s'accumulent et remplissent le départ d'Istanbul (« départ complet »).
+ * Seulement des réservations de test : voyage « test-… » et client du domaine de test.
+ */
+export async function resetCreatedReservations(pool: Pick<Pool, "query">) {
+  const { rows } = await pool.query<{ id: string }>(
+    `DELETE FROM documents WHERE collection = 'reservations' AND id NOT LIKE 'test-%'
+       AND data->>'packageId' LIKE 'test-%' AND data->>'userEmail' LIKE $1 RETURNING id`,
+    [`%@${TEST_EMAIL_DOMAIN}`],
+  );
+  const ids = rows.map((r) => r.id);
+  if (ids.length) {
+    await pool.query("DELETE FROM reservation_payments WHERE reservation_id = ANY($1::text[])", [ids]);
+    await pool.query("DELETE FROM approval_requests WHERE reservation_id = ANY($1::text[])", [ids]);
+  }
+  return ids.length;
+}
+
 export async function seed(pool: Pool) {
   const password = process.env.E2E_PASSWORD ?? "";
   if (password.length < 8) throw new Error("E2E_PASSWORD (8 caractères au moins) obligatoire pour les comptes de test");
@@ -210,11 +229,12 @@ export async function seed(pool: Pool) {
       [q.id, q.prospectId, q.packageId, addDays(todayIso(), 10), q.total, `${TEST_PREFIX} Conseillère`],
     );
   }
+  const removed = await resetCreatedReservations(pool);
   await seedChat(pool);
   // Encaissements et demandes des parcours précédents : remis à zéro.
   await pool.query("DELETE FROM reservation_payments WHERE reservation_id LIKE 'test-%'");
   await pool.query("DELETE FROM approval_requests WHERE reservation_id LIKE 'test-%'");
-  console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis`);
+  console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis, ${removed} réservation(s) de parcours supprimée(s)`);
 }
 
 /**

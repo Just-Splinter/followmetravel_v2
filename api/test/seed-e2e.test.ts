@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
-import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, e2eTravelerName, seedChat, seedPlan } from "../src/cli/seed-e2e";
+import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, e2eTravelerName, resetCreatedReservations, seedChat, seedPlan } from "../src/cli/seed-e2e";
 import { isProspectRow, prospectItem, reservationItem } from "../src/mobile/dossiers.core";
 import { STAGES } from "../src/mobile/stage";
 
@@ -103,5 +103,21 @@ describe("données E2E (api/src/cli/seed-e2e.ts)", () => {
     expect(e2eTravelerName("E20", "A")).toBe("[TEST] Voyageur E20 A");
     expect(e2eTravelerName(undefined, "B")).toBe("[TEST] Voyageur E2E B");
     expect(e2eTravelerName("x; DROP TABLE", "A")).toBe("[TEST] Voyageur E2E A");
+  });
+
+  it("seed : les réservations créées par les parcours sont supprimées (le départ d'Istanbul ne se remplit pas)", async () => {
+    const calls: { sql: string; params: unknown[] }[] = [];
+    const pool = {
+      query: async (sql: string, params: unknown[] = []) => {
+        calls.push({ sql, params });
+        return { rows: sql.startsWith("DELETE FROM documents") ? [{ id: "6afd7d08" }, { id: "6afd899e" }] : [] };
+      },
+    };
+    expect(await resetCreatedReservations(pool as never)).toBe(2);
+    const del = calls[0];
+    expect(del.sql).toContain("id NOT LIKE 'test-%'");
+    expect(del.sql).toContain("data->>'packageId' LIKE 'test-%'");
+    expect(del.params).toEqual(["%@test.followmetravel.ma"]);
+    expect(calls.slice(1).map((c) => c.params[0])).toEqual([["6afd7d08", "6afd899e"], ["6afd7d08", "6afd899e"]]);
   });
 });
