@@ -13,9 +13,13 @@ function apiSession(apiUrl, email, password) {
 
 const headers = apiSession(API_URL, EMAIL, PASSWORD);
 const dossier = json(http.get(API_URL + '/v1/mobile/dossiers/' + encodeURIComponent(DOSSIER_ID), { headers: headers }).body);
+// The payment's day is the API's (Africa/Casablanca); the JVM running Maestro can disagree on
+// Morocco's offset, and a flow can run across midnight: yesterday, today or tomorrow of the runner.
+// The seed resets the dossier's payments before every campaign, so no older one can count.
+const day = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
 const now = new Date();
-const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
+const days = [day(new Date(now.getTime() - 86400000)), day(now), day(new Date(now.getTime() + 86400000))];
 const payments = (dossier.finance && dossier.finance.payments) || [];
 let n = 0;
-for (let i = 0; i < payments.length; i++) if (Number(payments[i].amount) === Number(AMOUNT) && payments[i].date === today) n++;
+for (let i = 0; i < payments.length; i++) if (Number(payments[i].amount) === Number(AMOUNT) && days.indexOf(payments[i].date) >= 0) n++;
 output.paymentsOfAmountToday = n;

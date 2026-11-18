@@ -32,8 +32,6 @@ function until(read, done) {
   for (let i = 0; !done(v) && i < 20; i++) v = read();
   return v;
 }
-const now = new Date();
-const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '0') + '-' + String(now.getDate()).padStart(2, '0');
 
 if (CHECK === 'public-product') {
   // Anonymous, like the public site: a draft product is not readable.
@@ -66,9 +64,18 @@ if (CHECK === 'public-product') {
     output.departureFrom = item && item.nextDeparture ? item.nextDeparture.from : '';
     output.departureClosed = !!(item && item.nextDeparture && item.nextDeparture.closed);
   } else if (CHECK === 'cash') {
-    const day = get('/v1/mobile/cash?date=' + today, h).body;
-    let found = false;
-    for (let i = 0; day && i < day.expenses.length; i++) if (day.expenses[i].label === LABEL) found = true;
+    // The cash day is the phone's (sent by the app), and the time-zone databases of the emulator,
+    // of this script engine and of the API's Node can disagree on Morocco's offset (UTC+0 or +1)
+    // late in the evening: the day holding the flow's expense among yesterday, today, tomorrow.
+    const iso = function (d) { return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0'); };
+    const hasLabel = function (v) {
+      for (let i = 0; v && v.expenses && i < v.expenses.length; i++) if (v.expenses[i].label === LABEL) return true;
+      return false;
+    };
+    const now = Date.now();
+    let day = null;
+    for (let k = -1; k <= 1 && !hasLabel(day); k++) day = get('/v1/mobile/cash?date=' + iso(new Date(now + k * 86400000)), h).body;
+    const found = hasLabel(day);
     output.cashClosed = !!(day && day.closedAt);
     output.expenseFound = found;
     output.gapOk = !!(day && day.gap !== null && Math.abs(day.gap - (day.countedCash - day.expectedCash)) < 0.01);
