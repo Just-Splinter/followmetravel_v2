@@ -72,7 +72,8 @@ env:
 - assertNotVisible:
     id: "app.crash"
 - setAirplaneMode: disabled
+# L’émulateur retrouve le Wi-Fi en 10 à 20 s, puis NetInfo revérifie l’accès à Internet.
 - extendedWaitUntil:
     notVisible:
       id: "app.offline.banner"
-    timeout: 20000
+    timeout: 45000

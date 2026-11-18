@@ -39,10 +39,12 @@ env:
     id: "cancel.confirm"
 - tapOn:
     id: "cancel.confirm.confirm"
-- extendedWaitUntil:
-    visible:
+# Retour à la fiche, restée défilée vers les actions : la pastille « Annulé » est en haut.
+- scrollUntilVisible:
+    element:
       id: "dossier.stage.ended"
-    timeout: 15000
+    direction: UP
+    timeout: 20000
 - runScript:
     file: scripts/check-cancel.js
     env:

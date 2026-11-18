@@ -14,6 +14,7 @@ appId: ma.followmetravel.agence
       API_URL: ${API_URL}
       CHECK: public-product
       PACKAGE_ID: ${TEST_CATALOGUE_ID}
+      EXPECT: "true"
 - assertTrue: ${output.publicVisible == true}
 - openLink: "fmtagence://catalogue"
 - extendedWaitUntil:
@@ -24,12 +25,14 @@ appId: ma.followmetravel.agence
     element:
       id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
     direction: DOWN
-    centerElement: true
+    # Pas de centerElement : dernier voyage de la liste, il ne peut pas être centré.
 - tapOn:
     id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
+# Preuve durable (le toast « Enregistré » est éphémère) : la pastille de la carte passe à
+# « Brouillon » (seul brouillon de la liste : le seed publie les quatre voyages de test).
 - extendedWaitUntil:
     visible:
-      id: "app.toast"
+      text: "BROUILLON"
     timeout: 10000
 - runScript:
     file: scripts/ops-check.js
@@ -37,13 +40,15 @@ appId: ma.followmetravel.agence
       API_URL: ${API_URL}
       CHECK: public-product
       PACKAGE_ID: ${TEST_CATALOGUE_ID}
+      EXPECT: "false"
 - assertTrue: ${output.publicVisible == false}
 # Republier.
 - tapOn:
     id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
+# Republié : plus aucun brouillon dans la liste.
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
+    notVisible:
+      text: "BROUILLON"
     timeout: 10000
 - runScript:
     file: scripts/ops-check.js
@@ -51,4 +56,5 @@ appId: ma.followmetravel.agence
       API_URL: ${API_URL}
       CHECK: public-product
       PACKAGE_ID: ${TEST_CATALOGUE_ID}
+      EXPECT: "true"
 - assertTrue: ${output.publicVisible == true}

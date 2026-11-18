@@ -30,10 +30,14 @@ appId: ma.followmetravel.agence
     id: "discount.reason.loyalty"
 - tapOn:
     id: "discount.footer.submit"
+# Preuve durable (le toast « demande envoyée » est éphémère) : la demande acceptée ferme l’écran
+# et la fiche du dossier revient ; le gérant la retrouve ensuite dans ses validations.
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 10000
+    notVisible:
+      id: "discount.screen"
+    timeout: 15000
+- assertVisible:
+    id: "dossier.actions"
 # Le gérant valide la demande.
 - runFlow: flows/fresh-start.yaml
 - runFlow:
@@ -48,10 +52,11 @@ appId: ma.followmetravel.agence
     timeout: 10000
 - tapOn:
     id: "approvals.action.approve"
+# La demande validée quitte la liste (la recette n’en a pas d’autre : le seed les efface).
 - extendedWaitUntil:
-    visible:
-      id: "app.toast"
-    timeout: 10000
+    notVisible:
+      id: "approvals.action.approve"
+    timeout: 15000
 - openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
 - extendedWaitUntil:
     visible:

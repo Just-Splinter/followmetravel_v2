@@ -3,7 +3,7 @@
 //   omra-departure  PROGRAM_ID                → output.omraFrom (first departure of the programme)
 //   active-trip     -                         → output.tripPackage, output.tripFrom ([TEST] group abroad today)
 //   departure       PACKAGE_ID                → output.departureFrom, output.departureClosed (catalogue view)
-//   public-product  PACKAGE_ID                → output.publicVisible (anonymous read, as the public site does)
+//   public-product  PACKAGE_ID [EXPECT]       → output.publicVisible (anonymous read, as the public site does)
 //   cash            LABEL                     → output.cashClosed, output.expenseFound, output.gapOk
 //   incident        PACKAGE_ID FROM TITLE     → output.incidentFound
 //   visa-alert      DOSSIER_ID                → output.visaAlerts (manager inbox items for this dossier)
@@ -30,8 +30,16 @@ const today = now.getFullYear() + '-' + String(now.getMonth() + 1).padStart(2, '
 
 if (CHECK === 'public-product') {
   // Anonymous, like the public site: a draft product is not readable.
-  const r = get('/v1/collections/products/documents/' + enc(PACKAGE_ID));
-  output.publicVisible = r.status === 200 && !!r.body && (r.body.status === 'published' || r.body.status === 'active');
+  // EXPECT ("true" / "false", optional): read again until that state, about twenty calls, the time
+  // for the toggle's write to land (Maestro's scripts have no sleep).
+  const visible = function () {
+    const r = get('/v1/collections/products/documents/' + enc(PACKAGE_ID));
+    return r.status === 200 && !!r.body && (r.body.status === 'published' || r.body.status === 'active');
+  };
+  const expected = typeof EXPECT === 'undefined' ? null : String(EXPECT);
+  let v = visible();
+  for (let i = 0; expected !== null && String(v) !== expected && i < 20; i++) v = visible();
+  output.publicVisible = v;
 } else {
   const h = session();
   if (CHECK === 'omra-departure') {

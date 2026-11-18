@@ -96,6 +96,25 @@ new_reservation() {
   echo "SEED_CMD a échoué trois fois (réservation de test non créée)." >&2
   return 1
 }
+# The team is notified only while it has a live mobile session (or a push device): the seed closes
+# the test accounts' sessions, so the runner signs the manager and the agent in first, with the
+# same runner device as the flow scripts (scripts/*.js), or « Nouvelle réservation » never reaches
+# their notification centre (E-20, E-22). Passwords go through the environment, never argv.
+runner_session() {
+  RUNNER_EMAIL="$1" RUNNER_PASSWORD="$2" API_URL="$API_URL" node -e '
+    const { RUNNER_EMAIL: email, RUNNER_PASSWORD: password, API_URL: api } = process.env;
+    const id = ("e2e-runner-" + email).replace(/[^A-Za-z0-9._:-]/g, "-").slice(0, 64);
+    fetch(api + "/v1/account/sessions/token", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "X-Fmt-Client": "mobile", "X-App-Version": "e2e" },
+      body: JSON.stringify({ email, password, device: { id, name: "Maestro E2E", platform: "android", model: "runner", appVersion: "e2e" } }),
+    }).then((r) => { if (!r.ok) { console.error("session du lanceur refusée (" + r.status + ") : " + email); process.exit(1); } })
+      .catch((e) => { console.error("session du lanceur : " + e.message); process.exit(1); });'
+}
+if wants E-03- || wants E-20- || wants E-22-; then
+  runner_session "$ADMIN_EMAIL" "$ADMIN_PASSWORD"
+  runner_session "$AGENT_EMAIL" "$AGENT_PASSWORD"
+fi
 if wants E-03- && [ -z "$NEW_RESERVATION_E03" ]; then NEW_RESERVATION_E03="$(new_reservation E03)"; fi
 if wants E-20- && [ -z "$NEW_RESERVATION_E20" ]; then NEW_RESERVATION_E20="$(new_reservation E20)"; fi
 # E-22 replays E-03 and E-20: reservations of its own (those of E-03 / E-20 were opened by them).
