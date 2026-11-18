@@ -25,6 +25,9 @@ ENV FONTCONFIG_FILE=/app/assets/fonts/fonts.conf
 # sharp/libvips sous glibc : moins d'arènes malloc = mémoire rendue au lieu
 # d'être fragmentée (préparation de 10 photos 4K : RSS 466 → 263 Mo mesurés).
 ENV MALLOC_ARENA_MAX=2
+# Fuseaux horaires à jour (tzdata 2026c, assets/icu-tz/README.md) : le Maroc est à UTC+0 depuis
+# le 20/09/2026, l'ICU de Node 22.20 (tzdata 2025b) le plaçait encore à UTC+1.
+ENV ICU_TIMEZONE_FILES_DIR=/app/assets/icu-tz
 WORKDIR /app
 COPY --from=build /app/node_modules ./node_modules
 COPY --from=build /app/dist ./dist
