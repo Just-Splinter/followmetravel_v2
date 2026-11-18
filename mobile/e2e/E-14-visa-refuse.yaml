@@ -47,9 +47,11 @@ appId: ma.followmetravel.agence
     timeout: 15000
 - tapOn:
     id: "pilgrim.step.visa.status.refused"
+# Visa refusé : l'app l'annonce comme une alerte (toast « app.toast.error ») ; le serveur est
+# vérifié juste après (alerte du gérant).
 - extendedWaitUntil:
     visible:
-      id: "app.toast"
+      id: "app.toast.error"
     timeout: 10000
 # Le gérant a reçu l'alerte, liée au dossier.
 - runScript:

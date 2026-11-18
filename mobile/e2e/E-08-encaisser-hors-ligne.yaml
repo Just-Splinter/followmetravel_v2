@@ -33,8 +33,12 @@ env:
     id: "collect.method.cash"
 - tapOn:
     id: "collect.submit.save"
-- assertVisible:
-    id: "app.toast"
+# Preuves durables (le toast « mis en file » ne dure que 2,8 s) : la feuille est fermée, le
+# bandeau compte l'encaissement en attente, la ligne apparaît dans Paiements.
+- extendedWaitUntil:
+    notVisible:
+      id: "collect.form"
+    timeout: 10000
 - assertVisible:
     id: "app.offline.banner"
 - tapOn:

@@ -13,6 +13,13 @@ appId: ma.followmetravel.agence
 - hideKeyboard
 - tapOn:
     id: "login.submit.button"
+# La proposition Face ID / empreinte arrive une fois la session ouverte, parfois après
+# l'affichage d'« Aujourd'hui » : on l'attend (8 s au plus), on la ferme, puis « Aujourd'hui ».
+- extendedWaitUntil:
+    visible:
+      id: "login.biometric.sheet"
+    timeout: 8000
+    optional: true
 - runFlow:
     when:
       visible:

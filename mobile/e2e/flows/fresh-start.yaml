@@ -31,7 +31,6 @@ appId: ma.followmetravel.agence
                 element:
                   id: "profile.logout.button"
                 direction: DOWN
-                centerElement: true
             - tapOn:
                 id: "profile.logout.button"
             - tapOn:

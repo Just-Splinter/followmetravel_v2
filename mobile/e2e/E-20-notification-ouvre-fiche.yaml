@@ -32,12 +32,14 @@ env:
     id: "today.header.notifications"
 - assertVisible:
     id: "notifications.screen"
+# La plus récente des notifications « nouvelle réservation » (titre en français ou en arabe pour
+# E-22) ; d'autres événements (visa refusé…) peuvent être plus récents.
 - extendedWaitUntil:
     visible:
-      id: "notifications\\.item\\..*"
+      text: "(Nouvelle réservation|حجز جديد)"
     timeout: 15000
 - tapOn:
-    id: "notifications\\.item\\..*"
+    text: "(Nouvelle réservation|حجز جديد)"
     index: 0
 - extendedWaitUntil:
     visible:

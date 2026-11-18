@@ -44,8 +44,11 @@ env:
     id: "dock.actions.open"
 - assertVisible:
     id: "collect.sheet"
+# Le fond assombri couvre tout l'écran, la feuille est posée sur son centre : toucher le haut.
 - tapOn:
-    id: "collect.sheet.backdrop"
+    point: "50%,12%"
+- assertNotVisible:
+    id: "collect.sheet"
 - tapOn:
     id: "dock.tab.Today"
 - tapOn:
