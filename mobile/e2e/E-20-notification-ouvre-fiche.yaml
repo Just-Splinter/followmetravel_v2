@@ -2,7 +2,8 @@
 # Maestro ne touche pas une notification système de façon portable : le flux ouvre le lien que
 # porte la notification (data.url = fmtagence://dossier/<id>, contrat), comme l'app au toucher,
 # puis refait le parcours depuis le centre de notifications (même événement, même lien).
-# La réservation « [TEST] E20 » est créée par le jeu de recette juste avant (NEW_RESERVATION_E20).
+# La réservation (voyageur « [TEST] Voyageur E20 A ») est créée par le jeu de recette juste avant
+# (NEW_RESERVATION_E20, `create-reservation E20`) ; sa notification est la plus récente.
 appId: ma.followmetravel.agence
 env:
   EMAIL: ${ADMIN_EMAIL}
@@ -31,9 +32,21 @@ env:
     id: "today.header.notifications"
 - assertVisible:
     id: "notifications.screen"
+- extendedWaitUntil:
+    visible:
+      id: "notifications\\.item\\..*"
+    timeout: 15000
 - tapOn:
-    text: ".*\\[TEST\\] E20.*"
+    id: "notifications\\.item\\..*"
+    index: 0
 - extendedWaitUntil:
     visible:
       id: "dossier.screen"
+    timeout: 10000
+# C'est bien la réservation de ce parcours : son voyageur porte le libellé E20.
+- tapOn:
+    id: "dossier.tab.travelers"
+- extendedWaitUntil:
+    visible:
+      text: ".*Voyageur E20 A.*"
     timeout: 10000

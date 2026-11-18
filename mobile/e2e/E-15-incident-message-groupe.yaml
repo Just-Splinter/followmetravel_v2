@@ -27,6 +27,7 @@ appId: ma.followmetravel.agence
     element:
       id: "trip.incident.new"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "trip.incident.new"
 - tapOn:
@@ -45,6 +46,7 @@ appId: ma.followmetravel.agence
     element:
       id: "trip.broadcast.open"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "trip.broadcast.open"
 - tapOn:

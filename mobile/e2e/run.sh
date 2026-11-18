@@ -41,12 +41,13 @@ TEST_PILGRIM_DOSSIER_ID="${TEST_PILGRIM_DOSSIER_ID:-test-res-08}"
 TEST_PILGRIM_TRAVELER_ID="${TEST_PILGRIM_TRAVELER_ID:-0}"
 TEST_CLOSE_PACKAGE_ID="${TEST_CLOSE_PACKAGE_ID:-test-pkg-bali}"
 TEST_CATALOGUE_ID="${TEST_CATALOGUE_ID:-test-pkg-marrakech}"
-# Not in the seed: set them to run the flows that need them (README › Variables).
-TEST_CLIENT_ID="${TEST_CLIENT_ID:-}"
-TEST_OTHER_DEPARTURE="${TEST_OTHER_DEPARTURE:-}"
-TEST_CANCEL_DOSSIER_ID="${TEST_CANCEL_DOSSIER_ID:-}"
-TEST_CONVERSATION_ID="${TEST_CONVERSATION_ID:-}"
-TEST_MARKETING_TEMPLATE="${TEST_MARKETING_TEMPLATE:-}"
+# E-04, E-10, E-11, E-19 (seed : E2E_CLIENT, E2E_DAYS, E2E_TEMPLATES of seed-e2e.ts).
+TEST_CLIENT_ID="${TEST_CLIENT_ID:-test-client-02}"
+# Second Bali departure, J+32 (catalogue « JJ/MM »), same day as the API (Africa/Casablanca).
+TEST_OTHER_DEPARTURE="${TEST_OTHER_DEPARTURE:-$(TZ=Africa/Casablanca date -d '+32 days' +%d/%m)}"
+TEST_CANCEL_DOSSIER_ID="${TEST_CANCEL_DOSSIER_ID:-test-res-09}"
+TEST_CONVERSATION_ID="${TEST_CONVERSATION_ID:-test-conv-02}"
+TEST_MARKETING_TEMPLATE="${TEST_MARKETING_TEMPLATE:-test_offre_e2e}"
 
 flows=()
 for f in "$@"; do flows+=("$(basename "$f")"); done
@@ -73,26 +74,79 @@ done
 # Fresh [TEST] reservations for E-03 and E-20, created through the site's service by the API's
 # recette CLI inside the recette pod (refused on production; E2E_SEED and E2E_SCHEMA are set in
 # infra/k8s/recette/api.yaml). Its only stdout is the new reservation id.
+# E2E_RESEED=1 : the seed is replayed first (same data at every campaign).
+SEED_BASE="${SEED_BASE:-kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js}"
+if [ "${E2E_RESEED:-0}" = "1" ]; then $SEED_BASE seed >&2; fi
 SEED_CMD="${SEED_CMD:-kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js create-reservation}"
 wants() { printf '%s\n' "${run[@]}" | grep -q "^$1"; }
 NEW_RESERVATION_E03="${NEW_RESERVATION_E03:-}"
 NEW_RESERVATION_E20="${NEW_RESERVATION_E20:-}"
-if wants E-03- && [ -z "$NEW_RESERVATION_E03" ]; then NEW_RESERVATION_E03="$($SEED_CMD | tail -n 1 | tr -d '\r')"; fi
-if wants E-20- && [ -z "$NEW_RESERVATION_E20" ]; then NEW_RESERVATION_E20="$($SEED_CMD | tail -n 1 | tr -d '\r')"; fi
+NEW_RESERVATION_E22_E03="${NEW_RESERVATION_E22_E03:-}"
+NEW_RESERVATION_E22_E20="${NEW_RESERVATION_E22_E20:-}"
+# new_reservation <label>: the label names the travellers (« [TEST] Voyageur E20 A »), which tells
+# apart reservations whose notifications read alike. The cluster connection can drop for a
+# moment: three tries, then a clear error.
+new_reservation() {
+  local id="" i
+  for i in 1 2 3; do
+    id="$($SEED_CMD "$1" 2>/dev/null | tail -n 1 | tr -d '\r' || true)"
+    case "$id" in [A-Za-z0-9]*) echo "$id"; return 0 ;; esac
+    sleep 5
+  done
+  echo "SEED_CMD a échoué trois fois (réservation de test non créée)." >&2
+  return 1
+}
+if wants E-03- && [ -z "$NEW_RESERVATION_E03" ]; then NEW_RESERVATION_E03="$(new_reservation E03)"; fi
+if wants E-20- && [ -z "$NEW_RESERVATION_E20" ]; then NEW_RESERVATION_E20="$(new_reservation E20)"; fi
+# E-22 replays E-03 and E-20: reservations of its own (those of E-03 / E-20 were opened by them).
+if wants E-22- && [ -z "$NEW_RESERVATION_E22_E03" ]; then NEW_RESERVATION_E22_E03="$(new_reservation E03)"; fi
+if wants E-22- && [ -z "$NEW_RESERVATION_E22_E20" ]; then NEW_RESERVATION_E22_E20="$(new_reservation E20)"; fi
 
 echo "API : $API_URL"
 echo "Flux : ${run[*]}"
 [ ${#skipped[@]} -eq 0 ] || printf 'Ignoré : %s\n' "${skipped[@]}"
 
-# Face ID / fingerprint match for E-01, sent in the background while the flow waits.
+# Android: wake the screen and unlock it (an emulator restarted on its PIN screen blocks Maestro).
+if command -v adb >/dev/null 2>&1; then
+  adb shell input keyevent KEYCODE_WAKEUP >/dev/null 2>&1 || true
+  if adb shell dumpsys window 2>/dev/null | grep -q "isKeyguardShowing=true"; then
+    if [ -n "${E2E_DEVICE_PIN:-}" ]; then
+      adb shell wm dismiss-keyguard >/dev/null 2>&1 || true
+      sleep 1
+      adb shell input text "$E2E_DEVICE_PIN" && adb shell input keyevent 66
+      sleep 2
+    fi
+    if adb shell dumpsys window 2>/dev/null | grep -q "isKeyguardShowing=true"; then
+      echo "Écran verrouillé : déverrouillez l'émulateur (ou E2E_DEVICE_PIN=…)." >&2; exit 2
+    fi
+  fi
+fi
+
+# Android: online at the start, and airplane mode really cuts the network (Android 14 keeps
+# Wi-Fi on in airplane mode once a user turned it back on: wifi_apm_state). E-08 and E-21 rely on it.
+if command -v adb >/dev/null 2>&1; then
+  adb shell settings put secure wifi_apm_state 0 >/dev/null 2>&1 || true
+  adb shell cmd connectivity airplane-mode disable >/dev/null 2>&1 || true
+  adb shell svc wifi enable >/dev/null 2>&1 || true
+fi
+
+# Face ID / fingerprint match for E-01, sent in the background while the flow waits. Android: the
+# finger is placed only once the system biometric prompt has been on screen for ~4 s, so the flow
+# sees the app's lock screen before it unlocks (a finger placed at once unlocks before Maestro looks).
+biometric_prompt() { adb shell dumpsys window 2>/dev/null | grep -qiE "BiometricPrompt|AuthContainerView|BiometricPromptView"; }
 biometric_loop() {
+  local seen=0
   while sleep 2; do
     if command -v xcrun >/dev/null 2>&1; then xcrun simctl spawn booted notifyutil -p com.apple.BiometricKit_Sim.fingerTouch.match >/dev/null 2>&1 || true; fi
-    # Android : poser puis relever le doigt (un doigt resté posé ne déclenche pas de nouvelle lecture).
     if command -v adb >/dev/null 2>&1; then
-      adb -e emu finger touch 1 >/dev/null 2>&1 || true
-      sleep 0.5
-      adb -e emu finger remove 1 >/dev/null 2>&1 || true
+      if biometric_prompt; then seen=$((seen + 1)); else seen=0; fi
+      if [ "$seen" -ge 2 ]; then
+        # Placer puis relever le doigt (un doigt resté posé ne déclenche pas de nouvelle lecture).
+        adb -e emu finger touch 1 >/dev/null 2>&1 || true
+        sleep 0.5
+        adb -e emu finger remove 1 >/dev/null 2>&1 || true
+        seen=0
+      fi
     fi
   done
 }
@@ -111,6 +165,7 @@ maestro test \
   -e TEST_OMRA_ID="$TEST_OMRA_ID" -e TEST_PILGRIM_DOSSIER_ID="$TEST_PILGRIM_DOSSIER_ID" -e TEST_PILGRIM_TRAVELER_ID="$TEST_PILGRIM_TRAVELER_ID" \
   -e TEST_CLOSE_PACKAGE_ID="$TEST_CLOSE_PACKAGE_ID" -e TEST_CATALOGUE_ID="$TEST_CATALOGUE_ID" \
   -e NEW_RESERVATION_E03="$NEW_RESERVATION_E03" -e NEW_RESERVATION_E20="$NEW_RESERVATION_E20" \
+  -e NEW_RESERVATION_E22_E03="$NEW_RESERVATION_E22_E03" -e NEW_RESERVATION_E22_E20="$NEW_RESERVATION_E22_E20" \
   -e KEEP_PREFS=0 \
   --format junit --output report.xml \
   "${run[@]}"

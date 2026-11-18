@@ -5,6 +5,8 @@
 # KEEP_PREFS est toujours défini par e2e/run.sh.
 appId: ma.followmetravel.agence
 ---
+# Réseau rétabli d'office : un flux interrompu en mode avion ne doit pas fausser le suivant.
+- setAirplaneMode: disabled
 - runFlow:
     when:
       true: ${KEEP_PREFS != "1"}
@@ -29,6 +31,7 @@ appId: ma.followmetravel.agence
                 element:
                   id: "profile.logout.button"
                 direction: DOWN
+                centerElement: true
             - tapOn:
                 id: "profile.logout.button"
             - tapOn:

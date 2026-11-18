@@ -30,6 +30,7 @@ env:
     file: E-03-nouvelle-reservation-ouverte.yaml
     env:
       KEEP_PREFS: "1"
+      NEW_RESERVATION_E03: ${NEW_RESERVATION_E22_E03}
 - runFlow:
     file: E-08-encaisser-hors-ligne.yaml
     env:
@@ -38,4 +39,5 @@ env:
     file: E-20-notification-ouvre-fiche.yaml
     env:
       KEEP_PREFS: "1"
+      NEW_RESERVATION_E20: ${NEW_RESERVATION_E22_E20}
 - takeScreenshot: E-22-fiche-ar-sombre

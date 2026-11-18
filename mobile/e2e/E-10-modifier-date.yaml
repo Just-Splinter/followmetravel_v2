@@ -17,6 +17,7 @@ env:
     element:
       id: "dossier.action.change"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "dossier.action.change"
 - extendedWaitUntil:

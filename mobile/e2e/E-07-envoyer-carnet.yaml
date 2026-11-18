@@ -23,8 +23,14 @@ env:
     element:
       id: "documents.sendPack"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "documents.sendPack"
+- scrollUntilVisible:
+    element:
+      id: "documents.pack.confirm"
+    direction: DOWN
+    centerElement: true
 - assertVisible:
     id: "documents.pack"
 - tapOn:

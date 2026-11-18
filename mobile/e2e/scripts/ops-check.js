@@ -13,7 +13,7 @@ const base = { 'Content-Type': 'application/json', 'X-Fmt-Client': 'mobile', 'X-
 function session() {
   const res = http.post(API_URL + '/v1/account/sessions/token', {
     headers: base,
-    body: JSON.stringify({ email: EMAIL, password: PASSWORD, device: { id: 'e2e-runner-' + EMAIL, name: 'Maestro E2E', platform: 'android', model: 'runner', appVersion: 'e2e' } }),
+    body: JSON.stringify({ email: EMAIL, password: PASSWORD, device: { id: ('e2e-runner-' + EMAIL).replace(/[^A-Za-z0-9._:-]/g, '-').slice(0, 64), name: 'Maestro E2E', platform: 'android', model: 'runner', appVersion: 'e2e' } }),
   });
   if (res.status !== 201 && res.status !== 200) throw new Error('E2E: sign-in failed (' + res.status + ')');
   const h = JSON.parse(JSON.stringify(base));

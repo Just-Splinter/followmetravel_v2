@@ -25,6 +25,7 @@ appId: ma.followmetravel.agence
       id: "dossiers.row.${output.reservationId}.new"
     direction: DOWN
     timeout: 15000
+    centerElement: true
 - tapOn:
     id: "dossiers.row.${output.reservationId}"
 - assertVisible:
@@ -50,5 +51,6 @@ appId: ma.followmetravel.agence
       id: "dossiers.row.${output.reservationId}"
     direction: DOWN
     timeout: 15000
+    centerElement: true
 - assertNotVisible:
     id: "dossiers.row.${output.reservationId}.new"

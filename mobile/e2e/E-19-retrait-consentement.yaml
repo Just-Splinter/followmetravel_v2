@@ -8,6 +8,20 @@ env:
 ---
 - runFlow: flows/fresh-start.yaml
 - runFlow: flows/login.yaml
+# Avant : l'accord « offres » est donné, le modèle MARKETING est proposé (sinon la vérification
+# finale ne prouverait rien).
+- openLink: "fmtagence://messages/${TEST_CONVERSATION_ID}"
+- extendedWaitUntil:
+    visible:
+      id: "conversation.composer.template"
+    timeout: 10000
+- tapOn:
+    id: "conversation.composer.template"
+- extendedWaitUntil:
+    visible:
+      id: "conversation.template.${TEST_MARKETING_TEMPLATE}"
+    timeout: 10000
+- pressKey: Back
 - openLink: "fmtagence://client/${TEST_CLIENT_ID}"
 - extendedWaitUntil:
     visible:
@@ -17,6 +31,7 @@ env:
     element:
       id: "client.consent.whatsapp_marketing.withdraw"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "client.consent.whatsapp_marketing.withdraw"
 - tapOn:

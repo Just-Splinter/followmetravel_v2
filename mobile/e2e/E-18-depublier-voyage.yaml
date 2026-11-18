@@ -18,8 +18,13 @@ appId: ma.followmetravel.agence
 - openLink: "fmtagence://catalogue"
 - extendedWaitUntil:
     visible:
-      id: "catalogue.item.${TEST_CATALOGUE_ID}"
+      id: "catalogue.item.test-pkg-istanbul"
     timeout: 15000
+- scrollUntilVisible:
+    element:
+      id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: "catalogue.item.${TEST_CATALOGUE_ID}.published.toggle"
 - extendedWaitUntil:

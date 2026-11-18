@@ -33,6 +33,7 @@ appId: ma.followmetravel.agence
     element:
       id: "cash.close"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "cash.close"
 - tapOn:
@@ -80,6 +81,7 @@ appId: ma.followmetravel.agence
     element:
       id: "cash.reopen"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "cash.reopen"
 - tapOn:

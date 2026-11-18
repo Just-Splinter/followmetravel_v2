@@ -27,6 +27,7 @@ appId: ma.followmetravel.agence
     element:
       id: "omra.departure.${output.omraFrom}"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "omra.departure.${output.omraFrom}"
 - extendedWaitUntil:
@@ -37,6 +38,7 @@ appId: ma.followmetravel.agence
     element:
       id: "pilgrims.row.${TEST_PILGRIM_DOSSIER_ID}.${TEST_PILGRIM_TRAVELER_ID}"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "pilgrims.row.${TEST_PILGRIM_DOSSIER_ID}.${TEST_PILGRIM_TRAVELER_ID}"
 - extendedWaitUntil:

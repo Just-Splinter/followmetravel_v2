@@ -37,14 +37,23 @@ env:
 - tapOn:
     id: "traveler.passportNumber.input"
 - inputText: "TE1234567"
+- hideKeyboard
+- scrollUntilVisible:
+    element:
+      id: "traveler.passportExpiry.input"
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: "traveler.passportExpiry.input"
 - eraseText: 12
 - inputText: "2027-01-10"
 - hideKeyboard
 # Expire moins de 6 mois après le retour : signalé.
-- assertVisible:
-    id: "traveler.validity"
+- scrollUntilVisible:
+    element:
+      id: "traveler.validity"
+    direction: DOWN
+    centerElement: true
 - tapOn:
     id: "traveler.passportExpiry.input"
 - eraseText: 12

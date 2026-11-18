@@ -17,6 +17,7 @@ appId: ma.followmetravel.agence
     element:
       id: "dossier.action.discount"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "dossier.action.discount"
 - tapOn:

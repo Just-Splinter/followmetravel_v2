@@ -14,3 +14,6 @@ web-build/
 ios/
 android/
 coverage/
+
+# Maestro: rapport JUnit des campagnes
+e2e/report.xml

@@ -16,6 +16,7 @@ env:
     element:
       id: "dossier.action.cancel"
     direction: DOWN
+    centerElement: true
 - tapOn:
     id: "dossier.action.cancel"
 - extendedWaitUntil:

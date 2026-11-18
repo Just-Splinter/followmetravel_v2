@@ -32,15 +32,21 @@ env:
     timeout: 15000
 - tapOn:
     id: "quote.footer.whatsapp"
+- extendedWaitUntil:
+    visible:
+      id: "app\\.toast(\\.error)?"
+    timeout: 20000
 - runFlow:
     when:
       visible:
-        id: "quote.problem"
+        id: "app.toast.error"
     commands:
       - tapOn:
           id: "quote.footer.email"
-- assertVisible:
-    id: "app.toast"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 20000
 - runScript:
     file: scripts/check-quote.js
     env:

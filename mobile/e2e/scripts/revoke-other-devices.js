@@ -5,7 +5,7 @@ function apiSession(apiUrl, email, password) {
   if (/api-followmetravel\.oneiro-lego\.com/.test(apiUrl)) throw new Error('E2E: production API refused');
   const res = http.post(apiUrl + '/v1/account/sessions/token', {
     headers: { 'Content-Type': 'application/json', 'X-Fmt-Client': 'mobile', 'X-App-Version': 'e2e' },
-    body: JSON.stringify({ email: email, password: password, device: { id: 'e2e-runner-' + email, name: 'Maestro E2E', platform: 'android', model: 'runner', appVersion: 'e2e' } }),
+    body: JSON.stringify({ email: email, password: password, device: { id: ('e2e-runner-' + email).replace(/[^A-Za-z0-9._:-]/g, '-').slice(0, 64), name: 'Maestro E2E', platform: 'android', model: 'runner', appVersion: 'e2e' } }),
   });
   if (res.status !== 201 && res.status !== 200) throw new Error('E2E: sign-in failed (' + res.status + ')');
   return { 'Content-Type': 'application/json', 'X-Fmt-Client': 'mobile', 'X-App-Version': 'e2e', Authorization: 'Bearer ' + json(res.body).token };

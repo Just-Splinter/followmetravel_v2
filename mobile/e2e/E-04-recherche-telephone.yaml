@@ -37,6 +37,7 @@ env:
       id: "dossiers.row.${TEST_DOSSIER_ID}"
     direction: DOWN
     timeout: 10000
+    centerElement: true
 - tapOn:
     id: "dossiers.row.${TEST_DOSSIER_ID}"
 - assertVisible:
