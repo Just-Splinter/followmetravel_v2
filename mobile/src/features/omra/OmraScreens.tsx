@@ -21,6 +21,12 @@ import { openPrivateFile } from '@/lib/files';
 const StepCamera = lazy(() => import('../payments/ReceiptCamera'));
 /** Steps that carry a document: sent to the private bucket with the step as `purpose`. */
 const FILE_STEPS: PilgrimStep[] = ['photo', 'visa', 'vaccine'];
+/**
+ * The « manager alerted » announcement: only when this change is the refusal of the visa. The API's
+ * `alert` stays true as long as the dossier is flagged (any later step change returns it). Pure, tested.
+ */
+export const announcesRefusal = (step: PilgrimStep, status: string, alert: boolean) => alert && step === 'visa' && status === 'refused';
+
 /** Status recorded with a document (the visa keeps its own status). Pure, tested. */
 export const statusWithFile = (step: PilgrimStep, current: string) => (step === 'visa' ? current : 'received');
 /** The upload of a step's photo: private bucket, `purpose` = the step (vaccine, photo, visa). Pure, tested. */
@@ -236,7 +242,9 @@ export function PilgrimScreen() {
       const res = await endpoints3.pilgrimStep(dossierId, travelerId, { step, status, at: new Date().toISOString(), ...(fileId ? { fileId } : {}) });
       qc.setQueryData<PilgrimsResponse>(keys3.pilgrims(programId, from), (old) => (old ? { ...old, pilgrims: old.pilgrims.map((x) => (x.dossierId === dossierId && x.travelerId === travelerId ? { ...x, steps: res.steps } : x)) } : old));
       void qc.invalidateQueries({ queryKey: keys3.pilgrims(programId, from) });
-      toast(res.alert ? t('omra.alertSent') : t('notifications.saved'), res.alert ? { tone: 'error' } : {});
+      // `alert` stays true while the dossier is flagged: announce it only for the refusal itself.
+      const refusal = announcesRefusal(step, status, res.alert);
+      toast(refusal ? t('omra.alertSent') : t('notifications.saved'), refusal ? { tone: 'error' } : {});
     } catch (e) {
       toast(e instanceof ApiError ? (errorMessage(e) ?? e.message) : t('error.generic'), { tone: 'error' });
     } finally {

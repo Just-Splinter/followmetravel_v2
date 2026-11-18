@@ -6,10 +6,11 @@ import { barHeights, chartBars, variationTone } from '@/lib/kpis';
 import { routeForNotification } from '@/lib/deeplink';
 import { ApprovalsScreen } from '@/features/approvals/ApprovalsScreen';
 import { PilotageTab } from '@/features/pilotage/PilotageScreens';
-import { PilgrimScreen, statusWithFile, stepUploadForm } from '@/features/omra/OmraScreens';
+import { announcesRefusal, PilgrimScreen, statusWithFile, stepUploadForm } from '@/features/omra/OmraScreens';
 import { TripScreen } from '@/features/trips/TripScreens';
 import { calls, fullApi, has, mockApi, press, render, signInAs, text, unlabelled } from './harness';
 import { linkingCalls } from './stubs/react-native';
+import { toastsNow } from '@/components/Sheet';
 
 /** The app aligned with the API's gap fixes (docs/mobile/API_CONTRACT.md › Alignement avec l'app). */
 const posted = (path: string) => calls.filter((c) => c.path === path && c.method !== 'GET');
@@ -127,5 +128,23 @@ describe('13 · pièces des étapes Omra', () => {
     const r = await render(<PilgrimScreen />, { programId: F3.OMRA_ID, from: '2026-11-25', dossierId: 'res-omra-1', travelerId: 't1' });
     expect(has(r, 'pilgrim.step.vaccine.file')).toBe(false);
     expect(text(r)).toContain('Photographier le certificat');
+  });
+});
+
+describe('E-14 sur l’émulateur : alerte de visa refusé', () => {
+  it('annoncée pour le refus seulement, pas aux changements suivants du dossier signalé', () => {
+    expect(announcesRefusal('visa', 'refused', true)).toBe(true);
+    expect(announcesRefusal('visa', 'todo', true)).toBe(false);
+    expect(announcesRefusal('photo', 'received', true)).toBe(false);
+    expect(announcesRefusal('visa', 'refused', false)).toBe(false);
+  });
+  it('remettre le visa « à faire » sur un dossier signalé : simple enregistrement', async () => {
+    await signInAs('agent');
+    mockApi({ ...fullApi('agent'), 'PATCH /v1/mobile/dossiers/res-omra-1/travelers/t1/omra': { travelerId: 't1', name: 'Youssef El Omari', steps: { visa: { status: 'todo' } }, alert: true } });
+    const r = await render(<PilgrimScreen />, { programId: F3.OMRA_ID, from: '2026-11-25', dossierId: 'res-omra-1', travelerId: 't1' });
+    await press(r, 'pilgrim.step.visa.status.todo');
+    const last = toastsNow().at(-1)!;
+    expect(last.tone).toBe('ok');
+    expect(last.message).not.toContain('Visa refusé');
   });
 });
