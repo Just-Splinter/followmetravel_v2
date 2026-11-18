@@ -81,6 +81,18 @@ export async function assertSafeConnection(db: Queryable, databaseUrl: string, e
 
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
+/** Jours relatifs des départs utilisés par les parcours (e2e/run.sh calcule les mêmes dates). */
+export const E2E_DAYS = { otherDeparture: 32, cancelDeparture: 20 } as const;
+
+/** Fiche client, contact WhatsApp, conversation hors fenêtre et modèles de E-04 et E-19. */
+export const E2E_CLIENT = { id: "test-client-02", phone: "+212600000002", contactId: "test-contact-02", conversationId: "test-conv-02" } as const;
+/** E-16 : conversation du chat du site avec une réponse de l'assistant en attente (envoi local, sans WhatsApp). */
+export const E2E_REPLY = { contactId: "test-contact-03", conversationId: "test-conv-03", runId: "test-run-03" } as const;
+export const E2E_TEMPLATES = [
+  { id: "test-tpl-offre", name: "test_offre_e2e", category: "MARKETING", body: "[TEST] Nouvelle offre : {{1}}" },
+  { id: "test-tpl-suivi", name: "test_suivi_e2e", category: "UTILITY", body: "[TEST] Votre dossier {{1}} avance." },
+] as const;
+
 export const TEST_USERS = [
   { id: "test-user-admin", email: `e2e-admin@${TEST_EMAIL_DOMAIN}`, name: `${TEST_PREFIX} Gérant`, labels: ["admin"] },
   { id: "test-user-agent", email: `e2e-agent@${TEST_EMAIL_DOMAIN}`, name: `${TEST_PREFIX} Conseillère`, labels: ["agent"] },
@@ -98,20 +110,23 @@ export interface SeedDoc {
 /** Plan des documents de test, relatif à la date du jour (pur : testé dans test/seed-e2e.test.ts). */
 export function seedPlan(today = todayIso()): { docs: SeedDoc[]; quotes: { id: string; prospectId: string; packageId: string; total: number }[] } {
   const d = (n: number) => addDays(today, n);
-  const pkg = (id: string, title: string, start: string, capacity: number, price: number) => ({
+  const pkg = (id: string, title: string, start: string, capacity: number, price: number, second?: string) => ({
     collection: "products", id, createdDaysAgo: 60,
     data: {
       title: `${TEST_PREFIX} ${title}`, status: "published", basePrice: price, country: "Turquie",
       data: JSON.stringify({
         durationLabel: "8 jours / 7 nuits",
         hotelCategories: [{ label: "Confort", hotels: [{ hotelId: `${id}-h1`, name: "Hôtel Test", city: "Ville", cols: [String(price - 500), String(price), String(price + 2000), "2000"] }] }],
-        departureDates: [{ id: `${id}-d1`, from: ddmm(start), to: ddmm(addDays(start, 7)), capacity, guaranteed: true }],
+        departureDates: [
+          { id: `${id}-d1`, from: ddmm(start), to: ddmm(addDays(start, 7)), capacity, guaranteed: true },
+          ...(second ? [{ id: `${id}-d2`, from: ddmm(second), to: ddmm(addDays(second, 7)), capacity, guaranteed: true }] : []),
+        ],
       }),
     },
   });
   const docs: SeedDoc[] = [
-    pkg("test-pkg-istanbul", "Istanbul 8J/7N", d(10), 20, 6900),
-    pkg("test-pkg-bali", "Bali 10J/9N", d(25), 16, 14900),
+    pkg("test-pkg-istanbul", "Istanbul 8J/7N", d(10), 20, 6900, d(E2E_DAYS.cancelDeparture)),
+    pkg("test-pkg-bali", "Bali 10J/9N", d(25), 16, 14900, d(E2E_DAYS.otherDeparture)),
     pkg("test-pkg-marrakech", "Marrakech 4J/3N", d(50), 30, 2900),
     {
       collection: "products", id: "test-pkg-omra", createdDaysAgo: 60,
@@ -149,6 +164,8 @@ export function seedPlan(today = todayIso()): { docs: SeedDoc[]; quotes: { id: s
   res("test-res-05", 5, { pkg: "test-pkg-istanbul", title: "Istanbul 8J/7N", start: d(-2), status: "paid", total: 13800, paid: 13800, passports: true, createdDaysAgo: 40 });
   res("test-res-06", 6, { pkg: "test-pkg-bali", title: "Bali 10J/9N", start: d(-30), status: "completed", total: 29800, paid: 29800, passports: true, createdDaysAgo: 90 });
   res("test-res-07", 7, { pkg: "test-pkg-marrakech", title: "Marrakech 4J/3N", start: d(50), status: "cancelled", total: 5800, extra: { cancelledAt: new Date().toISOString() } });
+  // E-11 : dossier confirmé, acompte versé, départ à J+20 (palier de 30 % du barème par défaut).
+  res("test-res-09", 9, { pkg: "test-pkg-istanbul", title: "Istanbul 8J/7N", start: d(E2E_DAYS.cancelDeparture), status: "confirmed", total: 13800, paid: 4000, passports: true });
   res("test-res-08", 8, { pkg: "test-pkg-omra", title: "Omra 15 jours", start: d(40), status: "pending", total: 37800, opened: false, extra: { category: "test-f1", hotels: JSON.stringify([{ hotelId: "test-f1", name: "Makkah — Hôtel Makkah Test", rooms: [{ type: "Chambre double", qty: 2 }], subtotal: 37800, pax: 2 }]) } });
 
   const client = (id: string, n: number, extra: Record<string, unknown>) =>
@@ -156,6 +173,12 @@ export function seedPlan(today = todayIso()): { docs: SeedDoc[]; quotes: { id: s
   client("test-cl-1", 1, {});
   client("test-cl-2", 2, { openedAt: new Date().toISOString(), assignedTo: "test-user-agent" });
   client("test-cl-3", 3, { openedAt: new Date().toISOString(), lost: { reason: "prix", at: new Date().toISOString(), by: "test-user-agent" } });
+  // E-04, E-19 : la fiche client du dossier test-res-02 (même téléphone que son premier voyageur),
+  // inscrite à la newsletter sans demande : une fiche client, pas un prospect du pipeline.
+  docs.push({
+    collection: "clients", id: E2E_CLIENT.id, createdDaysAgo: 30,
+    data: { name: `${TEST_PREFIX} Client 2`, email: `e2e-client2@${TEST_EMAIL_DOMAIN}`, phone: E2E_CLIENT.phone, source: "newsletter", newsletter: true },
+  });
   return { docs, quotes: [{ id: "test-quote-1", prospectId: "test-cl-2", packageId: "test-pkg-istanbul", total: 13800 }] };
 }
 
@@ -187,10 +210,77 @@ export async function seed(pool: Pool) {
       [q.id, q.prospectId, q.packageId, addDays(todayIso(), 10), q.total, `${TEST_PREFIX} Conseillère`],
     );
   }
+  await seedChat(pool);
   // Encaissements et demandes des parcours précédents : remis à zéro.
   await pool.query("DELETE FROM reservation_payments WHERE reservation_id LIKE 'test-%'");
   await pool.query("DELETE FROM approval_requests WHERE reservation_id LIKE 'test-%'");
   console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis`);
+}
+
+/**
+ * Contact WhatsApp du client de test (suivi et offres acceptés), conversation dont la fenêtre de
+ * 24 h est fermée (seuls les modèles sont proposés) et deux modèles approuvés. Rejoué, il remet
+ * l'accord « offres » que E-19 retire.
+ */
+export async function seedChat(pool: Pool) {
+  const c = E2E_CLIENT;
+  await pool.query(
+    `INSERT INTO chat_contacts (id, wa_id, phone_e164, profile_name, email, client_id, lang, utility_opt_in_at, utility_opt_in_source,
+       marketing_opt_in_at, marketing_opt_in_source, marketing_status, blocked)
+     VALUES ($1, $2, $3, $4, $5, $6, 'fr', now() - interval '30 days', 'test', now() - interval '30 days', 'test', 'opted_in', false)
+     ON CONFLICT (id) DO UPDATE SET phone_e164 = EXCLUDED.phone_e164, client_id = EXCLUDED.client_id, utility_opt_in_at = EXCLUDED.utility_opt_in_at,
+       utility_opt_out_at = NULL, marketing_opt_in_at = EXCLUDED.marketing_opt_in_at, marketing_opt_in_source = 'test', marketing_status = 'opted_in',
+       blocked = false, updated_at = now()`,
+    [c.contactId, c.phone.replace("+", ""), c.phone, `${TEST_PREFIX} Client 2`, `e2e-client2@${TEST_EMAIL_DOMAIN}`, c.id],
+  );
+  await pool.query(
+    `INSERT INTO chat_conversations (id, channel, contact_id, status, owner, assigned_to, source, reservation_id, last_message_at, last_inbound_at, csw_expires_at, unread, created_at)
+     VALUES ($1, 'whatsapp', $2, 'open', 'human', 'test-user-agent', 'whatsapp', 'test-res-02', now() - interval '2 days', now() - interval '2 days', now() - interval '1 day', 0, now() - interval '2 days')
+     ON CONFLICT (id) DO UPDATE SET status = 'open', owner = 'human', assigned_to = 'test-user-agent', last_message_at = EXCLUDED.last_message_at,
+       last_inbound_at = EXCLUDED.last_inbound_at, csw_expires_at = EXCLUDED.csw_expires_at, unread = 0, updated_at = now()`,
+    [c.conversationId, c.contactId],
+  );
+  await pool.query("DELETE FROM chat_messages WHERE conversation_id = $1", [c.conversationId]);
+  await pool.query(
+    `INSERT INTO chat_messages (id, conversation_id, channel, direction, type, body, status, origin, created_at)
+     VALUES ($1, $2, 'whatsapp', 'in', 'text', $3, 'received', 'contact', now() - interval '2 days')`,
+    [`${c.conversationId}-m1`, c.conversationId, `${TEST_PREFIX} Bonjour, des nouvelles de mon voyage à Bali ?`],
+  );
+  // E-16 : réponse de l'assistant en attente, remise « pending » à chaque seed (l'envoi est rejoué).
+  const r = E2E_REPLY;
+  await pool.query(
+    `INSERT INTO chat_contacts (id, web_visitor_id, profile_name, email, lang) VALUES ($1, $2, $3, $4, 'fr')
+     ON CONFLICT (id) DO UPDATE SET profile_name = EXCLUDED.profile_name, updated_at = now()`,
+    [r.contactId, "test-visitor-03", `${TEST_PREFIX} Visiteur du site`, `e2e-visiteur@${TEST_EMAIL_DOMAIN}`],
+  );
+  await pool.query(
+    `INSERT INTO chat_conversations (id, channel, contact_id, status, owner, source, last_message_at, last_inbound_at, unread, created_at)
+     VALUES ($1, 'web', $2, 'open', 'agent', 'site', now() - interval '5 minutes', now() - interval '5 minutes', 1, now() - interval '5 minutes')
+     ON CONFLICT (id) DO UPDATE SET status = 'open', owner = 'agent', assigned_to = NULL, last_message_at = EXCLUDED.last_message_at,
+       last_inbound_at = EXCLUDED.last_inbound_at, unread = 1, updated_at = now()`,
+    [r.conversationId, r.contactId],
+  );
+  await pool.query("DELETE FROM chat_messages WHERE conversation_id = $1", [r.conversationId]);
+  await pool.query(
+    `INSERT INTO chat_messages (id, conversation_id, channel, direction, type, body, status, origin, created_at)
+     VALUES ($1, $2, 'web', 'in', 'text', $3, 'received', 'contact', now() - interval '5 minutes')`,
+    [`${r.conversationId}-m1`, r.conversationId, `${TEST_PREFIX} Bonjour, le séjour à Istanbul est-il encore disponible ?`],
+  );
+  await pool.query(
+    `INSERT INTO chat_agent_runs (id, conversation_id, channel, mode, proposed_reply, intent, lang, decision, validator, created_at)
+     VALUES ($1, $2, 'web', 'suggestion', $3, 'availability', 'fr', 'pending', '{"ok": true, "issues": []}'::jsonb, now() - interval '4 minutes')
+     ON CONFLICT (id) DO UPDATE SET decision = 'pending', decided_by = NULL, decided_at = NULL, final_reply = NULL, proposed_reply = EXCLUDED.proposed_reply,
+       created_at = EXCLUDED.created_at`,
+    [r.runId, r.conversationId, `${TEST_PREFIX} Bonjour ! Oui, il reste des places pour Istanbul. Voulez-vous le lien de réservation ?`],
+  );
+  for (const t of E2E_TEMPLATES) {
+    await pool.query(
+      `INSERT INTO wa_templates (id, name, language, category, status, components, mapping, synced_at)
+       VALUES ($1, $2, 'fr', $3, 'APPROVED', $4::jsonb, '[]'::jsonb, now())
+       ON CONFLICT (name, language) DO UPDATE SET category = EXCLUDED.category, status = 'APPROVED', components = EXCLUDED.components, updated_at = now()`,
+      [t.id, t.name, t.category, JSON.stringify([{ type: "BODY", text: t.body }])],
+    );
+  }
 }
 
 export async function purge(pool: Pool) {
@@ -204,6 +294,8 @@ export async function purge(pool: Pool) {
   await pool.query("DELETE FROM reservation_payments WHERE reservation_id = ANY($1::text[]) OR reservation_id LIKE 'test-%'", [ids]);
   await pool.query("DELETE FROM approval_requests WHERE reservation_id = ANY($1::text[]) OR reservation_id LIKE 'test-%'", [ids]);
   await pool.query("DELETE FROM quotes WHERE id LIKE 'test-%' OR package_id LIKE 'test-%' OR prospect_id LIKE 'test-%'");
+  await pool.query("DELETE FROM chat_contacts WHERE id LIKE 'test-%'"); // conversations, messages et suggestions : ON DELETE CASCADE
+  await pool.query("DELETE FROM wa_templates WHERE id LIKE 'test-%'");
   await pool.query("DELETE FROM audit_log WHERE document_id = ANY($1::text[]) OR document_id LIKE 'test-%'", [ids]);
   const docs = await pool.query(
     `DELETE FROM documents WHERE (collection = 'reservations' AND id = ANY($3::text[]))
@@ -216,8 +308,18 @@ export async function purge(pool: Pool) {
   console.error(`purge : ${docs.rowCount ?? 0} documents, ${users.rowCount ?? 0} comptes supprimés`);
 }
 
+/**
+ * Voyageur d'une réservation créée par `create-reservation [libellé]` : le libellé (E03, E20…)
+ * distingue les réservations des parcours, dont les notifications se ressemblent toutes (le nom
+ * du client, lui, vient du compte). Visible dans l'onglet Voyageurs du dossier.
+ */
+export function e2eTravelerName(label: string | undefined, letter: "A" | "B") {
+  const l = String(label ?? "").trim();
+  return `${TEST_PREFIX} Voyageur ${/^[A-Za-z0-9-]{1,16}$/.test(l) ? l : "E2E"} ${letter}`;
+}
+
 /** Réservation passée par le service du site (notifications de l'équipe comprises). Affiche son id. */
-async function createReservation() {
+async function createReservation(label?: string) {
   process.env.RECAPTCHA_DISABLED = "true";
   for (const k of ["PUSH_SCHEDULER", "WHATSAPP_SCHEDULER", "SOCIAL_SCHEDULER"]) process.env[k] ??= "off";
   const { NestFactory } = await import("@nestjs/core");
@@ -236,7 +338,7 @@ async function createReservation() {
       packageId: "test-pkg-istanbul", packageTitle: `${TEST_PREFIX} Istanbul 8J/7N`, category: "Confort",
       hotels: [{ hotelId: "test-pkg-istanbul-h1", name: "Hôtel Test", rooms: [{ type: "Double", qty: 1 }] }],
       dateFrom: ddmm(start), dateTo: ddmm(addDays(start, 7)), totalPax: 2, totalEstimate: 13800, userName: `${TEST_PREFIX} Client E2E`,
-      participants: JSON.stringify([{ fullName: `${TEST_PREFIX} Voyageur E2E A`, phone: "+212600000099" }, { fullName: `${TEST_PREFIX} Voyageur E2E B` }]),
+      participants: JSON.stringify([{ fullName: e2eTravelerName(label, "A"), phone: "+212600000099" }, { fullName: e2eTravelerName(label, "B") }]),
     }, user);
     // Notifications et emails partent sans être attendus : on leur laisse le temps.
     await new Promise((r) => setTimeout(r, 4000));
@@ -252,10 +354,10 @@ async function main() {
   const pool = new Pool({ connectionString: process.env.DATABASE_URL });
   try {
     await assertSafeConnection(pool, process.env.DATABASE_URL as string);
-    if (cmd === "create-reservation") return await createReservation();
+    if (cmd === "create-reservation") return await createReservation(process.argv[3]);
     if (cmd === "seed") await seed(pool);
     else if (cmd === "purge") await purge(pool);
-    else throw new Error("usage : seed-e2e seed | create-reservation | purge");
+    else throw new Error("usage : seed-e2e seed | create-reservation [libellé] | purge");
   } finally {
     await pool.end();
   }

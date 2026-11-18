@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
-import { assertSafeConnection, assertSafeTarget, seedPlan } from "../src/cli/seed-e2e";
-import { prospectItem, reservationItem } from "../src/mobile/dossiers.core";
+import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, e2eTravelerName, seedChat, seedPlan } from "../src/cli/seed-e2e";
+import { isProspectRow, prospectItem, reservationItem } from "../src/mobile/dossiers.core";
 import { STAGES } from "../src/mobile/stage";
 
 const TODAY = "2026-11-17";
@@ -43,13 +43,65 @@ describe("données E2E (api/src/cli/seed-e2e.ts)", () => {
     const stages = plan.docs.flatMap((d) => {
       const row = { id: d.id, data: d.data, created_at: created(d.createdDaysAgo), updated_at: created(0) };
       if (d.collection === "reservations") return [reservationItem(row, DEFAULT_AGENCY, TODAY).summary];
-      if (d.collection === "clients") return [prospectItem(row, TODAY, quoted.has(d.id)).summary];
+      if (d.collection === "clients" && isProspectRow(d.data)) return [prospectItem(row, TODAY, quoted.has(d.id)).summary];
       return [];
     });
-    expect(stages).toHaveLength(11);
+    expect(stages).toHaveLength(12);
     expect(new Set(stages.map((s) => s.stage))).toEqual(new Set(STAGES));
     expect(stages.some((s) => s.overdue)).toBe(true);
     expect(stages.filter((s) => s.isNew).length).toBeGreaterThanOrEqual(2);
     expect(stages.every((s) => s.clientName.startsWith("[TEST]"))).toBe(true);
+  });
+
+  it("données des parcours E-04, E-10, E-11 et E-19", () => {
+    const plan = seedPlan(TODAY);
+    const doc = (collection: string, id: string) => plan.docs.find((d) => d.collection === collection && d.id === id)!;
+    // E-04 / E-19 : fiche client (pas un prospect) au téléphone du premier voyageur de test-res-02.
+    const client = doc("clients", E2E_CLIENT.id);
+    expect(isProspectRow(client.data)).toBe(false);
+    const res02 = JSON.parse(String(doc("reservations", "test-res-02").data.participants));
+    expect(res02[0].phone).toBe(E2E_CLIENT.phone);
+    expect(client.data.phone).toBe(E2E_CLIENT.phone);
+    // E-10 : Bali a un second départ ouvert (JJ/MM du catalogue), celui que run.sh calcule.
+    const bali = JSON.parse(String(doc("products", "test-pkg-bali").data.data)).departureDates;
+    expect(bali.map((x: { from: string }) => x.from)).toEqual(["12/12", "19/12"]);
+    expect(E2E_DAYS.otherDeparture).toBe(32);
+    // E-11 : dossier confirmé, acompte versé, départ à J+20, qui est un départ du voyage.
+    const res09 = doc("reservations", "test-res-09").data;
+    expect(res09).toMatchObject({ status: "confirmed", travelStart: "2026-12-07", packageId: "test-pkg-istanbul" });
+    expect(JSON.parse(String(res09.payments))[0].amount).toBe(4000);
+    const istanbul = JSON.parse(String(doc("products", "test-pkg-istanbul").data.data)).departureDates;
+    expect(istanbul.map((x: { from: string }) => x.from)).toContain("07/12");
+    const row = { id: "test-res-09", data: res09, created_at: new Date(`${TODAY}T10:00:00Z`), updated_at: new Date(`${TODAY}T10:00:00Z`) };
+    expect(reservationItem(row, DEFAULT_AGENCY, TODAY).summary.stage).not.toBe("ended");
+  });
+
+  it("seedChat : contact (offres acceptées), conversation hors fenêtre, modèles approuvés, rejouable", async () => {
+    const calls: { sql: string; params: unknown[] }[] = [];
+    const pool = { query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: [] }) };
+    await seedChat(pool as never);
+    const contact = calls.find((c) => c.sql.includes("INSERT INTO chat_contacts"))!;
+    expect(contact.sql).toContain("'opted_in'");
+    expect(contact.sql).toMatch(/ON CONFLICT \(id\) DO UPDATE SET[\s\S]*marketing_status = 'opted_in'/);
+    expect(contact.params).toContain(E2E_CLIENT.phone);
+    const conv = calls.find((c) => c.sql.includes("INSERT INTO chat_conversations"))!;
+    expect(conv.sql).toContain("csw_expires_at");
+    expect(conv.sql).toContain("now() - interval '1 day'");
+    expect(calls.some((c) => c.sql.startsWith("DELETE FROM chat_messages"))).toBe(true);
+    const templates = calls.filter((c) => c.sql.includes("INSERT INTO wa_templates"));
+    expect(templates.map((t) => t.params[1])).toEqual(E2E_TEMPLATES.map((t) => t.name));
+    expect(templates.every((t) => t.sql.includes("'APPROVED'"))).toBe(true);
+    expect(E2E_TEMPLATES.map((t) => t.category).sort()).toEqual(["MARKETING", "UTILITY"]);
+    // E-16 : suggestion de l'assistant remise en attente sur une conversation du chat du site.
+    const run = calls.find((c) => c.sql.includes("INSERT INTO chat_agent_runs"))!;
+    expect(run.params.slice(0, 2)).toEqual([E2E_REPLY.runId, E2E_REPLY.conversationId]);
+    expect(run.sql).toMatch(/'web', 'suggestion'[\s\S]*'pending'[\s\S]*DO UPDATE SET decision = 'pending'/);
+    expect(calls.find((c) => c.sql.includes("INSERT INTO chat_conversations") && c.params[0] === E2E_REPLY.conversationId)!.sql).toContain("'web'");
+  });
+
+  it("create-reservation [libellé] : voyageurs distinctifs, libellé contrôlé", () => {
+    expect(e2eTravelerName("E20", "A")).toBe("[TEST] Voyageur E20 A");
+    expect(e2eTravelerName(undefined, "B")).toBe("[TEST] Voyageur E2E B");
+    expect(e2eTravelerName("x; DROP TABLE", "A")).toBe("[TEST] Voyageur E2E A");
   });
 });
