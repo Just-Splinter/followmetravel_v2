@@ -259,36 +259,55 @@ npx @sentry/cli sourcemaps upload --org "$SENTRY_ORG" --project "$SENTRY_PROJECT
 
 Les cadres des événements pointent vers `app:///index.android.bundle` / `index.ios.bundle`.
 
-## Différences restantes avec l'API (feat/mobile-api)
+## Différences restantes avec l'API
 
-Alignées et vérifiées par les tests de contrat : formes des lots 1 à 4, routes, idempotence,
-codes 409. Ce qui reste :
+Les écarts relevés par l'app sont corrigés côté API (`../docs/mobile/API_CONTRACT.md` ›
+« Alignement avec l'app ») et l'app les utilise ; les tests de contrat le vérifient
+(`test/contract.test.ts` › « Alignement … »). Numérotation d'origine :
 
-1. **Validations** : une réponse de l'assistant n'inclut pas le message entrant du client ;
-   l'app affiche le brouillon seul.
+1. *Aligné* — Validations : `incoming` (message du client) affiché au-dessus du brouillon.
 2. **Devis** : pas de route des options (catégories, hôtels, chambres) ; l'app les lit dans le
    document du catalogue (`quoteOptionsFromDocument`), le prix reste calculé par le serveur.
-3. **Fiche dossier** : pas de `clientId` ; le lien vers la fiche client passe par la recherche.
-4. **Pilotage** : `/v1/mobile/kpis` sans séries, sources ni variation ; l'app affiche les
-   chiffres de la période sans courbe.
-5. **Messages** : l'app lit `/v1/conversations` (et non `/v1/chat-admin`, réservé au web).
-6. **Journal des passeports** : supposé `GET /v1/audit?action=passport_viewed` (route d'audit
-   générique).
-7. **Confirmer** : `PATCH /v1/collections/reservations/documents/:id { status }` comme le web
-   (contrôlé par le serveur), pas de route mobile dédiée.
-8. **Remise** : pas d'aperçu `dryRun` ; l'app estime avec le plafond de `today.settings` et le
-   serveur décide (application ou demande).
-9. **Annulation** : la réponse ne contient pas la grille des paliers ; l'app montre le palier
-   appliqué.
-10. **Voyage en cours** : `travelers` est un nombre ; l'appel du matin prend les noms de la
-    liste des chambres (`dossierId:travelerId`).
-11. **Notifications** : « incident en voyage » pointe vers `departures/<packageId>` sans la date ;
-    l'app ouvre « En voyage ». `omra_visa_refused` ouvre bien le dossier, mais le signalement
-    (`omraAlert`) n'est pas exposé par la fiche dossier : pas de badge dans l'app.
+3. *Aligné* — Fiche dossier : `clientId` → « Fiche client » (`GET /v1/mobile/clients/:id`).
+4. *Aligné* — Pilotage : `series` (barres par jour, par mois au-delà de 62 jours ; ventes, encaissé,
+   réservations), `sources`, `variation` vs `previous` (conseiller : ses dossiers, côté API).
+5. Messages : `/v1/conversations` est bien l'inbox de l'équipe (confirmé par l'API).
+6. *Aligné* — Journal des passeports : `GET /v1/mobile/audit/passports` (gérant : tous ; conseiller et
+   comptable : leurs propres consultations, « Mes passeports consultés »).
+7. *Aligné* — Confirmer : `POST /v1/mobile/dossiers/:id/confirm` (409 `already_confirmed`,
+   `not_confirmable` expliqués).
+8. *Aligné* — Remise : aperçu serveur `dryRun` (montant, cumul, plafond, `action`, total après) au lieu
+   de l'estimation locale ; bouton désactivé si `forbidden`.
+9. *Aligné* — Annulation : grille `tiers`, palier appliqué en évidence, `policySource`.
+10. *Aligné* — Appel du matin : `GET /v1/mobile/trips/:packageId/:from/travelers` (absents
+    `dossierId:travelerId`).
+11. *Aligné* — `trip_incident` → `fmtagence://trips/<packageId>/<from>` (l'ancien lien
+    `departures/<id>` ouvre « En voyage ») ; `omraAlert` affiché en tête du dossier.
 12. **Avis** : réponse aux avis Google non gérée par l'API ; l'app ouvre la fiche Google (`url`).
-13. **Vaccin** : l'étape ne prend que le statut ; la photo du certificat (`fileId`) n'est pas
-    branchée dans l'app.
-14. **Profil** : la signature est la préférence `messageSignature` du compte, ajoutée par l'app
-    au texte des réponses.
+13. *Aligné* — Étapes Omra : photo du certificat de vaccin (et photo, visa) envoyée au bucket privé
+    (`purpose` = étape), `fileId` enregistré, « Voir la pièce » par lien signé ;
+    400 `file_not_private` expliqué.
+14. Signature : préférence `messageSignature`, ajoutée par l'app (confirmé par l'API).
 15. **Heures calmes** des notifications : sur le web uniquement (pas de route).
 16. **E-05** : la réservation depuis le lien pré-rempli se termine sur le site (E2E web).
+
+## Recette (E2E sur émulateur Android)
+
+API de recette : `https://api-recette-followmetravel.oneiro-lego.com`, données `[TEST]`.
+
+```bash
+cd mobile
+# 1. Build preview pointé sur la recette (EAS, environnement « preview »)
+eas env:create --environment preview --name EXPO_PUBLIC_API_URL \
+  --value https://api-recette-followmetravel.oneiro-lego.com --visibility plaintext
+eas build --profile preview --platform android            # APK interne
+#    ou, sans EAS, un build release local sur l'émulateur démarré :
+EXPO_PUBLIC_API_URL=https://api-recette-followmetravel.oneiro-lego.com npx expo run:android --variant release
+# 2. Installer l'APK : adb install -r <fichier>.apk
+# 3. Données [TEST] (dans le pod de recette) :
+kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js seed
+# 4. Tous les flux (comptes e2e-admin|agent|compta@test.followmetravel.ma, mot de passe du seed)
+E2E_PASSWORD='…' bash e2e/run.sh
+```
+
+Détail des variables, des flux ignorés faute de données et des contrôles : `e2e/README.md`.
