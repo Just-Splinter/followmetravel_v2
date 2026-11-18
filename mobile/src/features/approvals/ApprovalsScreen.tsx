@@ -158,6 +158,12 @@ function ApprovalCard({ item, locale, onDecide }: { item: ApprovalItem; locale: 
           <Text style={[font.caption, { color: th.muted }]}>{header.caption}</Text>
         </View>
       </View>
+      {item.kind === 'reply' && item.incoming ? (
+        <View testID={`approvals.card.${item.id}.incoming`} style={{ backgroundColor: th.plate, borderRadius: radius.sm, padding: 12, alignSelf: 'flex-start', maxWidth: '92%' }}>
+          <Text style={[font.label, { color: th.textSoft, marginBottom: 6 }]}>{item.incoming.at ? t('approvals.clientWroteAt', { time: stamp(item.incoming.at) }) : t('approvals.clientWrote')}</Text>
+          <Text style={[font.body, { color: th.text }]}>{item.incoming.text}</Text>
+        </View>
+      ) : null}
       {editing !== null ? (
         <TextInput testID="approvals.edit.input" accessibilityLabel={t('approvals.edit')} value={editing} onChangeText={setEditing} multiline style={[font.body, { minHeight: 120, backgroundColor: th.bg, color: th.text, borderRadius: radius.sm, padding: 12, textAlignVertical: 'top', textAlign: 'auto' }]} />
       ) : (

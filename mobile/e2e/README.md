@@ -42,56 +42,81 @@ Les identifiants dynamiques (`dossiers.row.<id>`, `search.client.<id>`) viennent
 ## Pré-requis
 
 1. Maestro ≥ 1.39 (`curl -Ls "https://get.maestro.mobile.dev" | bash`).
-2. Un build `preview` installé sur l'émulateur / simulateur :
-   `eas build --profile preview --platform android` (APK) ou un build simulateur iOS.
-   Le build pointe vers la recette par la variable d'environnement EAS `EXPO_PUBLIC_API_URL`.
+2. Un build `preview` installé sur l'émulateur Android (ou un build simulateur iOS), pointé
+   sur la recette `https://api-recette-followmetravel.oneiro-lego.com` par
+   `EXPO_PUBLIC_API_URL` (lue au moment du build) :
+   - EAS : `eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value
+     https://api-recette-followmetravel.oneiro-lego.com --visibility plaintext`, puis
+     `eas build --profile preview --platform android` et `adb install -r <apk>` ;
+   - sans EAS (émulateur démarré, `adb devices`) : `export
+     EXPO_PUBLIC_API_URL=https://api-recette-followmetravel.oneiro-lego.com`, puis
+     `npx expo export --clear --platform android --output-dir dist-check/android` (vide le cache
+     Metro : sans cela un paquet en cache garde l'ancienne URL) et
+     `npx expo run:android --variant release`.
 3. Biométrie enregistrée : simulateur iOS « Features › Face ID › Enrolled », ou empreinte
    enregistrée dans les réglages de l'émulateur Android. `run.sh` envoie la correspondance
    (`simctl … fingerTouch.match` / `adb -e emu finger touch 1`) pendant E-01.
 4. Mode avion : `setAirplaneMode` pilote Android. Sur simulateur iOS, couper le réseau de l'hôte
    (Network Link Conditioner « 100% Loss ») pendant E-08 / E-21.
-5. Le jeu de recette (spec §9) : CLI de l'API `api/src/cli/seed-e2e.ts` (compilé en
-   `dist/cli/seed-e2e.js`, refusé en production, `E2E_SEED=1`) : `seed` (comptes
-   `e2e-admin@`, `e2e-agent@`, `e2e-compta@`, `e2e-client@test.followmetravel.ma`, voyages, Omra,
-   8 dossiers et 3 prospects à toutes les étapes), `create-reservation` (réservation passée par le
-   service du site ; seule sortie : l'id) et `purge`. `run.sh` l'appelle via `SEED_CMD`.
+5. Le jeu de recette (spec §9), CLI de l'API `api/src/cli/seed-e2e.ts`, lancée dans le pod de
+   recette (refusée en production ; `E2E_SEED` et `E2E_SCHEMA` y sont définis) :
+   ```bash
+   kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js seed
+   kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js purge
+   ```
+   `seed` (idempotent : rejoué, il remet l'état de départ) crée les comptes
+   `e2e-admin@`, `e2e-agent@`, `e2e-compta@`, `e2e-client@test.followmetravel.ma` (mot de passe
+   `E2E_PASSWORD` du pod), 3 voyages, 1 programme Omra, 8 dossiers `test-res-01…08` et
+   3 prospects `test-cl-1…3`. `create-reservation` (réservation passée par le service du site ;
+   seule sortie : l'id) est appelée par `run.sh` pour E-03 et E-20 (`SEED_CMD`).
 
 ## Variables
 
-| Variable | Exemple | Usage |
+`run.sh` a des valeurs par défaut pour la recette et le seed ; toutes se surchargent par
+l'environnement. Un flux dont une donnée manque est **ignoré et nommé** (jamais lancé à moitié
+configuré).
+
+| Variable | Défaut | Usage |
 | --- | --- | --- |
-| `API_URL` | `https://api-recette.…` | API de recette (scripts) |
-| `ADMIN_EMAIL` / `ADMIN_PASSWORD` | `[TEST]` gérant | E-02, E-03, E-20, E-21, E-22 |
-| `AGENT_EMAIL` / `AGENT_PASSWORD` | `[TEST]` conseiller | E-01, E-03, E-04, E-08 |
-| `TEST_CLIENT_ID` | id du client `[TEST] Nadia` | E-04 |
-| `TEST_CLIENT_PHONE_LOCAL` / `_INTL` | `0612345618` / `+212 612 345 618` | E-04 |
-| `TEST_DOSSIER_ID` | dossier `[TEST]` confirmé avec un reste dû | E-04, E-08 |
-| `SEED_CMD` | `node ../../api/dist/cli/seed-e2e.js create-reservation` (API, `E2E_SEED=1`) | E-03, E-20 |
-| `TEST_TRAVELER_ID` | voyageur sans passeport du dossier `TEST_DOSSIER_ID` | E-06 |
-| `TEST_PROSPECT_ID` | prospect `[TEST]` « devis envoyé » | E-05 |
-| `TEST_OTHER_DEPARTURE` | autre départ ouvert du voyage du dossier (JJ/MM du catalogue) | E-10 |
-| `TEST_CANCEL_DOSSIER_ID` | dossier `[TEST]` dont le départ est à J+20 | E-11 |
-| `TEST_CONVERSATION_ID` / `TEST_MARKETING_TEMPLATE` | conversation hors fenêtre et modèle MARKETING approuvé | E-19 |
-| `ACCOUNTING_EMAIL` / `ACCOUNTING_PASSWORD` | `[TEST]` comptable (`e2e-compta@`) | E-09 |
-| `TEST_OMRA_ID` | programme Omra `[TEST]` (défaut `test-pkg-omra`) | E-14 |
-| `TEST_PILGRIM_DOSSIER_ID` / `TEST_PILGRIM_TRAVELER_ID` | pèlerin du programme (défaut `test-res-08` / `0`) | E-14 |
-| `TEST_CLOSE_PACKAGE_ID` | voyage `[TEST]` au départ ouvert (défaut `test-pkg-bali`) | E-13 |
-| `TEST_CATALOGUE_ID` | voyage `[TEST]` publié (défaut `test-pkg-marrakech`) | E-18 |
+| `API_URL` | `https://api-recette-followmetravel.oneiro-lego.com` (production refusée) | scripts |
+| `E2E_PASSWORD` | — (obligatoire, sauf `*_PASSWORD` fournis) | les trois comptes |
+| `ADMIN_EMAIL` / `AGENT_EMAIL` / `ACCOUNTING_EMAIL` | `e2e-admin@` / `e2e-agent@` / `e2e-compta@test.followmetravel.ma` | tous |
+| `ADMIN_PASSWORD` / `AGENT_PASSWORD` / `ACCOUNTING_PASSWORD` | `E2E_PASSWORD` | tous |
+| `TEST_DOSSIER_ID` | `test-res-02` (Bali, confirmé, reste dû, conseillère) | E-04, E-06, E-07, E-08, E-10, E-12 |
+| `TEST_TRAVELER_ID` | `1` (voyageur sans passeport de `test-res-02`) | E-06 |
+| `TEST_CLIENT_PHONE_LOCAL` / `_INTL` | `0600000002` / `+212 600 000 002` | E-04 |
+| `TEST_PROSPECT_ID` | `test-cl-2` (devis `test-quote-1` envoyé) | E-05 |
+| `TEST_OMRA_ID` | `test-pkg-omra` | E-14 |
+| `TEST_PILGRIM_DOSSIER_ID` / `TEST_PILGRIM_TRAVELER_ID` | `test-res-08` / `0` | E-14 |
+| `TEST_CLOSE_PACKAGE_ID` | `test-pkg-bali` | E-13 |
+| `TEST_CATALOGUE_ID` | `test-pkg-marrakech` | E-18 |
+| `SEED_CMD` | `kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js create-reservation` | E-03, E-20 |
+| `NEW_RESERVATION_E03` / `_E20` | créées par `SEED_CMD` | E-03, E-20 |
+| `TEST_CLIENT_ID` | — (fiche client du dossier, `clientId` de `GET /v1/mobile/dossiers/test-res-02`) | E-04, E-19 |
+| `TEST_OTHER_DEPARTURE` | — (autre départ ouvert du voyage, JJ/MM) | E-10 |
+| `TEST_CANCEL_DOSSIER_ID` | — (dossier `[TEST]` au départ à J+20) | E-11 |
+| `TEST_CONVERSATION_ID` / `TEST_MARKETING_TEMPLATE` | — (conversation hors fenêtre, modèle MARKETING approuvé) | E-19 |
+
+Le seed ne crée pas de conversation, ni de dossier à J+20, ni de second départ : E-04, E-10,
+E-11 et E-19 sont ignorés tant que ces variables ne sont pas fournies.
 
 E-15 prend le groupe `[TEST]` en voyage aujourd'hui (`GET /v1/mobile/trips/active`, seed
 `test-res-05`) et suppose un modèle WhatsApp UTILITY approuvé sur la recette (sans WhatsApp
 configuré, l'envoi renvoie `queued: 0` et le flux passe : le contrôle porte sur l'incident).
 
-## Lancer
+## Lancer (émulateur Android, build preview installé)
 
 ```bash
 cd mobile
-export API_URL=… ADMIN_EMAIL=… ADMIN_PASSWORD=… AGENT_EMAIL=… AGENT_PASSWORD=… \
-       TEST_CLIENT_ID=… TEST_CLIENT_PHONE_LOCAL=0612345618 TEST_CLIENT_PHONE_INTL="+212 612 345 618" \
-       TEST_DOSSIER_ID=…
-bash e2e/run.sh                         # tous les flux du lot 1
-bash e2e/run.sh e2e/E-08-encaisser-hors-ligne.yaml   # un seul
+adb devices                                            # l'émulateur est listé
+kubectl -n followmetravel exec deploy/api-recette -- env NODE_ENV=recette node dist/cli/seed-e2e.js seed
+E2E_PASSWORD='…' bash e2e/run.sh                       # tous les flux E-*.yaml
+E2E_PASSWORD='…' bash e2e/run.sh E-08-encaisser-hors-ligne.yaml E-09-caisse-cloture.yaml
+E2E_PASSWORD='…' TEST_CLIENT_ID=… bash e2e/run.sh E-04-recherche-telephone.yaml
 ```
+
+`run.sh` affiche l'API, les flux lancés et ceux ignorés (avec la variable manquante). Rejouer
+`seed` entre deux campagnes remet les dossiers dans leur état de départ.
 
 Rapport JUnit : `e2e/report.xml` ; vidéos : `maestro record` ou `--debug-output`, à joindre à
 la demande de validation (spec §9). Matrice : iPhone SE, iPhone 15, Android milieu de gamme,

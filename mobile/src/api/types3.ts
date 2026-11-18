@@ -17,8 +17,8 @@ export interface OmraProgram {
 
 export type VisaStatus = 'todo' | 'submitted' | 'accepted' | 'refused';
 export interface PilgrimSteps {
-  photo?: { status: 'missing' | 'received'; at?: string | null };
-  visa?: { status: VisaStatus; submittedAt?: string | null; decidedAt?: string | null; note?: string | null };
+  photo?: { status: 'missing' | 'received'; at?: string | null; fileId?: string | null };
+  visa?: { status: VisaStatus; submittedAt?: string | null; decidedAt?: string | null; note?: string | null; fileId?: string | null };
   vaccine?: { status: 'missing' | 'received'; at?: string | null; fileId?: string | null };
   briefing?: { status: 'invited' | 'attended' | 'absent'; at?: string | null };
 }
@@ -175,6 +175,14 @@ export interface TeamOverview {
   agent: { conversations: number; firstResponseMedianSec: number | null; resolvedWithoutHumanPct: number | null; revenueAttributed: number };
   waiting: { conversationId: string; client: string; sinceMin: number; assignedTo: string | null }[];
   recentActions: { at: IsoInstant; who: string; message: string }[];
+}
+
+/** GET /v1/mobile/trips/:packageId/:from/travelers. */
+export interface TripTraveler {
+  dossierId: string;
+  travelerId: string;
+  name: string;
+  phone: string | null;
 }
 
 export type FilePurpose = 'payment_receipt' | 'passport' | 'document' | 'vaccine' | 'expense_receipt' | 'photo' | 'visa';

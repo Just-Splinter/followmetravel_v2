@@ -160,6 +160,8 @@ export const dossierDetail: DossierDetail = {
     { at: '2026-11-17T10:42:00.000Z', who: 'Saad', message: 'Acompte 4 000 DH encaissé' },
     { at: '2026-11-17T10:30:00.000Z', who: null, message: 'Réservation via le chat du site' },
   ],
+  clientId: 'c-nadia',
+  omraAlert: null,
 };
 
 export const prospectDetail: ProspectDetail = {

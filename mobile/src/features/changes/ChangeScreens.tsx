@@ -7,7 +7,7 @@ import { keys } from '@/api/endpoints';
 import { endpoints2 } from '@/api/endpoints2';
 import { useDossier, useRoles, useToday } from '@/api/queries';
 import { useQuoteOptions } from '@/api/queries2';
-import type { CancelPreview, ChangePreview, ChangeRequest, Settlement } from '@/api/types';
+import type { CancelPreview, ChangePreview, ChangeRequest, DiscountPreview, Settlement } from '@/api/types';
 import { toast } from '@/components/Sheet';
 import { Button, ChoiceChips, ConfirmCard, ErrorState, errorMessage, FormLabel, Group, Page, Pill, Row, SectionLabel, Segmented, SkeletonRows, Stepper, SumLine, TextArea } from '@/components/ui';
 import { cancelLines, changeDisplay, discountMath } from '@/lib/decisions';
@@ -343,6 +343,19 @@ export function CancelScreen() {
             <Text testID="cancel.tier" style={[font.bodyMedium, { color: th.text, marginBottom: 8 }]}>
               {preview.daysBefore !== null && preview.daysBefore >= 0 ? t('cancel.tier', { days: preview.daysBefore, pct }) : t('cancel.tierPast', { pct })}
             </Text>
+            {preview.tiers?.length ? (
+              <View testID="cancel.tiers" style={{ marginBottom: 10, gap: 2 }}>
+                {preview.tiers.map((tier) => {
+                  const on = !!preview.appliedTier && preview.appliedTier.daysBefore === tier.daysBefore && preview.appliedTier.feePercent === tier.feePercent;
+                  return (
+                    <Text key={`${tier.daysBefore}-${tier.feePercent}`} testID={`cancel.tiers.${tier.daysBefore}${on ? '.applied' : ''}`} style={[on ? font.bodyStrong : font.caption, { color: on ? th.text : th.textSoft }]}>
+                      {`${on ? '› ' : ''}${t(tier.daysBefore > 0 ? 'cancel.tierRow' : 'cancel.tierRowLast', { days: tier.daysBefore, pct: formatPercent(tier.feePercent, locale) })}`}
+                    </Text>
+                  );
+                })}
+                {preview.policySource ? <Text style={[font.small, { color: th.muted, marginTop: 4 }]}>{t(preview.policySource === 'package' ? 'cancel.policy.package' : 'cancel.policy.agency')}</Text> : null}
+              </View>
+            ) : null}
             {cancelLines(preview).map((l) => (
               <SumLine key={l.key} label={t(`cancel.line.${l.key}` as MessageKey)} value={`${l.negative ? '− ' : ''}${formatMoney(l.amount, locale)}`} tone={l.negative ? 'red' : undefined} strong={l.key === 'refund'} testID={`cancel.line.${l.key}`} />
             ))}
@@ -398,11 +411,33 @@ export function DiscountScreen() {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const total = q.data?.finance.total ?? q.summary?.total ?? 0;
-  const ceiling = today.data?.settings?.discountCeilingPercent;
-  const m = discountMath({ mode, value: parseAmount(value), total, ceiling });
+  // Input check only (positive, not above the total): amounts, ceiling and outcome come from the server.
+  const m = discountMath({ mode, value: parseAmount(value), total, ceiling: null });
+  const typed = m.valid && m.amount > 0;
+  const [preview, setPreview] = useState<DiscountPreview | null>(null);
+  const [previewError, setPreviewError] = useState<unknown>(null);
+  useEffect(() => {
+    setPreview(null);
+    setPreviewError(null);
+    if (!typed) return;
+    let live = true;
+    const timer = setTimeout(() => {
+      endpoints2
+        .discountPreview(id, mode === 'percent' ? { percent: parseAmount(value) } : { amount: m.amount })
+        .then((p) => live && setPreview(p))
+        .catch((e) => live && setPreviewError(e));
+    }, 300);
+    return () => {
+      live = false;
+      clearTimeout(timer);
+    };
+  }, [id, mode, value, typed, m.amount]);
+  const ceiling = preview ? preview.ceiling : today.data?.settings?.discountCeilingPercent;
+  const action = preview?.action ?? null;
   const reasonText = reason === 'other' ? other.trim() : reason ? t(`discount.reason.${reason}` as MessageKey) : '';
   const submit = async () => {
-    if (!m.valid || m.amount <= 0) return setError(t('discount.invalid'));
+    if (!typed) return setError(t('discount.invalid'));
+    if (!preview || action === 'forbidden') return setError(t('discount.forbidden'));
     if (!reasonText) return setError(t('discount.needReason'));
     setError(null);
     setBusy(true);
@@ -424,7 +459,7 @@ export function DiscountScreen() {
       testID="discount.screen"
       eyebrow={s ? [s.clientName, s.ref, formatMoney(total, locale)].filter(Boolean).join(' · ') : undefined}
       title={t('discount.title')}
-      footer={<Button title={m.overCeiling ? t('discount.request') : t('discount.apply')} loading={busy} testID="discount.footer.submit" onPress={() => void submit()} />}
+      footer={<Button title={action === 'request' ? t('discount.request') : t('discount.apply')} disabled={!preview || action === 'forbidden'} loading={busy} testID="discount.footer.submit" onPress={() => void submit()} />}
     >
       <View style={{ marginHorizontal: gutter }}>
         <FormLabel>{t('discount.mode')}</FormLabel>
@@ -434,15 +469,17 @@ export function DiscountScreen() {
           <TextInput testID="discount.value.input" accessibilityLabel={t('discount.value')} value={value} onChangeText={setValue} keyboardType="decimal-pad" style={[font.figureLg, { fontSize: 32, lineHeight: 38, color: th.text, minWidth: 100, padding: 0, textAlign: 'auto' }]} />
           <Text style={[font.body, { color: th.muted }]}>{mode === 'percent' ? '%' : t('common.currency')}</Text>
         </View>
-        {m.valid && m.amount > 0 ? <Text testID="discount.equals" style={[font.caption, { color: th.textSoft, marginTop: 6 }]}>{t('discount.equals', { amount: formatMoney(m.amount, locale), pct: formatPercent(m.percent, locale) })}</Text> : null}
-        <Text testID="discount.ceiling" style={[font.caption, { color: m.overCeiling ? th.amber : th.muted, marginTop: 4 }]}>
+        {preview ? <Text testID="discount.equals" style={[font.caption, { color: th.textSoft, marginTop: 6 }]}>{t('discount.equals', { amount: formatMoney(preview.amount, locale), pct: formatPercent(preview.percent, locale) })}{preview.cumulativePercent > preview.percent ? ` · ${t('discount.cumulative', { pct: formatPercent(preview.cumulativePercent, locale) })}` : ''}</Text> : null}
+        <Text testID="discount.ceiling" style={[font.caption, { color: action === 'request' ? th.amber : action === 'forbidden' ? th.red : th.muted, marginTop: 4 }]}>
           {ceiling === null || ceiling === undefined ? t('discount.noCeiling') : t('discount.ceiling', { pct: formatPercent(ceiling, locale) })}
+          {action === 'request' ? ` · ${t('discount.needsApproval')}` : action === 'forbidden' ? ` · ${t('discount.forbidden')}` : ''}
         </Text>
+        {previewError ? <Text testID="discount.previewError" accessibilityRole="alert" style={[font.caption, { color: th.red, marginTop: 4 }]}>{errorMessage(previewError) ?? t('error.generic')}</Text> : null}
         <FormLabel>{t('discount.reason')}</FormLabel>
         <ChoiceChips label={t('discount.reason')} testID="discount.reason" value={reason} onChange={setReason} options={DISCOUNT_REASONS.map((k) => ({ key: k, label: t(`discount.reason.${k}` as MessageKey) }))} />
         {reason === 'other' ? <View style={{ marginTop: 8 }}><TextArea label={t('discount.reasonOther')} testID="discount.reason.other" value={other} onChangeText={setOther} /></View> : null}
         <View style={{ marginTop: 16, backgroundColor: th.plate, borderRadius: radius.md, padding: 16 }}>
-          <SumLine label={`${t('discount.newTotal')} (${t('common.estimate')})`} value={formatMoney(m.newTotal, locale)} strong testID="discount.newTotal" />
+          <SumLine label={t('discount.newTotal')} value={preview ? formatMoney(preview.totalAfter, locale) : typed ? '…' : formatMoney(total, locale)} strong testID="discount.newTotal" />
           <Text style={[font.small, { color: th.muted, marginTop: 6 }]}>{t('discount.journal')}</Text>
         </View>
         {error ? (

@@ -35,4 +35,4 @@ export function useQuoteOptions(packageId: string | null | undefined) {
 
 export const usePrefs = () => useQuery({ queryKey: keys2.prefs, queryFn: endpoints2.prefs, staleTime: 5 * 60_000 });
 
-export const usePassportJournal = (enabled: boolean) => useQuery({ queryKey: keys2.passportJournal, queryFn: endpoints2.passportJournal, staleTime: 60_000, enabled });
+export const usePassportJournal = (enabled: boolean) => useQuery({ queryKey: keys2.passportJournal, queryFn: () => endpoints2.passportJournal(), staleTime: 60_000, enabled });

@@ -126,6 +126,7 @@ export function DossierScreen() {
       }
     >
       {summary ? <Timeline stage={summary.stage} reached={data?.timeline.map((s) => s.stage) ?? []} /> : null}
+      {data?.omraAlert ? <OmraAlert d={data} locale={locale} /> : null}
       <TabBar tab={tab} onChange={setTab} />
       {isStaleShown(q, offline) ? <StaleLine time={formatTime(new Date(q.dataUpdatedAt || Date.now()))} testID="dossier.stale" /> : null}
       {confirming ? <ConfirmCard testID="dossier.confirm" title={t('dossier.confirmTitle')} body={t('dossier.confirmBody')} confirm={t('dossier.confirm')} loading={confirmBusy} onConfirm={() => void confirmReservation()} onCancel={() => setConfirming(false)} /> : null}
@@ -371,6 +372,19 @@ function HistoryTab({ d, locale }: { d: DossierDetail; locale: Locale }) {
 }
 
 
+/** The Omra flag set by a pilgrim step (refused visa): who, when; the manager was alerted. */
+function OmraAlert({ d, locale }: { d: DossierDetail; locale: Locale }) {
+  const th = useTheme();
+  const a = d.omraAlert!;
+  const who = d.travelers.find((x) => x.id === a.travelerId)?.fullName ?? null;
+  return (
+    <View testID="dossier.omraAlert" accessibilityRole="alert" style={{ marginHorizontal: gutter, marginBottom: 14, padding: 14, borderRadius: radius.md, backgroundColor: th.plate, gap: 4 }}>
+      <Pill label={t(a.kind === 'visa_refused' ? 'dossier.omraAlert.visa_refused' : 'dossier.omraAlert.other')} tone="red" />
+      <Text style={[font.caption, { color: th.textSoft }]}>{[who, a.at ? formatShortDate(a.at) : null].filter(Boolean).join(' · ')}</Text>
+    </View>
+  );
+}
+
 /** Actions on the dossier (spec M5, M7): client validation, change, discount, cancellation, client. */
 function DossierActions({ d }: { d: DossierDetail }) {
   const nav = useNavigation();
@@ -384,7 +398,8 @@ function DossierActions({ d }: { d: DossierDetail }) {
         <Row testID="dossier.action.validation" title={t('dossier.validation')} caption={d.reservation.validation?.validatedAt ? t('validation.done') : t('validation.pending')} captionTone={d.reservation.validation?.validatedAt ? 'green' : 'amber'} onPress={() => go('Validation')} />
         {open ? <Row testID="dossier.action.change" title={t('dossier.change')} onPress={() => go('Change')} /> : null}
         {open && can(roles, 'giveDiscount') ? <Row testID="dossier.action.discount" title={t('dossier.discount')} onPress={() => go('Discount')} /> : null}
-        {open && can(roles, 'cancelDossier') ? <Row testID="dossier.action.cancel" title={t('dossier.cancel')} captionTone="red" caption={null} onPress={() => go('Cancel')} last /> : null}
+        {open && can(roles, 'cancelDossier') ? <Row testID="dossier.action.cancel" title={t('dossier.cancel')} captionTone="red" caption={null} onPress={() => go('Cancel')} last={!d.clientId} /> : null}
+        {d.clientId ? <Row testID="dossier.action.client" title={t('dossier.clientCard')} caption={d.summary.clientName} onPress={() => (nav.navigate as (n: string, p: object) => void)('Client', { id: d.clientId })} last /> : null}
       </Group>
     </>
   );

@@ -48,7 +48,7 @@ const RULES: Record<Action, readonly Role[]> = {
   manageProspects: ['admin', 'agent'],
   viewAnalytics: ['admin'],
   viewTeam: ['admin'],
-  viewPassportJournal: ['admin'],
+  viewPassportJournal: ['admin', 'agent', 'accounting'],
 };
 
 export const STAFF_ROLES: readonly Role[] = ['admin', 'agent', 'accounting'];

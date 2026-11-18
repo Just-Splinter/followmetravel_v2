@@ -15,10 +15,18 @@ import { DossierScreen } from '@/features/dossiers/DossierScreen';
 import { ProfileScreen } from '@/features/profile/ProfileScreen';
 import { calls, fail, flush, fullApi, has, mockApi, one, press, render, signInAs, text, type, type Call } from './harness';
 import { nav } from './stubs/navigation';
+import { toastsNow } from '@/components/Sheet';
 import { linkingCalls } from './stubs/react-native';
 
 const D = { id: F.DOSSIER_ID };
 const posted = (path: string) => calls.filter((c) => c.path === path && c.method !== 'GET');
+/** The discount preview waits 300 ms after typing before asking the server. */
+const debounce = async () => {
+  await act(async () => {
+    await new Promise((r) => setTimeout(r, 350));
+  });
+  await flush();
+};
 
 beforeEach(() => setLocale('fr'));
 
@@ -230,15 +238,41 @@ describe('Modifier, annuler, remise (M7, E-10, E-11, E-12)', () => {
   });
   it('remise au-delà du plafond du conseiller : « Demander la validation »', async () => {
     await signInAs('agent');
-    mockApi({ ...fullApi('agent'), [`POST /v1/reservations/${F.DOSSIER_ID}/discount`]: F2.discountRequested });
+    mockApi({ ...fullApi('agent'), [`POST /v1/reservations/${F.DOSSIER_ID}/discount`]: (c: { body: unknown }) => ((c.body as { dryRun?: boolean }).dryRun ? F2.discountPreviewOver : F2.discountRequested) });
     const r = await render(<DiscountScreen />, D);
     await type(r, 'discount.value.input', '1000');
+    await debounce();
+    // The server's preview (dryRun), not a local estimate.
+    expect(posted(`/v1/reservations/${F.DOSSIER_ID}/discount`)[0].body).toEqual({ dryRun: true, amount: 1000 });
+    expect(text(r)).toContain('12 980 DH');
+    expect(text(r)).toContain('validation du gérant nécessaire');
     expect(one(r, 'discount.footer.submit').props.accessibilityLabel).toBe('Demander la validation');
     await press(r, 'discount.footer.submit');
     expect(text(r)).toContain('Choisissez une raison.');
     await press(r, 'discount.reason.loyalty');
     await press(r, 'discount.footer.submit');
-    expect(posted(`/v1/reservations/${F.DOSSIER_ID}/discount`)[0].body).toEqual({ amount: 1000, reason: 'Fidélité' });
+    expect(posted(`/v1/reservations/${F.DOSSIER_ID}/discount`).at(-1)!.body).toEqual({ amount: 1000, reason: 'Fidélité' });
+  });
+  it('remise interdite au rôle : bouton désactivé, explication', async () => {
+    await signInAs('agent');
+    mockApi({ ...fullApi('agent'), [`POST /v1/reservations/${F.DOSSIER_ID}/discount`]: { ...F2.discountPreviewOk, ceiling: 0, action: 'forbidden' } });
+    const r = await render(<DiscountScreen />, D);
+    await press(r, 'discount.mode.percent');
+    await type(r, 'discount.value.input', '3');
+    await debounce();
+    expect(posted(`/v1/reservations/${F.DOSSIER_ID}/discount`)[0].body).toEqual({ dryRun: true, percent: 3 });
+    expect(one(r, 'discount.footer.submit').props.accessibilityState?.disabled).toBe(true);
+    expect(text(r)).toContain('Remise non autorisée pour votre rôle.');
+  });
+  it('annulation : grille complète du barème, palier appliqué en évidence', async () => {
+    await signInAs('admin');
+    mockApi(fullApi('admin'));
+    const r = await render(<CancelScreen />, D);
+    expect(has(r, 'cancel.tiers')).toBe(true);
+    expect(has(r, 'cancel.tiers.15.applied')).toBe(true);
+    expect(has(r, 'cancel.tiers.30')).toBe(true);
+    expect(text(r)).toContain('À J-30 et plus : 10 % de frais');
+    expect(text(r)).toContain('Barème d’annulation de l’agence.');
   });
   it('validation client : relance par e-mail', async () => {
     await signInAs('agent');
@@ -253,11 +287,39 @@ describe('Fiche dossier : confirmer, voyageurs, documents (M5, E-06, E-07)', () 
   it('« Confirmer » une réservation en attente, avec confirmation', async () => {
     await signInAs('admin');
     const pending = { ...F.dossierDetail, reservation: { ...F.dossierDetail.reservation, status: 'pending' } };
-    mockApi({ ...fullApi('admin'), [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: pending, [`PATCH /v1/collections/reservations/documents/${F.DOSSIER_ID}`]: {} });
+    mockApi({ ...fullApi('admin'), [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: pending, [`POST /v1/mobile/dossiers/${F.DOSSIER_ID}/confirm`]: { id: F.DOSSIER_ID, status: 'confirmed', confirmedAt: '2026-11-18T09:00:00.000Z', finance: F.finance } });
     const r = await render(<DossierScreen />, D);
     await press(r, 'dossier.footer.confirm');
     await press(r, 'dossier.confirm.confirm');
-    expect(posted(`/v1/collections/reservations/documents/${F.DOSSIER_ID}`)[0].body).toEqual({ data: { status: 'confirmed' } });
+    expect(posted(`/v1/mobile/dossiers/${F.DOSSIER_ID}/confirm`)).toHaveLength(1);
+    expect(toastsNow().map((x) => x.message)).toContain('Réservation confirmée');
+  });
+  it('« Confirmer » déjà fait ailleurs : 409 already_confirmed expliqué', async () => {
+    await signInAs('agent');
+    const pending = { ...F.dossierDetail, reservation: { ...F.dossierDetail.reservation, status: 'pending' } };
+    mockApi({ ...fullApi('agent'), [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: pending, [`POST /v1/mobile/dossiers/${F.DOSSIER_ID}/confirm`]: fail(409, { type: 'conflict', code: 'already_confirmed' }) });
+    const r = await render(<DossierScreen />, D);
+    await press(r, 'dossier.footer.confirm');
+    await press(r, 'dossier.confirm.confirm');
+    expect(toastsNow().map((x) => x.message)).toContain('Ce dossier est déjà confirmé.');
+  });
+  it('fiche client depuis le dossier (clientId) ; signalement Omra affiché', async () => {
+    await signInAs('agent');
+    const flagged = { ...F.dossierDetail, omraAlert: { kind: 'visa_refused', travelerId: 't1', at: '2026-11-17T12:00:00.000Z', by: 'u-imane' } };
+    mockApi({ ...fullApi('agent'), [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: flagged });
+    const r = await render(<DossierScreen />, D);
+    expect(has(r, 'dossier.omraAlert')).toBe(true);
+    expect(text(r)).toContain('Visa Omra refusé');
+    nav.calls.length = 0;
+    await press(r, 'dossier.action.client');
+    expect(nav.calls).toContainEqual(['navigate', 'Client', { id: 'c-nadia' }]);
+  });
+  it('sans fiche client ni signalement : rien de plus', async () => {
+    await signInAs('agent');
+    mockApi({ ...fullApi('agent'), [`GET /v1/mobile/dossiers/${F.DOSSIER_ID}`]: { ...F.dossierDetail, clientId: null } });
+    const r = await render(<DossierScreen />, D);
+    expect(has(r, 'dossier.action.client')).toBe(false);
+    expect(has(r, 'dossier.omraAlert')).toBe(false);
   });
   it('la comptable ne voit pas « Confirmer » ni les actions de modification', async () => {
     await signInAs('accounting' as 'admin');
@@ -313,10 +375,16 @@ describe('Profil : signature et journal (finitions)', () => {
     await press(r, 'profile.signature.save');
     expect(posted('/v1/account/prefs')[0].body).toEqual({ prefs: { messageSignature: 'Saad — FMT' } });
   });
-  it('le journal des passeports est réservé au gérant', async () => {
+  it('journal des passeports : le gérant voit tout, le conseiller ses propres consultations', async () => {
+    await signInAs('admin');
+    mockApi(fullApi('admin'));
+    let r = await render(<ProfileScreen />);
+    expect(text(r)).toContain('Journal d’accès · passeports');
+    expect(calls.some((c) => c.method === 'GET' && c.path === '/v1/mobile/audit/passports')).toBe(true);
     await signInAs('agent');
     mockApi(fullApi('agent'));
-    const r = await render(<ProfileScreen />);
-    expect(has(r, 'profile.journal')).toBe(false);
+    r = await render(<ProfileScreen />);
+    expect(has(r, 'profile.journal.a1')).toBe(true);
+    expect(text(r)).toContain('Mes passeports consultés');
   });
 });

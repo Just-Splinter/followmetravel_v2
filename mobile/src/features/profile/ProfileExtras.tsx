@@ -58,7 +58,7 @@ export function SignatureRow() {
   );
 }
 
-/** Who saw a passport in clear (audit `passport_viewed`), for the manager (spec §8). */
+/** Passports shown in clear (audit `passport_viewed`): the manager sees everyone's, the others their own (spec §8). */
 export function PassportJournal() {
   const roles = useRoles();
   const allowed = can(roles, 'viewPassportJournal');
@@ -67,7 +67,7 @@ export function PassportJournal() {
   const entries = q.data?.entries ?? [];
   return (
     <>
-      <SectionLabel label={t('profile.journal')} />
+      <SectionLabel label={t(roles?.includes('admin') ? 'profile.journal' : 'profile.journalMine')} />
       <Group testID="profile.journal">
         {entries.length === 0 ? (
           <Row testID="profile.journal.empty" title={q.error ? (errorMessage(q.error) ?? t('state.errorTitle')) : t('profile.journalEmpty')} last />

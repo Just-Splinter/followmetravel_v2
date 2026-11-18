@@ -5,11 +5,13 @@ import type {
   ApprovalItem,
   ApprovalsResponse,
   ApprovalTab,
-  AuditEntry,
   CancelPreview,
   ChangePreview,
   ChangeRequest,
   ChatOverview,
+  DiscountPreview,
+  PassportJournal,
+  Finance,
   ClientDetail,
   ConsentKind,
   Consents,
@@ -47,8 +49,10 @@ export const endpoints2 = {
   change: (id: string, body: ChangeRequest) => api.post<ChangePreview>(`/v1/reservations/${enc(id)}/change`, body),
   cancel: (id: string, body: { dryRun: boolean; reason?: string; settlement: Settlement; refundAmount?: number }) => api.post<CancelPreview>(`/v1/reservations/${enc(id)}/cancel`, body),
   discount: (id: string, body: { amount?: number; percent?: number; reason: string }) => api.post<DiscountResult>(`/v1/reservations/${enc(id)}/discount`, body),
-  /** The status change the web dashboard makes (PATCH of the reservation document, checked server side). */
-  confirmReservation: (id: string) => api.patch<unknown>(`/v1/collections/reservations/documents/${enc(id)}`, { data: { status: 'confirmed' } }),
+  /** Server preview of a discount (ceiling of the role, approval needed, total after): nothing is written. */
+  discountPreview: (id: string, body: { amount?: number; percent?: number }) => api.post<DiscountPreview>(`/v1/reservations/${enc(id)}/discount`, { dryRun: true, ...body }),
+  /** Pending → confirmed, with the dashboard's follow-ups (409 already_confirmed / not_confirmable). */
+  confirmReservation: (id: string) => api.post<{ id: string; status: 'confirmed'; confirmedAt: string; finance: Finance }>(`/v1/mobile/dossiers/${enc(id)}/confirm`),
 
   // approvals
   approvals: (tab: ApprovalTab) => api.get<ApprovalsResponse>(`/v1/mobile/approvals${qs({ tab })}`),
@@ -90,8 +94,8 @@ export const endpoints2 = {
   // profile
   prefs: () => api.get<Record<string, unknown>>('/v1/account/prefs'),
   savePrefs: (prefs: Record<string, unknown>) => api.patch<unknown>('/v1/account/prefs', { prefs }),
-  /** Admin: who saw a passport in clear (audit `passport_viewed`). */
-  passportJournal: () => api.get<{ total: number; entries: AuditEntry[] }>(`/v1/audit${qs({ action: 'passport_viewed', limit: 20 })}`),
+  /** Passports shown in clear: one's own (agent, accounting), everyone's or one member's (manager). */
+  passportJournal: (userId?: string) => api.get<PassportJournal>(`/v1/mobile/audit/passports${qs({ userId, limit: 20 })}`),
 };
 
 export const keys2 = {

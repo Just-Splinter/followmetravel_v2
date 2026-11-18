@@ -1,13 +1,14 @@
-import { useMemo, useState } from 'react';
+import { useMemo, useState, type ReactNode } from 'react';
 import { RefreshControl, ScrollView, Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import { useRoles } from '@/api/queries';
 import { useAnalytics, useKpis } from '@/api/queries2';
-import type { KpiPeriod, KpisResponse } from '@/api/types';
+import type { KpiPeriod, KpisResponse, KpiSource } from '@/api/types';
 import { DOCK_SPACE } from '@/components/Dock';
 import { EmptyState, ErrorState, Group, Masthead, Page, ProgressBar, Row, SectionLabel, Segmented, SkeletonBlock, SkeletonRows, StaleLine } from '@/components/ui';
-import { formatMoney, formatNumber, formatPercent, formatShortDate, formatTime, isoDay, ratio } from '@/lib/format';
-import { hasMessage, t, useLocale, type Locale } from '@/lib/i18n';
+import { formatDayMonth, formatMoney, formatMonthShort, formatNumber, formatPercent, formatShortDate, formatTime, isoDay, ratio } from '@/lib/format';
+import { barHeights, chartBars, variationTone, type ChartMetric } from '@/lib/kpis';
+import { hasMessage, t, useLocale, type Locale, type MessageKey } from '@/lib/i18n';
 import { useOffline } from '@/lib/offline';
 import { can } from '@/lib/permissions';
 import { isStaleShown } from '@/lib/viewState';
@@ -50,7 +51,75 @@ function BigFigure({ label, amount, objective, locale, testID }: { label: string
   );
 }
 
-function Tiles({ items }: { items: { value: string; label: string; testID: string }[] }) {
+/** « +12 % vs période précédente » (null: previous period at zero, nothing shown). */
+function Variation({ value, locale, testID, onHero }: { value: number | null | undefined; locale: Locale; testID: string; onHero?: boolean }) {
+  const th = useTheme();
+  if (value === null || value === undefined) return null;
+  const tone = variationTone(value);
+  const color = onHero ? th.onHeroSoft : tone === 'green' ? th.green : tone === 'red' ? th.red : th.muted;
+  return (
+    <Text testID={testID} style={[font.small, { color, marginTop: 2 }]}>
+      {t('pilotage.variation', { pct: formatPercent(value, locale, true) })}
+    </Text>
+  );
+}
+
+/** Daily (or monthly) bars of the API's series, with a metric switch. Plain views: RTL-safe. */
+function TrendChart({ data, locale }: { data: KpisResponse; locale: Locale }) {
+  const th = useTheme();
+  const [metric, setMetric] = useState<ChartMetric>('revenue');
+  const bars = useMemo(() => chartBars(data.series, metric), [data.series, metric]);
+  if (!bars.length) return null;
+  const heights = barHeights(bars);
+  const total = bars.reduce((s, b) => s + b.value, 0);
+  const money = metric === 'revenue' || metric === 'collected';
+  const best = bars.reduce((a, b) => (b.value > a.value ? b : a), bars[0]);
+  const label = (date: string, byMonth: boolean) => (byMonth ? formatMonthShort(date, locale) : formatDayMonth(date, locale));
+  return (
+    <>
+      <SectionLabel label={t('pilotage.trend')} />
+      <View testID="pilotage.chart" style={{ marginHorizontal: gutter, marginBottom: 18, backgroundColor: th.plate, borderRadius: radius.md, padding: 14, gap: 10 }}>
+        <Segmented compact label={t('pilotage.trend')} testID="pilotage.chart.metric" value={metric} onChange={setMetric} options={(['revenue', 'collected', 'reservations'] as ChartMetric[]).map((k) => ({ key: k, label: t(`pilotage.metric.${k}`) }))} />
+        <View accessible accessibilityLabel={t('pilotage.chartA11y', { total: money ? formatMoney(total, locale) : formatNumber(total), best: label(best.date, best.byMonth) })} style={{ height: 96, flexDirection: 'row', alignItems: 'flex-end', gap: bars.length > 20 ? 1 : 3 }}>
+          {bars.map((b, i) => (
+            <View key={b.key} testID={`pilotage.chart.bar.${b.key}`} style={{ flex: 1, height: `${Math.max(heights[i] * 100, b.value > 0 ? 4 : 1)}%`, borderRadius: 2, backgroundColor: b.value > 0 ? (b.key === best.key ? th.brand : th.ink) : th.hairline }} />
+          ))}
+        </View>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          <Text style={[font.small, { color: th.muted }]}>{label(bars[0].date, bars[0].byMonth)}</Text>
+          <Text testID="pilotage.chart.total" style={[font.small, { color: th.textSoft }]}>{t('pilotage.chartTotal', { total: money ? formatMoney(total, locale) : formatNumber(total) })}</Text>
+          <Text style={[font.small, { color: th.muted }]}>{label(bars[bars.length - 1].date, bars[bars.length - 1].byMonth)}</Text>
+        </View>
+      </View>
+    </>
+  );
+}
+
+const sourceLabel = (s: string) => (hasMessage(`pilotage.source.${s}`) ? t(`pilotage.source.${s}` as MessageKey) : s);
+
+/** Where the period's dossiers come from (site, chat, WhatsApp, quote, manual). */
+function Sources({ sources, locale }: { sources: KpiSource[]; locale: Locale }) {
+  const th = useTheme();
+  const max = Math.max(1, ...sources.map((s) => s.dossiers));
+  return (
+    <>
+      <SectionLabel label={t('pilotage.sources')} />
+      <Group testID="pilotage.sources">
+        {sources.map((s, i) => (
+          <View key={s.source} testID={`pilotage.source.${s.source}`} style={{ paddingHorizontal: 16, paddingVertical: 10, borderBottomWidth: i === sources.length - 1 ? 0 : 1, borderBottomColor: th.hairline, gap: 6 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', gap: 8 }}>
+              <Text style={[font.bodyMedium, { color: th.text }]}>{sourceLabel(s.source)}</Text>
+              <Text style={[font.caption, { color: th.textSoft }]}>{t('pilotage.sourceRow', { dossiers: s.dossiers, reservations: s.reservations, revenue: formatMoney(s.revenue, locale) })}</Text>
+            </View>
+            <ProgressBar value={s.dossiers / max} color={th.ink} />
+          </View>
+        ))}
+      </Group>
+    </>
+  );
+}
+
+function Tiles({ items }: { items: { value: string; label: string; testID: string; delta?: ReactNode }[] }) {
   const th = useTheme();
   return (
     <View style={{ flexDirection: 'row', flexWrap: 'wrap', marginHorizontal: gutter - 4, marginBottom: 18 }}>
@@ -59,6 +128,7 @@ function Tiles({ items }: { items: { value: string; label: string; testID: strin
           <View style={{ backgroundColor: th.plate, borderRadius: radius.md, padding: 14, minHeight: 76 }}>
             <Text style={[font.figure, { color: th.text }]}>{i.value}</Text>
             <Text style={[font.small, { color: th.muted }]}>{i.label}</Text>
+            {i.delta ?? null}
           </View>
         </View>
       ))}
@@ -83,9 +153,10 @@ function KpisBody({ data, locale }: { data: KpisResponse; locale: Locale }) {
   const tiles = [
     ...(stats
       ? [
-          { value: formatNumber(stats.reservations), label: t('pilotage.reservations'), testID: 'pilotage.kpi.reservations' },
+          { value: formatNumber(stats.reservations), label: t('pilotage.reservations'), testID: 'pilotage.kpi.reservations', delta: <Variation value={data.variation?.reservations} locale={locale} testID="pilotage.variation.reservations" /> },
+          { value: formatMoney(stats.sales, locale), label: t('pilotage.sales'), testID: 'pilotage.kpi.sales', delta: <Variation value={data.variation?.sales} locale={locale} testID="pilotage.variation.sales" /> },
           { value: formatMoney(stats.avgBasket, locale), label: t('pilotage.avgBasket'), testID: 'pilotage.kpi.avgBasket' },
-          { value: formatNumber(stats.seats), label: t('pilotage.seats'), testID: 'pilotage.kpi.seats' },
+          { value: formatNumber(stats.seats), label: t('pilotage.seats'), testID: 'pilotage.kpi.seats', delta: <Variation value={data.variation?.seats} locale={locale} testID="pilotage.variation.seats" /> },
         ]
       : []),
     ...(data.agency?.conversionRate !== null && data.agency?.conversionRate !== undefined ? [{ value: formatPercent(data.agency.conversionRate * 100, locale), label: t('pilotage.conversion'), testID: 'pilotage.kpi.conversion' }] : []),
@@ -98,7 +169,10 @@ function KpisBody({ data, locale }: { data: KpisResponse; locale: Locale }) {
     <>
       <Text style={[font.caption, { color: th.muted, marginHorizontal: gutter + 4, marginBottom: 10 }]}>{t('pilotage.from', { from: formatShortDate(data.from), to: formatShortDate(data.to) })}</Text>
       <BigFigure label={data.mine ? t('pilotage.myCollected') : t('pilotage.collected')} amount={collected} objective={objective} locale={locale} testID="pilotage.collected" />
+      <Variation value={data.variation?.collected} locale={locale} testID="pilotage.variation.collected" />
       <Tiles items={tiles} />
+      <TrendChart data={data} locale={locale} />
+      {data.sources?.length ? <Sources sources={data.sources} locale={locale} /> : null}
       {receivables && receivables.overdue > 0 ? <Text testID="pilotage.overdue" style={[font.caption, { color: th.red, marginHorizontal: gutter + 4, marginTop: -8, marginBottom: 14 }]}>{t('pilotage.overdue', { amount: formatMoney(receivables.overdue, locale) })}</Text> : null}
       {methods.length ? (
         <>
