@@ -1,6 +1,7 @@
 # Recette : même namespace, même PostgreSQL (schéma `recette`, rôle `fmt_recette` sans accès
 # aux tables de prod) et même MinIO (buckets followmetravel-recette*, utilisateur dédié).
-# Aucun email (pas de SMTP_URL), aucun WhatsApp ni réseau social (planificateurs coupés).
+# Aucun email envoyé (SMTP_URL=log: : les emails sont seulement journalisés, les parcours E2E
+# « carnet de voyage » et « devis par email » vont au bout), aucun WhatsApp ni réseau social.
 # Secret `api-env-recette` créé hors git — voir README.md, section « Recette ».
 apiVersion: v1
 kind: ConfigMap
@@ -17,6 +18,7 @@ data:
   S3_PRIVATE_BUCKET: "followmetravel-recette-private"
   MEDIA_PUBLIC_URL: "https://s3-followmetravel.oneiro-lego.com/followmetravel-recette"
   MAIL_FROM: "Follow Me Travel recette <admin@followmetravel.ma>"
+  SMTP_URL: "log:"
   WHATSAPP_SCHEDULER: "off"
   SOCIAL_SCHEDULER: "off"
   RECAPTCHA_DISABLED: "true"

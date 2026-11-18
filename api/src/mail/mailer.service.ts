@@ -16,15 +16,26 @@ export interface OutgoingMail {
   attachments?: { filename: string; content: Buffer }[];
 }
 
+/**
+ * `SMTP_URL=log:` : rien ne part, l'email est seulement journalisé (destinataires masqués, sujet,
+ * pièces jointes). Pour la recette : les parcours E2E (carnet de voyage, devis par email)
+ * passent par tout le chemin d'envoi sans écrire à personne.
+ */
+export const LOG_ONLY_SMTP = "log:";
+export const isLogOnlySmtp = (url: string | undefined) => String(url ?? "").trim().toLowerCase() === LOG_ONLY_SMTP;
+
 /** Envoi SMTP (boîte noreply du cPanel) — remplace Appwrite Messaging. */
 @Injectable()
 export class MailerService {
   private readonly logger = new Logger(MailerService.name);
   private readonly transport: Transporter | null;
+  private readonly logOnly: boolean;
 
   constructor(@Inject(CONFIG) private readonly config: Config) {
-    this.transport = config.smtp.url ? createTransport(config.smtp.url) : null;
+    this.logOnly = isLogOnlySmtp(config.smtp.url);
+    this.transport = this.logOnly ? createTransport({ jsonTransport: true }) : config.smtp.url ? createTransport(config.smtp.url) : null;
     if (!this.transport) this.logger.warn("SMTP_URL absent : aucun email ne sera envoyé.");
+    else if (this.logOnly) this.logger.warn("SMTP_URL=log: : emails journalisés, aucun envoi.");
     else if (config.smtp.redirectTo) this.logger.warn(`MAIL_REDIRECT_TO actif : tous les emails partent vers ${config.smtp.redirectTo}.`);
   }
 
@@ -55,6 +66,10 @@ export class MailerService {
       const original = [...to, ...cc.map((c) => `cc:${c}`), ...bcc.map((b) => `cci:${b}`)].join(", ");
       await this.transport.sendMail({ ...message, from, to: [redirect], cc: [], bcc: [], subject: `[TEST → ${original}] ${message.subject}` });
       return;
+    }
+    if (this.logOnly) {
+      const masked = [...to, ...cc, ...bcc].map((a) => a.replace(/^(.).*(@.*)$/, "$1…$2"));
+      this.logger.log(`email non envoyé (SMTP_URL=log:) : « ${message.subject} » → ${masked.join(", ")}${message.attachments?.length ? ` · ${message.attachments.length} pièce(s) jointe(s)` : ""}`);
     }
     await this.transport.sendMail({ ...message, from, to, cc, bcc });
   }
