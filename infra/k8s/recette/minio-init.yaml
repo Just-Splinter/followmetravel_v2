@@ -34,7 +34,7 @@ spec:
               mc admin user add fmt "$S3_ACCESS_KEY" "$S3_SECRET_KEY"
               mc admin policy create fmt fmt-recette /tmp/user.json
               mc admin policy attach fmt fmt-recette --user "$S3_ACCESS_KEY" || true
-              mc admin user info fmt "$S3_ACCESS_KEY" | grep -i policy
+              mc admin user info fmt "$S3_ACCESS_KEY"
           env:
             - name: HOME
               value: /tmp
