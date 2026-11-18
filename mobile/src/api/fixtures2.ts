@@ -14,6 +14,8 @@ import type {
   KpisResponse,
   ProspectDetail,
   Quote,
+  DiscountPreview,
+  KpiPoint,
 } from './types';
 
 /**
@@ -95,7 +97,19 @@ export const cancelPreview: CancelPreview = {
   dryRun: true,
   applied: false,
   request: null,
+  tiers: [
+    { daysBefore: 30, feePercent: 10 },
+    { daysBefore: 15, feePercent: 30 },
+    { daysBefore: 7, feePercent: 50 },
+    { daysBefore: 0, feePercent: 100 },
+  ],
+  appliedTier: { daysBefore: 15, feePercent: 30 },
+  policySource: 'agency',
 };
+
+/** Discount previews (dryRun): within the agent's 5 % ceiling, and beyond it. */
+export const discountPreviewOk: DiscountPreview = { dryRun: true, applied: false, amount: 500, percent: 3.58, cumulativePercent: 3.58, ceiling: 5, action: 'apply', requiresApproval: false, totalAfter: 13480 };
+export const discountPreviewOver: DiscountPreview = { dryRun: true, applied: false, amount: 1000, percent: 7.15, cumulativePercent: 7.15, ceiling: 5, action: 'request', requiresApproval: true, totalAfter: 12980 };
 
 export const discountRequested: DiscountResult = { applied: false, amount: 1000, percent: 7.15, ceiling: 5, request: { id: 'req-2', status: 'pending' } };
 export const discountApplied: DiscountResult = {
@@ -125,6 +139,7 @@ export const approvalsReplies: ApprovalsResponse = {
       assignedTo: null,
       reservationId: null,
       createdAt: '2026-11-17T09:28:00.000Z',
+      incoming: { text: 'Salam, combien coûte l’Omra de novembre en chambre double ?', channel: 'whatsapp', at: '2026-11-17T09:27:00.000Z' },
     },
     {
       kind: 'reply',
@@ -235,6 +250,24 @@ export const chatOverview: ChatOverview = {
 };
 
 const stats = { reservations: 46, sales: 412620, seats: 64, cancelled: 2, collected: 412600, avgBasket: 8970 };
+/** One point per day, 1 → 17 November (the API fills empty days with zeros). */
+const series: KpiPoint[] = Array.from({ length: 17 }, (_, i) => {
+  const day = i + 1;
+  const busy = day % 7 !== 0;
+  return { date: `2026-11-${String(day).padStart(2, '0')}`, revenue: busy ? 20000 + (day % 5) * 3000 : 0, collected: busy ? 18000 + (day % 4) * 2500 : 0, newDossiers: busy ? 3 + (day % 3) : 0, reservations: busy ? 2 + (day % 2) : 0 };
+});
+const insights = {
+  series,
+  sources: [
+    { source: 'chat', dossiers: 22, reservations: 18, revenue: 168000 },
+    { source: 'site', dossiers: 15, reservations: 14, revenue: 141000 },
+    { source: 'whatsapp', dossiers: 9, reservations: 7, revenue: 70620 },
+    { source: 'quote', dossiers: 5, reservations: 0, revenue: 0 },
+    { source: 'manual', dossiers: 3, reservations: 3, revenue: 33000 },
+  ],
+  previous: { from: '2026-10-15', to: '2026-10-31', reservations: 40, sales: 368000, seats: 58, cancelled: 1, collected: 350000, avgBasket: 9200 },
+  variation: { sales: 12, collected: 18, reservations: 15, seats: 10 },
+};
 const receivables = { remaining: 96400, overdue: 13900, overdueCount: 2 };
 
 export const kpisAdmin: KpisResponse = {
@@ -243,6 +276,7 @@ export const kpisAdmin: KpisResponse = {
   to: '2026-11-17',
   role: 'admin',
   scope: 'agency',
+  ...insights,
   agency: { ...stats, objective: 600000, prospects: 5, conversionRate: 0.34 },
   treasury: { collected: 412600, byMethod: { cash: 120400, transfer: 252200, card: 30000, cheque: 10000 }, receivables },
   team: [
@@ -257,6 +291,15 @@ export const kpisAgent: KpisResponse = {
   to: '2026-11-17',
   role: 'agent',
   scope: 'me',
+  // Agent: the series and sources of their own dossiers only.
+  series: series.map((p) => ({ ...p, revenue: Math.round(p.revenue * 0.45), collected: Math.round(p.collected * 0.45), newDossiers: Math.min(p.newDossiers, 2), reservations: Math.min(p.reservations, 1) })),
+  sources: [
+    { source: 'chat', dossiers: 10, reservations: 9, revenue: 92000 },
+    { source: 'site', dossiers: 8, reservations: 7, revenue: 70000 },
+    { source: 'quote', dossiers: 4, reservations: 2, revenue: 28000 },
+  ],
+  previous: { from: '2026-10-15', to: '2026-10-31', reservations: 18, sales: 200000, seats: 31, cancelled: 0, collected: 160000, avgBasket: 11111 },
+  variation: { sales: -5, collected: 18, reservations: 0, seats: -3 },
   mine: { reservations: 18, sales: 190000, seats: 30, cancelled: 0, collected: 188400, avgBasket: 10555, objective: 224000, receivables: { remaining: 37000, overdue: 0, overdueCount: 0 }, prospects: 4 },
 };
 
@@ -266,6 +309,7 @@ export const kpisAccounting: KpisResponse = {
   to: '2026-11-17',
   role: 'accounting',
   scope: 'agency',
+  ...insights,
   treasury: { collected: 412600, byMethod: { cash: 120400, transfer: 252200 }, receivables },
 };
 

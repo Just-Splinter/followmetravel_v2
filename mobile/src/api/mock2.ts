@@ -1,3 +1,4 @@
+import * as F from './fixtures';
 import * as F2 from './fixtures2';
 import type { Route } from './mock';
 import type { ApprovalTab, ConsentKind, SessionUser } from './types';
@@ -30,8 +31,20 @@ export function lot2Routes(getUser: () => SessionUser): Route[] {
       if (!b.reason) return { status: 400, body: { statusCode: 400, message: 'Raison obligatoire', type: 'validation', code: 'reason_required' } };
       return ok(isAdmin() ? { ...preview, dryRun: false, applied: true, request: null } : { ...preview, dryRun: false, applied: false, request: { id: 'req-9', status: 'pending' } });
     },
-    ({ method, path }) => (method === 'POST' && /^\/v1\/reservations\/[^/]+\/discount$/.test(path) ? ok(isAdmin() ? F2.discountApplied : F2.discountRequested) : undefined),
-    ({ method, path }) => (method === 'PATCH' && /^\/v1\/collections\/reservations\/documents\//.test(path) ? ok({ status: 'confirmed' }) : undefined),
+    ({ method, path, body }) => {
+      if (method !== 'POST' || !/^\/v1\/reservations\/[^/]+\/discount$/.test(path)) return;
+      const b = (body ?? {}) as { dryRun?: boolean; amount?: number; percent?: number };
+      if (b.dryRun) {
+        const over = (b.percent ?? 0) > 5 || (b.amount ?? 0) > 700;
+        return ok(isAdmin() ? { ...F2.discountPreviewOver, ceiling: null, action: 'apply', requiresApproval: false } : over ? F2.discountPreviewOver : F2.discountPreviewOk);
+      }
+      return ok(isAdmin() ? F2.discountApplied : F2.discountRequested);
+    },
+    ({ method, path }) => {
+      const m = /^\/v1\/mobile\/dossiers\/([^/]+)\/confirm$/.exec(path);
+      if (method !== 'POST' || !m) return;
+      return ok({ id: m[1], status: 'confirmed', confirmedAt: new Date().toISOString(), finance: F.finance });
+    },
     ({ method, path, query }) => {
       if (method !== 'GET' || path !== '/v1/mobile/approvals') return;
       if (!isAdmin() && query.get('tab') && query.get('tab') !== 'replies') return { status: 403, body: { statusCode: 403, message: 'Réservé au gérant', type: 'forbidden' } };
@@ -87,7 +100,7 @@ export function lot2Routes(getUser: () => SessionUser): Route[] {
     },
     ({ method, path }) => (method === 'GET' && path === '/v1/analytics/summary' ? ok(F2.analytics) : undefined),
     ({ method, path }) => (path === '/v1/account/prefs' ? ok(method === 'GET' ? { messageSignature: `${getUser().name} — Follow Me Travel` } : { prefs: {} }) : undefined),
-    ({ method, path }) => (method === 'GET' && path === '/v1/audit' ? ok({ total: F2.passportJournal.length, entries: F2.passportJournal }) : undefined),
+    ({ method, path }) => (method === 'GET' && path === '/v1/mobile/audit/passports' ? ok({ total: F2.passportJournal.length, entries: F2.passportJournal }) : undefined),
     ({ method, path, body }) => {
       if (path !== '/v1/mobile/prospects' || method !== 'POST') return;
       const b = (body ?? {}) as { name?: string };

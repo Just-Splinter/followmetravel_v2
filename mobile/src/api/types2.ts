@@ -102,6 +102,28 @@ export interface CancelPreview {
   applied: boolean;
   /** Agent while the agency requires the manager: a request was created instead. */
   request: { id: string; status: string } | null;
+  /** The scale applied (earliest first), the tier retained and where the scale comes from. */
+  tiers?: CancelTier[];
+  appliedTier?: CancelTier | null;
+  policySource?: 'package' | 'agency';
+}
+export interface CancelTier {
+  daysBefore: number;
+  feePercent: number;
+}
+
+/** POST /v1/reservations/:id/discount { dryRun: true }: nothing is written. */
+export interface DiscountPreview {
+  dryRun: true;
+  applied: false;
+  amount: number;
+  percent: number;
+  cumulativePercent: number;
+  /** null: manager, no ceiling. */
+  ceiling: number | null;
+  action: 'apply' | 'request' | 'forbidden';
+  requiresApproval: boolean;
+  totalAfter: number;
 }
 
 export interface DiscountRecord {
@@ -138,6 +160,8 @@ export interface ReplyApproval {
   assignedTo: string | null;
   reservationId: string | null;
   createdAt: IsoInstant;
+  /** The client's last message before the suggestion (text, or an audio's transcript). */
+  incoming?: { text: string; channel: 'whatsapp' | 'web' | string; at: IsoInstant | null } | null;
 }
 export interface PostApproval {
   kind: 'post';
@@ -354,6 +378,31 @@ export interface KpisResponse {
   agency?: KpiStats & { objective: number | null; prospects: number; conversionRate: number | null };
   treasury?: Treasury;
   team?: (KpiStats & { userId: string; name: string; objective: number | null })[];
+  /** One point per day of the period (collected: credit-note settlements excluded). Agent: own dossiers. */
+  series?: KpiPoint[];
+  sources?: KpiSource[];
+  previous?: KpiStats & { from: IsoDate; to: IsoDate };
+  /** In %, null when the previous period is zero. */
+  variation?: { sales: number | null; collected: number | null; reservations: number | null; seats: number | null };
+}
+export interface KpiPoint {
+  date: IsoDate;
+  revenue: number;
+  collected: number;
+  newDossiers: number;
+  reservations: number;
+}
+export interface KpiSource {
+  source: 'site' | 'chat' | 'whatsapp' | 'quote' | 'manual' | string;
+  dossiers: number;
+  reservations: number;
+  revenue: number;
+}
+
+/** GET /v1/mobile/audit/passports. */
+export interface PassportJournal {
+  total: number;
+  entries: (AuditEntry & { changes?: unknown })[];
 }
 
 /** GET /v1/analytics/summary (existing): the parts the app shows. */

@@ -247,6 +247,10 @@ export interface DossierDetail {
   documents: { expected: number; received: number };
   timeline: { stage: Stage; at: IsoInstant }[];
   activity: { at: IsoInstant; who: string | null; message: string }[];
+  /** Client card of the same e-mail, else the same phone (GET /v1/mobile/clients/:id); null if none. */
+  clientId?: string | null;
+  /** Omra flag set by a pilgrim step (refused visa); null otherwise. */
+  omraAlert?: { kind: 'visa_refused' | string; travelerId: string; at: IsoInstant; by: string | null } | null;
 }
 
 export interface ProspectDetail {

@@ -32,12 +32,13 @@ export function lot34Routes(getUser: () => SessionUser): Route[] {
     ({ method, path, body }) => {
       const m = /^\/v1\/mobile\/dossiers\/([^/]+)\/travelers\/([^/]+)\/omra$/.exec(path);
       if (method !== 'PATCH' || !m) return;
-      const b = body as { step: string; status: string };
+      const b = body as { step: string; status: string; fileId?: string };
       const p = F3.pilgrims.pilgrims.find((x) => x.dossierId === m[1] && x.travelerId === m[2]);
-      const steps = { ...(p?.steps ?? {}), [b.step]: { status: b.status } };
+      const steps = { ...(p?.steps ?? {}), [b.step]: { status: b.status, ...(b.fileId ? { fileId: b.fileId } : {}) } };
       return ok({ travelerId: m[2], name: p?.name ?? '', steps, alert: b.step === 'visa' && b.status === 'refused' });
     },
     ({ method, path }) => (method === 'GET' && path === '/v1/mobile/trips/active' ? ok(F3.activeTrips) : undefined),
+    ({ method, path }) => (method === 'GET' && /^\/v1\/mobile\/trips\/[^/]+\/[^/]+\/travelers$/.test(path) ? ok(F3.tripTravelers) : undefined),
     ({ method, path }) => (method === 'GET' && /^\/v1\/mobile\/trips\/[^/]+\/[^/]+$/.test(path) ? ok(F3.tripDetail) : undefined),
     ({ method, path }) => (/^\/v1\/mobile\/trips\/[^/]+\/[^/]+\/(guide|roll-calls)$/.test(path) && method !== 'GET' ? ok({ ok: true }, 201) : undefined),
     ({ method, path, body }) => {

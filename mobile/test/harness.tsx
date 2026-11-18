@@ -60,7 +60,7 @@ export function fullApi(role: 'admin' | 'agent' | 'accounting' = 'admin') {
     'GET /v1/push/prefs': { events: F.pushPrefs },
     'GET /v1/account/devices': F.devices,
     'GET /v1/account/prefs': { messageSignature: 'Saad — Follow Me Travel' },
-    'GET /v1/audit': { total: 1, entries: F2.passportJournal },
+    'GET /v1/mobile/audit/passports': { total: 1, entries: F2.passportJournal },
     // lot 2
     'GET /v1/mobile/prospects/pr-leila': F2.prospectFull,
     'GET /v1/collections/products/documents/pkg-thai': F2.packageDocument,
@@ -85,6 +85,7 @@ export function fullApi(role: 'admin' | 'agent' | 'accounting' = 'admin') {
     [`GET /v1/mobile/omra/${F3.OMRA_ID}/departures/2026-11-25/pilgrims`]: F3.pilgrims,
     'GET /v1/mobile/trips/active': F3.activeTrips,
     'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15': F3.tripDetail,
+    'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15/travelers': F3.tripTravelers,
     'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15/incidents': F3.incidents,
     'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15/return': F3.tripReturn,
     'GET /v1/mobile/departures/pkg-omra-nov/2026-11-15/rooming': F3.rooming,

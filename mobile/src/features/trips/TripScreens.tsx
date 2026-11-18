@@ -6,14 +6,14 @@ import * as Haptics from 'expo-haptics';
 import { endpoints3, keys3 } from '@/api/endpoints3';
 import { useRoles } from '@/api/queries';
 import { useChatOverview } from '@/api/queries2';
-import { useActiveTrips, useIncidents, useRooming, useTrip, useTripReturn } from '@/api/queries3';
+import { useActiveTrips, useIncidents, useTrip, useTripReturn, useTripTravelers } from '@/api/queries3';
 import type { BroadcastResult, Incident, IncidentKind } from '@/api/types';
 import { toast } from '@/components/Sheet';
 import { Button, ChoiceChips, ConfirmCard, EmptyState, ErrorState, errorMessage, Group, LinkButton, Page, Pill, Row, SectionLabel, SkeletonRows, TextArea } from '@/components/ui';
 import { allowedTemplates } from '@/lib/chat';
 import { formatDayMonth, formatMoney, formatShortDate, formatStamp, formatTime } from '@/lib/format';
 import { hasMessage, t, useLocale, type MessageKey } from '@/lib/i18n';
-import { departureTravelers, rollCallBody, travelerKey } from '@/lib/ops';
+import { rollCallBody, travelerKey } from '@/lib/ops';
 import { can } from '@/lib/permissions';
 import { font, gutter, radius, useTheme, type Tone } from '@/theme';
 
@@ -68,7 +68,7 @@ export function TripScreen() {
   const roles = useRoles();
   const { packageId, from } = useRoute().params as { packageId: string; from: string };
   const q = useTrip(packageId, from);
-  const rooming = useRooming(packageId, from);
+  // The departure's travellers (GET …/travelers), loaded when the roll call starts.
   const incidents = useIncidents(packageId, from);
   const overview = useChatOverview(can(roles, 'useMessages'));
   const [absent, setAbsent] = useState<Set<string>>(new Set());
@@ -76,7 +76,8 @@ export function TripScreen() {
   const [newIncident, setNewIncident] = useState<{ kind: IncidentKind; title: string; detail: string } | null>(null);
   const [broadcast, setBroadcast] = useState<{ template: string | null; preview: BroadcastResult | null } | null>(null);
   const [busy, setBusy] = useState(false);
-  const travelers = useMemo(() => (rooming.data ? departureTravelers(rooming.data) : []), [rooming.data]);
+  const roster = useTripTravelers(packageId, from, rollCall);
+  const travelers = useMemo(() => roster.data ?? [], [roster.data]);
   const templates = allowedTemplates(overview.data?.templates ?? [], { marketingStatus: null, utilityOptIn: true }).filter((x) => x.category === 'UTILITY');
   const d = q.data;
   const run = async (fn: () => Promise<unknown>, done: string) => {
@@ -114,6 +115,7 @@ export function TripScreen() {
           <SectionLabel label={t('trips.rollCall')} action={rollCall ? undefined : { title: t('trips.startRollCall'), testID: 'trip.rollCall.start', onPress: () => setRollCall(true) }} />
           {rollCall ? (
             <>
+              {roster.error ? <ErrorState error={roster.error} onRetry={() => void roster.refetch()} testID="trip.rollCall.error" /> : !roster.data ? <SkeletonRows count={4} avatar={false} testID="trip.rollCall.loading" /> : null}
               <Group testID="trip.rollCall">
                 {travelers.map((tr, i) => {
                   const key = travelerKey(tr);

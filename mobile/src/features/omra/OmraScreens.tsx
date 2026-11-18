@@ -1,9 +1,11 @@
-import { useState } from 'react';
+import { lazy, Suspense, useState } from 'react';
+import * as FileSystem from 'expo-file-system/legacy';
 import { Text, TextInput, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
 import { ApiError } from '@/api/client';
+import { endpoints } from '@/api/endpoints';
 import { endpoints3, keys3 } from '@/api/endpoints3';
 import { useRoles } from '@/api/queries';
 import { useOmra, usePilgrims } from '@/api/queries3';
@@ -14,6 +16,21 @@ import { formatDayMonth, formatMoney, formatShortDate, parseAmount, ratio } from
 import { t, useLocale, type MessageKey } from '@/lib/i18n';
 import { PILGRIM_CHECKS, pilgrimDone, pilgrimDoneCount, sortPilgrims, STEP_STATUSES } from '@/lib/ops';
 import { can } from '@/lib/permissions';
+import { openPrivateFile } from '@/lib/files';
+
+const StepCamera = lazy(() => import('../payments/ReceiptCamera'));
+/** Steps that carry a document: sent to the private bucket with the step as `purpose`. */
+const FILE_STEPS: PilgrimStep[] = ['photo', 'visa', 'vaccine'];
+/** Status recorded with a document (the visa keeps its own status). Pure, tested. */
+export const statusWithFile = (step: PilgrimStep, current: string) => (step === 'visa' ? current : 'received');
+/** The upload of a step's photo: private bucket, `purpose` = the step (vaccine, photo, visa). Pure, tested. */
+export function stepUploadForm(step: PilgrimStep, uri: string, dossierId: string): FormData {
+  const form = new FormData();
+  form.append('file', { uri, name: `${step}.jpg`, type: 'image/jpeg' } as unknown as Blob);
+  form.append('purpose', step);
+  form.append('reservationId', dossierId);
+  return form;
+}
 import { font, gutter, radius, useTheme } from '@/theme';
 
 const ROOMS: RoomKind[] = ['quad', 'triple', 'double', 'single'];
@@ -204,12 +221,19 @@ export function PilgrimScreen() {
   const q = usePilgrims(programId, from);
   const pl = q.data?.pilgrims.find((x) => x.dossierId === dossierId && x.travelerId === travelerId) ?? null;
   const [busy, setBusy] = useState<string | null>(null);
+  const [camera, setCamera] = useState<PilgrimStep | null>(null);
   const editable = can(roles, 'editDossier');
-  const setStep = async (step: PilgrimStep, status: string) => {
+  const setStep = async (step: PilgrimStep, status: string, photoUri?: string) => {
     if (!pl) return;
     setBusy(step);
     try {
-      const res = await endpoints3.pilgrimStep(dossierId, travelerId, { step, status, at: new Date().toISOString() });
+      let fileId: string | undefined;
+      if (photoUri) {
+        // Vaccine certificate, photo, visa: a sensitive document, private bucket (400 file_not_private otherwise).
+        fileId = (await endpoints.uploadFile(stepUploadForm(step, photoUri, dossierId))).id;
+        await FileSystem.deleteAsync(photoUri, { idempotent: true }).catch(() => undefined);
+      }
+      const res = await endpoints3.pilgrimStep(dossierId, travelerId, { step, status, at: new Date().toISOString(), ...(fileId ? { fileId } : {}) });
       qc.setQueryData<PilgrimsResponse>(keys3.pilgrims(programId, from), (old) => (old ? { ...old, pilgrims: old.pilgrims.map((x) => (x.dossierId === dossierId && x.travelerId === travelerId ? { ...x, steps: res.steps } : x)) } : old));
       void qc.invalidateQueries({ queryKey: keys3.pilgrims(programId, from) });
       toast(res.alert ? t('omra.alertSent') : t('notifications.saved'), res.alert ? { tone: 'error' } : {});
@@ -232,7 +256,7 @@ export function PilgrimScreen() {
           <Group testID="pilgrim.steps">
             <Row testID="pilgrim.step.passport" title={`${done!.passport ? '✓' : '○'} ${t('omra.step.passport')}`} caption={done!.passport ? t('traveler.ok') : t('traveler.issue.missing')} captionTone={done!.passport ? 'green' : 'amber'} />
             {(['photo', 'visa', 'vaccine', 'briefing'] as PilgrimStep[]).map((step) => {
-              const s = pl.steps[step] as { status?: string; submittedAt?: string | null; decidedAt?: string | null; at?: string | null } | undefined;
+              const s = pl.steps[step] as { status?: string; submittedAt?: string | null; decidedAt?: string | null; at?: string | null; fileId?: string | null } | undefined;
               const status = s?.status ?? STEP_STATUSES[step][0];
               const date = s?.decidedAt ?? s?.submittedAt ?? s?.at ?? null;
               return (
@@ -243,6 +267,12 @@ export function PilgrimScreen() {
                     {date ? ` · ${formatShortDate(date)}` : ''}
                   </Text>
                   {editable ? <ChoiceChips label={t(`omra.step.${step}` as MessageKey)} testID={`pilgrim.step.${step}.status`} value={status} onChange={(v) => busy !== step && v !== status && void setStep(step, v)} options={STEP_STATUSES[step].map((k) => ({ key: k, label: t(`omra.${step}.${k}` as MessageKey) }))} /> : null}
+                  {FILE_STEPS.includes(step) && (s?.fileId || editable) ? (
+                    <View style={{ flexDirection: 'row', gap: 16 }}>
+                      {s?.fileId ? <LinkButton title={t('omra.file.open')} testID={`pilgrim.step.${step}.file`} onPress={() => void openPrivateFile(s.fileId!, dossierId).catch((e) => toast(errorMessage(e) ?? t('error.generic'), { tone: 'error' }))} /> : null}
+                      {editable ? <LinkButton title={t(s?.fileId ? 'omra.file.replace' : `omra.file.capture.${step}` as MessageKey)} testID={`pilgrim.step.${step}.capture`} onPress={() => busy !== step && setCamera(step)} /> : null}
+                    </View>
+                  ) : null}
                 </View>
               );
             })}
@@ -250,6 +280,19 @@ export function PilgrimScreen() {
           </Group>
         </>
       )}
+      {camera ? (
+        <Suspense fallback={null}>
+          <StepCamera
+            onClose={() => setCamera(null)}
+            onDone={(uri) => {
+              const step = camera;
+              setCamera(null);
+              const current = (pl?.steps[step] as { status?: string } | undefined)?.status ?? STEP_STATUSES[step][0];
+              void setStep(step, statusWithFile(step, current), uri);
+            }}
+          />
+        </Suspense>
+      ) : null}
     </Page>
   );
 }

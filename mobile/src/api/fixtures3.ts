@@ -1,5 +1,5 @@
 import { DOSSIER_ID } from './fixtures';
-import type { ActiveTrip, CashDay, CatalogueItem, Credit, Incident, OmraProgram, PilgrimsResponse, Profitability, Rooming, ShareResult, TeamOverview, TripDetail, TripReturn } from './types';
+import type { TripTraveler, ActiveTrip, CashDay, CatalogueItem, Credit, Incident, OmraProgram, PilgrimsResponse, Profitability, Rooming, ShareResult, TeamOverview, TripDetail, TripReturn } from './types';
 
 /** Lots 3 and 4 answers (API_CONTRACT_LOT3-4.md), with the mockups' names and figures. */
 
@@ -23,7 +23,7 @@ export const pilgrims: PilgrimsResponse = {
   summary: { total: 41, visaAccepted: 38, visaPending: 3, visaRefused: 0, vaccineMissing: 2, photoMissing: 1, passportMissing: 3 },
   pilgrims: [
     { dossierId: 'res-omra-1', travelerId: 't1', name: 'Youssef El Omari', passportOk: true, steps: { photo: { status: 'received' }, visa: { status: 'submitted', submittedAt: '2026-11-12' }, vaccine: { status: 'missing' }, briefing: { status: 'invited', at: '2026-11-22T10:00:00.000Z' } }, balanceDue: 0 },
-    { dossierId: 'res-omra-1', travelerId: 't2', name: 'Khadija El Omari', passportOk: true, steps: { photo: { status: 'received' }, visa: { status: 'accepted', decidedAt: '2026-11-14' }, vaccine: { status: 'received' }, briefing: { status: 'attended' } }, balanceDue: 0 },
+    { dossierId: 'res-omra-1', travelerId: 't2', name: 'Khadija El Omari', passportOk: true, steps: { photo: { status: 'received' }, visa: { status: 'accepted', decidedAt: '2026-11-14' }, vaccine: { status: 'received', fileId: 'f-vaccine-t2' }, briefing: { status: 'attended' } }, balanceDue: 0 },
     { dossierId: 'res-karim', travelerId: '0', name: 'Karim Bennis', passportOk: false, steps: { photo: { status: 'missing' }, visa: { status: 'todo' }, vaccine: { status: 'missing' } }, balanceDue: 37000 },
   ],
 };
@@ -52,6 +52,14 @@ export const tripDetail: TripDetail = {
   rollCalls: [{ id: 'rc1', at: '2026-11-17T07:30:00.000Z', present: 39, absent: ['Hassan Bennani', 'Khadija Bennani'], by: 'Abdelhak' }],
   travelers: 41,
 };
+
+/** GET /v1/mobile/trips/:packageId/:from/travelers (the morning roll call). */
+export const tripTravelers: TripTraveler[] = [
+  { dossierId: 'res-omra-1', travelerId: 't1', name: 'Youssef El Omari', phone: '+212612345601' },
+  { dossierId: 'res-omra-1', travelerId: 't2', name: 'Khadija El Omari', phone: null },
+  { dossierId: 'res-karim', travelerId: '0', name: 'Karim Bennis', phone: '+212612345603' },
+  { dossierId: DOSSIER_ID, travelerId: 't1', name: 'Nadia Benali', phone: '+212612345618' },
+];
 
 export const incidents: Incident[] = [
   { id: 'inc-1', kind: 'flight_delay', title: 'Vol AT 249 retardé de 2 h', detail: 'Nouveau départ 14:30 au lieu de 12:30.', travelerIds: [], status: 'open', note: null, by: 'Saad', createdAt: '2026-11-17T09:48:00.000Z', updatedAt: '2026-11-17T09:48:00.000Z' },
