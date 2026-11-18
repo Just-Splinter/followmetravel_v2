@@ -55,6 +55,8 @@ export class ApprovalsService {
           kind: "reply", id: r.id, conversationId: r.conversation_id, channel: r.channel, contactName: r.contact_name || r.phone || (r.channel === "web" ? "Visiteur du site" : "Contact WhatsApp"),
           text: r.proposed_reply ?? "", intent: r.intent, blocked: r.decision === "blocked", pricesVerified: v.ok !== false, issues: v.issues ?? [],
           windowOpen: isCswOpen({ channel: r.channel, csw_expires_at: r.csw_expires_at }, now), assignedTo: r.assigned_to, reservationId: r.reservation_id, createdAt: r.created_at.toISOString(),
+          // Message du client auquel l'assistant répond (contexte de la validation).
+          incoming: r.incoming_text ? { text: r.incoming_text, channel: r.channel, at: r.incoming_at ? new Date(r.incoming_at).toISOString() : null } : null,
         };
       });
     } else if (tab === "posts") {

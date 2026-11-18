@@ -45,6 +45,8 @@ export function deepLinkFor(type: string, webUrl: string | null | undefined): st
   if (path.startsWith("/dashboard/clients") && q("open")) return `${DEEP_LINK_SCHEME}prospect/${id(q("open"))}`;
   if (path.startsWith("/dashboard/whatsapp") && q("c")) return `${DEEP_LINK_SCHEME}messages/${id(q("c"))}`;
   if (path.startsWith("/dashboard/reseaux") || type.startsWith("social_")) return `${DEEP_LINK_SCHEME}approvals`;
+  // Incident en voyage : le groupe sur place (départ précis), sinon le départ.
+  if (path.startsWith("/dashboard/departures") && q("packageId") && q("from") && type === "trip_incident") return `${DEEP_LINK_SCHEME}trips/${id(q("packageId"))}/${id(q("from"))}`;
   if (path.startsWith("/dashboard/departures") && q("packageId")) return `${DEEP_LINK_SCHEME}departures/${id(q("packageId"))}`;
   return `${DEEP_LINK_SCHEME}today`;
 }

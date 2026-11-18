@@ -93,6 +93,12 @@ export class MemRepo extends MobileRepo {
   }
   audits: { collection: string; id: string; at: Date; user_name: string | null; action: string; changes: Record<string, unknown> | null; message: string | null }[] = [];
   override async auditOf(collection: string, id: string) { return this.audits.filter((a) => a.collection === collection && a.id === id); }
+  override async clientIdFor(email: string | null, key: string | null) {
+    const rows = [...this.col("clients").values()].sort((a, b) => a.created_at.getTime() - b.created_at.getTime());
+    const byEmail = email ? rows.find((r) => String(r.data.email ?? "").toLowerCase() === email) : undefined;
+    const byPhone = key ? rows.find((r) => String(r.data.phone ?? "").replace(/[^0-9]/g, "").slice(-9) === key) : undefined;
+    return (byEmail ?? byPhone)?.id ?? null;
+  }
   override async userNames(ids: string[]) { return new Map(ids.filter((i) => this.users.has(i)).map((i) => [i, this.users.get(i)!])); }
   override async staffIds() { return [...this.users.keys()]; }
 

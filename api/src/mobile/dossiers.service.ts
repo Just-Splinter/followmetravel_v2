@@ -167,8 +167,13 @@ export class DossiersService {
     const pkg = d.packageId ? await this.repo.findRowOrNull("products", String(d.packageId)) : null;
     const pkgData = parseJSON<PackageData & Record<string, unknown>>(pkg?.data.data, {});
     const docs = documentList(d, { isOmra: isOmraData(pkgData) });
+    const clientId = await this.repo.clientIdFor(item.email?.toLowerCase() ?? null, phoneKey(item.summary.phone));
     return {
       summary: item.summary,
+      // Fiche client (GET /v1/mobile/clients/:id) : même email, sinon même téléphone ; null si aucune.
+      clientId,
+      // Signalement Omra (visa refusé…) posé par l'étape du pèlerin ; null sinon.
+      omraAlert: d.omraAlert && typeof d.omraAlert === "object" ? d.omraAlert : null,
       reservation: {
         packageId: str(d.packageId),
         packageTitle: str(d.packageTitle),

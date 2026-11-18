@@ -8,6 +8,7 @@ import { conflict } from "../common/mobile-errors";
 import { financeOf, reservationTravel } from "../finance/schedule";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
+import { StorageService } from "../storage/storage.service";
 import { isOmraData } from "../reservations/omra";
 import { parseJSON } from "../reservations/pricing";
 import { todayIso } from "../reservations/travel-dates";
@@ -38,6 +39,7 @@ export class OmraOpsService {
     private readonly agency: AgencyService,
     private readonly dossiers: DossiersService,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly storage?: StorageService,
   ) {}
 
   private async program(id: string): Promise<{ row: Row; blob: Blob }> {
@@ -166,6 +168,9 @@ export class OmraOpsService {
     if (index < 0) throw notFound("traveler_not_found", "Pèlerin introuvable.");
     const at = typeof body.at === "string" && /^\d{4}-\d{2}-\d{2}/.test(body.at) ? body.at.slice(0, 25) : new Date(this.now()).toISOString();
     const fileId = typeof body.fileId === "string" && /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/.test(body.fileId) ? body.fileId : null;
+    if (body.fileId !== undefined && body.fileId !== null && !fileId) throw badRequest("fileId invalide.", "file_invalid");
+    // Certificat de vaccin, photo, visa : pièce sensible, envoyée dans le bucket privé (purpose vaccine / photo / visa).
+    if (fileId && this.storage && (await this.storage.locate(fileId)) !== "private") throw badRequest("Pièce introuvable dans le stockage privé : envoyez-la avec purpose « vaccine », « photo » ou « visa ».", "file_not_private");
     const note = typeof body.note === "string" ? body.note.trim().slice(0, 300) : undefined;
     const before = stepsOf(people[index]);
     const next = applyStep(before, String(body.step ?? ""), String(body.status ?? ""), at, { fileId, note });

@@ -67,9 +67,13 @@ export class AuditService {
     }
   }
 
-  async list(filter: { collection?: string; documentId?: string; userId?: string; limit: number; offset: number }) {
+  async list(filter: { collection?: string; documentId?: string; userId?: string; action?: string; limit: number; offset: number }) {
     const where: string[] = [];
     const params: unknown[] = [];
+    if (filter.action) {
+      params.push(filter.action);
+      where.push(`action = $${params.length}`);
+    }
     if (filter.collection) {
       params.push(filter.collection);
       where.push(`collection = $${params.length}`);

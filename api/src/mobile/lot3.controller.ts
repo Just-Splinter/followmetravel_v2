@@ -67,6 +67,13 @@ export class MobileLot3Controller {
     return this.trips.trip(packageId, from);
   }
 
+  @Get("trips/:packageId/:from/travelers")
+  @Header("Cache-Control", PRIVATE)
+  travelers(@Req() req: Request, @Param("packageId") packageId: string, @Param("from") from: string) {
+    staff(req);
+    return this.trips.travelers(packageId, from);
+  }
+
   @Put("trips/:packageId/:from/guide")
   guide(@Req() req: Request, @Param("packageId") packageId: string, @Param("from") from: string, @Body() body: Record<string, unknown>) {
     return this.trips.setGuide(packageId, from, admin(req), body ?? {});

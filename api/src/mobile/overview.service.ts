@@ -11,6 +11,7 @@ import { DossiersService } from "./dossiers.service";
 import { participantsOf } from "./dossiers.core";
 import { MobileRepo } from "./mobile.repo";
 import { passportStatus } from "./rules";
+import { kpiInsights, periodStats } from "./kpis.core";
 import { buildToday, departureForStart, effectiveScope } from "./today";
 
 const TODAY_TTL_MS = 30_000;
@@ -149,24 +150,15 @@ export class KpisService {
     const scoped = role === "agent" ? all.filter((i) => i.summary.assignedTo === caller.id) : all;
     const inPeriod = (d: string) => d >= from && d <= to;
     const round = (n: number) => Math.round(n * 100) / 100;
-    const stats = (list: typeof all) => {
-      const created = list.filter((i) => inPeriod(i.createdAt.slice(0, 10)));
-      const sold = created.filter((i) => ACTIVE.includes(i.summary.status));
-      const payments = list.flatMap((i) => i.payments).filter((p) => inPeriod(p.date) && p.method !== "credit");
-      return {
-        reservations: sold.length,
-        sales: round(sold.reduce((s, i) => s + i.summary.total, 0)),
-        seats: sold.reduce((s, i) => s + i.summary.pax, 0),
-        cancelled: created.filter((i) => i.summary.status === "cancelled").length,
-        collected: round(payments.reduce((s, p) => s + p.amount, 0)),
-        avgBasket: sold.length ? Math.round(sold.reduce((s, i) => s + i.summary.total, 0) / sold.length) : 0,
-      };
-    };
+    const stats = (list: typeof all) => periodStats(list, from, to);
+    // Séries par jour, provenance et variation : sur le périmètre visible (conseiller : ses dossiers).
+    const scopedProspects = idx.items.filter((i) => i.summary.kind === "prospect" && (role !== "agent" || i.summary.assignedTo === caller.id));
+    const insights = kpiInsights(scoped, scopedProspects, from, to);
     const receivables = (list: typeof all) => {
       const open = list.filter((i) => ["pending", "confirmed", "paid"].includes(i.summary.status));
       return { remaining: round(open.reduce((s, i) => s + i.remaining, 0)), overdue: round(open.reduce((s, i) => s + i.overdueAmount, 0)), overdueCount: open.filter((i) => i.summary.overdue).length };
     };
-    const base = { period, from, to, role };
+    const base = { period, from, to, role, ...insights };
     if (role === "agent") {
       return { ...base, scope: "me", mine: { ...stats(scoped), objective: idx.agency.monthlyTargets?.users?.[caller.id] ?? null, receivables: receivables(scoped), prospects: idx.items.filter((i) => i.summary.kind === "prospect" && i.summary.assignedTo === caller.id && !["lost"].includes(i.summary.stage)).length } };
     }

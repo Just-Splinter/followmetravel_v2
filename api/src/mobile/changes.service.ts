@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from "@nestjs/common";
-import { AgencyService } from "../agency/agency";
+import { AgencyService, cancellationTiers } from "../agency/agency";
 import { AuditService, diff } from "../audit/audit.service";
-import { toDocument, type Row } from "../collections/documents.service";
+import { DocumentsService, toDocument, type Row } from "../collections/documents.service";
 import { EDITORS, hasRole, type Caller } from "../collections/policies";
 import { badRequest, forbidden, notFound } from "../common/errors";
 import { uniqueId } from "../common/ids";
@@ -63,6 +63,7 @@ export class ChangesService {
     @Optional() private readonly push?: PushService,
     @Optional() private readonly emails?: EmailsService,
     @Optional() private readonly ops?: OpsRepo,
+    @Optional() private readonly docs?: DocumentsService,
   ) {}
 
   private async reservation(id: string): Promise<Row> {
@@ -146,6 +147,29 @@ export class ChangesService {
     return { ...preview, dryRun: false, finance: financeFor(fresh, await this.agency.get(), caller) as ReturnType<typeof financeFor> | null };
   }
 
+  /* ── Confirmation ─────────────────────────────────────────────────── */
+
+  /**
+   * Confirmer un dossier « pending » : statut confirmed, journal, puis les
+   * suites du dashboard — push / WhatsApp (DocumentsService.afterUpdate) et
+   * email « réservation confirmée » (et WhatsApp équivalent selon l'accord).
+   */
+  async confirm(id: string, caller: Caller) {
+    const row = await this.reservation(id);
+    const status = String(row.data.status ?? "pending");
+    if (status === "confirmed") throw conflict("already_confirmed", "Ce dossier est déjà confirmé.");
+    if (status !== "pending") throw conflict("not_confirmable", "Seul un dossier en attente peut être confirmé.");
+    const confirmedAt = new Date(this.now()).toISOString();
+    const patch = { status: "confirmed", confirmedAt, confirmedBy: caller.id };
+    await this.repo.patch("reservations", id, patch);
+    this.docs?.afterUpdate("reservations", id, row.data, patch, caller);
+    await this.audit.record({ caller, collection: "reservations", documentId: id, action: "update", changes: { status: [status, "confirmed"] }, message: "Dossier confirmé depuis l'application mobile" });
+    const fresh = await this.reservation(id);
+    this.emails?.sendForReservation("reservation_confirmed", toDocument(fresh), {}, caller).catch((e: Error) => this.logger.warn(`email de confirmation ${id} : ${e.message}`));
+    this.invalidate();
+    return { id, status: "confirmed", confirmedAt, finance: financeFor(fresh, await this.agency.get(), caller) };
+  }
+
   /* ── Annulation ───────────────────────────────────────────────────── */
 
   private async cancelPreview(row: Row, body: Record<string, unknown>) {
@@ -158,7 +182,11 @@ export class ChangesService {
     const pkg = d.packageId ? await this.repo.findRowOrNull("products", String(d.packageId)) : null;
     const pkgPolicy = parseJSON<PackageData & { cancellationPolicy?: unknown }>(pkg?.data.data, {}).cancellationPolicy;
     const policy = Array.isArray(pkgPolicy) && pkgPolicy.length ? pkgPolicy : agency.cancellationPolicy;
-    return { quote: cancellationQuote({ total: f.total, paid: f.paid, travelStart: f.travel?.travelStart ?? null, today, policy, settlement, refundAmount: Number(body?.refundAmount) || 0 }), agency };
+    const quote = cancellationQuote({ total: f.total, paid: f.paid, travelStart: f.travel?.travelStart ?? null, today, policy, settlement, refundAmount: Number(body?.refundAmount) || 0 });
+    // Grille appliquée (barème du package, sinon de l'agence) et palier retenu : affichés tels quels par l'app.
+    const tiers = cancellationTiers(policy);
+    const appliedTier = quote.daysBefore === null ? null : quote.daysBefore < 0 ? { daysBefore: 0, feePercent: 100 } : tiers.find((t) => quote.daysBefore! >= t.daysBefore) ?? null;
+    return { quote: { ...quote, tiers, appliedTier, policySource: Array.isArray(pkgPolicy) && pkgPolicy.length ? "package" : "agency" }, agency };
   }
 
   async cancel(id: string, caller: Caller, body: Record<string, unknown>) {
@@ -211,8 +239,9 @@ export class ChangesService {
     const row = await this.reservation(id);
     const d = row.data as Record<string, any>;
     if (!OPEN.includes(String(d.status ?? "pending"))) throw conflict("not_modifiable", "Remise impossible sur un dossier annulé ou terminé.");
+    const dryRun = body?.dryRun === true;
     const reason = String(body?.reason ?? "").trim().slice(0, 300);
-    if (!reason) throw badRequest("Motif de la remise obligatoire.", "reason_required");
+    if (!reason && !dryRun) throw badRequest("Motif de la remise obligatoire.", "reason_required");
     const discounts = discountsOf(d);
     const already = round2(discounts.reduce((s, x) => s + Number(x.amount), 0));
     const total = Number(d.totalEstimate) || 0;
@@ -224,6 +253,10 @@ export class ChangesService {
     if (amount > total) throw badRequest("La remise dépasse le montant du dossier.", "amount_invalid");
     const agency = await this.agency.get();
     const decision = discountDecision({ roles: caller.roles, ceilings: agency.discountCeilingPercent, baseTotal, alreadyDiscounted: already, amount });
+    if (dryRun) {
+      // Aperçu : montant calculé, plafond du rôle et besoin d'une validation du gérant — rien n'est écrit.
+      return { dryRun: true, applied: false, amount, percent: decision.percent, cumulativePercent: decision.cumulativePercent, ceiling: decision.ceiling, action: decision.action, requiresApproval: decision.action === "request", totalAfter: round2(total - amount) };
+    }
     if (decision.action === "forbidden") throw forbidden("Remise / geste commercial : non autorisé pour votre rôle.");
     if (decision.action === "request") {
       const request = await this.requestApproval("discount", row, caller, { amount, percent: decision.percent, reason, cumulativePercent: decision.cumulativePercent, ceiling: decision.ceiling });
