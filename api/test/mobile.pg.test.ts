@@ -193,4 +193,25 @@ describe.skipIf(!URL_)("SQL de l'app mobile sur PostgreSQL", () => {
     expect((await db.query("SELECT count(*)::int AS n FROM users WHERE email LIKE '%@test.followmetravel.ma'")).rows[0].n).toBe(0);
     expect((await repo.findRow("reservations", "r1")).data.ref).toBe("FMT-1");
   });
+  it("écarts de l'app : message entrant des validations, fiche client du dossier, journal par action, confirmation", async () => {
+    await db.query("INSERT INTO chat_contacts (id, phone_e164, profile_name) VALUES ('kgap', '+212600000077', 'Leila')");
+    await db.query("INSERT INTO chat_conversations (id, channel, contact_id) VALUES ('cgap', 'whatsapp', 'kgap')");
+    await db.query("INSERT INTO chat_messages (id, conversation_id, channel, direction, body, origin, created_at) VALUES ('m1', 'cgap', 'whatsapp', 'in', 'Ancien message', 'contact', now() - interval '2 hours'), ('m2', 'cgap', 'whatsapp', 'in', '', 'contact', now() - interval '1 hour'), ('m3', 'cgap', 'whatsapp', 'in', 'Après la suggestion', 'contact', now() + interval '1 hour')");
+    await db.query("UPDATE chat_messages SET transcript = 'Combien pour Bali ?' WHERE id = 'm2'");
+    await db.query("INSERT INTO chat_agent_runs (id, conversation_id, channel, mode, proposed_reply, decision) VALUES ('rungap', 'cgap', 'whatsapp', 'suggestion', 'Bonjour', 'pending')");
+    const replies = await repo.pendingReplies();
+    expect(replies.find((r) => r.id === "rungap")).toMatchObject({ incoming_text: "Combien pour Bali ?" });
+    await docs.insert("clients", "kmail", { name: "Sara", email: "Sara@X.ma" });
+    await docs.insert("clients", "kphone", { name: "Omar", phone: "+212 677 88 99 00" });
+    expect(await repo.clientIdFor("sara@x.ma", null)).toBe("kmail");
+    expect(await repo.clientIdFor(null, "677889900")).toBe("kphone");
+    expect(await repo.clientIdFor("nobody@x.ma", "600000000")).toBeNull();
+    await audit.record({ caller: AGENT, collection: "reservations", documentId: "r1", action: "passport_viewed", message: "vu" });
+    const journal = await audit.list({ action: "passport_viewed", collection: "reservations", userId: "agent1", limit: 10, offset: 0 });
+    expect(journal.entries.map((e) => e.action)).toEqual(["passport_viewed"]);
+    await docs.insert("reservations", "rconf", { ref: "FMT-C", status: "pending", totalEstimate: 1000, totalPax: 1, payments: "[]" });
+    const changes = new ChangesService(repo, agency, audit, new DossiersService(repo, agency, audit));
+    expect(await changes.confirm("rconf", ADMIN)).toMatchObject({ status: "confirmed" });
+    expect((await repo.findRow("reservations", "rconf")).data).toMatchObject({ status: "confirmed", confirmedBy: "admin1" });
+  });
 });

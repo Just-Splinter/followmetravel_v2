@@ -23,6 +23,7 @@ export class AuditController {
     @Query("collection") collection?: string,
     @Query("documentId") documentId?: string,
     @Query("userId") userId?: string,
+    @Query("action") action?: string,
     @Query("limit") limit = "50",
     @Query("offset") offset = "0",
   ) {
@@ -35,6 +36,7 @@ export class AuditController {
       collection,
       documentId,
       userId,
+      action: action && /^[a-z_]{2,40}$/.test(action) ? action : undefined,
       limit: Math.min(Math.max(Number(limit) || 50, 1), 200),
       offset: Math.max(Number(offset) || 0, 0),
     });

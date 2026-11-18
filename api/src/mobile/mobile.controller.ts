@@ -1,6 +1,7 @@
 import { Body, Controller, Delete, Get, Header, Headers, HttpCode, Param, Patch, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
+import { AuditService } from "../audit/audit.service";
 import { badRequest } from "../common/errors";
 import { admin, editors, staff } from "./access";
 import { ApprovalsService } from "./approvals.service";
@@ -29,6 +30,8 @@ export class MobileController {
     private readonly approvals: ApprovalsService,
     private readonly travelers: TravelersService,
     private readonly clients: ClientsService,
+    private readonly changes: ChangesService,
+    private readonly audit: AuditService,
   ) {}
 
   @Get("today")
@@ -54,6 +57,22 @@ export class MobileController {
   @Header("Cache-Control", PRIVATE)
   detail(@Req() req: Request, @Param("id") id: string) {
     return this.dossiers.detail(id, staff(req));
+  }
+
+  /** Confirmer un dossier en attente (statut confirmed, mêmes suites que le dashboard). */
+  @Post("dossiers/:id/confirm")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  confirm(@Req() req: Request, @Param("id") id: string) {
+    return this.changes.confirm(id, staff(req));
+  }
+
+  /** Passeports affichés en clair : les siens (conseiller, comptable), tous ou ceux d'un membre (gérant). */
+  @Get("audit/passports")
+  @Header("Cache-Control", PRIVATE)
+  passportJournal(@Req() req: Request, @Query("userId") userId?: string, @Query("limit") limit?: string) {
+    const c = staff(req);
+    return this.audit.list({ action: "passport_viewed", collection: "reservations", userId: c.isAdmin ? (userId || undefined) : c.id, limit: Math.min(Math.max(Number(limit) || 50, 1), 100), offset: 0 });
   }
 
   @Get("dossiers/:id/documents")

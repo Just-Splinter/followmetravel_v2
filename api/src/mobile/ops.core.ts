@@ -53,8 +53,8 @@ export const OMRA_STEPS = {
 export type OmraStep = keyof typeof OMRA_STEPS;
 
 export interface PilgrimSteps {
-  photo: { status: string; at?: string | null };
-  visa: { status: string; submittedAt?: string | null; decidedAt?: string | null; note?: string | null };
+  photo: { status: string; at?: string | null; fileId?: string | null };
+  visa: { status: string; submittedAt?: string | null; decidedAt?: string | null; note?: string | null; fileId?: string | null };
   vaccine: { status: string; at?: string | null; fileId?: string | null };
   briefing: { status: string; at?: string | null };
 }
@@ -70,7 +70,7 @@ export function applyStep(current: PilgrimSteps, step: string, status: string, a
   if (!(step in OMRA_STEPS) || !OMRA_STEPS[step as OmraStep].includes(status as never)) return null;
   const next = structuredClone(current) as PilgrimSteps & Record<string, Record<string, unknown>>;
   if (step === "visa") {
-    next.visa = { ...next.visa, status, ...(status === "submitted" ? { submittedAt: at } : {}), ...(status === "accepted" || status === "refused" ? { decidedAt: at } : {}), ...(extra.note !== undefined ? { note: extra.note } : {}) };
+    next.visa = { ...next.visa, status, ...(status === "submitted" ? { submittedAt: at } : {}), ...(status === "accepted" || status === "refused" ? { decidedAt: at } : {}), ...(extra.note !== undefined ? { note: extra.note } : {}), ...(extra.fileId ? { fileId: extra.fileId } : {}) };
   } else {
     next[step] = { ...next[step], status, at, ...(extra.fileId ? { fileId: extra.fileId } : {}) };
   }

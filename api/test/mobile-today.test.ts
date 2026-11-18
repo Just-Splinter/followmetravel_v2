@@ -104,6 +104,6 @@ describe("pilotage (kpis) selon le rôle", () => {
     expect(k.treasury.byMethod).toMatchObject({ cash: 4000, transfer: 6000 });
     expect(k.team.map((m: { userId: string }) => m.userId)).toEqual(["agent1"]);
     const c = (await env.kpis.kpis(COMPTA, "year")) as Record<string, any>;
-    expect(Object.keys(c).sort()).toEqual(["from", "period", "role", "scope", "to", "treasury"]);
+    expect(Object.keys(c).sort()).toEqual(["from", "period", "previous", "role", "scope", "series", "sources", "to", "treasury", "variation"]);
   });
 });

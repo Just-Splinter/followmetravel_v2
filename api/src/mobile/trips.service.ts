@@ -119,6 +119,12 @@ export class TripsService {
     };
   }
 
+  /** Voyageurs du départ pour l'appel du matin (téléphone normalisé quand il est connu). */
+  async travelers(packageId: string, from: string) {
+    const d = await this.departure(packageId, from);
+    return d.travelers.map((t) => ({ dossierId: t.dossierId, travelerId: t.travelerId, name: t.name, phone: normalizePhone(t.phone) ?? t.phone ?? null }));
+  }
+
   async setGuide(packageId: string, from: string, caller: Caller, body: Record<string, unknown>) {
     const d = await this.departure(packageId, from);
     const name = String(body?.name ?? "").trim().slice(0, 80);

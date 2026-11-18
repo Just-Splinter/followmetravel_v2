@@ -68,6 +68,9 @@ export interface PendingReply {
   csw_expires_at: Date | null;
   assigned_to: string | null;
   reservation_id: string | null;
+  /** Dernier message du client avant la suggestion (texte, ou transcription d'un audio). */
+  incoming_text: string | null;
+  incoming_at: Date | null;
 }
 
 /** Transaction verrouillée sur un dossier (encaissement idempotent). */
@@ -162,6 +165,18 @@ export class MobileRepo {
     return rows;
   }
 
+  /** Fiche client d'un dossier : même email, sinon même téléphone (9 derniers chiffres). */
+  async clientIdFor(email: string | null, phoneKey: string | null): Promise<string | null> {
+    if (!email && !phoneKey) return null;
+    const { rows } = await this.db.query<{ id: string }>(
+      `/* mobile:client-of */ SELECT id FROM documents WHERE collection = 'clients'
+         AND (($1::text IS NOT NULL AND lower(data->>'email') = $1) OR ($2::text IS NOT NULL AND right(regexp_replace(coalesce(data->>'phone', ''), '[^0-9]', '', 'g'), 9) = $2))
+       ORDER BY (lower(data->>'email') = $1) DESC NULLS LAST, created_at LIMIT 1`,
+      [email, phoneKey],
+    );
+    return rows[0]?.id ?? null;
+  }
+
   async userNames(ids: string[]): Promise<Map<string, string>> {
     if (!ids.length) return new Map();
     const { rows } = await this.db.query<{ id: string; name: string; email: string }>(`/* mobile:user-names */ SELECT id, name, email FROM users WHERE id = ANY($1::text[])`, [ids]);
@@ -227,8 +242,13 @@ export class MobileRepo {
   async pendingReplies(limit = 50): Promise<PendingReply[]> {
     const { rows } = await this.db.query<PendingReply>(
       `/* mobile:pending-replies */ SELECT r.id, r.conversation_id, r.channel, r.decision, r.proposed_reply, r.intent, r.validator, r.created_at,
-              k.profile_name AS contact_name, k.phone_e164 AS phone, c.csw_expires_at, c.assigned_to, c.reservation_id
+              k.profile_name AS contact_name, k.phone_e164 AS phone, c.csw_expires_at, c.assigned_to, c.reservation_id,
+              m.incoming_text, m.incoming_at
        FROM chat_agent_runs r JOIN chat_conversations c ON c.id = r.conversation_id JOIN chat_contacts k ON k.id = c.contact_id
+       LEFT JOIN LATERAL (
+         SELECT coalesce(nullif(x.body, ''), x.transcript) AS incoming_text, x.created_at AS incoming_at FROM chat_messages x
+         WHERE x.conversation_id = r.conversation_id AND x.direction = 'in' AND x.created_at <= r.created_at
+         ORDER BY x.created_at DESC LIMIT 1) m ON true
        WHERE r.decision IN ('pending', 'blocked') AND r.mode <> 'simulation'
        ORDER BY r.created_at DESC LIMIT $1`,
       [limit],
