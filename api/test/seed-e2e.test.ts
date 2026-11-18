@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
-import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, e2eTravelerName, resetCreatedReservations, seedChat, seedPlan } from "../src/cli/seed-e2e";
+import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, closeTestMobileSessions, e2eTravelerName, resetCreatedReservations, seedChat, seedPlan } from "../src/cli/seed-e2e";
 import { isProspectRow, prospectItem, reservationItem } from "../src/mobile/dossiers.core";
 import { STAGES } from "../src/mobile/stage";
 
@@ -119,5 +119,13 @@ describe("données E2E (api/src/cli/seed-e2e.ts)", () => {
     expect(del.sql).toContain("data->>'packageId' LIKE 'test-%'");
     expect(del.params).toEqual(["%@test.followmetravel.ma"]);
     expect(calls.slice(1).map((c) => c.params[0])).toEqual([["6afd7d08", "6afd899e"], ["6afd7d08", "6afd899e"]]);
+  });
+
+  it("seed : sessions mobiles des comptes de test fermées (liste des appareils remise à zéro)", async () => {
+    const calls: { sql: string; params: unknown[] }[] = [];
+    const pool = { query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: [], rowCount: 12 }) };
+    expect(await closeTestMobileSessions(pool as never)).toBe(12);
+    expect(calls[0].sql).toContain("provider = 'mobile' AND revoked_at IS NULL");
+    expect(calls[0].params).toEqual(["%@test.followmetravel.ma"]);
   });
 });

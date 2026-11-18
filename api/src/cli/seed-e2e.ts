@@ -201,6 +201,21 @@ export async function resetCreatedReservations(pool: Pick<Pool, "query">) {
   return ids.length;
 }
 
+/**
+ * Sessions mobiles des comptes de test fermées : chaque parcours repart d'une app réinitialisée
+ * (nouvel appareil), la liste « Appareils » du profil s'allongeait de campagne en campagne et
+ * repoussait « Se déconnecter » hors d'atteinte (E-22).
+ */
+export async function closeTestMobileSessions(pool: Pick<Pool, "query">) {
+  const res = await pool.query(
+    `UPDATE sessions SET revoked_at = now()
+     WHERE provider = 'mobile' AND revoked_at IS NULL
+       AND user_id IN (SELECT id FROM users WHERE lower(email) LIKE $1)`,
+    [`%@${TEST_EMAIL_DOMAIN}`],
+  );
+  return res.rowCount ?? 0;
+}
+
 export async function seed(pool: Pool) {
   const password = process.env.E2E_PASSWORD ?? "";
   if (password.length < 8) throw new Error("E2E_PASSWORD (8 caractères au moins) obligatoire pour les comptes de test");
@@ -230,11 +245,12 @@ export async function seed(pool: Pool) {
     );
   }
   const removed = await resetCreatedReservations(pool);
+  const closed = await closeTestMobileSessions(pool);
   await seedChat(pool);
   // Encaissements et demandes des parcours précédents : remis à zéro.
   await pool.query("DELETE FROM reservation_payments WHERE reservation_id LIKE 'test-%'");
   await pool.query("DELETE FROM approval_requests WHERE reservation_id LIKE 'test-%'");
-  console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis, ${removed} réservation(s) de parcours supprimée(s)`);
+  console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis, ${removed} réservation(s) de parcours supprimée(s), ${closed} session(s) mobile(s) fermée(s)`);
 }
 
 /**

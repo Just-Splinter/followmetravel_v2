@@ -31,6 +31,8 @@ appId: ma.followmetravel.agence
                 element:
                   id: "profile.logout.button"
                 direction: DOWN
+                # La liste des appareils du compte peut être longue (une session par flux).
+                timeout: 60000
             - tapOn:
                 id: "profile.logout.button"
             - tapOn:

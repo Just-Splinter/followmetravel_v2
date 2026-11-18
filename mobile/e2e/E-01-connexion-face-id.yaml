@@ -35,9 +35,12 @@ env:
 - stopApp
 - launchApp:
     clearState: false
+# Elle demande Face ID / l'empreinte dès l'écran verrouillé. Tant que l'invite système (message de
+# l'app « Déverrouiller Follow Me Agence ») recouvre l'écran, Maestro ne voit qu'elle : c'est elle
+# qui prouve le verrouillage (run.sh ne pose le doigt qu'après ~4 s d'invite).
 - extendedWaitUntil:
     visible:
-      id: "lock.screen"
+      text: "Déverrouiller Follow Me Agence"
     timeout: 10000
 # MATCH : le déverrouillage. L'écran demande la biométrie dès son affichage ; si la lecture
 # a déjà réussi, le bouton a disparu (l'app est déverrouillée) : le clic est alors facultatif.
