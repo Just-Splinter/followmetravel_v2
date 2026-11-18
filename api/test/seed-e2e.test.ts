@@ -134,7 +134,9 @@ describe("données E2E (api/src/cli/seed-e2e.ts)", () => {
     const pool = { query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: [], rowCount: sql.includes("cash_expenses") ? 5 : 1 }) };
     expect(await resetTestCash(pool as never)).toEqual({ expenses: 5, closings: 1 });
     expect(calls[0].sql).toMatch(/^DELETE FROM cash_expenses WHERE created_by IN \(SELECT id FROM users WHERE lower\(email\) LIKE \$1\)$/);
-    expect(calls[1].sql).toContain("DELETE FROM cash_closings WHERE closed_by IN (SELECT id FROM users");
+    // closed_by est le nom de qui a clôturé : la clôture d'un comptable de test est retrouvée par son nom.
+    expect(calls[1].sql).toContain("DELETE FROM cash_closings WHERE closed_by IN (SELECT name FROM users WHERE lower(email) LIKE $1)");
+    expect(calls[1].sql).toContain("OR user_id IN (SELECT id FROM users");
     expect(calls.every((c) => JSON.stringify(c.params) === JSON.stringify(["%@test.followmetravel.ma"]))).toBe(true);
   });
 });

@@ -225,7 +225,14 @@ export async function resetTestCash(pool: Pick<Pool, "query">) {
   const testUsers = "SELECT id FROM users WHERE lower(email) LIKE $1";
   const domain = [`%@${TEST_EMAIL_DOMAIN}`];
   const expenses = await pool.query(`DELETE FROM cash_expenses WHERE created_by IN (${testUsers})`, domain);
-  const closings = await pool.query(`DELETE FROM cash_closings WHERE closed_by IN (${testUsers}) OR user_id IN (${testUsers})`, domain);
+  // closed_by porte le NOM de qui a clôturé (« [TEST] Comptable »), user_id l'id de la caisse d'un
+  // membre ('' = agence). Une campagne interrompue pendant E-09 laissait la journée close : les
+  // encaissements de la suivante étaient refusés (E-08).
+  const closings = await pool.query(
+    `DELETE FROM cash_closings WHERE closed_by IN (SELECT name FROM users WHERE lower(email) LIKE $1)
+       OR closed_by IN (${testUsers}) OR user_id IN (${testUsers})`,
+    domain,
+  );
   return { expenses: expenses.rowCount ?? 0, closings: closings.rowCount ?? 0 };
 }
 
