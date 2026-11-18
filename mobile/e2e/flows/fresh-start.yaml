@@ -33,11 +33,22 @@ appId: ma.followmetravel.agence
                 direction: DOWN
                 # La liste des appareils du compte peut être longue (une session par flux).
                 timeout: 60000
-            # Bouton en bas de page : un défilement de plus le sort de la barre de navigation
-            # (sinon le toucher tombe sur le bord et la confirmation ne s'ouvre pas).
-            - scroll
             - tapOn:
                 id: "profile.logout.button"
+            # La liste des appareils se rafraîchit et peut décaler la page sous le doigt : si la
+            # confirmation n'est pas venue, on redescend jusqu'au bouton et on touche à nouveau.
+            - runFlow:
+                when:
+                  notVisible:
+                    id: "profile.logout.confirm"
+                commands:
+                  - scrollUntilVisible:
+                      element:
+                        id: "profile.logout.button"
+                      direction: DOWN
+                      timeout: 60000
+                  - tapOn:
+                      id: "profile.logout.button"
             - extendedWaitUntil:
                 visible:
                   id: "profile.logout.confirm"
