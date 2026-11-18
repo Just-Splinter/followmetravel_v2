@@ -47,10 +47,12 @@ appId: ma.followmetravel.agence
     id: "cash.close.next"
 - tapOn:
     id: "cash.close.confirm.confirm"
-- extendedWaitUntil:
-    visible:
+# La pastille « Clôturée » est en haut de l'écran, resté défilé vers le bas.
+- scrollUntilVisible:
+    element:
       id: "cash.closed"
-    timeout: 10000
+    direction: UP
+    timeout: 20000
 # Côté API : journée close, dépense présente, écart = compté − attendu.
 - runScript:
     file: scripts/ops-check.js

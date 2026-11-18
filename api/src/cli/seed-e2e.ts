@@ -216,6 +216,19 @@ export async function closeTestMobileSessions(pool: Pick<Pool, "query">) {
   return res.rowCount ?? 0;
 }
 
+/**
+ * Caisse des comptes de test remise à zéro : dépenses saisies et clôtures (E-09 clôture la journée,
+ * le gérant la rouvre ; sans cela les dépenses « [TEST] Timbres E-09 » s'empilaient de campagne en
+ * campagne et rendaient les espèces attendues négatives). Seulement ce qu'un compte de test a écrit.
+ */
+export async function resetTestCash(pool: Pick<Pool, "query">) {
+  const testUsers = "SELECT id FROM users WHERE lower(email) LIKE $1";
+  const domain = [`%@${TEST_EMAIL_DOMAIN}`];
+  const expenses = await pool.query(`DELETE FROM cash_expenses WHERE created_by IN (${testUsers})`, domain);
+  const closings = await pool.query(`DELETE FROM cash_closings WHERE closed_by IN (${testUsers}) OR user_id IN (${testUsers})`, domain);
+  return { expenses: expenses.rowCount ?? 0, closings: closings.rowCount ?? 0 };
+}
+
 export async function seed(pool: Pool) {
   const password = process.env.E2E_PASSWORD ?? "";
   if (password.length < 8) throw new Error("E2E_PASSWORD (8 caractères au moins) obligatoire pour les comptes de test");
@@ -246,11 +259,12 @@ export async function seed(pool: Pool) {
   }
   const removed = await resetCreatedReservations(pool);
   const closed = await closeTestMobileSessions(pool);
+  const cash = await resetTestCash(pool);
   await seedChat(pool);
   // Encaissements et demandes des parcours précédents : remis à zéro.
   await pool.query("DELETE FROM reservation_payments WHERE reservation_id LIKE 'test-%'");
   await pool.query("DELETE FROM approval_requests WHERE reservation_id LIKE 'test-%'");
-  console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis, ${removed} réservation(s) de parcours supprimée(s), ${closed} session(s) mobile(s) fermée(s)`);
+  console.error(`seed : ${TEST_USERS.length} comptes, ${plan.docs.length} documents, ${plan.quotes.length} devis, ${removed} réservation(s) de parcours supprimée(s), ${closed} session(s) mobile(s) fermée(s), caisse : ${cash.expenses} dépense(s) et ${cash.closings} clôture(s) effacée(s)`);
 }
 
 /**
@@ -340,6 +354,7 @@ export async function purge(pool: Pool) {
        OR (collection = 'messages' AND data->>'email' LIKE $2)`,
     [like, domain, ids],
   );
+  await resetTestCash(pool); // avant les comptes : leurs dépenses et clôtures les désignent
   const users = await pool.query("DELETE FROM users WHERE name LIKE $1 OR email LIKE $2", [like, domain]);
   console.error(`purge : ${docs.rowCount ?? 0} documents, ${users.rowCount ?? 0} comptes supprimés`);
 }

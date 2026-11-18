@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
-import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, closeTestMobileSessions, e2eTravelerName, resetCreatedReservations, seedChat, seedPlan } from "../src/cli/seed-e2e";
+import { assertSafeConnection, assertSafeTarget, E2E_CLIENT, E2E_DAYS, E2E_REPLY, E2E_TEMPLATES, closeTestMobileSessions, e2eTravelerName, resetCreatedReservations, resetTestCash, seedChat, seedPlan } from "../src/cli/seed-e2e";
 import { isProspectRow, prospectItem, reservationItem } from "../src/mobile/dossiers.core";
 import { STAGES } from "../src/mobile/stage";
 
@@ -127,5 +127,14 @@ describe("données E2E (api/src/cli/seed-e2e.ts)", () => {
     expect(await closeTestMobileSessions(pool as never)).toBe(12);
     expect(calls[0].sql).toContain("provider = 'mobile' AND revoked_at IS NULL");
     expect(calls[0].params).toEqual(["%@test.followmetravel.ma"]);
+  });
+
+  it("seed : caisse des comptes de test remise à zéro (dépenses et clôtures des parcours seulement)", async () => {
+    const calls: { sql: string; params: unknown[] }[] = [];
+    const pool = { query: async (sql: string, params: unknown[] = []) => (calls.push({ sql, params }), { rows: [], rowCount: sql.includes("cash_expenses") ? 5 : 1 }) };
+    expect(await resetTestCash(pool as never)).toEqual({ expenses: 5, closings: 1 });
+    expect(calls[0].sql).toMatch(/^DELETE FROM cash_expenses WHERE created_by IN \(SELECT id FROM users WHERE lower\(email\) LIKE \$1\)$/);
+    expect(calls[1].sql).toContain("DELETE FROM cash_closings WHERE closed_by IN (SELECT id FROM users");
+    expect(calls.every((c) => JSON.stringify(c.params) === JSON.stringify(["%@test.followmetravel.ma"]))).toBe(true);
   });
 });
