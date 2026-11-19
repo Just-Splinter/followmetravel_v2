@@ -40,6 +40,10 @@ const session = new WaSession({
   forwarder,
   log,
   clearSession: () => rm(join(cfg.sessionDir, `session-${cfg.clientId}`), { recursive: true, force: true }).catch(() => {}),
+  clearLocks: () =>
+    Promise.all(
+      ["SingletonLock", "SingletonSocket", "SingletonCookie"].map((f) => rm(join(cfg.sessionDir, `session-${cfg.clientId}`, f), { force: true })),
+    ),
 });
 
 const server = await startServer({ port: cfg.port, session, secret: cfg.secret, log });

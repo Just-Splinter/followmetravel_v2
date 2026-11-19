@@ -86,10 +86,10 @@ const QR_STALE_MS = 30_000;
 
 export class WaSession {
   constructor({
-    createClient, toDataUrl, forwarder, log, clearSession = async () => {}, now = () => Date.now(), timers = { setTimeout, clearTimeout },
+    createClient, toDataUrl, forwarder, log, clearSession = async () => {}, clearLocks = async () => {}, now = () => Date.now(), timers = { setTimeout, clearTimeout },
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)), qrTtlMs = 20_000, outgoingDelayMs = 3000, typing = typingMs,
   }) {
-    Object.assign(this, { createClient, toDataUrl, forwarder, log, clearSession, now, timers, sleep, qrTtlMs, outgoingDelayMs, typing });
+    Object.assign(this, { createClient, toDataUrl, forwarder, log, clearSession, clearLocks, now, timers, sleep, qrTtlMs, outgoingDelayMs, typing });
     this.client = null;
     this.generation = 0;
     this.reconnectAttempt = 0;
@@ -143,6 +143,9 @@ export class WaSession {
   async boot() {
     if (this.stopping) return;
     this.cancelReconnect();
+    // Verrous Chromium (SingletonLock…) laissés sur le volume par le pod précédent : un seul pod (Recreate), on les retire.
+    await Promise.resolve().then(() => this.clearLocks()).catch((e) => this.log?.warn("verrous Chromium non retirés", { error: e }));
+    if (this.stopping) return;
     const gen = ++this.generation;
     this.qrCount = 0;
     this.set({ state: "disconnected", phase: "starting", qr: null, nextRetryAt: null });
@@ -153,6 +156,7 @@ export class WaSession {
       .then(() => client.initialize())
       .catch(async (e) => {
         if (gen !== this.generation) return;
+        this.log?.error("démarrage de WhatsApp Web impossible", { error: e });
         this.set({ state: "disconnected", phase: "reconnecting", lastError: `Démarrage de WhatsApp Web impossible : ${String(e?.message ?? e).slice(0, 200)}` });
         await this.lifecycle(() => this.teardown());
         this.scheduleReconnect();

@@ -72,6 +72,22 @@ describe("session : états, QR code, reconnexion", () => {
     expect(t.events).toContainEqual(expect.objectContaining({ event: "state", state: "ready" }));
   });
 
+  it("verrous Chromium du pod précédent retirés avant chaque démarrage ; échec du retrait non bloquant", async () => {
+    const order = [];
+    const clearLocks = vi.fn(async () => {
+      order.push("locks");
+      if (clearLocks.mock.calls.length === 2) throw new Error("EACCES");
+    });
+    const t = setup({ clearLocks });
+    const create = t.session.createClient;
+    t.session.createClient = () => (order.push("client"), create());
+    await t.session.start();
+    expect(order).toEqual(["locks", "client"]);
+    await t.session.lifecycle(() => t.session.boot());
+    expect(order).toEqual(["locks", "client", "locks", "client"]);
+    expect(t.session.status().phase).toBe("starting");
+  });
+
   it("premier QR valable 60 s, suivants 20 s ; QR plus renouvelé par WhatsApp → qr_timeout, navigateur fermé", async () => {
     let clock = 1_000_000;
     const t = setup({ now: () => clock });
