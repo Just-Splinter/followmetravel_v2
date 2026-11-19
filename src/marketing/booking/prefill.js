@@ -38,6 +38,9 @@ export function bookingPrefill(q, { departures = [], hotelCategories = [] } = {}
     ages,
     hotelId,
     formulaId: q.get("formula") || "",
+    // Attribution : lien envoyé par l'assistant (?conv=) ou par un devis de l'app (?quote=).
+    conversationId: q.get("conv") || "",
+    quoteId: q.get("quote") || "",
   };
 }
 

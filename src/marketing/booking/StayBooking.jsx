@@ -202,6 +202,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         selection: sel ? { hotelId: sel.hotel.hotelId, optionKey: sel.option.key } : null,
         places, wholeRoom: wholeOn, supplements: stay?.supplements || [], chosen: extras, paxTotal,
         contact, whatsappConsent: wa, notes, recaptchaToken, clientTotal: recap.total,
+        conversationId: prefill?.conversationId, quoteId: prefill?.quoteId,
       });
       const res = await createPrereservation(body);
       setDone({ ...res, email: contact.email.trim() });

@@ -3,6 +3,7 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Languages, Plus, S
 import { Badge } from "../../components/ops/OpsUI";
 import { OMRA_CITIES, OMRA_LANGS, OMRA_MEALS, OMRA_ROOMS, omraId } from "../../services/omra";
 import { translateOmra } from "../../services/omraImport";
+import RequiredDocsEditor from "../../components/RequiredDocsEditor";
 import {
   chainStays,
   departureNights,
@@ -141,6 +142,25 @@ function GeneralTab({ form, set, setText, lang, setLang }) {
           </Field>
           <Field label="Prix enfant (DH)" hint="Vide : pas de tarif enfant">
             <input className="oa-input" type="number" min={0} value={numOrEmpty(form.childPrice)} onChange={(e) => set({ childPrice: e.target.value })} />
+          </Field>
+        </div>
+      </section>
+
+      <section className="oa-block">
+        <h3>Réservation en ligne <span className="oa-hint">sinon les réglages de l'agence</span></h3>
+        <div className="oa-grid">
+          <Field label="Solde dû (jours avant le départ)" hint="Vide : réglage de l'agence (15 jours par défaut)">
+            <input className="oa-input" type="number" min={0} value={form.balanceDaysBeforeDeparture ?? ""} onChange={(e) => set({ balanceDaysBeforeDeparture: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0) })} />
+          </Field>
+          <Field label="Pièces exigées par pèlerin" full hint="Par défaut pour l'Omra : passeport, photo d'identité, certificat de vaccination (méningite)">
+            {Array.isArray(form.requiredDocuments) ? (
+              <>
+                <RequiredDocsEditor idPrefix="oa-docs" inputClass="oa-input" value={form.requiredDocuments} onChange={(v) => set({ requiredDocuments: v })} />
+                <button type="button" className="res-btn ghost small" onClick={() => set({ requiredDocuments: undefined })}>Revenir aux pièces par défaut</button>
+              </>
+            ) : (
+              <button type="button" className="res-btn ghost small" onClick={() => set({ requiredDocuments: ["passport", "photo", "vaccine"] })}>Définir les pièces de ce programme</button>
+            )}
           </Field>
         </div>
       </section>

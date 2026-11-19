@@ -178,6 +178,12 @@ export function normalizeOmra(raw) {
     formulas,
     childPrice: num(o.childPrice),
     extraNote: str(o.extraNote),
+    // Réservation en ligne (docs/parcours-reservation.md §5, §7) : propres au programme, sinon
+    // ceux de l'agence (Omra par défaut : passeport, photo, vaccin). Absents = non réglés.
+    ...(Array.isArray(o.requiredDocuments) ? { requiredDocuments: o.requiredDocuments } : {}),
+    ...(o.balanceDaysBeforeDeparture !== undefined && o.balanceDaysBeforeDeparture !== null && o.balanceDaysBeforeDeparture !== ""
+      ? { balanceDaysBeforeDeparture: Math.max(0, num(o.balanceDaysBeforeDeparture)) }
+      : {}),
   };
 }
 

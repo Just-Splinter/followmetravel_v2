@@ -19,7 +19,7 @@ describe("BookingStepPanel", () => {
     expect(html).toContain("Valider et envoyer l&#x27;offre");
     expect(html).toContain("Proposer une alternative");
     expect(html).toContain("Refuser");
-    expect(html).toContain("au-delà du délai d&#x27;alerte (2 h)");
+    expect(html).toContain("au-delà du délai d&#x27;alerte (2 h d&#x27;ouverture)");
     expect(html).toContain("Demande reçue (client)");
   });
   it("offre : échéance et compte à rebours", () => {

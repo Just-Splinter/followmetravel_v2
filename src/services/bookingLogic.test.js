@@ -21,6 +21,7 @@ import {
   recapTotals,
   resendTriggers,
   reviewQueue,
+  reviewOverdue,
   stayQuery,
   stepDeadline,
   supplementPersons,
@@ -168,6 +169,12 @@ describe("coordonnées", () => {
     });
     expect(body).toMatchObject({ men: 1, women: 2, children: [7], formulaId: "f1", places: [{ type: "quad", gender: "f", count: 2 }], wholeRoom: false, notes: "Fauteuil", whatsappConsent: false });
     expect(body).not.toHaveProperty("hotelId");
+    expect(body).not.toHaveProperty("conversationId");
+  });
+  it("attribution transmise seulement si présente (conversation, devis)", () => {
+    const base = { kind: "omra", packageId: "o1", date: "2026-12-01", men: 1, women: 0, ages: [], formulaId: "f1", places: [], supplements: [], paxTotal: 1, contact: { name: "A", phone: "0612345678", email: "a@b.ma" } };
+    expect(prereservationBody({ ...base, conversationId: "c123", quoteId: "q456" })).toMatchObject({ conversationId: "c123", quoteId: "q456" });
+    expect(prereservationBody({ ...base, conversationId: "", quoteId: undefined })).not.toHaveProperty("quoteId");
   });
 });
 
@@ -302,5 +309,14 @@ describe("équipe", () => {
       { $id: "c", status: "pending", bookingStep: "offer", $createdAt: "2026-11-19T08:00:00Z" },
     ], 2, now);
     expect(q.map((x) => [x.r.$id, x.ageMin, x.overdue])).toEqual([["b", 180, true], ["a", 30, false]]);
+  });
+  it("retard d'étude : l'heure d'alerte de l'API (heures d'ouverture) l'emporte sur les heures pleines", () => {
+    const now = Date.parse("2026-11-19T12:00:00Z");
+    // Reçue la veille à 18 h 30, agence fermée la nuit : l'alerte de l'API tombe à 10 h 30 → en retard.
+    expect(reviewOverdue({ reviewDueAt: "2026-11-19T10:30:00Z" }, 1050, 2, now)).toBe(true);
+    // Reçue depuis 5 h pleines mais la nuit ne compte pas : alerte à 13 h → pas encore en retard.
+    expect(reviewOverdue({ reviewDueAt: "2026-11-19T13:00:00Z" }, 300, 2, now)).toBe(false);
+    // Ancien dossier sans heure d'alerte : heures pleines.
+    expect(reviewOverdue({}, 180, 2, now)).toBe(true);
   });
 });

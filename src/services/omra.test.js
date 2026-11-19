@@ -85,4 +85,11 @@ describe("omra v2", () => {
     expect(nextDeparture(o, "2026-11-28").from).toBe("2026-12-01");
     expect(nextDeparture(o, "2027-01-01").from).toBe("2026-11-27");
   });
+  it("réservation en ligne : pièces exigées et solde J-x gardés à l'enregistrement, absents = réglage de l'agence", () => {
+    const withDocs = JSON.parse(omraDocumentAttrs({ ...NOV, requiredDocuments: ["passport", "vaccine"], balanceDaysBeforeDeparture: "20" }).data);
+    expect(withDocs).toMatchObject({ requiredDocuments: ["passport", "vaccine"], balanceDaysBeforeDeparture: 20 });
+    const plain = JSON.parse(omraDocumentAttrs({ ...NOV }).data);
+    expect(plain).not.toHaveProperty("requiredDocuments");
+    expect(plain).not.toHaveProperty("balanceDaysBeforeDeparture");
+  });
 });

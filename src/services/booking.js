@@ -31,6 +31,10 @@ export async function getDossier(id, token) {
 export const acceptOffer = (id, token, offerVersion) =>
   request("POST", `/v1/dossiers/${enc(id)}/accept`, { query: tokenQuery(token), body: { offerVersion: Number(offerVersion) || 1 } });
 
+/** Le client annule sa demande tant que rien n'est payé (étude, offre, paiement). */
+export const cancelDossier = (id, token, reason) =>
+  request("POST", `/v1/dossiers/${enc(id)}/cancel`, { query: tokenQuery(token), body: reason ? { reason } : {} });
+
 /** Reçu de paiement déposé par le client (étape `payment` → `payment_review`). */
 export function uploadPaymentProof(id, token, { file, amount, method }) {
   const form = new FormData();

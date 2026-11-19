@@ -17,6 +17,10 @@ describe("bookingPrefill", () => {
     expect(bookingPrefill(new URLSearchParams("date=2026-12-02"), { departures }).date).toBe("2026-12-13");
     expect(bookingPrefill(new URLSearchParams(""), { departures }).date).toBe("");
   });
+  it("attribution : conversation de l'assistant (?conv=) et devis de l'app (?quote=)", () => {
+    expect(bookingPrefill(new URLSearchParams("depart=0&conv=c123&quote=q456"), { departures })).toMatchObject({ conversationId: "c123", quoteId: "q456" });
+    expect(bookingPrefill(new URLSearchParams(""), { departures })).toMatchObject({ conversationId: "", quoteId: "" });
+  });
   it("lien depuis la fiche", () => {
     expect(tripBookingPath("p 1", { date: "2026-12-13", adults: 2, children: 1, hotelId: "h" })).toBe("/reserver/p%201?date=2026-12-13&adults=2&children=1&h=h");
     expect(tripBookingPath("p1")).toBe("/reserver/p1");

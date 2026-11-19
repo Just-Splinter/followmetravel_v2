@@ -19,6 +19,7 @@ import {
   offerDefaults,
   paymentProofsOf,
   resendTriggers,
+  reviewOverdue,
   stepDeadline,
 } from "../../services/bookingLogic";
 import { EMAIL_TRIGGERS } from "../../services/emailSettings";
@@ -282,7 +283,7 @@ export default function BookingStepPanel({ res, pkgDoc, onUpdated, onRecordPayme
   const trigger = triggers.includes(resendKey) ? resendKey : triggers[0] || "";
   const alertHours = Number(agency.reviewAlertHours) > 0 ? Number(agency.reviewAlertHours) : 2;
   const ageMin = Math.max(0, Math.round((now - Date.parse(res.$createdAt)) / 60000));
-  const reviewOverdue = res.status === "pending" && res.bookingStep === "review" && ageMin >= alertHours * 60;
+  const reviewLate = res.status === "pending" && res.bookingStep === "review" && reviewOverdue(res, ageMin, alertHours, now);
 
   const refresh = async () => {
     setDialog(null);
@@ -310,9 +311,9 @@ export default function BookingStepPanel({ res, pkgDoc, onUpdated, onRecordPayme
       <div className="res-block-head">
         <h3 className="res-h3">Pré-réservation <StepBadge res={res} /></h3>
         {res.status === "pending" && res.bookingStep === "review" && (
-          <span style={{ fontSize: 12.5, fontWeight: 600, color: reviewOverdue ? "#b91c1c" : "#64748b" }}>
+          <span style={{ fontSize: 12.5, fontWeight: 600, color: reviewLate ? "#b91c1c" : "#64748b" }}>
             Reçue il y a {ageMin < 60 ? `${ageMin} min` : `${Math.floor(ageMin / 60)} h ${String(ageMin % 60).padStart(2, "0")}`}
-            {reviewOverdue ? ` · au-delà du délai d'alerte (${alertHours} h)` : ""}
+            {reviewLate ? ` · au-delà du délai d'alerte (${alertHours} h d'ouverture)` : ""}
           </span>
         )}
       </div>

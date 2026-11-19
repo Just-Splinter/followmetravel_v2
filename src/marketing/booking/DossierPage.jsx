@@ -10,7 +10,7 @@ import Header from "../Header";
 import { Footer } from "../Sections";
 import { usePageMeta } from "../usePageMeta";
 import { CIVILITIES } from "../../services/travelers";
-import { acceptOffer, dossierDocumentUrl, getDossier, saveTraveler, uploadPaymentProof, uploadTravelerDocument } from "../../services/booking";
+import { acceptOffer, cancelDossier, dossierDocumentUrl, getDossier, saveTraveler, uploadPaymentProof, uploadTravelerDocument } from "../../services/booking";
 import { bookingErrorKind, dossierStage, dossierTimeline, isMasked, offerComparison, travelerDocStatus } from "../../services/bookingLogic";
 import { fill } from "./bookingI18n";
 import { Deadline, Notice } from "./parts";
@@ -281,7 +281,47 @@ function TravelerCard({ d, traveler, index, token, onChanged, t }) {
   );
 }
 
-const CANCEL_KEYS = { offer_expired: "ds_reason_offer_expired", payment_expired: "ds_reason_payment_expired", declined: "ds_reason_declined" };
+const CANCEL_KEYS = { offer_expired: "ds_reason_offer_expired", payment_expired: "ds_reason_payment_expired", declined: "ds_reason_declined", client_cancelled: "ds_reason_client_cancelled" };
+
+/** « Annuler ma demande » : tant que rien n'est payé (étude, offre, paiement), après confirmation. */
+function CancelRequest({ d, token, onChanged, t }) {
+  const [open, setOpen] = useState(false);
+  const [reason, setReason] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const confirm = async () => {
+    setBusy(true);
+    setError("");
+    try {
+      await cancelDossier(d.id, token, reason.trim());
+      onChanged();
+    } catch (e) {
+      setError(e?.code === 409 ? t("ds_cancel_late") : e?.message || t("pr_err_generic"));
+      setBusy(false);
+    }
+  };
+  if (!open) {
+    return (
+      <p className="ds-cancel">
+        <button type="button" className="mk-btn mk-btn--ghost mk-btn--sm" onClick={() => setOpen(true)}>{t("ds_cancel_cta")}</button>
+      </p>
+    );
+  }
+  return (
+    <section className="ds-panel ds-cancel" aria-labelledby="ds-cancel-q">
+      <p id="ds-cancel-q"><b>{t("ds_cancel_q")}</b></p>
+      <label className="bk2-field">
+        <span>{t("ds_cancel_reason")}</span>
+        <textarea rows={2} maxLength={500} value={reason} onChange={(e) => setReason(e.target.value)} />
+      </label>
+      <Notice>{error}</Notice>
+      <div className="ds-cancel-actions">
+        <button type="button" className="mk-btn mk-btn--sm" disabled={busy} onClick={confirm}>{t("ds_cancel_yes")}</button>
+        <button type="button" className="mk-btn mk-btn--ghost mk-btn--sm" disabled={busy} onClick={() => setOpen(false)}>{t("ds_cancel_no")}</button>
+      </div>
+    </section>
+  );
+}
 
 export default function DossierPage() {
   const { id } = useParams();
@@ -346,6 +386,7 @@ export default function DossierPage() {
         )}
         {stage === "offer" && <OfferPanel key={d.offer?.version} d={d} token={token} onChanged={reload} t={t} />}
         {stage === "payment" && <PaymentPanel d={d} token={token} onChanged={reload} t={t} />}
+        {["review", "offer", "payment"].includes(stage) && <CancelRequest key={stage} d={d} token={token} onChanged={reload} t={t} />}
         {stage === "payment_review" && (
           <section className="ds-panel is-main" role="status">
             <h3>{t("ds_payrev_t")}</h3>

@@ -307,7 +307,7 @@ export function validateContact({ name, phone, email } = {}) {
 }
 
 /** Corps de POST /v1/prereservations (contrat §10), voyage ou Omra. */
-export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, recaptchaToken, clientTotal }) {
+export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, recaptchaToken, clientTotal, conversationId, quoteId }) {
   const persons = supplementPersons(supplements, chosen, paxTotal);
   const children = childAges(ages).filter((a) => a !== null);
   const group = kind === "omra"
@@ -323,6 +323,8 @@ export function prereservationBody({ kind, packageId, date, adults, men, women, 
     ...(str(notes).trim() ? { notes: str(notes).trim() } : {}),
     recaptchaToken: recaptchaToken || null,
     clientTotal: num(clientTotal),
+    ...(str(conversationId) ? { conversationId: str(conversationId) } : {}),
+    ...(str(quoteId) ? { quoteId: str(quoteId) } : {}),
   };
 }
 
@@ -651,9 +653,19 @@ export function stepDeadline(r) {
 }
 
 /**
+ * Retard d'une pré-réservation à l'étude : l'heure d'alerte fixée par l'API
+ * (`reviewDueAt`, comptée en heures d'ouverture de l'agence) ; à défaut, le délai
+ * d'alerte en heures pleines depuis la création.
+ */
+export function reviewOverdue(r, ageMin, alertHours = 2, now = Date.now()) {
+  const due = Date.parse(r?.reviewDueAt);
+  if (Number.isFinite(due)) return now >= due;
+  return ageMin >= num(alertHours) * 60;
+}
+
+/**
  * File « À étudier » : dossiers `review`, les plus anciens d'abord, avec
- * l'âge en minutes et le dépassement du délai d'alerte (`alertHours`).
- * Approximation en heures pleines (l'API, elle, compte les heures d'ouverture).
+ * l'âge en minutes et le dépassement du délai d'alerte (voir reviewOverdue).
  */
 export function reviewQueue(reservations, alertHours = 2, now = Date.now()) {
   return arr(reservations)
@@ -661,7 +673,7 @@ export function reviewQueue(reservations, alertHours = 2, now = Date.now()) {
     .map((r) => {
       const created = Date.parse(r.$createdAt || r.createdAt);
       const ageMin = Number.isFinite(created) ? Math.max(0, Math.round((now - created) / 60000)) : 0;
-      return { r, ageMin, overdue: ageMin >= num(alertHours) * 60 };
+      return { r, ageMin, overdue: reviewOverdue(r, ageMin, alertHours, now) };
     })
     .sort((a, b) => b.ageMin - a.ageMin);
 }

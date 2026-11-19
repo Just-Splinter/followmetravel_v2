@@ -3,6 +3,7 @@ import { API_URL } from "./api";
 import {
   acceptOffer,
   accessPath,
+  cancelDossier,
   createPrereservation,
   declinePrereservation,
   getDossier,
@@ -72,6 +73,13 @@ describe("client API du parcours de réservation", () => {
     const form = fetch.mock.calls[4][1].body;
     expect(form.get("amount")).toBe("9000");
     expect(form.has("method")).toBe(false);
+
+    await cancelDossier("r1", "tok", "Changement de dates");
+    expect(url(fetch, 5)).toBe(`${API_URL}/v1/dossiers/r1/cancel?t=tok`);
+    expect(fetch.mock.calls[5][1].method).toBe("POST");
+    expect(json(fetch, 5)).toEqual({ reason: "Changement de dates" });
+    await cancelDossier("r1", "tok", "");
+    expect(json(fetch, 6)).toEqual({});
   });
 
   it("équipe : offre telle quelle ou alternative, refus, reçu refusé, renvoi", async () => {
