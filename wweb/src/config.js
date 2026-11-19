@@ -21,6 +21,8 @@ export const CHROME_ARGS = [
   "--disable-breakpad",
   "--mute-audio",
   "--renderer-process-limit=2",
+  // Profil sur le volume de session : cache disque borné (32 Mo).
+  "--disk-cache-size=33554432",
   "--js-flags=--max-old-space-size=384",
 ];
 

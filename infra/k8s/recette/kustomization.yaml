@@ -10,7 +10,11 @@ labels:
 resources:
   - api.yaml
   - minio-init.yaml
+  - wweb.yaml
 images:
   - name: followmetravel/api
     newName: hamzashoul/followmetravel-api
     newTag: "0.17.0-rc.1"
+  - name: followmetravel/wweb
+    newName: hamzashoul/followmetravel-wweb
+    newTag: "0.1.0"

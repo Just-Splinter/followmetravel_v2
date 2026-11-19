@@ -9,8 +9,13 @@ resources:
   - postgres.yaml
   - minio.yaml
   - api.yaml
+  - wweb.yaml
   - cronjobs.yaml
 images:
   - name: followmetravel/api
     newName: hamzashoul/followmetravel-api
     newTag: "0.17.0"
+  # Worker WhatsApp Web (wweb/) : docker build -t hamzashoul/followmetravel-wweb:<tag> wweb
+  - name: followmetravel/wweb
+    newName: hamzashoul/followmetravel-wweb
+    newTag: "0.1.0"

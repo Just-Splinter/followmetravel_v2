@@ -31,6 +31,8 @@ data:
   # Appels IA : la 1re connexion vers api.deepseek.com expire parfois depuis le cluster ;
   # délai court → nouvel essai rapide (qui réussit) au lieu d'attendre 15 s.
   AI_CONNECT_TIMEOUT_MS: "5000"
+  # Worker WhatsApp Web (wweb.yaml, interne au cluster). Secret partagé WWEB_SHARED_SECRET dans api-env.
+  WWEB_URL: "http://wweb:3100"
 ---
 apiVersion: apps/v1
 kind: Deployment

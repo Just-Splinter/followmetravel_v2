@@ -1,0 +1,130 @@
+# Recette : worker WhatsApp Web séparé (session, volume et secret à lui), relié
+# à `api-recette` seulement. Il ne peut jamais utiliser le numéro de la prod :
+# autre session (volume wweb-recette-session), autre secret (wweb-env-recette),
+# et la NetworkPolicy de la prod refuse api-recette → wweb.
+#
+# replicas: 0 par défaut (nœud chargé en mémoire) : pour une session de test
+# avec un numéro de TEST,
+#   kubectl -n followmetravel scale deploy/wweb-recette --replicas=1
+# puis --replicas=0 à la fin.
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wweb-config-recette
+data:
+  PORT: "3100"
+  API_INBOUND_URL: "http://api-recette:3000/v1/whatsapp/wweb/inbound"
+  SESSION_DIR: "/data/session"
+  WWEB_CLIENT_ID: "recette"
+  LOG_LEVEL: "info"
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wweb-recette-session
+  labels:
+    app: wweb-recette
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wweb-recette
+  labels:
+    app: wweb-recette
+spec:
+  replicas: 0
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: wweb-recette
+  template:
+    metadata:
+      labels:
+        app: wweb-recette
+    spec:
+      terminationGracePeriodSeconds: 40
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: wweb
+          image: followmetravel/wweb # remplacé par kustomization.yaml (images)
+          ports:
+            - name: http
+              containerPort: 3100
+          envFrom:
+            - configMapRef:
+                name: wweb-config-recette
+            - secretRef:
+                name: wweb-env-recette
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            requests: { cpu: 20m, memory: 300Mi }
+            limits: { memory: 900Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - name: session
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: session
+          persistentVolumeClaim:
+            claimName: wweb-recette-session
+        - name: tmp
+          emptyDir: { sizeLimit: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wweb-recette
+  labels:
+    app: wweb-recette
+spec:
+  type: ClusterIP
+  selector:
+    app: wweb-recette
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wweb-recette-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: wweb-recette
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api-recette
+      ports:
+        - port: 3100
+          protocol: TCP

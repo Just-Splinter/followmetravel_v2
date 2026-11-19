@@ -20,6 +20,8 @@ data:
   MAIL_FROM: "Follow Me Travel recette <admin@followmetravel.ma>"
   SMTP_URL: "log:"
   WHATSAPP_SCHEDULER: "off"
+  # Worker WhatsApp Web de la recette (recette/wweb.yaml), jamais celui de la prod.
+  WWEB_URL: "http://wweb-recette:3100"
   SOCIAL_SCHEDULER: "off"
   RECAPTCHA_DISABLED: "true"
   # Données E2E (api/src/cli/seed-e2e.ts) : autorisées seulement dans ce schéma.
