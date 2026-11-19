@@ -128,7 +128,7 @@ export default function TeamPage() {
   const [editing, setEditing] = useState(undefined); // undefined : fermé, null : création
   const [notice, setNotice] = useState(null);
 
-  // « Inviter un membre » de la barre du haut : /dashboard/equipe?new=1 ouvre le formulaire.
+  // « Inviter un membre » de la barre du haut : /console/equipe?new=1 ouvre le formulaire.
   useEffect(() => {
     if (searchParams.get("new") !== "1") return;
     // eslint-disable-next-line react-hooks/set-state-in-effect -- lien entrant, appliqué une fois puis retiré de l'URL
@@ -183,7 +183,7 @@ export default function TeamPage() {
   const inactive = users.filter((m) => !m.status).length;
 
   return (
-    <Page title="Équipe & accès" subtitle="Les personnes qui ont accès au back-office et ce qu'elles peuvent faire. Un compte désactivé est déconnecté immédiatement.">
+    <Page title="Comptes et accès" subtitle="Les personnes qui ont accès au back-office et ce qu'elles peuvent faire. Un compte désactivé est déconnecté immédiatement.">
       <ErrorNote error={error} />
       {notice && (
         <div className="ops-alert info">

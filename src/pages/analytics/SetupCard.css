@@ -21,3 +21,9 @@
 .su-tone.warn { color: var(--adm-danger-fg); background: var(--adm-danger-bg); }
 .su-tone.info { color: var(--adm-info-fg); background: var(--adm-info-bg); }
 @media (max-width: 420px) { .su-tone { display: none; } }
+
+/* Admin › Aujourd'hui : une ligne vers Console › Mise en route (la liste complète est dans la Console). */
+.su-line { display: flex; align-items: center; gap: 10px; padding: 10px 14px; margin: 0 0 16px; border: 1px solid var(--adm-line); border-radius: var(--adm-radius); background: var(--adm-surface); color: var(--adm-text-2); font-size: 13px; text-decoration: none; }
+.su-line:hover { background: var(--adm-surface-2); }
+.su-line b { color: var(--adm-ink); font-weight: 600; }
+.su-line .td-chevron { margin-left: auto; }

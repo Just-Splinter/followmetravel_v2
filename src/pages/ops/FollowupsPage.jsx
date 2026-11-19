@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useDetailModal } from "../../services/detailModal";
 import { Link } from "react-router-dom";
 import { useAuth } from "../../context/AuthContext";
-import { canEditCatalog, hasRole } from "../../services/roles";
+import { hasRole } from "../../services/roles";
 import { Check as CheckIcon, Mail, MessageCircle, Send, ShoppingCart } from "lucide-react";
 import db, { Collections, Query } from "../../services/database";
 import { lookupUsers, sendAbandonFollowup } from "../../services/operations";
@@ -102,9 +102,9 @@ export default function FollowupsPage() {
     <Page
       title="Relances — réservations non finalisées"
       subtitle={`Visiteurs qui ont ouvert le formulaire de réservation sans l'envoyer, sur les ${DAYS} derniers jours.`}
-      actions={canEditCatalog(user) && (
-        // Admin : le contenu du template (Mail Manager) ; conseiller : le choix du template (Paramètres).
-        <Link to={hasRole(user, "admin") ? "/dashboard/mail?trigger=booking_abandoned" : "/dashboard/settings?rubrique=notifications"} className="res-btn">
+      actions={hasRole(user, "admin") && (
+        // Le modèle d'e-mail se règle dans la Console (gérant).
+        <Link to="/console/emails?trigger=booking_abandoned" className="res-btn">
           <Mail size={14} aria-hidden="true" /> Template « Réservation non finalisée »
         </Link>
       )}

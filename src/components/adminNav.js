@@ -1,29 +1,54 @@
-// Navigation du back-office : une seule définition pour la sidebar, le fil
-// d'Ariane de la barre du haut et la palette de recherche (⌘K).
+// Navigation du back-office en deux modes (docs/rapports/dashboard-deux-modes.html) :
+//   • Admin   (/dashboard/…) : la gestion de Follow Me au quotidien, ouvert par défaut ;
+//   • Console (/console/…)   : la configuration de la plateforme, réservée au gérant.
+// Une seule définition pour la sidebar, le fil d'Ariane, le bouton « Créer » de la
+// barre du haut et la palette de recherche (⌘K).
 import {
-  Mail, Settings, LayoutDashboard, Plane, ClipboardList, Hotel, Users,
-  CalendarDays, Wallet, KanbanSquare, BellRing, UserCog, ScrollText, SearchCheck, Megaphone, Send, Moon, MessageCircle,
+  Mail, Settings, LayoutDashboard, Plane, ClipboardList, Hotel, Users, CalendarDays, Wallet, KanbanSquare,
+  BellRing, UserCog, ScrollText, SearchCheck, Megaphone, Send, Moon, MessageCircle, LineChart, Newspaper,
+  Rocket, Building2, CreditCard, Smartphone, KeyRound, Bot, Share2, MailCheck, Target,
 } from "lucide-react";
 
 const ALL = ["admin", "agent", "accounting"];
 const EDITORS = ["admin", "agent"];
 const ADMIN = ["admin"];
 
+export const MODES = {
+  admin: { key: "admin", label: "Admin", hint: "Gestion de Follow Me", home: "/dashboard/home" },
+  console: { key: "console", label: "Console", hint: "Configuration de la plateforme", home: "/console/mise-en-route", roles: ADMIN },
+};
+
 // `create` : action principale de la page, affichée dans la barre du haut.
 // La page l'ouvre quand l'URL porte ?new=1.
 const NEW_RESERVATION = { label: "Nouvelle réservation", to: "/dashboard/reservations?new=1", roles: ALL };
 
-export const NAV_GROUPS = [
+/** Mode Admin : groupes de deux niveaux au plus ; le premier groupe n'a pas de titre. */
+export const ADMIN_GROUPS = [
   {
-    label: "Principal",
+    label: "",
     items: [
-      { to: "/dashboard/home", icon: LayoutDashboard, label: "Tableau de bord", roles: ALL, create: NEW_RESERVATION },
+      { to: "/dashboard/home", icon: LayoutDashboard, label: "Aujourd'hui", roles: ALL, create: NEW_RESERVATION },
+    ],
+  },
+  {
+    label: "Ventes",
+    items: [
       { to: "/dashboard/reservations", icon: ClipboardList, label: "Réservations", badge: true, roles: ALL, create: NEW_RESERVATION },
-      { to: "/dashboard/planning", icon: CalendarDays, label: "Planning des départs", roles: ALL, create: NEW_RESERVATION },
-      { to: "/dashboard/echeancier", icon: Wallet, label: "Échéancier", roles: ALL },
       { to: "/dashboard/pipeline", icon: KanbanSquare, label: "Pipeline", roles: ALL, create: NEW_RESERVATION },
       { to: "/dashboard/clients", icon: Users, label: "Clients", roles: ALL, create: { label: "Ajouter un client", to: "/dashboard/clients?new=1", roles: ALL } },
       { to: "/dashboard/relances", icon: BellRing, label: "Relances", roles: ALL },
+    ],
+  },
+  {
+    label: "Opérations",
+    items: [
+      { to: "/dashboard/planning", icon: CalendarDays, label: "Planning des départs", roles: ALL, create: NEW_RESERVATION },
+      { to: "/dashboard/echeancier", icon: Wallet, label: "Échéancier", roles: ALL },
+    ],
+  },
+  {
+    label: "Messages",
+    items: [
       { to: "/dashboard/whatsapp", icon: MessageCircle, label: "WhatsApp", roles: EDITORS },
     ],
   },
@@ -36,34 +61,160 @@ export const NAV_GROUPS = [
     ],
   },
   {
-    label: "Configuration",
+    label: "Marketing",
     items: [
-      { to: "/dashboard/settings", icon: Settings, label: "Paramètres", roles: EDITORS },
-      { to: "/dashboard/seo", icon: SearchCheck, label: "SEO", roles: EDITORS },
-      { to: "/dashboard/reseaux", icon: Megaphone, label: "Réseaux", roles: EDITORS, create: { label: "Nouveau post", to: "/dashboard/reseaux?new=1", roles: EDITORS } },
-      { to: "/dashboard/push", icon: Send, label: "Notifications push", roles: EDITORS, create: { label: "Nouvelle campagne", to: "/dashboard/push?new=1", roles: EDITORS } },
-      { to: "/dashboard/mail", icon: Mail, label: "Mail Manager", roles: ADMIN },
-      { to: "/dashboard/equipe", icon: UserCog, label: "Équipe & accès", roles: ADMIN, create: { label: "Inviter un membre", to: "/dashboard/equipe?new=1", roles: ADMIN } },
-      { to: "/dashboard/journal", icon: ScrollText, label: "Journal d'activité", roles: ADMIN },
+      { to: "/dashboard/contenu", icon: Newspaper, label: "Contenu du site", roles: EDITORS },
+      { to: "/dashboard/reseaux", icon: Megaphone, label: "Publications", roles: EDITORS, create: { label: "Nouveau post", to: "/dashboard/reseaux?new=1", roles: EDITORS } },
+      { to: "/dashboard/push", icon: Send, label: "Campagnes push", roles: EDITORS, create: { label: "Nouvelle campagne", to: "/dashboard/push?new=1", roles: EDITORS } },
+      { to: "/dashboard/seo", icon: SearchCheck, label: "Propositions SEO", roles: EDITORS },
+      { to: "/dashboard/ads", icon: Target, label: "Publicité Meta", roles: ADMIN },
+    ],
+  },
+  {
+    label: "Analyse",
+    items: [
+      { to: "/dashboard/analyse", icon: LineChart, label: "Trafic et conversion", roles: ALL },
     ],
   },
 ];
 
-// Entrées du compte (bas de la sidebar), hors groupes repliables : fil
-// d'Ariane et palette ⌘K.
+/** Mode Console : panneaux de configuration, réservés au gérant (rôle admin). */
+export const CONSOLE_GROUPS = [
+  {
+    label: "",
+    items: [
+      { to: "/console/mise-en-route", icon: Rocket, label: "Mise en route", roles: ADMIN },
+    ],
+  },
+  {
+    label: "Agence",
+    items: [
+      { to: "/console/agence", icon: Building2, label: "Fiche agence", roles: ADMIN },
+      { to: "/console/reservation", icon: CreditCard, label: "Réservation et paiement", roles: ADMIN },
+      { to: "/console/application", icon: Smartphone, label: "Application mobile", roles: ADMIN },
+    ],
+  },
+  {
+    label: "Canaux",
+    items: [
+      { to: "/console/whatsapp", icon: MessageCircle, label: "WhatsApp", roles: ADMIN },
+      { to: "/console/emails", icon: Mail, label: "Modèles d'e-mails", roles: ADMIN },
+      { to: "/console/envois-email", icon: MailCheck, label: "Envois d'e-mails", roles: ADMIN },
+      { to: "/console/push", icon: Send, label: "Notifications push", roles: ADMIN },
+      { to: "/console/reseaux", icon: Share2, label: "Réseaux sociaux", roles: ADMIN },
+    ],
+  },
+  {
+    label: "Assistant IA",
+    items: [
+      { to: "/console/ia", icon: KeyRound, label: "Clés et modèles", roles: ADMIN },
+      { to: "/console/agent", icon: Bot, label: "Agent WhatsApp et chat", roles: ADMIN },
+    ],
+  },
+  {
+    label: "Site public",
+    items: [
+      { to: "/console/referencement", icon: Settings, label: "Référencement", roles: ADMIN },
+    ],
+  },
+  {
+    label: "Équipe et sécurité",
+    items: [
+      { to: "/console/equipe", icon: UserCog, label: "Comptes et accès", roles: ADMIN, create: { label: "Inviter un membre", to: "/console/equipe?new=1", roles: ADMIN } },
+      { to: "/console/journal", icon: ScrollText, label: "Journal d'activité", roles: ADMIN },
+    ],
+  },
+];
+
+/** Compatibilité : groupes du mode Admin. */
+export const NAV_GROUPS = ADMIN_GROUPS;
+
+// Entrées du compte (bas de la sidebar), hors groupes : fil d'Ariane et palette ⌘K.
 export const ACCOUNT_GROUP = {
   label: "Mon compte",
   items: [{ to: "/dashboard/notifications", icon: BellRing, label: "Mes notifications", roles: ALL }],
 };
 
+/** Mode d'un chemin : /console/… → console, le reste → admin. */
+export const modeOf = (pathname = "") => (pathname === "/console" || pathname.startsWith("/console/") ? "console" : "admin");
+
+export const groupsOf = (mode) => (mode === "console" ? CONSOLE_GROUPS : ADMIN_GROUPS);
+
+/** Toutes les entrées, avec leur mode et leur groupe (palette ⌘K). */
+export function allNavItems() {
+  const out = [];
+  for (const mode of ["admin", "console"]) {
+    for (const g of groupsOf(mode)) for (const item of g.items) out.push({ ...item, mode, group: g.label || MODES[mode].label });
+  }
+  for (const item of ACCOUNT_GROUP.items) out.push({ ...item, mode: "admin", group: ACCOUNT_GROUP.label });
+  return out;
+}
+
 /** Groupe et entrée correspondant à un chemin (/dashboard/packages/123 → Packages). */
 export function findNav(pathname) {
-  for (const group of [...NAV_GROUPS, ACCOUNT_GROUP]) {
+  const mode = modeOf(pathname);
+  for (const group of [...groupsOf(mode), ACCOUNT_GROUP]) {
     for (const item of group.items) {
-      if (pathname === item.to || pathname.startsWith(item.to + "/")) return { group, item };
+      if (pathname === item.to || pathname.startsWith(item.to + "/")) return { mode, group, item };
     }
   }
   return null;
+}
+
+// Anciennes adresses → nouvelle place (favoris, liens internes, e-mails de l'équipe).
+// Onglet ou rubrique passé à une page de l'autre mode : redirigé par <TabGate>.
+export const LEGACY = {
+  whatsapp: { automatisations: "/console/whatsapp", templates: "/console/whatsapp", agent: "/console/agent" },
+  reseaux: { connexions: "/console/reseaux", plan: "/console/reseaux" },
+  seo: { pages: "/console/referencement", indexation: "/console/referencement" },
+  home: { overview: "/dashboard/analyse", traffic: "/dashboard/analyse", conversion: "/dashboard/analyse", content: "/dashboard/analyse", events: "/dashboard/analyse", sessions: "/dashboard/analyse" },
+  // Paramètres (?rubrique=…) : réglages en Console, contenu du site en Admin › Marketing.
+  settings: {
+    agency: "/console/agence", notifications: "/console/envois-email", push: "/console/push", integrations: "/console/ia",
+    contact: "/dashboard/contenu", team: "/dashboard/contenu", hero: "/dashboard/contenu", destinations: "/dashboard/contenu",
+    tours: "/dashboard/contenu", adventures: "/dashboard/contenu", testimonials: "/dashboard/contenu",
+  },
+};
+
+/** Onglets / rubriques par place (chaque page mixte n'affiche que les siens). */
+export const TABS_OF = {
+  adminWhatsapp: ["inbox", "contacts", "stats"],
+  consoleWhatsapp: ["automatisations", "templates"],
+  consoleAgent: ["agent"],
+  adminReseaux: ["posts", "mesure"],
+  consoleReseaux: ["connexions", "plan"],
+  adminSeo: ["agent"],
+  consoleSeo: ["pages", "indexation"],
+  adminHome: ["business"],
+  adminAnalyse: ["overview", "traffic", "conversion", "content", "events", "sessions"],
+  adminContenu: ["hero", "destinations", "tours", "adventures", "testimonials", "contact", "team"],
+  // Fiche agence (AgencySettingsManager) en trois panneaux.
+  agencyMain: ["coords", "launch", "legal", "cgv", "stats"],
+  agencyBooking: ["booking", "payment", "cancel", "travelers"],
+  agencyMobile: ["mobile"],
+};
+
+
+// Dernier écran ouvert dans chaque mode : le sélecteur Admin / Console et ⌘, y reviennent
+// (« Restore the most recently viewed pane », HIG › Settings).
+const LAST_KEY = (mode) => `adm-last-${mode}`;
+
+export function rememberPath(pathname, search = "") {
+  try {
+    localStorage.setItem(LAST_KEY(modeOf(pathname)), pathname + search);
+  } catch {
+    /* stockage indisponible : on retombe sur l'accueil du mode */
+  }
+}
+
+export function lastPathOf(mode) {
+  try {
+    const p = localStorage.getItem(LAST_KEY(mode));
+    if (p && modeOf(p.split("?")[0]) === mode) return p;
+  } catch {
+    /* idem */
+  }
+  return MODES[mode].home;
 }
 
 export const ROLE_LABELS = { admin: "Administrateur", agent: "Conseiller", accounting: "Comptable" };

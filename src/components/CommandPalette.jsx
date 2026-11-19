@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { ArrowRight, CornerDownLeft, Plus, Search } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { hasRole } from '../services/roles'
-import { ACCOUNT_GROUP, NAV_GROUPS } from './adminNav'
+import { allNavItems, MODES } from './adminNav'
 import styles from '../styles/CommandPalette.module.css'
 
 const norm = (s) => (s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase()
@@ -29,7 +29,8 @@ export default function CommandPalette({ onClose }) {
   const listRef = useRef(null)
 
   const pages = useMemo(
-    () => [...NAV_GROUPS, ACCOUNT_GROUP].flatMap((g) => g.items.filter((i) => hasRole(user, ...i.roles)).map((i) => ({ ...i, group: g.label }))),
+    // Les deux modes : chaque résultat dit s'il est en Admin ou en Console.
+    () => allNavItems().filter((i) => hasRole(user, ...i.roles)).map((i) => ({ ...i, group: `${MODES[i.mode].label} › ${i.group}` })),
     [user],
   )
 

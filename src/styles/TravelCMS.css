@@ -769,3 +769,6 @@ body.adm .cms-root .cms-ai-link {
   text-decoration: underline;
   cursor: pointer;
 }
+
+/* Une seule rubrique (panneau de la Console, ou page dédiée) : pas de menu de rubriques. */
+.cms-shell.cms-shell-single { display: block; }

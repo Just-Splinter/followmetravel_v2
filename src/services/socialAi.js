@@ -346,7 +346,7 @@ export function agentWeeklyVolume(plans) {
 
 /* ─── Erreurs ───────────────────────────────────────────────────────────── */
 
-export const AI_SETTINGS_PATH = "/dashboard/settings?rubrique=integrations";
+export const AI_SETTINGS_PATH = "/console/ia";
 
 /** Aucun modèle IA utilisable (clé absente) : l'API répond 503 « ai_unavailable » (ou *_not_configured). */
 export const isAiNotConfigured = (e) => /ai_unavailable|ai_not_configured|social_ai_unconfigured|no_ai/.test(str(e?.type)) || (e?.code === 503 && /Intégrations/i.test(str(e?.message)));

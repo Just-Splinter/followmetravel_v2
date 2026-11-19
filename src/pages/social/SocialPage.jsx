@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { useSearchParams } from "react-router-dom";
+import { useNavigate, useSearchParams } from "react-router-dom";
+import { LEGACY } from "../../components/adminNav";
 import { X } from "lucide-react";
 import { Page } from "../../components/ops/OpsUI";
 import { useAuth } from "../../context/AuthContext";
@@ -135,11 +136,14 @@ function useSocialData() {
  * publication et mesure. Onglet dans l'URL (?tab=connexions), éditeur
  * ouvert par ?new=1 (bouton « Nouveau post » de la barre du haut).
  */
-export default function SocialPage() {
+/** `only` : onglets de cette place (Admin : posts, mesure ; Console : connexions, plan). */
+export default function SocialPage({ only = null, title = null, subtitle = null }) {
   const { user } = useAuth() || {};
   const isAdmin = isAdminUser(user);
+  const navigate = useNavigate();
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t.key === params.get("tab")) || TABS[0];
+  const tabs = useMemo(() => (only ? TABS.filter((t) => only.includes(t.key)) : TABS), [only]);
+  const tab = tabs.find((t) => t.key === params.get("tab")) || tabs[0];
   const data = useSocialData();
   const [editor, setEditor] = useState(null); // { post, duplicate } | { post: null, preset?, openVideo?, openAi? }
   const [anchor, setAnchor] = useState(null);
@@ -158,14 +162,14 @@ export default function SocialPage() {
   const select = useCallback(
     (key) =>
       setParams((p) => {
-        if (key === TABS[0].key) p.delete("tab");
+        if (key === tabs[0].key) p.delete("tab");
         else p.set("tab", key);
         p.delete("meta");
         p.delete("tiktok");
         p.delete("reason");
         return p;
       }, { replace: true }),
-    [setParams]
+    [setParams, tabs]
   );
 
   // « Nouveau post » de la barre du haut : ?new=1 ouvre l'éditeur puis disparaît de l'URL.
@@ -208,18 +212,22 @@ export default function SocialPage() {
 
   const goStep = (step) => {
     const { tab: t, anchor: a } = step.action;
+    const here = (key) => tabs.some((x) => x.key === key);
     if (a === "new" || a === "new-video" || a === "new-ai") {
+      // Les posts sont dans Admin › Marketing : depuis la Console, on y va.
+      if (!here("posts")) return navigate(`/dashboard/reseaux?new=1`);
       select("posts");
       setEditor({ post: null, openVideo: a === "new-video", openAi: a === "new-ai" });
       return;
     }
+    if (t && !here(t)) return navigate(`${LEGACY.reseaux[t] || "/dashboard/reseaux"}?tab=${t}`);
     select(t);
     if (a) setAnchor(a);
   };
 
   const onKeyDown = (e) => {
-    const i = TABS.indexOf(tab);
-    const next = e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length] : e.key === "ArrowLeft" ? TABS[(i + TABS.length - 1) % TABS.length] : null;
+    const i = tabs.indexOf(tab);
+    const next = e.key === "ArrowRight" ? tabs[(i + 1) % tabs.length] : e.key === "ArrowLeft" ? tabs[(i + tabs.length - 1) % tabs.length] : null;
     if (!next) return;
     e.preventDefault();
     select(next.key);
@@ -229,13 +237,14 @@ export default function SocialPage() {
 
   return (
     <Page
-      title="Réseaux"
-      subtitle="Posts Facebook, Instagram, TikTok et autres réseaux : préparation, validation par un administrateur, publication programmée (en direct, via Postiz ou à la main) et mesure des visites et demandes qu'ils apportent."
+      title={title || "Réseaux"}
+      subtitle={subtitle || "Posts Facebook, Instagram, TikTok et autres réseaux : préparation, validation par un administrateur, publication programmée (en direct, via Postiz ou à la main) et mesure des visites et demandes qu'ils apportent."}
     >
       {data.status !== "loading" && <SocialSetup steps={steps} accounts={data.accounts} available={data.available !== false} onGo={goStep} />}
 
+      {tabs.length > 1 && (
       <div className="res-tabs soc-tabs" role="tablist" aria-label="Sections Réseaux" onKeyDown={onKeyDown}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             id={`soc-tab-${t.key}`}
@@ -251,6 +260,7 @@ export default function SocialPage() {
           </button>
         ))}
       </div>
+      )}
       {notice && (
         <div className="ops-alert ok" role="status">
           <div style={{ flex: 1 }}>{notice}</div>

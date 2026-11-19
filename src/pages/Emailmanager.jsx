@@ -977,7 +977,7 @@ function TemplateEditor({
                   : "Aucun envoi automatique"}
               {enabled.some((t) => t.audience === "admin") && adminEmails ? ` · destinataires agence : ${adminEmails}` : ""}
             </span>
-            <Link to="/dashboard/settings?rubrique=notifications">Gérer dans Paramètres › Notifications</Link>
+            <Link to="/console/envois-email">Gérer dans Console › Envois d'e-mails</Link>
           </div>
         )}
       </div>
@@ -1220,7 +1220,7 @@ export default function EmailManager() {
 
       <header className="mm-head">
         <div>
-          <h1 className="mm-title">Templates d'email</h1>
+          <h1 className="mm-title">Modèles d'e-mails</h1>
           <p className="mm-sub">
             Emails envoyés automatiquement aux clients et à l'équipe. Chaque envoi client arrive aussi dans sa boîte de réception.
           </p>

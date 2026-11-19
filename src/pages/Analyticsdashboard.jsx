@@ -2066,10 +2066,15 @@ function SessionDetail({ sessionId, onBack }) {
 // MAIN COMPONENT
 // ═══════════════════════════════════════════════════════════════════════════════
 
-export default function AnalyticsDashboard() {
+/**
+ * Admin › Aujourd'hui (`sections={["business"]}`) et Admin › Analyse (les onglets du site).
+ * Sans `sections` : tous les onglets (ancien tableau de bord).
+ */
+export default function AnalyticsDashboard({ sections = null, title = "Tableau de bord", setup = "line" }) {
   useInjectStyles();
 
-  const [section, setSection] = useState("business");
+  const nav = sections ? NAV.filter((n) => sections.includes(n.key)) : NAV;
+  const [section, setSection] = useState(nav[0].key);
   const [rangeIdx, setRangeIdx] = useState(1);
   const [events, setEvents] = useState([]);
   const [error, setError] = useState(null);
@@ -2183,7 +2188,7 @@ export default function AnalyticsDashboard() {
       <div className="an-page">
         <header className="an-head">
           <div>
-            <h1 className="an-title">Tableau de bord</h1>
+            <h1 className="an-title">{title}</h1>
             <p className="an-sub">
               {periodText}{compareText}
               {isLoaded && <> · {nf(events.length)} événements · {nf(kpi.visitors)} sessions</>}
@@ -2215,8 +2220,9 @@ export default function AnalyticsDashboard() {
           </div>
         </header>
 
+        {nav.length > 1 && (
         <div className="an-tabs" role="tablist" aria-label="Sections d'analyse">
-          {NAV.map((item) => (
+          {nav.map((item) => (
             <button
               key={item.key}
               type="button"
@@ -2229,6 +2235,7 @@ export default function AnalyticsDashboard() {
             </button>
           ))}
         </div>
+        )}
 
         {error && (
           <div className="an-error">
@@ -2241,7 +2248,7 @@ export default function AnalyticsDashboard() {
         {section === "business" && !activeSession && (
           <>
             <TodayTodo reloadKey={reloadKey} />
-            <SetupCard reloadKey={reloadKey} />
+            {setup && <SetupCard reloadKey={reloadKey} variant={setup} />}
             <BusinessOverview days={range.days} reloadKey={reloadKey} />
           </>
         )}

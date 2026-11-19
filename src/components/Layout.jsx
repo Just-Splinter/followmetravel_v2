@@ -1,6 +1,9 @@
 import "../services/adminAssets";
 import { Suspense, useEffect, useState } from 'react'
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { useAuth } from '../context/AuthContext'
+import { hasRole } from '../services/roles'
+import { lastPathOf, modeOf, MODES, rememberPath } from './adminNav'
 import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import CommandPalette from './CommandPalette'
@@ -13,6 +16,15 @@ import '../styles/admin-theme.css'
 
 export default function Layout() {
   const pending = usePendingReservations()
+  const { user } = useAuth() || {}
+  const { pathname, search } = useLocation()
+  const navigate = useNavigate()
+  const canConsole = hasRole(user, ...MODES.console.roles)
+
+  // Dernier écran de chaque mode : le sélecteur et ⌘, y reviennent.
+  useEffect(() => {
+    rememberPath(pathname, search)
+  }, [pathname, search])
   const [paletteOpen, setPaletteOpen] = useState(false)
   // Mobile : la sidebar devient un tiroir ouvert par le bouton ☰ de la barre du haut.
   const [navOpen, setNavOpen] = useState(false)
@@ -37,13 +49,17 @@ export default function Layout() {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') {
         e.preventDefault()
         setPaletteOpen((o) => !o)
+      } else if ((e.metaKey || e.ctrlKey) && e.key === ',' && canConsole) {
+        // ⌘, / Ctrl+, : réglages (HIG › Settings) — bascule Admin ↔ Console, dernier écran du mode.
+        e.preventDefault()
+        navigate(lastPathOf(modeOf(window.location.pathname) === 'console' ? 'admin' : 'console'))
       } else if (e.key === 'Escape') {
         setNavOpen(false)
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [canConsole, navigate])
 
   const openPalette = () => setPaletteOpen(true)
 

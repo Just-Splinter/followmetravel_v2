@@ -306,16 +306,22 @@ function DeleteModal({ onConfirm, onClose, note }) {
 }
 
 // ─── Page Paramètres / contenu du site ───────────────────────────────────────
-export default function TravelCMS() {
+/**
+ * `only` : rubriques de cette place — Admin › Marketing › Contenu du site (accueil, page contact,
+ * équipe affichée) ou un panneau de la Console (fiche agence, envois d'e-mails, push, clés d'IA).
+ * `agencyTabs` : onglets de la fiche agence montrés dans ce panneau.
+ */
+export default function TravelCMS({ only = null, title = "Contenu du site", subtitle = "Tout ce qui s'affiche sur le site public, rangé par rubrique.", agencyTabs = null }) {
   const ctx = useTravelData();
   const { user } = useAuth();
   const admin = isAdmin(user);
-  const canSee = (key) => !!SCHEMAS[key] && (!SCHEMAS[key].adminOnly || admin);
+  const canSee = (key) => !!SCHEMAS[key] && (!SCHEMAS[key].adminOnly || admin) && (!only || only.includes(key));
+  const firstKey = NAV_GROUPS.flatMap((g) => g.keys).find(canSee) || "agency";
   const [searchParams, setSearchParams] = useSearchParams();
   // Rubrique dans l'URL (?rubrique=notifications) : lien direct depuis Mail Manager.
   const fromUrl = searchParams.get("rubrique");
-  const [colState, setColState] = useState(canSee(fromUrl) ? fromUrl : "agency");
-  const col = canSee(colState) ? colState : "agency";
+  const [colState, setColState] = useState(canSee(fromUrl) ? fromUrl : firstKey);
+  const col = canSee(colState) ? colState : firstKey;
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState("");
   const [formRecord, setForm] = useState(null);
@@ -374,11 +380,13 @@ export default function TravelCMS() {
     if (col === "integrations") return <IntegrationsManager />;
     if (col === "push") return <PushSettingsManager />;
     if (!settingsReady) return <AdminFormSkeleton label="Chargement des réglages…" sections={2} />;
-    if (col === "agency") return <AgencySettingsManager />;
+    if (col === "agency") return <AgencySettingsManager tabs={agencyTabs} />;
     if (col === "contact") return <ContactImagesManager />;
     if (col === "notifications") return <EmailNotificationsManager />;
     return <HeroSlidesManager />;
   };
+
+  const single = NAV_GROUPS.flatMap((g) => g.keys).filter(canSee).length <= 1;
 
   // Ancienne rubrique (Paramètres › Omra) : la gestion est dans Catalogue → Omra.
   if (fromUrl === "omra") return <Navigate to="/dashboard/omra" replace />;
@@ -387,14 +395,15 @@ export default function TravelCMS() {
     <div className="cms-root">
       <header className="cms-page-head">
         <div>
-          <h1 className="cms-title">Contenu du site</h1>
-          <p className="cms-subtitle">Tout ce qui s'affiche sur le site public, rangé par rubrique.</p>
+          <h1 className="cms-title">{title}</h1>
+          {subtitle && <p className="cms-subtitle">{subtitle}</p>}
         </div>
       </header>
 
-      <div className="cms-shell">
+      <div className={`cms-shell${single ? " cms-shell-single" : ""}`}>
+        {!single && (
         <nav className="cms-sidenav" aria-label="Rubriques">
-          {NAV_GROUPS.map((group) => (
+          {NAV_GROUPS.filter((group) => group.keys.some(canSee)).map((group) => (
             <div key={group.label} className="cms-sidenav-group">
               <div className="cms-sidenav-group-label">{group.label}</div>
               {group.keys.filter(canSee).map((key) => {
@@ -415,6 +424,7 @@ export default function TravelCMS() {
             </div>
           ))}
         </nav>
+        )}
 
         <div className="cms-content">
           {ctx.error && <p className="cms-status-bar error">{ctx.error.message}</p>}

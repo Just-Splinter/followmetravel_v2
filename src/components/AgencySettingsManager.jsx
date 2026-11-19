@@ -157,7 +157,9 @@ const TABS = [
  * Dashboard — Paramètres → Agence : coordonnées, mentions légales (factures,
  * contrats), WhatsApp, politique de paiement / relances, annulation, CGV.
  */
-export default function AgencySettingsManager() {
+export default function AgencySettingsManager({ tabs: only = null } = {}) {
+  // Panneaux de la Console : fiche agence, réservation et paiement, application mobile.
+  const tabs = only ? TABS.filter((t) => only.includes(t.id)) : TABS;
   const { packages, packageActions } = useTravelData();
   const existing = useMemo(() => agencyFromPackages(packages), [packages]);
   // Dernière version enregistrée : base du compteur de modifications et de « Annuler ».
@@ -166,7 +168,7 @@ export default function AgencySettingsManager() {
   const [saving, setSaving] = useState(false);
   const [saved, setSaved] = useState(false);
   const [err, setErr] = useState(null);
-  const [tab, setTab] = useState("coords");
+  const [tab, setTab] = useState(tabs[0].id);
 
   const dirtyCount = useMemo(() => {
     const keys = new Set([...Object.keys(initial), ...Object.keys(form)]);
@@ -241,7 +243,8 @@ export default function AgencySettingsManager() {
     <div className="cms-section">
       <div className="cms-section-head">
         <div className="cms-section-text">
-          <h2 className="cms-section-title">Fiche agence</h2>
+          {/* Panneau de la Console : le titre de la page suffit. */}
+          {!only && <h2 className="cms-section-title">Fiche agence</h2>}
           <p className="cms-section-desc">
             Utilisée partout : bouton WhatsApp et pied de page du site, page CGV, devis, contrats, factures, vouchers, échéanciers et relances de paiement.
           </p>
@@ -261,8 +264,9 @@ export default function AgencySettingsManager() {
       </div>
       {err && <p className="cms-status-bar error" style={{ margin: 0 }}>{err}</p>}
 
+      {tabs.length > 1 && (
       <div className="cms-tabs" role="tablist" aria-label="Rubriques de la fiche agence">
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.id}
             type="button"
@@ -279,6 +283,7 @@ export default function AgencySettingsManager() {
           </button>
         ))}
       </div>
+      )}
 
       <div className="cms-agency-layout" id="agency-panel" role="tabpanel" aria-labelledby={`agency-tab-${tab}`}>
         <div className="cms-agency-main">

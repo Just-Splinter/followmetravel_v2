@@ -17,20 +17,22 @@ const TABS = [
  * Onglet dans l'URL (?tab=agent, ?tab=agent&view=keywords) pour les liens directs ;
  * ?page=<clé> ouvre l'éditeur d'une page (liens de l'agent IA).
  */
-export default function SeoPage() {
+/** `only` : onglets de cette place (Admin : agent IA ; Console : pages, indexation). */
+export default function SeoPage({ only = null, title = "SEO", subtitle = null }) {
   const [params, setParams] = useSearchParams();
-  const tab = TABS.find((t) => t.key === params.get("tab")) || TABS[0];
+  const tabs = only ? TABS.filter((t) => only.includes(t.key)) : TABS;
+  const tab = tabs.find((t) => t.key === params.get("tab")) || tabs[0];
   const select = (key) =>
     setParams((p) => {
       // Sous-vue et sélection de l'onglet quitté (?view=, ?p=, ?page=) : sans objet ailleurs.
       for (const k of ["view", "p", "page"]) p.delete(k);
-      if (key === TABS[0].key) p.delete("tab");
+      if (key === tabs[0].key) p.delete("tab");
       else p.set("tab", key);
       return p;
     }, { replace: true });
   const onKeyDown = (e) => {
-    const i = TABS.indexOf(tab);
-    const next = e.key === "ArrowRight" ? TABS[(i + 1) % TABS.length] : e.key === "ArrowLeft" ? TABS[(i + TABS.length - 1) % TABS.length] : null;
+    const i = tabs.indexOf(tab);
+    const next = e.key === "ArrowRight" ? tabs[(i + 1) % tabs.length] : e.key === "ArrowLeft" ? tabs[(i + tabs.length - 1) % tabs.length] : null;
     if (!next) return;
     e.preventDefault();
     select(next.key);
@@ -40,11 +42,12 @@ export default function SeoPage() {
 
   return (
     <Page
-      title="SEO"
-      subtitle="Titres, descriptions et contenus que Google voit sur le site public. L'agent IA propose des optimisations, l'équipe les valide."
+      title={title}
+      subtitle={subtitle || "Titres, descriptions et contenus que Google voit sur le site public. L'agent IA propose des optimisations, l'équipe les valide."}
     >
+      {tabs.length > 1 && (
       <div className="res-tabs seo-tabs" role="tablist" aria-label="Sections SEO" onKeyDown={onKeyDown}>
-        {TABS.map((t) => (
+        {tabs.map((t) => (
           <button
             key={t.key}
             id={`seo-tab-${t.key}`}
@@ -60,6 +63,7 @@ export default function SeoPage() {
           </button>
         ))}
       </div>
+      )}
       <div id="seo-panel" role="tabpanel" aria-labelledby={`seo-tab-${tab.key}`} className="seo-panel">
         <Comp key={tab.key} />
       </div>

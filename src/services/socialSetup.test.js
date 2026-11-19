@@ -140,7 +140,7 @@ describe("carte « Mise en route » du tableau de bord", () => {
       agency: { city: "Casablanca", ice: "", rc: "123", taxId: "[à compléter]", patente: "", comingSoon: true, launchDate: "2026-12-01" },
     });
     expect(items.map((i) => i.key)).toEqual(["OPENROUTER_API_KEY", "search-console", "social", "agency", "coming-soon"]);
-    expect(items[0].to).toBe("/dashboard/settings?rubrique=integrations");
+    expect(items[0].to).toBe("/console/ia");
     expect(items.find((i) => i.key === "agency").hint).toBe("À renseigner : ICE, IF, Patente");
     expect(items.find((i) => i.key === "coming-soon")).toMatchObject({ tone: "info", hint: "Site fermé au public — lancement le 1 décembre 2026" });
   });

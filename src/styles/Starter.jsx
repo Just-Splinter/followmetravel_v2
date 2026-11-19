@@ -14,6 +14,8 @@ import { MailProvider } from "../context/MailContext.jsx";
 import { LocaleProvider } from "../marketing/i18n.jsx";
 import { useEvents } from "../context/EventsContext.jsx";
 import { hasRole, isStaff } from "../services/roles";
+import { LEGACY, TABS_OF } from "../components/adminNav";
+import { Moved, SettingsMoved, TabGate } from "../components/modeRoutes";
 import WhatsAppButton from "../marketing/WhatsAppButton.jsx";
 import RouteSkeleton from "../components/skeleton/RouteSkeleton.jsx";
 import { AdminShellSkeleton } from "../components/skeleton/AdminSkeletons.jsx";
@@ -70,6 +72,7 @@ const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
 const WhatsAppPage       = lazy(() => import("../pages/whatsapp/WhatsAppPage.jsx"));
 const NotificationsPage  = lazy(() => import("../pages/notifications/NotificationsPage.jsx"));
 const PushCampaignsPage  = lazy(() => import("../pages/push/PushCampaignsPage.jsx"));
+const ConsoleSetupPage   = lazy(() => import("../pages/ConsoleSetupPage.jsx"));
 
 const EXCLUDED_ROUTES = [
   "/dashboard",
@@ -137,6 +140,19 @@ function ProtectedRoute({ children }) {
 
   return children;
 }
+
+/** Ancienne page Paramètres : rubrique rangée en Console (gérant) ou en Admin › Marketing. */
+function SettingsRedirect() {
+  const { user } = useAuth();
+  return <SettingsMoved elsewhere={LEGACY.settings} isAdmin={hasRole(user, "admin")} />;
+}
+
+/** Onglets de la Console demandés par un lien Admin, et l'inverse. */
+const CONSOLE_ELSEWHERE = {
+  whatsapp: { inbox: "/dashboard/whatsapp", contacts: "/dashboard/whatsapp", stats: "/dashboard/whatsapp", agent: "/console/agent" },
+  reseaux: { posts: "/dashboard/reseaux", mesure: "/dashboard/reseaux" },
+  seo: { agent: "/dashboard/seo" },
+};
 
 /** Page du dashboard réservée à certains rôles (le menu les masque déjà). */
 function RoleRoute({ roles, children }) {
@@ -265,8 +281,9 @@ export default function Starter() {
                 The guard belongs here, on the parent. It used to sit on two
                 children only, which left /dashboard/home, /hotel, /ads, /mail
                 and /settings — the CMS — reachable without a session. */}
+            {/* Coque commune aux deux modes : la sidebar et la barre du haut ne se remontent pas quand
+                on passe d'Admin (/dashboard) à la Console (/console). */}
             <Route
-              path="/dashboard"
               element={
                 <ProtectedRoute>
                   <HotelsProvider>
@@ -275,20 +292,13 @@ export default function Starter() {
                 </ProtectedRoute>
               }
             >
+            {/* ── Mode Admin : la gestion de Follow Me ─────────────────── */}
+            <Route path="/dashboard">
               <Route index element={<Navigate to="/dashboard/home" replace />} />
-              <Route path="home" element={<AnalyticsDashboard />} />
+              <Route path="home" element={<AnalyticsDashboard sections={TABS_OF.adminHome} title="Aujourd'hui" />} />
+              <Route path="analyse" element={<AnalyticsDashboard sections={TABS_OF.adminAnalyse} title="Trafic et conversion" setup={false} />} />
               <Route path="hotel" element={<RoleRoute roles={["admin", "agent"]}><HotelManager /></RoleRoute>} />
               <Route path="ads" element={<RoleRoute roles={["admin"]}><MetaAds /></RoleRoute>} />
-              <Route
-                path="mail"
-                element={
-                  <RoleRoute roles={["admin"]}>
-                    <MailProvider>
-                      <EmailManager />
-                    </MailProvider>
-                  </RoleRoute>
-                }
-              />
               <Route path="planning" element={<PlanningPage />} />
               <Route path="echeancier" element={<ReceivablesPage />} />
               <Route path="pipeline" element={<PipelinePage />} />
@@ -305,22 +315,40 @@ export default function Starter() {
                   </RoleRoute>
                 }
               />
-              <Route path="equipe" element={<RoleRoute roles={["admin"]}><TeamPage /></RoleRoute>} />
-              <Route path="journal" element={<RoleRoute roles={["admin"]}><AuditPage /></RoleRoute>} />
-              <Route path="seo" element={<RoleRoute roles={["admin", "agent"]}><SeoPage /></RoleRoute>} />
+              <Route
+                path="seo"
+                element={
+                  <RoleRoute roles={["admin", "agent"]}>
+                    <TabGate elsewhere={LEGACY.seo}>
+                      <SeoPage only={TABS_OF.adminSeo} title="Propositions SEO" subtitle="Optimisations proposées par l'agent IA pour les pages du site, à valider par l'équipe." />
+                    </TabGate>
+                  </RoleRoute>
+                }
+              />
               {/* Réseaux : images et pages du catalogue (TravelDataProvider) pour l'éditeur de post. */}
               <Route
                 path="reseaux"
                 element={
                   <RoleRoute roles={["admin", "agent"]}>
-                    <TravelDataProvider>
-                      <SocialPage />
-                    </TravelDataProvider>
+                    <TabGate elsewhere={LEGACY.reseaux}>
+                      <TravelDataProvider>
+                        <SocialPage only={TABS_OF.adminReseaux} title="Publications" subtitle="Posts Facebook, Instagram, TikTok : préparation, validation, publication et mesure des visites et demandes qu'ils apportent." />
+                      </TravelDataProvider>
+                    </TabGate>
                   </RoleRoute>
                 }
               />
-              {/* WhatsApp et chat du site : inbox, automatisations, modèles, agent (admin + conseiller). */}
-              <Route path="whatsapp" element={<RoleRoute roles={["admin", "agent"]}><WhatsAppPage /></RoleRoute>} />
+              {/* WhatsApp et chat du site : boîte de réception, contacts, statistiques (admin + conseiller). */}
+              <Route
+                path="whatsapp"
+                element={
+                  <RoleRoute roles={["admin", "agent"]}>
+                    <TabGate elsewhere={LEGACY.whatsapp}>
+                      <WhatsAppPage only={TABS_OF.adminWhatsapp} setup={false} />
+                    </TabGate>
+                  </RoleRoute>
+                }
+              />
               <Route
                 path="reservations"
                 element={
@@ -343,12 +371,71 @@ export default function Starter() {
               />
 
               <Route element={<RoleRoute roles={["admin", "agent"]}><CmsShell /></RoleRoute>}>
-                <Route path="settings" element={<TravelCMS />} />
+                <Route path="contenu" element={<TravelCMS only={TABS_OF.adminContenu} title="Contenu du site" />} />
                 <Route path="packages" element={<PackagesManager />} />
                 <Route path="omra" element={<OmraAdminPage />} />
               </Route>
 
+              {/* Anciennes adresses, rangées dans la Console ou dans Marketing. */}
+              <Route path="settings" element={<SettingsRedirect />} />
+              <Route path="mail" element={<Moved to="/console/emails" />} />
+              <Route path="equipe" element={<Moved to="/console/equipe" />} />
+              <Route path="journal" element={<Moved to="/console/journal" />} />
+
               <Route path="*" element={<Navigate to="/dashboard/home" replace />} />
+            </Route>
+
+            {/* ── Mode Console : la configuration de la plateforme (gérant) ── */}
+            <Route path="/console" element={<RoleRoute roles={["admin"]}><Outlet /></RoleRoute>}>
+              <Route index element={<Navigate to="/console/mise-en-route" replace />} />
+              <Route path="mise-en-route" element={<ConsoleSetupPage />} />
+              <Route element={<CmsShell />}>
+                <Route path="agence" element={<TravelCMS only={["agency"]} agencyTabs={TABS_OF.agencyMain} title="Fiche agence" subtitle="Coordonnées, lancement du site, mentions légales, CGV et chiffres affichés." />} />
+                <Route path="reservation" element={<TravelCMS only={["agency"]} agencyTabs={TABS_OF.agencyBooking} title="Réservation et paiement" subtitle="Réservation en ligne, délais, paiement et relances, annulation, pièces des voyageurs." />} />
+                <Route path="application" element={<TravelCMS only={["agency"]} agencyTabs={TABS_OF.agencyMobile} title="Application mobile" subtitle="Réglages de l'app des conseillers." />} />
+                <Route path="envois-email" element={<TravelCMS only={["notifications"]} title="Envois d'e-mails" subtitle="Quels e-mails partent, à qui et quand." />} />
+                <Route path="push" element={<TravelCMS only={["push"]} title="Notifications push" subtitle="Clés techniques des notifications du navigateur." />} />
+                <Route path="ia" element={<TravelCMS only={["integrations"]} title="Clés et modèles d'IA" subtitle="Une seule place pour les clés : WhatsApp, Réseaux et SEO s'en servent." />} />
+              </Route>
+              <Route
+                path="whatsapp"
+                element={
+                  <TabGate elsewhere={CONSOLE_ELSEWHERE.whatsapp}>
+                    <WhatsAppPage only={TABS_OF.consoleWhatsapp} title="WhatsApp" subtitle="Connexion du numéro (Kapso ou WhatsApp Web), notifications du dossier, heures calmes, routage et modèles." />
+                  </TabGate>
+                }
+              />
+              <Route path="agent" element={<WhatsAppPage only={TABS_OF.consoleAgent} title="Agent WhatsApp et chat" subtitle="Modes par canal, garde-fous, heures d'ouverture, chat du site, FAQ validée, simulateur et journal." setup={false} />} />
+              <Route
+                path="emails"
+                element={
+                  <MailProvider>
+                    <EmailManager />
+                  </MailProvider>
+                }
+              />
+              <Route
+                path="reseaux"
+                element={
+                  <TabGate elsewhere={CONSOLE_ELSEWHERE.reseaux}>
+                    <TravelDataProvider>
+                      <SocialPage only={TABS_OF.consoleReseaux} title="Réseaux sociaux" subtitle="Connexions des comptes (Meta, Postiz, TikTok) et plan de publication de l'agent." />
+                    </TravelDataProvider>
+                  </TabGate>
+                }
+              />
+              <Route
+                path="referencement"
+                element={
+                  <TabGate elsewhere={CONSOLE_ELSEWHERE.seo}>
+                    <SeoPage only={TABS_OF.consoleSeo} title="Référencement" subtitle="Titres et descriptions des pages publiques, sitemap, Search Console et IndexNow." />
+                  </TabGate>
+                }
+              />
+              <Route path="equipe" element={<TeamPage />} />
+              <Route path="journal" element={<AuditPage />} />
+              <Route path="*" element={<Navigate to="/console/mise-en-route" replace />} />
+            </Route>
             </Route>
           </Routes>
           </Suspense>

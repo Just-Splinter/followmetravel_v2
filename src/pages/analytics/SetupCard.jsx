@@ -32,7 +32,11 @@ const TONE_LABEL = { todo: "À faire", warn: "À corriger", info: "Info" };
  * notifications push sur son téléphone (pushSetup.js). Masquée quand tout
  * est fait ou pendant la lecture.
  */
-export default function SetupCard({ reloadKey = 0 }) {
+/**
+ * `variant="line"` (Admin › Aujourd'hui, gérant) : une ligne qui mène à Console › Mise en route ;
+ * `variant="card"` : la liste complète (Console, ou conseiller pour ses notifications).
+ */
+export default function SetupCard({ reloadKey = 0, variant = "card", empty = null }) {
   const { user } = useAuth() || {};
   const admin = isAdmin(user);
   const staff = !!user;
@@ -60,7 +64,18 @@ export default function SetupCard({ reloadKey = 0 }) {
     };
   }, [admin, staff, reloadKey]);
 
-  if (!staff || !items?.length) return null;
+  if (!staff || !items) return null;
+  if (!items.length) return empty;
+
+  if (variant === "line" && admin) {
+    return (
+      <Link to="/console/mise-en-route" className="su-line">
+        <span className="su-dot warn" aria-hidden="true" />
+        <span><b>{items.length} réglage{items.length > 1 ? "s" : ""} à terminer</b> · Console › Mise en route</span>
+        <ChevronRight size={15} className="td-chevron" aria-hidden="true" />
+      </Link>
+    );
+  }
 
   return (
     <section className="su-root" aria-labelledby="su-title">

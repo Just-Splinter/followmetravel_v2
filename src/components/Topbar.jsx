@@ -2,7 +2,7 @@ import { Link, useLocation } from 'react-router-dom'
 import { Bell, ChevronRight, Menu, Plus, Search } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
 import { hasRole } from '../services/roles'
-import { findNav } from './adminNav'
+import { findNav, MODES } from './adminNav'
 import styles from '../styles/Topbar.module.css'
 
 // Barre du haut du back-office : fil d'Ariane, recherche (⌘K), demandes en
@@ -20,9 +20,9 @@ export default function Topbar({ pending = 0, onSearch, onMenu, menuOpen = false
         <Menu size={17} strokeWidth={1.8} aria-hidden="true" />
       </button>
       <nav aria-label="Fil d'Ariane" className={styles.crumbs}>
-        <span className={styles.crumbGroup}>{nav?.group.label || 'Back-office'}</span>
+        <span className={styles.crumbGroup}>{nav ? [MODES[nav.mode].label, nav.group.label].filter(Boolean).join(' › ') : 'Back-office'}</span>
         <ChevronRight size={14} aria-hidden="true" className={styles.crumbSep} />
-        <b className={styles.crumbPage} aria-current="page">{nav?.item.label || 'Tableau de bord'}</b>
+        <b className={styles.crumbPage} aria-current="page">{nav?.item.label || "Aujourd'hui"}</b>
       </nav>
 
       <button type="button" className={styles.search} onClick={onSearch} aria-keyshortcuts="Control+K Meta+K">

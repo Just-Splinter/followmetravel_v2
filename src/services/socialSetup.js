@@ -355,8 +355,8 @@ export function globalSetupItems({ integrations = null, indexing = null, socialA
     for (const def of INTEGRATIONS) {
       const it = integrations.find((i) => i.name === def.name);
       if (!it) continue; // clé inconnue de l'API en service : rien à afficher
-      if (it.unreadable) items.push({ key: def.name, label: def.label, hint: "Clé illisible : ressaisissez-la", to: "/dashboard/settings?rubrique=integrations", tone: "warn" });
-      else if (!it.configured && it.source !== "environment" && it.source !== "dashboard") items.push({ key: def.name, label: def.label, hint: `${def.hint} — non configurée`, to: "/dashboard/settings?rubrique=integrations", tone: "todo" });
+      if (it.unreadable) items.push({ key: def.name, label: def.label, hint: "Clé illisible : ressaisissez-la", to: "/console/ia", tone: "warn" });
+      else if (!it.configured && it.source !== "environment" && it.source !== "dashboard") items.push({ key: def.name, label: def.label, hint: `${def.hint} — non configurée`, to: "/console/ia", tone: "todo" });
     }
   }
 
@@ -379,14 +379,14 @@ export function globalSetupItems({ integrations = null, indexing = null, socialA
   if (agency && typeof agency === "object") {
     const missing = AGENCY_FIELDS.filter(([k]) => !isFilled(agency[k])).map(([, label]) => label);
     if (missing.length) {
-      items.push({ key: "agency", label: "Fiche agence incomplète", hint: `À renseigner : ${missing.join(", ")}`, to: "/dashboard/settings?rubrique=agency", tone: "todo" });
+      items.push({ key: "agency", label: "Fiche agence incomplète", hint: `À renseigner : ${missing.join(", ")}`, to: "/console/agence", tone: "todo" });
     }
     if (agency.comingSoon) {
       items.push({
         key: "coming-soon",
         label: "Page « Bientôt en ligne » active",
         hint: agency.launchDate ? `Site fermé au public — lancement le ${longDate(agency.launchDate)}` : "Site fermé au public, sans date de lancement",
-        to: "/dashboard/settings?rubrique=agency",
+        to: "/console/agence",
         tone: "info",
       });
     }
