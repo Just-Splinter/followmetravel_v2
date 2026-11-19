@@ -1,7 +1,7 @@
 {
   "name": "followmetravel-wweb",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Worker WhatsApp Web (whatsapp-web.js) de followmetravel : session QR du numéro de l'agence, API interne signée (HMAC) pour l'API NestJS.",
   "type": "module",
   "scripts": {

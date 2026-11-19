@@ -79,6 +79,10 @@ class BoundedSet {
 const LOGOUT_REASONS = new Set(["LOGOUT", "UNPAIRED", "UNPAIRED_IDLE"]);
 const BANNED_REASONS = new Set(["TOS_BLOCK", "SMB_TOS_BLOCK"]);
 const STUCK_MS = 4 * 60_000;
+/** WhatsApp Web affiche le premier QR code 60 s, les suivants 20 s. */
+const FIRST_QR_MS = 60_000;
+/** QR expiré sans renouvellement (WhatsApp affiche alors « Recharger le QR code ») : délai de grâce. */
+const QR_STALE_MS = 30_000;
 
 export class WaSession {
   constructor({
@@ -140,6 +144,7 @@ export class WaSession {
     if (this.stopping) return;
     this.cancelReconnect();
     const gen = ++this.generation;
+    this.qrCount = 0;
     this.set({ state: "disconnected", phase: "starting", qr: null, nextRetryAt: null });
     const client = this.createClient();
     this.client = client;
@@ -190,7 +195,8 @@ export class WaSession {
     on("qr", async (qr) => {
       const dataUrl = await this.toDataUrl(qr);
       if (gen !== this.generation) return;
-      this.set({ state: "qr", phase: "waiting_scan", qr: { dataUrl, expiresAt: this.now() + this.qrTtlMs }, lastError: null });
+      const ttl = this.qrCount++ === 0 ? Math.max(this.qrTtlMs, FIRST_QR_MS) : this.qrTtlMs;
+      this.set({ state: "qr", phase: "waiting_scan", qr: { dataUrl, expiresAt: this.now() + ttl }, lastError: null });
     });
     on("authenticated", () => this.set({ state: "authenticated", phase: "syncing", qr: null }));
     on("auth_failure", async () => {
@@ -271,9 +277,18 @@ export class WaSession {
     }
   }
 
-  /** Surveillance (toutes les 30 s) : démarrage bloqué plus de 4 minutes → redémarrage. */
+  /**
+   * Surveillance (toutes les 30 s) : démarrage bloqué plus de 4 minutes → redémarrage ; QR code expiré
+   * et plus renouvelé par WhatsApp → « QR non scanné à temps » (bouton Redémarrer), navigateur fermé.
+   */
   watchdog() {
     if (this.stopping || this.reconnectTimer) return;
+    if (this.st.state === "qr" && this.client && (!this.st.qr || this.now() - this.st.qr.expiresAt > QR_STALE_MS)) {
+      this.log?.warn("QR code plus renouvelé : session arrêtée");
+      this.set({ state: "disconnected", phase: "qr_timeout", qr: null, lastError: "QR code non scanné à temps : cliquez sur Redémarrer pour en afficher un nouveau." });
+      void this.lifecycle(() => this.teardown());
+      return;
+    }
     if (this.st.phase === "starting" && this.now() - this.st.since > STUCK_MS && this.client) {
       this.log?.warn("démarrage bloqué : redémarrage");
       void this.restart();

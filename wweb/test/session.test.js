@@ -31,7 +31,7 @@ class FakeClient extends EventEmitter {
   }
 }
 
-function setup() {
+function setup(extra = {}) {
   const clients = [];
   const events = [];
   const timers = [];
@@ -46,6 +46,7 @@ function setup() {
     clearSession: vi.fn(async () => {}),
     sleep: async () => {},
     timers: { setTimeout: (fn, ms) => (timers.push({ fn, ms }), timers.length), clearTimeout: () => {} },
+    ...extra,
   });
   const tick = () => new Promise((r) => setImmediate(r));
   return { session, clients, events, timers, tick, last: () => clients[clients.length - 1] };
@@ -69,6 +70,30 @@ describe("session : états, QR code, reconnexion", () => {
     await t.tick();
     expect(t.session.status()).toMatchObject({ state: "ready", me: { number: "212664586425", pushname: "Follow Me Travel" } });
     expect(t.events).toContainEqual(expect.objectContaining({ event: "state", state: "ready" }));
+  });
+
+  it("premier QR valable 60 s, suivants 20 s ; QR plus renouvelé par WhatsApp → qr_timeout, navigateur fermé", async () => {
+    let clock = 1_000_000;
+    const t = setup({ now: () => clock });
+    await t.session.start();
+    t.last().emit("qr", "2@first");
+    await t.tick();
+    expect(Date.parse(t.session.status().qr.expiresAt)).toBe(clock + 60_000);
+    clock += 59_000;
+    expect(t.session.status().qr).not.toBeNull();
+    t.last().emit("qr", "2@second");
+    await t.tick();
+    expect(Date.parse(t.session.status().qr.expiresAt)).toBe(clock + 20_000);
+    clock += 40_000; // expiré depuis 20 s : encore dans le délai de grâce
+    t.session.watchdog();
+    expect(t.session.status()).toMatchObject({ state: "qr", phase: "waiting_scan", qr: null });
+    clock += 15_000; // expiré depuis 35 s, WhatsApp ne renouvelle plus
+    const client = t.last();
+    t.session.watchdog();
+    await t.tick();
+    expect(t.session.status()).toMatchObject({ state: "disconnected", phase: "qr_timeout", qr: null });
+    expect(t.session.status().lastError).toMatch(/Redémarrer/);
+    expect(client.destroy).toHaveBeenCalled();
   });
 
   it("connexion perdue → reconnexion avec attente croissante ; déconnexion depuis le téléphone → pas de reconnexion, API prévenue", async () => {
