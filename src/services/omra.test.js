@@ -93,3 +93,23 @@ describe("omra v2", () => {
     expect(plain).not.toHaveProperty("balanceDaysBeforeDeparture");
   });
 });
+
+describe("omra : ventes par départ", () => {
+  const withSales = (sales) => ({ ...NOV, departures: [{ ...NOV.departures[0], ...sales }] });
+
+  it("places, départ garanti et ventes fermées gardés par normalizeOmra et à l'enregistrement", () => {
+    const dep = normalizeOmra(withSales({ capacity: "40", guaranteed: true, closed: true })).departures[0];
+    expect(dep).toMatchObject({ capacity: 40, guaranteed: true, closed: true });
+    const saved = JSON.parse(omraDocumentAttrs(withSales({ capacity: 12, guaranteed: true, closed: true })).data).departures[0];
+    expect(saved).toMatchObject({ capacity: 12, guaranteed: true, closed: true });
+  });
+
+  it("absents par défaut : places illimitées, non garanti, ventes ouvertes", () => {
+    for (const sales of [{}, { capacity: "", guaranteed: false, closed: false }, { capacity: 0, guaranteed: "oui", closed: "true" }, { capacity: 0.5 }]) {
+      const dep = normalizeOmra(withSales(sales)).departures[0];
+      expect(dep).not.toHaveProperty("capacity");
+      expect(dep).not.toHaveProperty("guaranteed");
+      expect(dep).not.toHaveProperty("closed");
+    }
+  });
+});

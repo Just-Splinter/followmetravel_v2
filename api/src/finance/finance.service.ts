@@ -18,6 +18,20 @@ function packageBlob(row: Row): PackageData & Record<string, any> {
   return parseJSON<PackageData & Record<string, any>>(row.data.data, {});
 }
 
+/**
+ * Coûts fournisseurs d'un départ du catalogue (`departureDates[].supplierCosts`,
+ * saisis dans l'app) : fixes (groupe) + par voyageur × voyageurs vendus.
+ * Même lecture que supplierCostsOf / splitCosts (api/src/mobile/ops.core.ts).
+ */
+export function departureSupplierCosts(raw: unknown, pax: number) {
+  const list = parseJSON<{ amount?: unknown; perPax?: unknown }[]>(raw, []);
+  const costs = Array.isArray(list) ? list.filter((c) => c && Number(c.amount) > 0) : [];
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const fixed = r2(costs.filter((c) => !c.perPax).reduce((s, c) => s + Number(c.amount), 0));
+  const perPax = r2(costs.filter((c) => !!c.perPax).reduce((s, c) => s + Number(c.amount), 0));
+  return { fixed, perPax, total: r2(fixed + perPax * Math.max(0, pax)) };
+}
+
 /** Un « vrai » package (pas un singleton de réglages rangé dans products). */
 export function isPackageRow(row: Row) {
   const kind = packageBlob(row).kind;
@@ -207,6 +221,9 @@ export class FinanceService {
    * Planning des départs : une ligne par (package, date de départ) sur la
    * période, avec remplissage, chiffre d'affaires, encaissé, reste, marge.
    * Les départs du catalogue sans réservation apparaissent aussi (à vendre).
+   * Coûts = coûts des dossiers (onglet Coûts) + coûts fournisseurs du départ
+   * (fixes + par voyageur × voyageurs vendus), détaillés dans `dossierCosts`
+   * et `departureCosts` ; marge = chiffre d'affaires − coûts.
    */
   async planning(fromIso: string, toIso: string) {
     const agency = await this.agency.get();
@@ -219,7 +236,9 @@ export class FinanceService {
       capacity: number | null; closed: boolean; guaranteed: boolean; supplement: number;
       pax: number; dossiers: number; reservationIds: string[];
       revenue: number; paid: number; remaining: number; overdue: number; costs: number; margin: number;
+      dossierCosts: number; departureCosts: number; supplierFixed: number; supplierPerPax: number;
     };
+    const supplierRaw = new Map<string, unknown>();
     const lines = new Map<string, Line>();
     const inRange = (d: string) => d >= fromIso && d <= toIso;
 
@@ -240,7 +259,9 @@ export class FinanceService {
             capacity: Number(d.capacity) > 0 ? Number(d.capacity) : null, closed: !!d.closed, guaranteed: !!d.guaranteed,
             supplement: Number(d.supplement) || 0,
             pax: 0, dossiers: 0, reservationIds: [], revenue: 0, paid: 0, remaining: 0, overdue: 0, costs: 0, margin: 0,
+            dossierCosts: 0, departureCosts: 0, supplierFixed: 0, supplierPerPax: 0,
           });
+          supplierRaw.set(key, (d as Record<string, unknown>).supplierCosts);
           ref = new Date(start.getTime() + 86_400_000);
         }
       }
@@ -258,6 +279,7 @@ export class FinanceService {
           from: String(r.dateFrom ?? ""), to: String(r.dateTo ?? ""), start, end: f.travel?.travelEnd ?? start,
           capacity: null, closed: false, guaranteed: false, supplement: 0,
           pax: 0, dossiers: 0, reservationIds: [], revenue: 0, paid: 0, remaining: 0, overdue: 0, costs: 0, margin: 0,
+          dossierCosts: 0, departureCosts: 0, supplierFixed: 0, supplierPerPax: 0,
         });
       }
       const line = lines.get(key)!;
@@ -269,8 +291,17 @@ export class FinanceService {
       line.paid += f.paid;
       line.remaining += f.remaining;
       line.overdue += f.overdue;
-      line.costs += costs;
-      line.margin += f.total - costs;
+      line.dossierCosts += costs;
+    }
+
+    // Coûts fournisseurs du départ, une fois par départ (pas par dossier).
+    for (const line of lines.values()) {
+      const supplier = departureSupplierCosts(supplierRaw.get(line.key), line.pax);
+      line.supplierFixed = supplier.fixed;
+      line.supplierPerPax = supplier.perPax;
+      line.departureCosts = supplier.total;
+      line.costs = line.dossierCosts + line.departureCosts;
+      line.margin = line.revenue - line.costs;
     }
 
     return {

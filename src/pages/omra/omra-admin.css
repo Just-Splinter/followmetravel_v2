@@ -51,6 +51,18 @@ textarea.oa-input { resize: vertical; line-height: 1.5; }
 .oa-price { width: 84px; text-align: right; font-variant-numeric: tabular-nums; }
 .oa-check { align-self: end; min-height: 34px; gap: 8px; }
 .oa-msgs { margin: 0; padding-left: 18px; }
+
+/* Départ : places, départ garanti, ventes fermées (interrupteurs de l'éditeur de voyage) */
+.oa-dep-sales { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px 24px; }
+.oa-dep-sales .oa-field { width: 180px; }
+.oa-dep-sales .oa-num { width: 100%; }
+.oa-switch-cell { display: inline-flex; align-items: center; gap: 8px; min-height: 34px; font-size: 12.5px; font-weight: 500; color: var(--adm-text-2); cursor: pointer; user-select: none; }
+.oa-switch { appearance: none; -webkit-appearance: none; position: relative; width: 34px; height: 20px; margin: 0; flex-shrink: 0; border-radius: 999px; background: var(--adm-line); cursor: pointer; transition: background .15s; }
+.oa-switch::after { content: ""; position: absolute; top: 2px; left: 2px; width: 16px; height: 16px; border-radius: 50%; background: #fff; box-shadow: 0 1px 2px rgba(24, 24, 27, .2); transition: transform .15s; }
+.oa-switch:checked { background: var(--adm-primary); }
+.oa-switch:checked::after { transform: translateX(14px); }
+.oa-switch:focus-visible { outline: 2px solid var(--adm-primary); outline-offset: 2px; }
+@media (max-width: 760px) { .oa-dep-sales .oa-field { width: 100%; } }
 .oa-sub-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding-top: 4px; }
 .oa-sub-head b { font-size: 12.5px; font-weight: 600; color: var(--adm-text-2); }
 .oa-sub-head .ops-spacer { flex: 1 1 auto; }
