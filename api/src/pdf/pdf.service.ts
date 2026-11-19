@@ -10,7 +10,9 @@ import { PackageData, lineItems, parseJSON } from "../reservations/pricing";
 import { addDays, todayIso } from "../reservations/travel-dates";
 import { GOLD, Layout, clean, frDate, money } from "./layout";
 import { renderCgv } from "./cgv";
+import { departureDetails, departureHotelIds, renderDepartureSections, reservationDeparture, type CatalogueHotel, type DepartureDetails } from "./departure";
 import { FicheRenderer } from "./fiche";
+import { hotelStays, type HotelStay } from "./stays";
 import { amountInWords } from "./words";
 
 export const DOCUMENT_TYPES = ["reservation", "facture", "cgv", "devis", "contrat", "programme", "recu", "voucher", "echeancier"] as const;
@@ -52,7 +54,7 @@ interface Participant {
   nationality?: string; passportNumber?: string; passportExpiry?: string;
 }
 interface Payment { id?: string; $id?: string; date?: string; amount?: number; method?: string; reference?: string; note?: string }
-interface ResHotel { name?: string; hotelId?: string; rooms?: { type?: string; qty?: unknown }[]; pax?: unknown }
+interface ResHotel { name?: string; hotelId?: string; rooms?: { type?: string; qty?: unknown }[]; pax?: unknown; stays?: unknown }
 
 interface Context {
   r: Record<string, any>;
@@ -64,6 +66,8 @@ interface Context {
   payments: Payment[];
   hotels: ResHotel[];
   finance: ReturnType<typeof financeOf>;
+  /** Vols et hôtels par étape du départ (documents client). */
+  departure?: DepartureDetails;
 }
 
 @Injectable()
@@ -135,6 +139,7 @@ export class PdfService {
       agentName: await this.agentName(c.r.assignedTo),
       photo: await this.photo(c.pkg.heroBg),
       clientSpaceUrl: PdfService.clientSpaceUrl(c.agency),
+      departure: c.departure,
     }).render();
   }
 
@@ -143,17 +148,32 @@ export class PdfService {
     const r = row.data as Record<string, any>;
     const agency = await this.agencyService.get();
     const pkgRow = r.packageId ? await this.docs.findRow("products", String(r.packageId)).catch(() => null) : null;
+    const pkg = parseJSON<PackageData & Record<string, any>>(pkgRow?.data.data, {});
+    const finance = financeOf(r, row.created_at, agency, todayIso());
+    const hotels = parseJSON<ResHotel[]>(r.hotels, []);
     return {
       r,
       row,
       agency,
-      pkg: parseJSON<PackageData & Record<string, any>>(pkgRow?.data.data, {}),
+      pkg,
       pkgTop: (pkgRow?.data ?? {}) as Record<string, any>,
       participants: parseJSON<Participant[]>(r.participants, []).filter((p) => p && (p.fullName || p.passportNumber)),
       payments: parseJSON<Payment[]>(r.payments, []),
-      hotels: parseJSON<ResHotel[]>(r.hotels, []),
-      finance: financeOf(r, row.created_at, agency, todayIso()),
+      hotels: Array.isArray(hotels) ? hotels : [],
+      finance,
+      departure: await this.departure(pkg, r, finance.travel?.travelStart ?? null),
     };
+  }
+
+  /** Vols et étapes du départ du dossier, hôtels du catalogue résolus (nom, adresse, téléphone). */
+  private async departure(pkg: PackageData & Record<string, any>, r: Record<string, any>, travelStart: string | null): Promise<DepartureDetails> {
+    const dep = reservationDeparture(pkg, r, travelStart);
+    const catalogue = new Map<string, CatalogueHotel>();
+    for (const id of departureHotelIds(dep)) {
+      const h = await this.docs.findRow("hotels", id).catch(() => null);
+      if (h) catalogue.set(id, h.data as CatalogueHotel);
+    }
+    return departureDetails(pkg, dep, travelStart, catalogue);
   }
 
   private clientBlock(l: Layout, c: Context) {
@@ -299,6 +319,8 @@ export class PdfService {
     l.paragraph(`${c.r.packageTitle || ""}`, { bold: true, size: 14 });
     l.paragraph([p.tagline, p.durationLabel].filter(Boolean).join(" — "), { muted: true });
     this.tripBlock(l, c);
+    const departure = c.departure ?? { flights: [], stays: [] };
+    renderDepartureSections(l, departure);
     const days: { num?: string; title?: string; theme?: string; activities?: { label?: string; optional?: boolean }[] }[] = Array.isArray(p.days) ? p.days : [];
     if (days.length) {
       l.section(p.itineraryTitle ? `Itinéraire — ${p.itineraryTitle}` : "Itinéraire");
@@ -315,12 +337,21 @@ export class PdfService {
       if (s.badge) l.paragraph(s.badge, { muted: true });
       l.paragraph(s.items.map((i) => `• ${i.text ?? ""}`).join("\n"));
     }
+    // Hébergement : étapes du départ (déjà listées ci-dessus), sinon la formule (voyage)
+    // ou les séjours par ville (Omra).
     const category = (p.hotelCategories || []).find((cat) => cat.label === c.r.category);
-    if (category?.hotels?.length) {
+    const stays = hotelStays(c.r, p, c.hotels, c.finance.travel);
+    if (!departure.stays.length && category?.hotels?.length) {
       l.section(`Hébergement — formule ${category.label}`);
       l.table(
         [{ header: "Hôtel", width: 50 }, { header: "Ville", width: 25 }, { header: "Nuits", width: 12, align: "center" }, { header: "Catégorie", width: 13, align: "center" }],
         category.hotels.map((h) => [h.name || "", h.city || "", String(h.nights ?? ""), h.stars ? `${h.stars}*` : ""]),
+      );
+    } else if (!departure.stays.length && stays.length) {
+      l.section("Hébergement");
+      l.table(
+        [{ header: "Hôtel", width: 40 }, { header: "Ville", width: 20 }, { header: "Dates", width: 28 }, { header: "Nuits", width: 12, align: "center" }],
+        stays.map((s) => [`${s.name}${s.stars ? ` (${s.stars}*)` : ""}`, s.city || "—", s.checkIn ? `${frDate(s.checkIn)} → ${frDate(s.checkOut)}` : "—", s.nights ? String(s.nights) : "—"]),
       );
     }
     l.paragraph(`Contact pendant le voyage : ${(c.agency.phones || []).join(" · ")}${c.agency.whatsapp ? ` · WhatsApp ${c.agency.whatsapp}` : ""}`, { muted: true });
@@ -396,36 +427,29 @@ export class PdfService {
     if (!c.hotels.length) throw notFound("document_not_found", "Aucun hôtel sur ce dossier.");
     const list = hotelIndex === undefined ? c.hotels.map((h, i) => ({ h, i })) : [{ h: c.hotels[hotelIndex], i: hotelIndex }];
     if (list.some((x) => !x.h)) throw badRequest("Hôtel introuvable (paramètre hotel).");
-    const category = (c.pkg.hotelCategories || []).find((cat) => cat.label === c.r.category);
-    // Dates d'arrivée successives : départ du voyage + nuits des hôtels précédents (formule du package).
-    let cursor = c.finance.travel?.travelStart ?? null;
-    const stays = c.hotels.map((h) => {
-      const row = category?.hotels?.find((x) => x.hotelId && x.hotelId === h.hotelId);
-      const nights = Number(row?.nights) || 0;
-      const checkIn = cursor;
-      const checkOut = cursor && nights ? addDays(cursor, nights) : (c.hotels.length === 1 ? c.finance.travel?.travelEnd ?? null : null);
-      cursor = checkOut;
-      return { checkIn, checkOut, nights, city: row?.city, stars: row?.stars };
-    });
+    // Un voucher par hôtel et par ville (Omra : Makkah puis Madinah), dates enchaînées
+    // depuis le départ, restauration de la formule (stays.ts).
+    const all = hotelStays(c.r, c.pkg, c.hotels, c.finance.travel);
+    const wanted = new Set(list.map((x) => x.i));
+    const blocks: { s: HotelStay; n: number }[] = all.map((s, n) => ({ s, n })).filter((x) => wanted.has(x.s.hotelIndex));
 
     const l = new Layout(c.agency, "Bon d'échange hôtel", [{ label: "Dossier", value: c.r.ref || c.row.id }]);
-    list.forEach(({ h, i }, n) => {
-      if (n > 0) {
+    blocks.forEach(({ s, n }, k) => {
+      if (k > 0) {
         l.doc.addPage();
         l.doc.y = l.doc.page.margins.top;
       }
-      const s = stays[i];
-      l.section(`Voucher ${i + 1} / ${c.hotels.length}`);
+      l.section(`Voucher ${n + 1} / ${all.length}`);
       l.keyValues([
-        ["Hôtel", `${h.name ?? ""}${s.stars ? ` (${s.stars}*)` : ""}`],
-        ["Ville", s.city ?? "—"],
+        ["Hôtel", `${s.name}${s.stars ? ` (${s.stars}*)` : ""}`],
+        ["Ville", s.city || "—"],
         ["Arrivée", frDate(s.checkIn)],
         ["Départ", frDate(s.checkOut)],
         ["Nuits", s.nights ? String(s.nights) : "—"],
-        ["Régime", "Petit déjeuner (sauf mention contraire au programme)"],
+        ["Régime", s.board || "Selon le programme du voyage"],
       ]);
       l.section("Chambres");
-      l.paragraph((h.rooms || []).map((r) => `• ${Number(r.qty) || 0} × ${r.type}`).join("\n"));
+      l.paragraph(s.rooms.map((r) => `• ${Number(r.qty) || 0} × ${r.type}`).join("\n"));
       l.section("Occupants");
       this.travellersTable(l, c);
       l.callout(`Prestation réglée par ${c.agency.tradeName}. Merci de présenter ce bon à la réception de l'hôtel avec vos passeports.`);

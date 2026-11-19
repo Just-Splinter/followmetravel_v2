@@ -14,7 +14,7 @@ import { PushService } from "../push/push.service";
 import type { UserRow } from "../auth/users";
 import type { Caller } from "../collections/policies";
 import { assertPassports } from "./passport";
-import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, type PackageData } from "./pricing";
+import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, unitPricesOf, type PackageData } from "./pricing";
 import { travelPeriod } from "./travel-dates";
 import { verifyRecaptcha } from "./recaptcha";
 import { isOmraData, omraServerPrice } from "./omra";
@@ -137,6 +137,8 @@ export class ReservationsService {
       participants: body.participants,
       supplements,
       departureSupplement: priceCheck.departureSupplement ?? 0,
+      // Prix unitaires du jour : devis et factures ne bougent plus si le catalogue change.
+      unitPrices: unitPricesOf(pkgData),
       totalEstimate,
       clientEstimate: Number(body.totalEstimate) || 0,
       priceVerified: priceCheck.verified,

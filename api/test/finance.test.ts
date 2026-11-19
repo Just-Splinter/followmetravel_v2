@@ -125,7 +125,7 @@ describe("supplément de départ et lignes de facture", () => {
   });
 
   it("les lignes somment toujours au total du dossier (écart → ajustement)", () => {
-    const items = lineItems({ packageTitle: "Java", totalPax: 2, departureSupplement: 500, dateFrom: "04/07", totalEstimate: 2800 }, pkg);
+    const items = lineItems({ packageTitle: "Java", totalPax: 2, departureSupplement: 500, dateFrom: "04/07", totalEstimate: 2800, unitPrices: { basePerPax: 1000 } }, pkg);
     expect(items.map((i) => [i.label, i.amount])).toEqual([
       ["Forfait Java", 2000],
       ["Supplément départ du 04/07", 1000],

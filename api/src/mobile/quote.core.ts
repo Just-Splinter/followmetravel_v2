@@ -1,6 +1,6 @@
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
-import { ROOM_TYPES, computeServerPrice, lineItems, parseJSON, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
+import { ROOM_TYPES, computeServerPrice, lineItems, parseJSON, unitPricesOf, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -97,7 +97,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
     if (!price.verified || price.total === null) return fail(price.reason ?? "prix Omra non vérifiable", { omra: true, closed: !!price.closed });
     const adults = omraRooms.filter((r) => r.type !== "child").reduce((s, r) => s + r.qty, 0);
     const period = start ? { travelStart: start, travelEnd: null } : { travelStart: null, travelEnd: null };
-    const reservation = { packageId: pkgRow.id, packageTitle: title, category: formula, hotels: price.hotels, dateFrom: start || input.departureFrom, dateTo: "", totalPax: price.pax, supplements: [], departureSupplement: 0, totalEstimate: price.total, priceVerified: true, ...(start ? { travelStart: start } : {}) };
+    const reservation = { packageId: pkgRow.id, packageTitle: title, category: formula, hotels: price.hotels, dateFrom: start || input.departureFrom, dateTo: "", totalPax: price.pax, supplements: [], departureSupplement: 0, unitPrices: unitPricesOf(blob), totalEstimate: price.total, priceVerified: true, ...(start ? { travelStart: start } : {}) };
     return { verified: true, total: price.total, lines: lineItems(reservation, blob), omra: true, pax: price.pax ?? 0, adults, departure: null, departureIndex: null, categoryIndex: null, hotelIndex: null, ...period, reservation };
   }
 
@@ -146,7 +146,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
   const period = travelPeriod(dep.departure.from, dep.departure.to, reference);
   const reservation = {
     packageId: pkgRow.id, packageTitle: title, category: category?.label ?? null, hotels: JSON.stringify(hotelsJson), dateFrom: dep.departure.from, dateTo: dep.departure.to ?? dep.departure.from,
-    ...(period ?? {}), totalPax: travelers, supplements: price.supplements ?? [], departureSupplement: price.departureSupplement ?? 0, totalEstimate: price.total, priceVerified: true,
+    ...(period ?? {}), totalPax: travelers, supplements: price.supplements ?? [], departureSupplement: price.departureSupplement ?? 0, unitPrices: unitPricesOf(blob), totalEstimate: price.total, priceVerified: true,
   };
   return {
     verified: true, total: price.total, lines: lineItems(reservation, blob), omra: false, pax: travelers, adults: Math.max(0, travelers - children),

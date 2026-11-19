@@ -116,7 +116,7 @@ export class ChangesService {
     const r = priced.reservation as Record<string, unknown>;
     const patch: Record<string, unknown> = {
       dateFrom: r.dateFrom, dateTo: r.dateTo, travelStart: r.travelStart ?? d.travelStart, travelEnd: r.travelEnd ?? d.travelEnd,
-      category: r.category, hotels: r.hotels, totalPax: r.totalPax, supplements: r.supplements, departureSupplement: r.departureSupplement,
+      category: r.category, hotels: r.hotels, totalPax: r.totalPax, supplements: r.supplements, departureSupplement: r.departureSupplement, unitPrices: r.unitPrices,
       totalEstimate: afterTotal, priceVerified: true,
       // Nouvelle fiche à valider par le client.
       clientValidatedAt: null, documentsSentAt: null,
