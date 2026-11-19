@@ -1,10 +1,12 @@
-import { Body, Controller, Get, Param, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
+import { Body, Controller, Get, Optional, Param, Post, Put, Query, Req, Res, UploadedFile, UseInterceptors } from "@nestjs/common";
 import { FileInterceptor } from "@nestjs/platform-express";
 import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { toCaller } from "../auth/users";
 import { EDITORS, STAFF, hasRole, type Caller, type Role } from "../collections/policies";
 import { forbidden, unauthorized } from "../common/errors";
+import { DossiersService } from "../mobile/dossiers.service";
+import { TodayService } from "../mobile/overview.service";
 import { BookingService, MAX_UPLOAD_BYTES } from "./booking.service";
 
 const upload = FileInterceptor("file", { limits: { fileSize: MAX_UPLOAD_BYTES, files: 1 } });
@@ -19,11 +21,25 @@ function staff(req: Request, roles: readonly Role[]): Caller {
 /**
  * Parcours de réservation (docs/parcours-reservation.md §10) : choix du
  * séjour et pré-réservation sans compte, dossier client par lien sécurisé
- * (`?t=` ou session du même e-mail), actions de l'équipe.
+ * (`?t=` ou session du même e-mail), actions de l'équipe. Les actions de l'équipe acceptent la
+ * session du dashboard comme le jeton porteur de l'app mobile (req.user posé par
+ * SessionMiddleware, X-Fmt-Client exigé sur les écritures) ; après chacune, les listes de l'app
+ * (index des dossiers, « Aujourd'hui ») repartent de la base.
  */
 @Controller("v1")
 export class BookingController {
-  constructor(private readonly booking: BookingService) {}
+  constructor(
+    private readonly booking: BookingService,
+    @Optional() private readonly dossiers?: DossiersService,
+    @Optional() private readonly today?: TodayService,
+  ) {}
+
+  private async changed<T>(work: Promise<T>): Promise<T> {
+    const out = await work;
+    this.dossiers?.invalidate();
+    this.today?.invalidate();
+    return out;
+  }
 
   @Get("packages/:id/stay-options")
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
@@ -90,19 +106,19 @@ export class BookingController {
   @Post("reservations/:id/offer")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   offer(@Param("id") id: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
-    return this.booking.offer(id, staff(req, EDITORS), body ?? {});
+    return this.changed(this.booking.offer(id, staff(req, EDITORS), body ?? {}));
   }
 
   @Post("reservations/:id/decline")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   decline(@Param("id") id: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
-    return this.booking.decline(id, staff(req, EDITORS), body ?? {});
+    return this.changed(this.booking.decline(id, staff(req, EDITORS), body ?? {}));
   }
 
   @Post("reservations/:id/payment-proofs/:proofId/reject")
   @Throttle({ default: { limit: 20, ttl: 60_000 } })
   rejectProof(@Param("id") id: string, @Param("proofId") proofId: string, @Body() body: Record<string, unknown>, @Req() req: Request) {
-    return this.booking.rejectProof(id, proofId, staff(req, STAFF), body ?? {});
+    return this.changed(this.booking.rejectProof(id, proofId, staff(req, STAFF), body ?? {}));
   }
 
   @Post("reservations/:id/resend")

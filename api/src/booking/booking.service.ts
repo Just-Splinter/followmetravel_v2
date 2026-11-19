@@ -21,7 +21,7 @@ import { verifyRecaptcha } from "../reservations/recaptcha";
 import { generateRef } from "../reservations/reservations.service";
 import { StorageService } from "../storage/storage.service";
 import { BookingRepo, type Expect } from "./booking.repo";
-import { bookingParams, clientDocumentTypes, dossierView, missingDocuments, offerOf, requestOf, requiredDocumentsOf, type Offer } from "./dossier";
+import { RESENDABLE, bookingParams, clientDocumentTypes, dossierView, missingDocuments, offerOf, requestOf, requiredDocumentsOf, type Offer } from "./dossier";
 import { dossierToken, dossierUrl, validDossierToken } from "./dossier-link";
 import { BOOKING_FLOW, isFlowDossier, nextAction, proofsOf, stepOf, type BookingStep, type CancelReason, type PaymentProof } from "./lifecycle";
 import { addOpeningMinutes, agencyDay, openingMinutesBetween, openingSchedule, stepDeadline } from "./opening-hours";
@@ -59,19 +59,6 @@ export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const PROOF_METHODS = ["transfer", "deposit", "wafacash", "cashplus", "agency", "other"];
 const TICK_MS = 60_000;
 const CONSENT_TEXT = "J'accepte de recevoir le suivi de mon dossier sur WhatsApp.";
-
-/** Messages renvoyables par l'équipe (« Renvoyer le message »), selon l'état du dossier. */
-const RESENDABLE: Record<string, (d: Record<string, unknown>) => boolean> = {
-  prereservation_received: () => true,
-  offer_sent: (d) => !!offerOf(d),
-  offer_accepted: (d) => !!d.acceptedAt,
-  payment_proof_received: (d) => proofsOf(d).length > 0,
-  payment_proof_rejected: (d) => proofsOf(d).some((p) => p.status === "rejected"),
-  prereservation_expired: (d) => ["offer_expired", "payment_expired"].includes(String((d.cancellation as { reason?: string })?.reason)),
-  prereservation_declined: (d) => (d.cancellation as { reason?: string })?.reason === "declined",
-  reservation_confirmed: (d) => !!d.confirmedAt,
-  documents_request: (d) => !!d.confirmedAt,
-};
 
 export const bookingSchedulerEnabled = (env: NodeJS.ProcessEnv = process.env) => !env.VITEST && env.NODE_ENV !== "test" && env.BOOKING_SCHEDULER !== "off";
 

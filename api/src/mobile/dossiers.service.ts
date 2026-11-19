@@ -13,9 +13,10 @@ import { todayIso } from "../reservations/travel-dates";
 import { isAgentOnly } from "./access";
 import { documentCounts, documentList } from "./documents.core";
 import {
-  type DossierItem, type DossierSummary, filterDossiers, isProspectRow, leadRequest, pageOf, parseNotes, participantsOf,
+  type DossierItem, type DossierSummary, bookingPageOf, filterDossiers, isProspectRow, leadRequest, pageOf, parseNotes, participantsOf,
   pipelineCounts, prospectItem, reservationItem, matchesQuery,
 } from "./dossiers.core";
+import { bookingDetail } from "./booking.core";
 import { MobileRepo } from "./mobile.repo";
 import { maskPassport, passportStatus, phoneKey, toE164 } from "./rules";
 import { timelineOf } from "./stage";
@@ -103,7 +104,8 @@ export class DossiersService {
     if (!fresh && this.cache && this.now() - this.cache.at < INDEX_TTL_MS) return this.cache;
     const [reservations, clients, quotesSent, agency] = await Promise.all([this.repo.reservations(), this.repo.clients(), this.repo.quotesSent(), this.agencyService.get()]);
     const today = todayIso();
-    const resItems = reservations.map((r) => reservationItem(r, agency, today));
+    const now = this.now();
+    const resItems = reservations.map((r) => reservationItem(r, agency, today, now));
     // Fiche convertie : une réservation (même email ou téléphone) créée après sa dernière demande.
     const latest = new Map<string, string>();
     const remember = (k: string | null | undefined, at: string) => {
@@ -140,7 +142,8 @@ export class DossiersService {
       q: typeof q.q === "string" ? q.q.slice(0, 80) : null,
       userId: caller.id,
     });
-    return pageOf(items.map((i) => i.summary), q.cursor, limit);
+    const summaries = items.map((i) => i.summary);
+    return q.filter === "prereservation" ? bookingPageOf(summaries, q.cursor, limit) : pageOf(summaries, q.cursor, limit);
   }
 
   async counts(caller: Caller, mine: boolean) {
@@ -156,7 +159,7 @@ export class DossiersService {
     const agency = await this.agencyService.get();
     const today = todayIso();
     const d = row.data as Record<string, any>;
-    const item = reservationItem(row, agency, today);
+    const item = reservationItem(row, agency, today, this.now());
     const finance = financeFor(row, agency, caller, today);
     const f = finance;
     const audit = await this.repo.auditOf("reservations", id, 60);
@@ -172,6 +175,8 @@ export class DossiersService {
       summary: item.summary,
       // Fiche client (GET /v1/mobile/clients/:id) : même email, sinon même téléphone ; null si aucune.
       clientId,
+      // Pré-réservation du parcours en ligne (demande, offre, échéances, reçus) ; null pour les autres dossiers.
+      booking: bookingDetail(row.id, d, row.created_at, agency, this.now()),
       // Signalement Omra (visa refusé…) posé par l'étape du pèlerin ; null sinon.
       omraAlert: d.omraAlert && typeof d.omraAlert === "object" ? d.omraAlert : null,
       reservation: {
