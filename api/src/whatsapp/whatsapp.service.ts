@@ -344,6 +344,8 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
       dossier_url: extra.dossier_url ?? "",
       deadline_at: extra.deadline_at ?? "",
       deposit_amount: extra.deposit_amount ?? "",
+      // Demande d'avis (tâche du matin) : lien Google « écrire un avis ».
+      review_url: extra.review_url ?? "",
     };
   }
 

@@ -5,7 +5,7 @@ import { ChatAgentService } from "../src/chat/agent.service";
 import { ChatService } from "../src/chat/chat.service";
 import type { Config } from "../src/config";
 import {
-  buildComponents, classifySendError, normalizeTemplate, parseMapping, parseTriggers, parseWebhook, renderPreview, signBody, statusAdvances, templateSlots,
+  buildComponents, classifySendError, isVariable, normalizeTemplate, parseMapping, parseTriggers, parseWebhook, renderPreview, signBody, statusAdvances, templateSlots,
   verifySignature,
 } from "../src/whatsapp/whatsapp.core";
 import { WhatsappSender } from "../src/whatsapp/whatsapp.sender";
@@ -503,5 +503,14 @@ describe("synchronisation des modèles refusée par Kapso", () => {
     expect(templatesSyncError("Unauthorized", 401)).toContain("clé Kapso");
     expect(templatesSyncError("Not found", 404)).toContain("WABA ID");
     expect(templatesSyncError("boom", 502)).toContain("erreur 502");
+  });
+});
+
+describe("variables des modèles", () => {
+  it("demande d'avis : le lien Google (review_url) arrive dans le modèle", async () => {
+    const { wa } = setup();
+    const v = await wa.reservationValues({ ref: "FMT-1", userName: "Sara Bennani", packageTitle: "Istanbul", totalEstimate: 1000 }, { review_url: "https://g.page/r/abc/review" });
+    expect(v).toMatchObject({ client_first_name: "Sara", reservation_ref: "FMT-1", review_url: "https://g.page/r/abc/review" });
+    expect(isVariable("review_url")).toBe(true);
   });
 });

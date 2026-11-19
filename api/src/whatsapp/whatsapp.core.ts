@@ -281,6 +281,7 @@ export const WA_VARIABLES: { key: string; label: string; example: string }[] = [
   { key: "dossier_url", label: "Lien du dossier en ligne", example: "https://www.followmetravel.ma/dossier/…" },
   { key: "deadline_at", label: "Échéance en cours (date et heure)", example: "mardi 17 novembre 2026 à 10 h 30" },
   { key: "deposit_amount", label: "Acompte demandé (DH)", example: "7 350" },
+  { key: "review_url", label: "Lien pour écrire un avis Google", example: "https://g.page/r/…/review" },
 ];
 export const isVariable = (k: unknown) => WA_VARIABLES.some((v) => v.key === k);
 
