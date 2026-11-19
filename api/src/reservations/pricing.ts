@@ -14,6 +14,61 @@ export const ROOM_TYPES = [
   { label: "2–5 ans", colIdx: 3, paxPerRoom: 1 },
 ];
 
+// Colonnes fixes de l'éditeur de package avant les prix : « Hôtel », « Ville », « Nuits », « ★ ».
+const PRICE_COL_START = 4;
+
+/** « 2–5 ans » / « 2-5 ans » / « Triple » : libellés de colonne comparés sans casse ni tiret typographique. */
+export const normLabel = (s: unknown) =>
+  String(s ?? "")
+    .replace(/[–—]/g, "-")
+    .replace(/\s+/g, " ")
+    .trim()
+    .toLowerCase();
+
+/** Lits d'une chambre selon son libellé (types classiques, et Twin / Quadruple saisis dans l'éditeur). */
+const BEDS: Record<string, number> = { triple: 3, double: 2, single: 1, twin: 2, quadruple: 4, quad: 4 };
+
+/** Tranche d'âge d'une colonne enfant (« 2–5 ans », « Enfant 6-11 ans ») ; null sinon. */
+export function childBand(label: unknown): { min: number; max: number } | null {
+  const m = /(\d{1,2})\s*(?:-|à|a)\s*(\d{1,2})\s*ans/i.exec(normLabel(label));
+  if (!m) return null;
+  const [min, max] = [Number(m[1]), Number(m[2])];
+  return max >= min ? { min, max } : null;
+}
+
+export interface CategoryRoomType {
+  label: string;
+  /** Colonne de prix et de contingent (types classiques : colonne de ROOM_TYPES, comme le recalcul du prix). */
+  colIdx: number;
+  /** Voyageurs comptés par unité (prix × qté × paxPerRoom). */
+  paxPerRoom: number;
+  /** Lits d'une chambre ; null pour une colonne enfant (partage la chambre) ou inconnue. */
+  beds: number | null;
+  band: { min: number; max: number } | null;
+}
+
+/**
+ * Colonnes de prix d'une formule, comme roomTypesFor() de src/services/roomTypes.js :
+ * en-têtes de prix = les `cols.length` derniers en-têtes ; sans en-têtes, les
+ * quatre colonnes classiques.
+ */
+export function categoryRoomTypes(category: { tableHeaders?: unknown[]; hotels?: { cols?: unknown[] }[] } | null | undefined): CategoryRoomType[] {
+  const hotels = category?.hotels || [];
+  const headers = Array.isArray(category?.tableHeaders) ? category!.tableHeaders! : [];
+  const colCount = hotels.reduce((max, h) => Math.max(max, h?.cols?.length || 0), 0);
+  const priceHeaders = colCount
+    ? headers.length >= colCount ? headers.slice(headers.length - colCount) : []
+    : headers.length > PRICE_COL_START ? headers.slice(PRICE_COL_START) : [];
+  const count = Math.max(priceHeaders.length, priceHeaders.length ? 0 : Math.max(colCount, ROOM_TYPES.length));
+  return Array.from({ length: count }, (_, i) => {
+    const label = String(priceHeaders[i] ?? "").trim() || ROOM_TYPES[i]?.label || `Chambre ${i + 1}`;
+    const classic = ROOM_TYPES.find((rt) => normLabel(rt.label) === normLabel(label));
+    const band = childBand(label);
+    const beds = band ? null : (BEDS[normLabel(label)] ?? null);
+    return { label: classic?.label ?? label, colIdx: classic?.colIdx ?? i, paxPerRoom: classic?.paxPerRoom ?? beds ?? 1, beds, band };
+  });
+}
+
 // Ancienne liste par défaut (excursions d'Istanbul) que le site proposait pour
 // TOUT package sans `suppliments` — y compris Bali ou la Thaïlande. Elle n'est
 // plus proposée ni facturée ; elle sert seulement à relire les réservations
@@ -63,8 +118,8 @@ export interface Departure {
   guaranteed?: boolean;
 }
 export interface PackageData {
-  hotelCategories?: { label?: string; mode?: unknown; board?: string; hotels?: (Hotel & { name?: string; city?: string; stars?: unknown; nights?: unknown })[] }[];
-  suppliments?: { key?: string; label?: string; pricePerPax?: unknown }[];
+  hotelCategories?: { label?: string; mode?: unknown; board?: string; tableHeaders?: unknown[]; hotels?: (Hotel & { name?: string; city?: string; stars?: unknown; nights?: unknown; allotment?: unknown[]; blockWhenFull?: unknown })[] }[];
+  suppliments?: { id?: string; key?: string; label?: string; pricePerPax?: unknown; mandatory?: boolean }[];
   basePrice?: unknown;
   departureDates?: Departure[];
 }
@@ -215,7 +270,8 @@ function computeBasePrice(
     if (!hotel) return { total: null, verified: false, reason: `hôtel ${bh.hotelId ?? bh.name} absent de la catégorie`, pax: 0 };
     let hotelPax = 0;
     for (const line of bh.rooms || []) {
-      const rt = ROOM_TYPES.find((r) => r.label === line.type);
+      // Types classiques d'abord (prix inchangés), puis colonnes propres à la formule (Twin, tranches d'âge enfant).
+      const rt = ROOM_TYPES.find((r) => r.label === line.type) ?? categoryRoomTypes(category).find((r) => normLabel(r.label) === normLabel(line.type));
       if (!rt) return { total: null, verified: false, reason: `type de chambre "${line.type}" inconnu`, pax: 0 };
       const linePax = (Number(line.qty) || 0) * rt.paxPerRoom;
       baseTotal += parsePrice(hotel.cols?.[rt.colIdx]) * linePax;

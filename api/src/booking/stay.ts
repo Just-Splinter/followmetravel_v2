@@ -1,0 +1,519 @@
+// Ce qui est réellement réservable pour un départ et un groupe
+// (docs/parcours-reservation.md §3–4) : combinaisons de chambres qui logent
+// exactement le groupe, stock des contingents, prix par personne et total
+// recalculés avec les règles de prix existantes (pricing.ts, omra.ts).
+// Fonctions pures : GET stay-options, POST prereservations et l'offre de
+// l'équipe les partagent.
+
+import { ACTIVE_STATUSES } from "../finance/finance.service";
+import { reservationTravel } from "../finance/schedule";
+import { formuleMode, formuleNights } from "../reservations/formules";
+import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
+import {
+  categoryRoomTypes,
+  computeServerPrice,
+  normLabel,
+  parsePrice,
+  supplementList,
+  type CategoryRoomType,
+  type PackageData,
+  type SupplementLine,
+} from "../reservations/pricing";
+import { travelPeriod } from "../reservations/travel-dates";
+
+export const LIMITS = { adults: 20, children: 10, age: 17 };
+/** Combinaisons proposées par hôtel au plus (les moins de chambres, puis les moins chères). */
+export const MAX_OPTIONS = 6;
+/** Enfants au tarif enfant et bébés partagent une chambre : deux au plus par chambre. */
+export const MAX_SHARING_PER_ROOM = 2;
+/** Omra : le tarif enfant (childPrice) vaut jusqu'à 11 ans révolus ; au-delà, une place adulte. */
+export const OMRA_CHILD_MAX_AGE = 11;
+
+type Hotel = NonNullable<NonNullable<PackageData["hotelCategories"]>[number]["hotels"]>[number];
+type Category = NonNullable<PackageData["hotelCategories"]>[number];
+export type Pkg = PackageData & OmraData & { title?: string };
+type Row = { id: string; data: Record<string, unknown>; created_at: Date };
+
+/* ── Départs ─────────────────────────────────────────────────────────── */
+
+export interface DepartureInfo {
+  id: string | null;
+  date: string;
+  to: string;
+  /** Saisie d'origine (JJ/MM) des voyages : clé du supplément de départ. */
+  from: string;
+  toRaw: string;
+  supplement: number;
+  capacity: number | null;
+  closed: boolean;
+  guaranteed: boolean;
+  stays: { city: string; nights: number }[];
+}
+
+/** Départs du voyage ou du programme Omra, année résolue au jour de l'agence `today`. */
+export function departuresOf(pkg: Pkg, today: string): DepartureInfo[] {
+  if (pkg.kind === "omra") {
+    return omraProgram(pkg).departures.map((d) => ({ id: d.id, date: d.start, to: d.end, from: d.start, toRaw: d.end, supplement: 0, capacity: d.capacity, closed: d.closed, guaranteed: d.guaranteed, stays: d.stays }));
+  }
+  const ref = new Date(`${today}T00:00:00Z`);
+  return (pkg.departureDates || []).flatMap((d) => {
+    const period = travelPeriod(d.from, d.to, ref);
+    if (!period) return [];
+    const capacity = Number(d.capacity) > 0 ? Number(d.capacity) : null;
+    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(d.supplement) || 0, capacity, closed: !!d.closed, guaranteed: !!d.guaranteed, stays: [] }];
+  });
+}
+
+export const departureOn = (pkg: Pkg, date: string, today: string) => departuresOf(pkg, today).find((d) => d.date === date) ?? null;
+
+/* ── Dossiers actifs : places vendues et chambres tenues ─────────────── */
+
+const onDeparture = (rows: Row[], travelStart: string) =>
+  rows.filter((r) => ACTIVE_STATUSES.includes(String(r.data.status ?? "pending")) && reservationTravel(r.data, r.created_at)?.travelStart === travelStart);
+
+export const soldPax = (rows: Row[], travelStart: string) => onDeparture(rows, travelStart).reduce((s, r) => s + (Number(r.data.totalPax) || 0), 0);
+
+const hotelRef = (h: { hotelId?: unknown; name?: unknown }) => (h.hotelId ? String(h.hotelId) : `nom:${normLabel(h.name)}`);
+export const holdKey = (h: { hotelId?: unknown; name?: unknown }, type: string) => `${hotelRef(h)}|${normLabel(type)}`;
+
+function parseList<T>(raw: unknown): T[] {
+  try {
+    const v = typeof raw === "string" ? JSON.parse(raw) : raw;
+    return Array.isArray(v) ? (v as T[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+/**
+ * Chambres tenues sur un départ, par hôtel et type : anciens et nouveaux
+ * dossiers actifs, même format `hotels[].rooms[]`. `exceptId` : le dossier
+ * dont on recalcule l'offre (ses propres chambres ne comptent pas contre lui).
+ */
+export function heldRooms(rows: Row[], travelStart: string, exceptId?: string): Map<string, number> {
+  const held = new Map<string, number>();
+  for (const r of onDeparture(rows, travelStart)) {
+    if (r.id === exceptId) continue;
+    for (const h of parseList<{ hotelId?: string; name?: string; rooms?: { type?: string; qty?: unknown }[] }>(r.data.hotels)) {
+      for (const line of h?.rooms || []) {
+        const qty = Number(line?.qty) || 0;
+        if (qty > 0 && line.type) held.set(holdKey(h, line.type), (held.get(holdKey(h, line.type)) ?? 0) + qty);
+      }
+    }
+  }
+  return held;
+}
+
+/* ── Groupe ──────────────────────────────────────────────────────────── */
+
+/** « 4,9 » ou [4, 9] → âges entiers (0–17) ; null si invalide. */
+export function parseAges(raw: unknown): number[] | null {
+  if (raw === undefined || raw === null || raw === "") return [];
+  const list = Array.isArray(raw) ? raw : String(raw).split(",");
+  const ages = list.map((v) => (String(v).trim() === "" ? NaN : Number(v)));
+  if (ages.length > LIMITS.children || ages.some((a) => !Number.isInteger(a) || a < 0 || a > LIMITS.age)) return null;
+  return ages;
+}
+
+export interface ChildPlacement {
+  age: number;
+  /** Tranche tarifaire : libellé de la colonne enfant, « bébé » ou « adulte ». */
+  band: string;
+}
+
+/** Tranche de chaque enfant : bébé (moins de `infantMaxAge` ans), colonne enfant du voyage qui couvre son âge, sinon adulte. */
+export function childBands(pkg: Pkg, ages: number[], infantMaxAge: number): ChildPlacement[] {
+  if (pkg.kind === "omra") {
+    const childPrice = Number(pkg.childPrice) > 0;
+    return ages.map((age) => ({ age, band: age < infantMaxAge ? "bébé" : childPrice && age <= OMRA_CHILD_MAX_AGE ? "enfant" : "adulte" }));
+  }
+  const bands = (pkg.hotelCategories || []).flatMap((c) => categoryRoomTypes(c).filter((t) => t.band));
+  return ages.map((age) => {
+    if (age < infantMaxAge) return { age, band: "bébé" };
+    const band = bands.find((t) => age >= t.band!.min && age <= t.band!.max);
+    return { age, band: band?.label ?? "adulte" };
+  });
+}
+
+/* ── Combinaisons de chambres ────────────────────────────────────────── */
+
+export interface BedType {
+  type: string;
+  capacity: number;
+}
+export type Combination = Map<string, number>;
+
+/** Toutes les combinaisons de chambres qui logent exactement `occupants` personnes, chaque lit occupé. */
+export function exactCombinations(occupants: number, types: BedType[]): Combination[] {
+  const sorted = [...types].filter((t) => t.capacity > 0).sort((a, b) => b.capacity - a.capacity);
+  const out: Combination[] = [];
+  const walk = (i: number, left: number, acc: [string, number][]) => {
+    if (left === 0) {
+      out.push(new Map(acc));
+      return;
+    }
+    if (i >= sorted.length) return;
+    const t = sorted[i];
+    for (let n = Math.floor(left / t.capacity); n >= 0; n--) walk(i + 1, left - n * t.capacity, n ? [...acc, [t.type, n]] : acc);
+  };
+  if (occupants > 0) walk(0, occupants, []);
+  return out;
+}
+
+const roomsCount = (c: Combination) => [...c.values()].reduce((a, b) => a + b, 0);
+
+/** Clé stable d'une combinaison : « Double:1|Single:1 » (grandes chambres d'abord). */
+export function optionKey(c: Combination, types: BedType[]): string {
+  const cap = (t: string) => types.find((x) => x.type === t)?.capacity ?? 0;
+  return [...c.entries()]
+    .filter(([, q]) => q > 0)
+    .sort((a, b) => cap(b[0]) - cap(a[0]) || a[0].localeCompare(b[0]))
+    .map(([t, q]) => `${t}:${q}`)
+    .join("|");
+}
+
+/** « Double:1|Single:1 » → combinaison ; null si la clé est mal formée. */
+export function parseOptionKey(key: unknown): Combination | null {
+  const s = String(key ?? "").trim();
+  if (!s || s.length > 200) return null;
+  const out: Combination = new Map();
+  for (const part of s.split("|")) {
+    const m = /^([^:|]{1,40}):(\d{1,2})$/.exec(part);
+    if (!m || Number(m[2]) < 1 || out.has(m[1])) return null;
+    out.set(m[1], Number(m[2]));
+  }
+  return out;
+}
+
+/**
+ * Combinaisons affichées : au plus une chambre single (sauf personne seule),
+ * sauf s'il n'y a rien d'autre ; les moins de chambres puis les moins chères.
+ */
+export function selectOptions<T extends { combination: Combination; total: number }>(options: T[], singles: (c: Combination) => number, occupants: number): T[] {
+  const preferred = options.filter((o) => occupants < 2 || singles(o.combination) <= 1);
+  return (preferred.length ? preferred : options)
+    .sort((a, b) => roomsCount(a.combination) - roomsCount(b.combination) || a.total - b.total)
+    .slice(0, MAX_OPTIONS);
+}
+
+/* ── Voyage : cartes d'hôtel ─────────────────────────────────────────── */
+
+export interface RoomLine {
+  type: string;
+  qty: number;
+  capacity: number;
+}
+
+export interface StayOption {
+  key: string;
+  rooms: RoomLine[];
+  onRequest: boolean;
+  perPerson: number;
+  total: number;
+  /** Interne : combinaison, épuisement d'un contingent bloquant, hébergement à enregistrer. */
+  combination: Combination;
+  blocked: boolean;
+  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number }[]; subtotal: number; pax: number }[];
+  pax: number;
+  departureSupplement: number;
+}
+
+export interface HotelCard {
+  hotelId: string;
+  name: string;
+  city: string;
+  stars: number | null;
+  nights: number;
+  photo: string | null;
+  formula: string;
+  itinerary: { name: string; city: string; nights: number }[];
+  options: StayOption[];
+  category: string;
+  mode: "sejour" | "circuit";
+}
+
+export interface TripContext {
+  pkg: Pkg;
+  departure: DepartureInfo;
+  adults: number;
+  ages: number[];
+  infantMaxAge: number;
+  infantPrice: number;
+  held: Map<string, number>;
+  photos?: Map<string, string>;
+}
+
+const priced = (h: Hotel, colIdx: number) => parsePrice(h.cols?.[colIdx]) > 0;
+
+/** Identifiants des cartes : hôtel du catalogue, rendu unique quand il figure dans plusieurs formules. */
+function cardIds(pkg: Pkg): Map<string, string> {
+  const ids = new Map<string, string>();
+  const seen = new Map<string, number>();
+  (pkg.hotelCategories || []).forEach((c, ci) => {
+    if (formuleMode(c) === "circuit") return;
+    (c.hotels || []).forEach((h, hi) => {
+      const base = h.hotelId ? String(h.hotelId) : `h${ci}-${hi}`;
+      seen.set(base, (seen.get(base) ?? 0) + 1);
+      ids.set(`${ci}:${hi}`, base);
+    });
+  });
+  for (const [k, base] of ids) if ((seen.get(base) ?? 0) > 1) ids.set(k, `${base}@${k.split(":")[0]}`);
+  return ids;
+}
+
+/** Contingent par départ : chambres demandées au-delà du disponible → bloqué (contingent bloquant) ou sur demande. */
+function stockOf(c: Combination, stages: Hotel[], types: CategoryRoomType[], held: Map<string, number>) {
+  let blocked = false;
+  let onRequest = false;
+  for (const stage of stages) {
+    for (const [type, qty] of c) {
+      const t = types.find((x) => x.label === type);
+      const quota = t ? Number(stage.allotment?.[t.colIdx]) || 0 : 0;
+      if (quota <= 0) continue;
+      if ((held.get(holdKey(stage, type)) ?? 0) + qty > quota) {
+        if (stage.blockWhenFull) blocked = true;
+        else onRequest = true;
+      }
+    }
+  }
+  return { blocked, onRequest };
+}
+
+/** Sous-total d'une étape : prix de la colonne × quantité × voyageurs par unité (règle de computeServerPrice). */
+const stageSubtotal = (h: Hotel, lines: { type: string; qty: number }[], types: CategoryRoomType[]) =>
+  lines.reduce((sum, l) => {
+    const t = types.find((x) => x.label === l.type);
+    return t ? sum + parsePrice(h.cols?.[t.colIdx]) * l.qty * t.paxPerRoom : sum;
+  }, 0);
+
+function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): StayOption[] {
+  const types = categoryRoomTypes(category);
+  const beds = types.filter((t) => t.beds && stages.every((h) => priced(h, t.colIdx)));
+  const bedTypes: BedType[] = beds.map((t) => ({ type: t.label, capacity: t.beds! }));
+  let infants = 0;
+  let asAdults = 0;
+  const banded = new Map<string, number>();
+  for (const age of ctx.ages) {
+    if (age < ctx.infantMaxAge) infants++;
+    else {
+      const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && stages.every((h) => priced(h, t.colIdx)));
+      if (band) banded.set(band.label, (banded.get(band.label) ?? 0) + 1);
+      else asAdults++;
+    }
+  }
+  const occupants = ctx.adults + asAdults;
+  const sharing = infants + [...banded.values()].reduce((a, b) => a + b, 0);
+  const paying = occupants + sharing - infants;
+  const out: StayOption[] = [];
+  for (const c of exactCombinations(occupants, bedTypes)) {
+    if (roomsCount(c) * MAX_SHARING_PER_ROOM < sharing) continue;
+    const lines = [...[...c.entries()].map(([type, qty]) => ({ type, qty })), ...[...banded.entries()].map(([type, qty]) => ({ type, qty }))];
+    const body = { hotels: stages.map((h) => ({ hotelId: h.hotelId, name: h.name, rooms: lines })), category: category.label, totalPax: paying, dateFrom: ctx.departure.from, dateTo: ctx.departure.toRaw, supplements: [] };
+    const price = computeServerPrice(ctx.pkg, body);
+    if (!price.verified || price.total === null) continue;
+    const total = price.total + infants * ctx.infantPrice;
+    const stock = stockOf(c, stages, types, ctx.held);
+    out.push({
+      key: optionKey(c, bedTypes),
+      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity })),
+      onRequest: stock.onRequest,
+      blocked: stock.blocked,
+      perPerson: paying ? Math.round(total / paying) : total,
+      total,
+      combination: c,
+      hotels: stages.map((h) => ({ hotelId: h.hotelId ? String(h.hotelId) : null, name: String(h.name ?? ""), rooms: lines, subtotal: stageSubtotal(h, lines, types), pax: paying })),
+      pax: paying,
+      departureSupplement: price.departureSupplement ?? 0,
+    });
+  }
+  return out;
+}
+
+const singlesOf = (c: Combination) => [...c.entries()].filter(([t]) => normLabel(t) === "single").reduce((s, [, q]) => s + q, 0);
+
+/**
+ * Cartes d'hôtel du voyage pour ce départ et ce groupe. `all` : toutes les
+ * combinaisons exactes, contingents bloquants compris (validation d'un choix).
+ */
+export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
+  const ids = cardIds(ctx.pkg);
+  const cards: HotelCard[] = [];
+  (ctx.pkg.hotelCategories || []).forEach((category, ci) => {
+    const mode = formuleMode(category);
+    const hotels = category.hotels || [];
+    const groups = mode === "circuit" ? [{ id: `circuit-${ci}`, stages: hotels }] : hotels.map((h, hi) => ({ id: ids.get(`${ci}:${hi}`)!, stages: [h] }));
+    for (const g of groups) {
+      if (!g.stages.length) continue;
+      const options = cardOptions(ctx, category, g.stages);
+      const kept = all ? options : selectOptions(options.filter((o) => !o.blocked), singlesOf, ctx.adults);
+      if (!kept.length) continue;
+      const first = g.stages[0];
+      cards.push({
+        hotelId: g.id,
+        name: mode === "circuit" ? String(category.label ?? "Circuit") : String(first.name ?? ""),
+        city: String(first.city ?? ""),
+        stars: Number(first.stars) || null,
+        nights: mode === "circuit" ? formuleNights(category) : Number(first.nights) || 0,
+        photo: (first.hotelId && ctx.photos?.get(String(first.hotelId))) || null,
+        formula: String(category.label ?? ""),
+        itinerary: mode === "circuit" ? g.stages.map((h) => ({ name: String(h.name ?? ""), city: String(h.city ?? ""), nights: Number(h.nights) || 0 })) : [],
+        options: kept,
+        category: String(category.label ?? ""),
+        mode,
+      });
+    }
+  });
+  return cards;
+}
+
+/** Voyage tarifé par personne (aucune chambre tarifée) : une seule carte « package ». */
+export function perPersonCard(ctx: TripContext, title: string): HotelCard | null {
+  const infants = ctx.ages.filter((a) => a < ctx.infantMaxAge).length;
+  const paying = ctx.adults + ctx.ages.length - infants;
+  const price = computeServerPrice(ctx.pkg, { totalPax: paying, dateFrom: ctx.departure.from, dateTo: ctx.departure.toRaw, supplements: [] });
+  if (!price.verified || price.total === null || !(Number(ctx.pkg.basePrice) > 0)) return null;
+  const total = price.total + infants * ctx.infantPrice;
+  return {
+    hotelId: "package", name: title, city: "", stars: null, nights: 0, photo: null, formula: "", itinerary: [], category: "", mode: "sejour",
+    options: [{ key: "pax", rooms: [], onRequest: false, blocked: false, perPerson: paying ? Math.round(total / paying) : total, total, combination: new Map(), hotels: [], pax: paying, departureSupplement: price.departureSupplement ?? 0 }],
+  };
+}
+
+export const hasPricedRooms = (pkg: Pkg) => (pkg.hotelCategories || []).some((c) => (c.hotels || []).some((h) => categoryRoomTypes(c).some((t) => priced(h, t.colIdx))));
+
+/** Toutes les cartes du voyage (chambres, ou carte unique d'un voyage par personne). */
+export function tripCards(ctx: TripContext, all = false): HotelCard[] {
+  if (hasPricedRooms(ctx.pkg)) return hotelCards(ctx, all);
+  const card = perPersonCard(ctx, String(ctx.pkg.title ?? "Voyage"));
+  return card ? [card] : [];
+}
+
+/* ── Omra : réservation par place ────────────────────────────────────── */
+
+export interface OmraPlace {
+  type: OmraRoomKey;
+  gender: "m" | "f";
+  count: number;
+}
+
+export interface OmraChoice {
+  formulaId: string;
+  men: number;
+  women: number;
+  ages: number[];
+  places: OmraPlace[];
+  wholeRoom: boolean;
+}
+
+export function omraFormulas(pkg: Pkg, departure: DepartureInfo) {
+  const stay = (city: string) => departure.stays.find((s) => s.city === city)?.nights ?? 0;
+  return omraProgram(pkg).formulas
+    .filter((f) => !f.closed && OMRA_ROOM_KEYS.some((k) => f.prices[k] > 0))
+    .map((f) => ({
+      formulaId: f.id,
+      formula: f.name || "Omra",
+      itinerary: [
+        { name: f.makkah.name, city: "Makkah", nights: stay("makkah"), stars: f.makkah.stars },
+        { name: f.madinah.name, city: "Madinah", nights: stay("madinah"), stars: f.madinah.stars },
+      ].filter((s) => s.name || s.nights),
+      fromPrice: Math.min(...OMRA_ROOM_KEYS.map((k) => f.prices[k]).filter((p) => p > 0)),
+      prices: f.prices,
+    }));
+}
+
+/** Pèlerins qui occupent une place (enfants au tarif enfant et bébés partagent celle d'un parent). */
+export function omraPlacesNeeded(pkg: Pkg, men: number, women: number, ages: number[], infantMaxAge: number) {
+  const bands = childBands(pkg, ages, infantMaxAge);
+  return { beds: men + women + bands.filter((b) => b.band === "adulte").length, children: bands.filter((b) => b.band === "enfant").length, infants: bands.filter((b) => b.band === "bébé").length, bands };
+}
+
+/** « Chambre entière pour notre groupe » : proposée quand le groupe remplit exactement une chambre proposée. */
+export const wholeRoomType = (prices: Record<OmraRoomKey, number>, beds: number): OmraRoomKey | null =>
+  beds >= 2 ? (OMRA_ROOM_KEYS.find((k) => prices[k] > 0 && OMRA_ROOM_CAPACITY[k] === beds) ?? null) : null;
+
+/**
+ * Choix Omra validé et chiffré : places du même sexe (hommes, femmes,
+ * enfants avec place), ou chambre entière du groupe (mixte) ; prix par
+ * omraServerPrice (inchangé), enfants au tarif enfant, bébés au tarif agence.
+ */
+export function omraQuote(pkg: Pkg, departure: DepartureInfo, choice: OmraChoice, infant: { maxAge: number; price: number }):
+  | { ok: true; total: number; pax: number; hotels: string; places: OmraPlace[]; wholeRoom: boolean; formula: string }
+  | { ok: false; reason: string } {
+  const formula = omraFormulas(pkg, departure).find((f) => f.formulaId === choice.formulaId);
+  if (!formula) return { ok: false, reason: "Formule inconnue ou fermée." };
+  const need = omraPlacesNeeded(pkg, choice.men, choice.women, choice.ages, infant.maxAge);
+  if (!need.beds) return { ok: false, reason: "Au moins un pèlerin adulte." };
+  const places = choice.places;
+  const count = (g?: "m" | "f") => places.filter((p) => !g || p.gender === g).reduce((s, p) => s + p.count, 0);
+  if (count() !== need.beds) return { ok: false, reason: `${need.beds} place(s) attendue(s), ${count()} choisie(s).` };
+  if (places.some((p) => !(formula.prices[p.type] > 0))) return { ok: false, reason: "Type de place non proposé par cette formule." };
+  if (choice.wholeRoom) {
+    const type = wholeRoomType(formula.prices, need.beds);
+    if (!type || places.some((p) => p.type !== type)) return { ok: false, reason: "Chambre entière : le groupe doit remplir exactement la chambre." };
+  } else if (count("m") < choice.men || count("f") < choice.women) {
+    return { ok: false, reason: "Places hommes et femmes : une par pèlerin du même sexe." };
+  }
+  const perType = new Map<OmraRoomKey, number>();
+  for (const p of places) perType.set(p.type, (perType.get(p.type) ?? 0) + p.count);
+  const rooms: { type: string; qty: number }[] = [...perType.entries()].map(([type, qty]) => ({ type, qty }));
+  if (need.children) rooms.push({ type: "child", qty: need.children });
+  const price = omraServerPrice(pkg, { hotels: [{ hotelId: choice.formulaId, rooms }], dateFrom: departure.date });
+  if (!price.verified || price.total === null) return { ok: false, reason: price.reason ?? "Prix non vérifié." };
+  return { ok: true, total: price.total + need.infants * infant.price, pax: need.beds + need.children + need.infants, hotels: price.hotels!, places, wholeRoom: choice.wholeRoom, formula: formula.formula };
+}
+
+/** Places Omra envoyées par le site → liste propre ; null si invalide. */
+export function parsePlaces(raw: unknown): OmraPlace[] | null {
+  if (!Array.isArray(raw) || !raw.length || raw.length > 20) return null;
+  const out: OmraPlace[] = [];
+  for (const p of raw as Record<string, unknown>[]) {
+    const type = String(p?.type ?? "") as OmraRoomKey;
+    const count = Number(p?.count);
+    if (!OMRA_ROOM_KEYS.includes(type) || (p?.gender !== "m" && p?.gender !== "f") || !Number.isInteger(count) || count < 1 || count > LIMITS.adults) return null;
+    out.push({ type, gender: p.gender, count });
+  }
+  return out;
+}
+
+/* ── Compléments par personne ────────────────────────────────────────── */
+
+export interface SupplementOffer {
+  id: string;
+  key: string;
+  label: string;
+  pricePerPerson: number;
+  mandatory: boolean;
+}
+
+/** Compléments du voyage (id stable : id de l'éditeur, sinon clé). */
+export function supplementOffers(pkg: Pkg): SupplementOffer[] {
+  const raw = Array.isArray(pkg.suppliments) ? (pkg.suppliments as Record<string, unknown>[]) : [];
+  return supplementList(pkg).map((s, i) => ({
+    id: String(raw[i]?.id || s.key || ""),
+    key: String(s.key ?? ""),
+    label: s.label,
+    pricePerPerson: s.pricePerPax,
+    mandatory: raw[i]?.mandatory === true,
+  })).filter((s) => s.id);
+}
+
+/**
+ * Compléments choisis : `{ id, persons }`, 0 ≤ persons ≤ voyageurs ;
+ * les obligatoires pour tous. Lignes au format des dossiers (SupplementLine).
+ */
+export function chosenSupplements(pkg: Pkg, raw: unknown, pax: number): SupplementLine[] | { error: string } {
+  const offers = supplementOffers(pkg);
+  const wanted = new Map<string, number>();
+  for (const item of Array.isArray(raw) ? (raw as Record<string, unknown>[]) : []) {
+    const offer = offers.find((o) => o.id === String(item?.id ?? ""));
+    const persons = Number(item?.persons);
+    if (!offer) return { error: `Complément inconnu : ${String(item?.id ?? "")}` };
+    if (!Number.isInteger(persons) || persons < 0 || persons > pax) return { error: `${offer.label} : nombre de voyageurs entre 0 et ${pax}.` };
+    wanted.set(offer.id, persons);
+  }
+  return offers
+    .map((o) => ({ o, qty: o.mandatory ? pax : (wanted.get(o.id) ?? 0) }))
+    .filter(({ qty }) => qty > 0)
+    .map(({ o, qty }) => ({ key: o.key, label: o.label, qty, pricePerPax: o.pricePerPerson, price: o.pricePerPerson * qty }));
+}
+

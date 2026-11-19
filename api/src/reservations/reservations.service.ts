@@ -18,6 +18,8 @@ import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, typ
 import { travelPeriod } from "./travel-dates";
 import { isOmraData, omraServerPrice } from "./omra";
 import { ChatStore } from "../chat/chat.store";
+import { agencyDay } from "../booking/opening-hours";
+import { departureOn, type Pkg } from "../booking/stay";
 
 /** Consentement WhatsApp envoyé avec la réservation (deux cases séparées, facultatives). */
 function consentOf(raw: unknown): { utility: boolean; marketing: boolean; textUtility: string; textMarketing: string } | null {
@@ -132,7 +134,8 @@ export class ReservationsService {
     const period = travelPeriod(body.dateFrom, body.dateTo, new Date());
     const agency = await this.agency.get();
     assertPassports(body.participants, [], period?.travelEnd, agency.passportValidityMonths);
-    const departure = findDeparture(pkgData, body.dateFrom, body.dateTo);
+    // Omra : départs ISO du programme (capacité en pèlerins contrôlée comme pour un voyage).
+    const departure = omra ? departureOn(pkgData as Pkg, String(body.dateFrom), agencyDay(new Date())) : findDeparture(pkgData, body.dateFrom, body.dateTo);
     if (departure?.closed) throw new ApiError(409, "departure_closed", "Ce départ n'est plus ouvert à la réservation.");
     const capacity = Number(departure?.capacity) > 0 ? Number(departure!.capacity) : null;
 
