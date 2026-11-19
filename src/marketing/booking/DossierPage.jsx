@@ -11,7 +11,7 @@ import { Footer } from "../Sections";
 import { usePageMeta } from "../usePageMeta";
 import { CIVILITIES } from "../../services/travelers";
 import { acceptOffer, dossierDocumentUrl, getDossier, saveTraveler, uploadPaymentProof, uploadTravelerDocument } from "../../services/booking";
-import { bookingErrorKind, dossierStage, dossierTimeline, travelerDocStatus } from "../../services/bookingLogic";
+import { bookingErrorKind, dossierStage, dossierTimeline, isMasked, offerComparison, travelerDocStatus } from "../../services/bookingLogic";
 import { fill } from "./bookingI18n";
 import { Deadline, Notice } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
@@ -35,11 +35,17 @@ function Timeline({ steps, t }) {
 }
 
 function OfferPanel({ d, token, onChanged, t }) {
+  const money = useMoney();
   const [checked, setChecked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState(null);
   const [expired, setExpired] = useState(false);
   const offer = d.offer || {};
+  const rows = [
+    ...offerComparison(d, money).map((r) => ({ label: t(`ds_change_${r.key}`), before: r.before, after: r.after })),
+    ...offer.changes.filter((c) => !c.text),
+  ];
+  const notes = offer.changes.filter((c) => c.text).map((c) => c.text);
   const reading = d.documents.filter((doc) => ["reservation", "cgv", "conditions"].includes(doc.type));
   const accept = async () => {
     setBusy(true);
@@ -61,15 +67,18 @@ function OfferPanel({ d, token, onChanged, t }) {
       {offer.alternative && (
         <>
           <p>{t("ds_offer_alt_d")}</p>
-          {offer.changes.length > 0 && (
+          {rows.length > 0 && (
             <table className="ds-changes">
-              <thead><tr><th scope="col" /><th scope="col">{t("ds_changes_before")}</th><th scope="col">{t("ds_changes_after")}</th></tr></thead>
+              <thead><tr><th scope="col"><span className="bk2-sr">{t("ds_change_what")}</span></th><th scope="col">{t("ds_changes_before")}</th><th scope="col">{t("ds_changes_after")}</th></tr></thead>
               <tbody>
-                {offer.changes.map((c, i) => (
+                {rows.map((c, i) => (
                   <tr key={i}><th scope="row">{c.label}</th><td><del>{c.before || "—"}</del></td><td>{c.after || "—"}</td></tr>
                 ))}
               </tbody>
             </table>
+          )}
+          {notes.length > 0 && rows.length === 0 && (
+            <ul className="ds-change-notes">{notes.map((n, i) => <li key={i}>{n}</li>)}</ul>
           )}
         </>
       )}
@@ -173,7 +182,12 @@ const travelerFields = (required) => {
 };
 
 function TravelerCard({ d, traveler, index, token, onChanged, t }) {
-  const [draft, setDraft] = useState(() => ({ ...traveler }));
+  // Numéros masqués par l'API : champ vide (le masque sert d'indice), jamais renvoyés tels quels.
+  const [draft, setDraft] = useState(() => ({
+    ...traveler,
+    passportNumber: isMasked(traveler.passportNumber) ? "" : traveler.passportNumber,
+    cin: isMasked(traveler.cin) ? "" : traveler.cin,
+  }));
   const [state, setState] = useState(null); // saving | saved | error
   const [uploads, setUploads] = useState({}); // { kind: uploading | error }
   const [choice, setChoice] = useState({}); // passport_or_cin → passport | cin
@@ -187,8 +201,14 @@ function TravelerCard({ d, traveler, index, token, onChanged, t }) {
     e.preventDefault();
     setState("saving");
     try {
-      const { civility, fullName, birthDate, nationality, passportNumber, passportExpiry, cin } = draft;
-      await saveTraveler(d.id, traveler.id, token, { civility, fullName, birthDate, nationality, ...(show.passport ? { passportNumber, passportExpiry } : {}), ...(show.cin ? { cin } : {}) });
+      const keys = ["civility", "fullName", "birthDate", "nationality", ...(show.passport ? ["passportNumber", "passportExpiry"] : []), ...(show.cin ? ["cin"] : [])];
+      // Seulement ce qui a changé (un numéro masqué laissé vide n'est pas envoyé).
+      const fields = Object.fromEntries(keys.filter((k) => (draft[k] || "") !== (traveler[k] || "") && !(isMasked(traveler[k]) && !draft[k])).map((k) => [k, draft[k]]));
+      if (fields.cin !== undefined) {
+        fields.cinNumber = fields.cin;
+        delete fields.cin;
+      }
+      await saveTraveler(d.id, traveler.id, token, fields);
       setState("saved");
       onChanged();
     } catch {
@@ -223,9 +243,9 @@ function TravelerCard({ d, traveler, index, token, onChanged, t }) {
           <label className="bk2-field"><span>{t("ds_fullname")}</span><input value={draft.fullName} onChange={set("fullName")} autoComplete="off" /></label>
           <label className="bk2-field"><span>{t("ds_birth")}</span><input type="date" value={draft.birthDate} onChange={set("birthDate")} /></label>
           <label className="bk2-field"><span>{t("ds_nationality")}</span><input value={draft.nationality} onChange={set("nationality")} /></label>
-          {show.passport && <label className="bk2-field"><span>{t("ds_passport_no")}</span><input value={draft.passportNumber} onChange={set("passportNumber")} /></label>}
+          {show.passport && <label className="bk2-field"><span>{t("ds_passport_no")}</span><input value={draft.passportNumber} placeholder={isMasked(traveler.passportNumber) ? traveler.passportNumber : ""} onChange={set("passportNumber")} /></label>}
           {show.passport && <label className="bk2-field"><span>{t("ds_passport_exp")}</span><input type="date" value={draft.passportExpiry} onChange={set("passportExpiry")} /></label>}
-          {show.cin && <label className="bk2-field"><span>{t("ds_cin_no")}</span><input value={draft.cin} onChange={set("cin")} /></label>}
+          {show.cin && <label className="bk2-field"><span>{t("ds_cin_no")}</span><input value={draft.cin} placeholder={isMasked(traveler.cin) ? traveler.cin : ""} onChange={set("cin")} /></label>}
         </div>
         <button type="submit" className="mk-btn mk-btn--sm mk-btn--ghost" disabled={state === "saving"}>{state === "saving" ? t("ds_saving") : t("ds_save")}</button>
         <span role="status" className="ds-muted" style={{ marginInlineStart: 12 }}>{state === "saved" ? t("ds_saved") : state === "error" ? t("ds_save_err") : ""}</span>

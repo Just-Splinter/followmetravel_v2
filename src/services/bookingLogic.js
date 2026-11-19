@@ -407,8 +407,19 @@ function travelerDoc(t, kind, id, attachments) {
 
 const UPLOAD_KINDS = ["passport", "cin", "photo", "vaccine", "other"];
 
+// Numéro masqué par l'API (« ••••567 ») : affiché en indice, jamais renvoyé tel quel.
+export const isMasked = (v) => /[•*]/.test(str(v));
+
 function normalizeTraveler(t, i, attachments) {
   const id = str(pick(t?.id, t?.tid, t?.travelerId, i));
+  // Vue de l'API : documents = [{ kind, label, received, at }] par pièce exigée.
+  const docList = Array.isArray(t?.documents)
+    ? t.documents.map((x) => ({ kind: str(x?.kind), label: str(x?.label), received: !!x?.received, at: str(x?.at) }))
+    : null;
+  const fromList = (kind) => {
+    const x = docList?.find((e) => e.kind === kind && e.received);
+    return x ? { name: "", uploadedAt: x.at } : null;
+  };
   return {
     id,
     civility: str(t?.civility),
@@ -418,7 +429,10 @@ function normalizeTraveler(t, i, attachments) {
     passportNumber: str(pick(t?.passportNumber, t?.docNumber)),
     passportExpiry: str(t?.passportExpiry).slice(0, 10),
     cin: str(pick(t?.cin, t?.cinNumber)),
-    documents: Object.fromEntries(UPLOAD_KINDS.map((k) => [k, travelerDoc(t, k, id, attachments)])),
+    type: str(t?.type),
+    age: t?.age === null || t?.age === undefined ? null : num(t.age),
+    docList,
+    documents: Object.fromEntries(UPLOAD_KINDS.map((k) => [k, docList ? fromList(k) : travelerDoc(t, k, id, attachments)])),
   };
 }
 
@@ -428,9 +442,11 @@ function normalizeTraveler(t, i, attachments) {
  */
 export function travelerDocStatus(traveler, requiredDocuments) {
   const d = traveler?.documents || {};
+  const list = traveler?.docList;
   return normalizeRequiredDocs(requiredDocuments).map((r) => {
     const uploadKinds = r.kind === "passport_or_cin" ? ["passport", "cin"] : [r.kind];
-    return { ...r, uploadKinds, done: uploadKinds.some((k) => !!d[k]) };
+    const entry = list?.find((e) => e.kind === r.kind);
+    return { ...r, label: r.label || entry?.label || "", uploadKinds, done: entry ? entry.received : uploadKinds.some((k) => !!d[k]) };
   });
 }
 
@@ -454,18 +470,22 @@ export function normalizeDossier(raw) {
   const pax = r.pax || {};
   const totalPax = num(pick(pax.total, r.totalPax));
   const offerRaw = asObject(r.offer);
+  const snapshot = (o) => (o ? { hotelName: str(o.hotelName), rooms: arr(o.rooms).map((rm) => ({ type: str(rm?.type), qty: num(rm?.qty) })), total: o.total === undefined || o.total === null ? null : num(o.total) } : null);
   const offer = offerRaw
     ? {
         version: num(pick(offerRaw.version, 1)),
         sentAt: str(offerRaw.sentAt),
-        acceptBy: str(offerRaw.acceptBy),
-        acceptedAt: str(offerRaw.acceptedAt),
+        acceptBy: str(pick(offerRaw.acceptBy, r.deadlines?.acceptBy)),
         note: str(offerRaw.note),
-        alternative: !!offerRaw.alternative || num(offerRaw.version) > 1 || arr(pick(offerRaw.changes, offerRaw.diff)).length > 0,
-        total: offerRaw.total === undefined ? null : num(offerRaw.total),
-        changes: arr(pick(offerRaw.changes, offerRaw.diff)).map((c) => ({ label: str(pick(c.label, c.field)), before: str(pick(c.before, c.from, c.requested)), after: str(pick(c.after, c.to, c.offered)) })),
+        alternative: !!offerRaw.alternative,
+        ...snapshot(offerRaw),
+        // Écarts par rapport à la demande : textes de l'API, ou { label, before, after }.
+        changes: arr(pick(offerRaw.changes, offerRaw.diff)).map((c) =>
+          typeof c === "string" ? { text: c, label: "", before: "", after: "" } : { text: "", label: str(pick(c.label, c.field)), before: str(pick(c.before, c.from)), after: str(pick(c.after, c.to)) }
+        ),
       }
     : null;
+  if (offer && (offer.version > 1 || offer.changes.length > 0)) offer.alternative = true;
   const cancel = asObject(r.cancellation);
   const cancellation = cancel
     ? { reason: str(cancel.reason), at: str(pick(cancel.at, cancel.cancelledAt)), note: str(pick(cancel.note, cancel.message, cancel.text)) }
@@ -474,7 +494,7 @@ export function normalizeDossier(raw) {
     id: str(pick(r.id, r.$id)),
     ref: str(r.ref),
     status: ["pending", "confirmed", "paid", "completed", "cancelled"].includes(r.status) ? r.status : "pending",
-    bookingStep: ["review", "offer", "payment", "payment_review"].includes(r.bookingStep) ? r.bookingStep : null,
+    bookingStep: ["review", "offer", "payment", "payment_review"].includes(pick(r.bookingStep, r.step)) ? pick(r.bookingStep, r.step) : null,
     kind: r.kind === "omra" ? "omra" : "trip",
     packageId: str(r.packageId),
     packageTitle: str(pick(r.packageTitle, r.package?.title)),
@@ -483,7 +503,8 @@ export function normalizeDossier(raw) {
     createdAt: str(pick(r.createdAt, r.$createdAt)),
     pax: { total: totalPax },
     offer,
-    paymentDueAt: str(r.paymentDueAt),
+    request: snapshot(asObject(r.request)),
+    paymentDueAt: str(pick(r.paymentDueAt, r.deadlines?.paymentDueAt)),
     confirmedAt: str(r.confirmedAt),
     cancellation,
     amounts: {
@@ -504,7 +525,7 @@ export function normalizeDossier(raw) {
       reason: str(p.reason),
       fileName: str(p.fileName || p.name),
     })),
-    hotels: arr(pick(r.rooms, jsonList(r.hotels))).map((h) => ({
+    hotels: arr(pick(Array.isArray(r.stay?.hotels) ? r.stay.hotels : null, Array.isArray(r.rooms) ? r.rooms : null, jsonList(r.hotels))).map((h) => ({
       name: str(pick(h.name, h.hotelName)),
       rooms: arr(h.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty) })),
     })),
@@ -513,9 +534,30 @@ export function normalizeDossier(raw) {
     requiredDocuments: normalizeRequiredDocs(r.requiredDocuments),
     documents: arr(r.documents).map((d) => ({ type: str(d.type), label: str(pick(d.label, d.type)), url: str(d.url) })),
     messages: arr(pick(r.messages, r.history, r.sends))
-      .map((m, i) => ({ id: str(pick(m.id, m.messageId, i)), at: str(pick(m.at, m.sentAt, m.createdAt)), trigger: str(m.trigger), channel: str(pick(m.channel, "email")), status: str(pick(m.status, "sent")) }))
+      .map((m, i) => ({ id: str(pick(m.id, m.messageId, i)), at: str(pick(m.at, m.sentAt, m.createdAt)), trigger: str(pick(m.trigger, m.kind)), channel: str(pick(m.channel, "email")), status: str(pick(m.status, "sent")) }))
       .sort((a, b) => b.at.localeCompare(a.at)),
   };
+}
+
+/** Rooms → « 1 × Double, 1 × Single ». */
+export const roomsLine = (rooms) => arr(rooms).filter((r) => r.type).map((r) => `${r.qty} × ${r.type}`).join(", ");
+
+/**
+ * Alternative : lignes « votre demande / notre offre » (hôtel, chambres, prix)
+ * calculées depuis la demande et l'offre, seulement là où elles diffèrent.
+ * `money` : formatage des montants.
+ */
+export function offerComparison(d, money = (n) => String(n)) {
+  const req = d?.request;
+  const off = d?.offer;
+  if (!req || !off) return [];
+  const rows = [];
+  if (off.hotelName && req.hotelName && off.hotelName !== req.hotelName) rows.push({ key: "hotel", before: req.hotelName, after: off.hotelName });
+  const a = roomsLine(req.rooms);
+  const b = roomsLine(off.rooms);
+  if (a && b && a !== b) rows.push({ key: "rooms", before: a, after: b });
+  if (req.total !== null && off.total !== null && req.total !== off.total) rows.push({ key: "total", before: money(req.total), after: money(off.total) });
+  return rows;
 }
 
 /** Le dossier suit-il le parcours de pré-réservation ? Les anciens restent affichés comme avant. */

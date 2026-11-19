@@ -95,9 +95,9 @@ describe("visibilité sur le site", () => {
 
 describe("réglages du parcours de réservation", () => {
   it("horaires par défaut : lundi–samedi 9 h–19 h, 60 h par semaine", () => {
-    expect(DEFAULT_OPENING_HOURS[0]).toEqual([]);
+    expect(DEFAULT_OPENING_HOURS.sun).toEqual([]);
     expect(weeklyOpenMinutes(DEFAULT_OPENING_HOURS)).toBe(60 * 60);
-    expect(weeklyOpenMinutes({ 1: [{ from: "09:00", to: "12:30" }, { from: "14:00", to: "13:00" }] })).toBe(210);
+    expect(weeklyOpenMinutes({ mon: [{ from: "09:00", to: "12:30" }, { from: "14:00", to: "13:00" }] })).toBe(210);
   });
   it("défauts : 2 h / 28 h / alerte 2 h / solde J-15 / bébé < 2 ans gratuit", () => {
     expect(DEFAULT_AGENCY).toMatchObject({ offerAcceptHours: 2, paymentDelayHours: 28, reviewAlertHours: 2, balanceDaysBeforeDeparture: 15, infantMaxAge: 2, infantPrice: 0 });

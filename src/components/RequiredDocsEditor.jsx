@@ -1,6 +1,7 @@
 // Pièces exigées par voyageur (docs/parcours-reservation.md §5) : liste
 // choisie parmi passeport, CIN, passeport ou CIN, photo, vaccin, autre (libellé).
-// Valeur : ["passport", "photo", { kind: "other", label: "…" }].
+// Valeur : ["passport", "photo", { kind: "other", label: "…" }] ; une seule
+// pièce « autre » (l'API garde une entrée par genre de pièce).
 import { normalizeRequiredDocs } from "../services/bookingLogic";
 
 const DOC_LABELS = {
@@ -48,9 +49,11 @@ export default function RequiredDocsEditor({ value, onChange, idPrefix = "rd", i
           <button type="button" className="em-btn-secondary cms-btn-sm" onClick={() => removeOther(i)}>Retirer</button>
         </div>
       ))}
-      <button type="button" className="em-btn-secondary cms-btn-sm" style={{ justifySelf: "start" }} onClick={() => onChange([...toValue(docs), { kind: "other", label: "" }])}>
-        Ajouter une autre pièce
-      </button>
+      {others.length === 0 && (
+        <button type="button" className="em-btn-secondary cms-btn-sm" style={{ justifySelf: "start" }} onClick={() => onChange([...toValue(docs), { kind: "other", label: "" }])}>
+          Ajouter une autre pièce
+        </button>
+      )}
     </div>
   );
 }

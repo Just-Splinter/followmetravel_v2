@@ -14,15 +14,16 @@ export const DEFAULT_CANCELLATION = [
   { daysBefore: 0, feePercent: 100 },
 ];
 
-/** Lundi–samedi 9 h–19 h, fermé le dimanche. Clés 0..6 = dimanche..samedi. */
+/** Lundi–samedi 9 h–19 h, fermé le dimanche (mêmes clés que api/src/booking/opening-hours.ts). */
+export const WEEK_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 export const DEFAULT_OPENING_HOURS = {
-  0: [],
-  1: [{ from: "09:00", to: "19:00" }],
-  2: [{ from: "09:00", to: "19:00" }],
-  3: [{ from: "09:00", to: "19:00" }],
-  4: [{ from: "09:00", to: "19:00" }],
-  5: [{ from: "09:00", to: "19:00" }],
-  6: [{ from: "09:00", to: "19:00" }],
+  sun: [],
+  mon: [{ from: "09:00", to: "19:00" }],
+  tue: [{ from: "09:00", to: "19:00" }],
+  wed: [{ from: "09:00", to: "19:00" }],
+  thu: [{ from: "09:00", to: "19:00" }],
+  fri: [{ from: "09:00", to: "19:00" }],
+  sat: [{ from: "09:00", to: "19:00" }],
 };
 
 /** Minutes d'ouverture par semaine (aperçu des réglages). */
@@ -32,7 +33,7 @@ export function weeklyOpenMinutes(hours) {
     return m ? Number(m[1]) * 60 + Number(m[2]) : null;
   };
   let total = 0;
-  for (let d = 0; d < 7; d++) {
+  for (const d of WEEK_DAYS) {
     for (const r of (hours && hours[d]) || []) {
       const a = toMin(r.from);
       const b = toMin(r.to);
@@ -69,7 +70,7 @@ export const DEFAULT_AGENCY = {
   maxOverdueReminders: 3,
   cancellationPolicy: DEFAULT_CANCELLATION,
   // Réservation en ligne (docs/parcours-reservation.md §2, §7) : délais comptés
-  // en heures d'ouverture, horaires par jour (0 = dimanche … 6 = samedi), jours fermés (ISO).
+  // en heures d'ouverture, horaires par jour (sun … sat), jours fermés (ISO).
   openingHours: DEFAULT_OPENING_HOURS,
   closedDays: [],
   offerAcceptHours: 2,

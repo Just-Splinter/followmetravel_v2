@@ -82,8 +82,8 @@ function FooterPreview({ form }) {
   );
 }
 
-// Lundi d'abord ; clés 0..6 = dimanche..samedi (comme Date#getDay, côté API aussi).
-const WEEK = [[1, "Lundi"], [2, "Mardi"], [3, "Mercredi"], [4, "Jeudi"], [5, "Vendredi"], [6, "Samedi"], [0, "Dimanche"]];
+// Lundi d'abord ; clés de l'API (api/src/booking/opening-hours.ts).
+const WEEK = [["mon", "Lundi"], ["tue", "Mardi"], ["wed", "Mercredi"], ["thu", "Jeudi"], ["fri", "Vendredi"], ["sat", "Samedi"], ["sun", "Dimanche"]];
 
 /** Horaires d'ouverture par jour (plusieurs plages possibles) : base des délais du parcours de réservation. */
 function OpeningHoursEditor({ value, onChange }) {

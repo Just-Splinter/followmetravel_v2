@@ -27,6 +27,8 @@ import {
   travelerDocStatus,
   validateContact,
   wholeRoomType,
+  offerComparison,
+  isMasked,
 } from "./bookingLogic";
 
 const STAY = {
@@ -209,6 +211,34 @@ const view = (over = {}) =>
     requiredDocuments: ["passport_or_cin", "photo"],
     ...over,
   });
+
+describe("dossier client — vue de l'API (api/src/booking/dossier.ts)", () => {
+  const api = normalizeDossier({
+    id: "r9", ref: "FMT-9", status: "pending", step: "offer", kind: "trip",
+    departure: { date: "2026-12-13", to: "2026-12-22" }, pax: { total: 2 },
+    deadlines: { acceptBy: "2026-11-20T10:30:00+00:00", paymentDueAt: null },
+    request: { hotelName: "Riad A", rooms: [{ type: "Double", qty: 1 }], total: 29800 },
+    offer: { version: 2, alternative: true, hotelName: "Riad B", rooms: [{ type: "Double", qty: 1 }], total: 31000, changes: ["Hôtel : Riad B au lieu de Riad A"] },
+    requiredDocuments: ["passport_or_cin", "photo"],
+    travelers: [{ id: "t1", type: "adult", passportNumber: "••••567", cinNumber: null, documents: [{ kind: "passport_or_cin", label: "Passeport ou CIN", received: true, at: "x" }, { kind: "photo", label: "Photo", received: false, at: null }] }],
+    stay: { hotels: [{ name: "Riad B", rooms: [{ type: "Double", qty: 1 }] }] },
+    sends: [{ at: "2026-11-19T10:00:00Z", channel: "whatsapp", kind: "offer_sent", status: "sent" }],
+  });
+  it("étape, échéances, offre et demande", () => {
+    expect(api.bookingStep).toBe("offer");
+    expect(api.travelStart).toBe("2026-12-13");
+    expect(api.offer).toMatchObject({ version: 2, alternative: true, acceptBy: "2026-11-20T10:30:00+00:00", total: 31000 });
+    expect(api.offer.changes[0].text).toBe("Hôtel : Riad B au lieu de Riad A");
+    expect(offerComparison(api, (n) => `${n} DH`)).toEqual([{ key: "hotel", before: "Riad A", after: "Riad B" }, { key: "total", before: "29800 DH", after: "31000 DH" }]);
+  });
+  it("pièces reçues par pièce exigée, numéros masqués, envois", () => {
+    const st = travelerDocStatus(api.travelers[0], api.requiredDocuments);
+    expect(st.map((s) => [s.kind, s.done])).toEqual([["passport_or_cin", true], ["photo", false]]);
+    expect(isMasked(api.travelers[0].passportNumber)).toBe(true);
+    expect(api.hotels[0].name).toBe("Riad B");
+    expect(api.messages[0]).toMatchObject({ trigger: "offer_sent", channel: "whatsapp" });
+  });
+});
 
 describe("dossier client", () => {
   it("normalise : offre alternative, reçus, pièces jointes de la réservation", () => {
