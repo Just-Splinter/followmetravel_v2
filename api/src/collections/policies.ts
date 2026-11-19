@@ -93,6 +93,27 @@ export const NOT_HIDDEN: PublicView = {
 // les brouillons et éléments inactifs ne sont jamais renvoyés (publicView). Les singletons du site
 // (hero, omra, contact, agence) vivent dans `products` avec status "draft" :
 // ils restent lisibles, pas les réglages email.
+/**
+ * Réglages de la plateforme rangés dans `products` (fiche agence, envois d'e-mails) : l'équipe les
+ * lit, seul le gérant les écrit (Console, docs/rapports/dashboard-deux-modes.html › D1). La fiche
+ * agence porte aussi les règles de l'app (plafond de remise, annulation soumise au gérant).
+ */
+export const ADMIN_PRODUCT_KINDS = ["agency", "email-settings"];
+
+/** Le document (ou la modification) est-il un réglage réservé ? Même lecture que AgencyService.get (LIKE). */
+export function isAdminProduct(doc: unknown): boolean {
+  const raw = (doc as { data?: unknown } | null)?.data;
+  if (raw === undefined || raw === null) return false;
+  const blob = typeof raw === "string" ? raw : JSON.stringify(raw);
+  if (ADMIN_PRODUCT_KINDS.some((k) => blob.includes(`"kind":"${k}"`))) return true;
+  try {
+    const kind = (typeof raw === "string" ? JSON.parse(raw) : raw)?.kind;
+    return typeof kind === "string" && ADMIN_PRODUCT_KINDS.includes(kind);
+  } catch {
+    return false;
+  }
+}
+
 const PUBLIC_CATALOG: Policy = { read: "any", create: EDITORS, update: EDITORS, delete: ADMIN, publicView: NOT_HIDDEN };
 
 export const RESERVATION_PRIVATE_FIELDS = ["costs", "internalNotes", "assignedTo", "remindersSent", "openedAt", "openedBy"];

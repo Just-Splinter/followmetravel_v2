@@ -6,6 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { ArrowLeft, Bot, Check as CheckIcon, ExternalLink, Inbox, X } from "lucide-react";
 import { Badge, Chips, Empty, ErrorNote } from "../../components/ops/OpsUI";
 import { SITE_URL } from "../../marketing/seo";
+import { useAuth } from "../../context/AuthContext";
+import { isAdmin } from "../../services/roles";
 import { dateFr } from "../../services/opsFormat";
 import {
   FIELD_LABELS,
@@ -29,6 +31,9 @@ const statusOf = (s) => PROPOSAL_STATUS[s] || { cls: "muted", label: s };
 
 /* ─── Accepter avec édition ─────────────────────────────────────────────── */
 export function AcceptModal({ proposal, onClose, onDone }) {
+  // Retoucher le texte, c'est écrire la méta de la page (Console › Référencement) : gérant seulement.
+  const { user } = useAuth() || {};
+  const canEdit = isAdmin(user);
   const keys = diffFields(proposal.current, proposal.proposed).map((d) => d.field);
   const [form, setForm] = useState(() => toForm({ ...proposal.current, ...proposal.proposed }));
   const [busy, setBusy] = useState(false);
@@ -64,7 +69,7 @@ export function AcceptModal({ proposal, onClose, onDone }) {
     try {
       const edited = pickFields(form, keys);
       const original = pickFields(toForm({ ...proposal.current, ...proposal.proposed }), keys);
-      const changed = JSON.stringify(edited) !== JSON.stringify(original);
+      const changed = canEdit && JSON.stringify(edited) !== JSON.stringify(original);
       await acceptSeoProposal(proposal.id, changed ? edited : undefined);
       onDone(changed ? "Proposition modifiée puis appliquée." : "Proposition appliquée.");
     } catch (e) {
@@ -82,7 +87,8 @@ export function AcceptModal({ proposal, onClose, onDone }) {
         </div>
         <div className="res-modal-body" onFocusCapture={onFocusField}>
           <p className="seo-p" style={{ marginTop: 0 }}>
-            {proposal.label} · <span className="seo-mono">{proposal.path}</span> — relisez et ajustez le texte avant de l'appliquer.
+            {proposal.label} · <span className="seo-mono">{proposal.path}</span> —{" "}
+            {canEdit ? "relisez et ajustez le texte avant de l'appliquer." : "relisez le texte : appliquez-le tel quel ou refusez la proposition. Seul le gérant peut le retoucher."}
           </p>
           <ErrorNote error={error} />
           {showPreview && (
@@ -93,7 +99,8 @@ export function AcceptModal({ proposal, onClose, onDone }) {
               siteUrl={SITE_URL}
             />
           )}
-          <VariablesHelp variables={proposal.variables} targetLabel={target ? fieldPathLabel(target) : null} onInsert={insert} />
+          {canEdit && <VariablesHelp variables={proposal.variables} targetLabel={target ? fieldPathLabel(target) : null} onInsert={insert} />}
+          <fieldset disabled={!canEdit} style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
           {keys.map((k) => (
             <div key={k} className="seo-field">
               <div className="seo-field-top">
@@ -118,6 +125,7 @@ export function AcceptModal({ proposal, onClose, onDone }) {
               )}
             </div>
           ))}
+          </fieldset>
           <div className="res-modal-actions">
             <button className="res-btn" onClick={onClose} disabled={busy}>Annuler</button>
             <button className="res-btn primary" onClick={apply} disabled={busy || !keys.length}>{busy ? "Application…" : "Appliquer"}</button>

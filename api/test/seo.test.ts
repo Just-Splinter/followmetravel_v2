@@ -913,16 +913,29 @@ describe("droits des routes /v1/seo", () => {
 
   const teamRoutes: [string, (r: never) => unknown][] = [
     ["GET admin/pages", (r) => ctrl.adminPages(r)],
-    ["PUT admin/pages/:key", (r) => ctrl.savePage(r, "home", { title: "x" })],
-    ["DELETE admin/pages/:key", (r) => ctrl.resetPage(r, "home")],
     ["GET admin/indexing", (r) => ctrl.indexing(r)],
     ["POST agent/runs", (r) => ctrl.startRun(r)],
     ["GET agent/runs", (r) => ctrl.runs(r)],
     ["GET agent/runs/:id", (r) => ctrl.run(r, "x")],
     ["GET agent/proposals", (r) => ctrl.proposals(r, "pending")],
-    ["POST accept", (r) => ctrl.accept(r, "p", { edits: {} })],
+    ["POST accept (telle quelle)", (r) => ctrl.accept(r, "p", {})],
     ["POST reject", (r) => ctrl.reject(r, "p")],
   ];
+
+  // Méta des pages et retouche d'une proposition : Console › Référencement, gérant seulement.
+  const adminRoutes: [string, (r: never) => unknown][] = [
+    ["PUT admin/pages/:key", (r) => ctrl.savePage(r, "home", { title: "x" })],
+    ["DELETE admin/pages/:key", (r) => ctrl.resetPage(r, "home")],
+    ["POST accept avec retouches", (r) => ctrl.accept(r, "p", { edits: {} })],
+  ];
+
+  it.each(adminRoutes)("%s : 401 anonyme, 403 client, comptable et conseiller, OK admin", (_name, call) => {
+    expect(status(() => call(req(null)))).toBe(401);
+    expect(status(() => call(req([])))).toBe(403);
+    expect(status(() => call(req(["accounting"])))).toBe(403);
+    expect(status(() => call(req(["agent"])))).toBe(403);
+    expect(status(() => call(req(["admin"])))).toBe(200);
+  });
 
   it.each(teamRoutes)("%s : 401 anonyme, 403 client et comptable, OK admin et agent", (_name, call) => {
     expect(status(() => call(req(null)))).toBe(401);
@@ -938,7 +951,8 @@ describe("droits des routes /v1/seo", () => {
     await ctrl.snapshot("/");
     expect(seo.snapshot).toHaveBeenCalledWith("/");
     await expect(ctrl.indexNowKey("abc.txt")).rejects.toMatchObject({ status: 404 });
-    expect(agent.accept).toHaveBeenCalledWith("p", {}, expect.objectContaining({ roles: ["agent"] }));
+    expect(agent.accept).toHaveBeenCalledWith("p", undefined, expect.objectContaining({ roles: ["agent"] }));
+    expect(agent.accept).toHaveBeenCalledWith("p", {}, expect.objectContaining({ roles: ["admin"] }));
   });
 });
 

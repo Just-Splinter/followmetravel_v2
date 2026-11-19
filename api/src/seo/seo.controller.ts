@@ -2,7 +2,7 @@ import { Body, Controller, Delete, Get, Header, HttpCode, Param, Post, Put, Quer
 import { Throttle } from "@nestjs/throttler";
 import type { Request } from "express";
 import { toCaller } from "../auth/users";
-import { EDITORS, hasRole } from "../collections/policies";
+import { ADMIN, EDITORS, hasRole } from "../collections/policies";
 import { forbidden, notFound, unauthorized } from "../common/errors";
 import { SeoAgentService } from "./seo.agent";
 import { SeoService } from "./seo.service";
@@ -28,6 +28,13 @@ export class SeoController {
     const caller = toCaller(req.user);
     if (!caller) throw unauthorized();
     if (!hasRole(caller, EDITORS)) throw forbidden("SEO : admin ou agent.");
+    return caller;
+  }
+
+  /** Méta des pages (Console › Référencement) : gérant seulement. */
+  private requireAdmin(req: Request) {
+    const caller = this.requireEditor(req);
+    if (!hasRole(caller, ADMIN)) throw forbidden("SEO des pages : réservé à l'administrateur.");
     return caller;
   }
 
@@ -72,13 +79,13 @@ export class SeoController {
 
   @Put("admin/pages/:key")
   savePage(@Req() req: Request, @Param("key") key: string, @Body() body: unknown) {
-    const caller = this.requireEditor(req);
+    const caller = this.requireAdmin(req);
     return this.seo.saveOverride(key, body, caller);
   }
 
   @Delete("admin/pages/:key")
   resetPage(@Req() req: Request, @Param("key") key: string) {
-    const caller = this.requireEditor(req);
+    const caller = this.requireAdmin(req);
     return this.seo.deleteOverride(key, caller);
   }
 
@@ -124,6 +131,11 @@ export class SeoController {
   @HttpCode(200)
   accept(@Req() req: Request, @Param("id") id: string, @Body() body: Record<string, unknown> | undefined) {
     const caller = this.requireEditor(req);
+    // Le conseiller accepte ou refuse la proposition telle quelle ; la retoucher, c'est écrire la
+    // méta de la page (Console) : gérant seulement.
+    if (body?.edits !== undefined && body?.edits !== null && !hasRole(caller, ADMIN)) {
+      throw forbidden("Modifier une proposition : réservé à l'administrateur. Acceptez-la telle quelle ou refusez-la.");
+    }
     return this.agent.accept(id, body?.edits, caller);
   }
 

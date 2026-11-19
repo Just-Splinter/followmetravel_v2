@@ -4,7 +4,7 @@ import { ApiError, badRequest, forbidden, notFound, unauthorized } from "../comm
 import { resolveId } from "../common/ids";
 import { DbService } from "../db/db.service";
 import { travelPeriod } from "../reservations/travel-dates";
-import { Caller, POLICIES, Policy, STAFF, allows, hasFullAccess, hasRole, todayUtc } from "./policies";
+import { ADMIN, Caller, POLICIES, Policy, STAFF, allows, hasFullAccess, hasRole, isAdminProduct, todayUtc } from "./policies";
 import { ParsedQuery, buildListPlan, cursorCondition } from "./query";
 import { AgencyService, INTERNAL_AGENCY_KEYS } from "../agency/agency";
 import { assertPassports } from "../reservations/passport";
@@ -207,6 +207,8 @@ export class DocumentsService {
     const id = resolveId(documentId);
     if (!id) throw badRequest("documentId invalide.", "document_invalid_structure");
     let payload = stripSystemFields(data);
+    // Fiche agence, envois d'e-mails : réglages de la Console, écrits par le gérant seulement.
+    if (collection === "products" && !hasRole(caller, ADMIN) && isAdminProduct(payload)) this.deny(caller);
     if (collection === "reservations") payload = normalizeReservation(payload, {}, new Date());
     const doc = await this.insert(collection, id, payload);
     if (this.audited(policy)) await this.audit.record({ caller, collection, documentId: id, action: "create" });
@@ -238,6 +240,8 @@ export class DocumentsService {
     if (!allows(policy.update, caller)) this.deny(caller);
     let patch = stripSystemFields(data);
     const row = await this.findRow(collection, id);
+    // Réglages de la Console : ni modifiés, ni créés en transformant un autre document (avant ET après).
+    if (collection === "products" && !hasRole(caller, ADMIN) && (isAdminProduct(row.data) || isAdminProduct(patch))) this.deny(caller);
 
     if (!hasFullAccess(policy.update, caller, policy.privileged)) {
       if (policy.update === "owner" && !this.isOwner(policy, row.data, caller)) {
