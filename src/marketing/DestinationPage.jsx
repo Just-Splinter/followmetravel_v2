@@ -25,6 +25,7 @@ import {
   mergeSeoFields,
   packagesForDestination,
 } from "./destinations";
+import { SiteListingSkeleton } from "../components/skeleton/SiteSkeletons";
 import "./marketing.css";
 import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
@@ -105,7 +106,7 @@ export default function DestinationPage() {
     return (
       <div className="mk">
         <Header />
-        <main style={{ minHeight: "80vh" }} />
+        <main><SiteListingSkeleton label={t("loading")} /></main>
       </div>
     );
   }

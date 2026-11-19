@@ -21,6 +21,7 @@ import { packagePath } from "./seo";
 import { usePageMeta } from "./usePageMeta";
 import { isPrereservationFlow } from "../services/bookingLogic";
 import { dossierPath } from "../services/booking";
+import { SiteProfileSkeleton, SiteReservationsSkeleton } from "../components/skeleton/SiteSkeletons";
 import "./marketing.css";
 
 const jparse = (v, fb) => { try { return JSON.parse(v) ?? fb; } catch { return fb; } };
@@ -261,7 +262,9 @@ export default function ProfilePage() {
         </section>
 
         <div className="mk-wrap" style={{ paddingBottom: 110, paddingTop: 48 }}>
-          {authLoading ? null : !user ? (
+          {authLoading ? (
+            <SiteProfileSkeleton label={t("loading")} />
+          ) : !user ? (
             <div className="mk-pf-gate">
               <p className="mk-lead">{t("bk_auth_d")}</p>
               <button className="mk-btn" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
@@ -301,7 +304,7 @@ export default function ProfilePage() {
               <div className="mk-pf-main">
               {tab === "res" ? (
                 loading && !reservations.length ? (
-                  <p className="mk-bk-muted">…</p>
+                  <SiteReservationsSkeleton label={t("loading")} />
                 ) : reservations.length === 0 ? (
                   <div className="mk-sr-empty">
                     <p className="mk-quote" style={{ fontSize: 26 }}>{t("pf_empty_t")}</p>

@@ -14,6 +14,7 @@ import StayBooking from "./booking/StayBooking";
 import { bookingPrefill } from "./booking/prefill";
 import { omraFormulaCards } from "./booking/omraCards";
 import { usePageMeta } from "./usePageMeta";
+import { SiteBookingSkeleton } from "../components/skeleton/SiteSkeletons";
 import "./marketing.css";
 import "./omra.css";
 
@@ -23,7 +24,7 @@ export default function OmraBookingPage() {
   const [searchParams] = useSearchParams();
   const navigate = useNavigate();
   const { t, locale } = useLocale();
-  const { packages, loading } = useTravelData();
+  const { packages, loading, ready } = useTravelData();
   const agency = useAgency();
   usePageDefaultLocale("ar"); // Omra : arabe par défaut, sauf langue choisie par le visiteur
   const pkg = useMemo(() => omraFromPackages(packages).find((o) => o.$id === id) || null, [packages, id]);
@@ -33,11 +34,20 @@ export default function OmraBookingPage() {
   usePageMeta(pkg ? `${t("om_pk_book")} — ${omraTitle(pkg, locale)}` : t("om_pk_book"), undefined, { noindex: true });
 
   if (!pkg) {
+    // Catalogue pas encore chargé : squelette du parcours de réservation.
+    if (!ready || loading) {
+      return (
+        <div className="mk">
+          <Header />
+          <main><SiteBookingSkeleton label={t("loading")} /></main>
+        </div>
+      );
+    }
     return (
       <div className="mk">
         <Header />
         <main className="mk-wrap mk-page-head" style={{ minHeight: "60vh" }}>
-          {!loading && packages?.length > 0 && <h1 className="mk-h2">{t("pk_notfound")}</h1>}
+          {packages?.length > 0 && <h1 className="mk-h2">{t("pk_notfound")}</h1>}
         </main>
         <Footer />
       </div>
