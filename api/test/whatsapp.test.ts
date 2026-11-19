@@ -12,6 +12,14 @@ import { WhatsappSender } from "../src/whatsapp/whatsapp.sender";
 import { WhatsappService, templatesSyncError } from "../src/whatsapp/whatsapp.service";
 import { KapsoHttpError } from "../src/whatsapp/kapso.client";
 import { ADMIN, AGENT, MemStore, fakeAi, fakeKapso, reply } from "./chat.helpers";
+import { moroccoClock } from "../src/chat/chat.core";
+/** Heures calmes d'une heure de part et d'autre de l'heure réelle du Maroc (pas de minute oubliée à 23:59). */
+function quietAroundNow() {
+  const [h, m] = moroccoClock(new Date()).time.split(":").map(Number);
+  const at = (delta: number) => { const t = (h * 60 + m + delta + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+  return { enabled: true, from: at(-60), to: at(60) };
+}
+
 
 const SECRET = "whsec_test_0123456789abcdef";
 
@@ -284,7 +292,7 @@ describe("notifications (phase 1) : déclencheur → modèle → file d'envoi", 
   });
 
   it("heures calmes : envoi repoussé, pas perdu", async () => {
-    const { wa, store, sent } = setup({ settings: { triggers, quiet_hours: { enabled: true, from: "00:00", to: "23:59" } } });
+    const { wa, store, sent } = setup({ settings: { triggers, quiet_hours: quietAroundNow() } });
     await withTemplate(store);
     await store.recordConsent("0612345678", { utility: true }, "booking_form", {});
     await wa.onEmailTrigger("reservation_confirmed", RES, {});

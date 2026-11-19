@@ -18,6 +18,14 @@ import {
 } from "../src/whatsapp/wweb.core";
 import { WwebTransport } from "../src/whatsapp/wweb.transport";
 import { AGENT, MemStore, fakeAi, fakeKapso, reply } from "./chat.helpers";
+import { moroccoClock } from "../src/chat/chat.core";
+/** Heures calmes d'une heure de part et d'autre de l'heure réelle du Maroc (pas de minute oubliée à 23:59). */
+function quietAroundNow() {
+  const [h, m] = moroccoClock(new Date()).time.split(":").map(Number);
+  const at = (delta: number) => { const t = (h * 60 + m + delta + 1440) % 1440; return `${String(Math.floor(t / 60)).padStart(2, "0")}:${String(t % 60).padStart(2, "0")}`; };
+  return { enabled: true, from: at(-60), to: at(60) };
+}
+
 
 const SECRET = "0123456789abcdef0123456789abcdef";
 
@@ -334,7 +342,7 @@ describe("notifications par WhatsApp Web", () => {
   });
 
   it("heures calmes : envoi repoussé", async () => {
-    const t = setup({ settings: { triggers, quiet_hours: { enabled: true, from: "00:00", to: "23:59" } } });
+    const t = setup({ settings: { triggers, quiet_hours: quietAroundNow() } });
     await consented(t);
     await t.wa.enqueueTrigger("reservation_confirmed", RES, {}, "d1");
     t.store.box[0].scheduled_for = new Date();
