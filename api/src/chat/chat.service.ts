@@ -301,6 +301,9 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
       limit: Number(q.limit) || 40,
     });
     const now = new Date(this.now());
+    // WhatsApp Web : pas de fenêtre de 24 h ; réponse libre si le client a écrit (ou dossier relié).
+    const wweb = (await this.sender.provider()) === "wweb";
+    const open = (r: Record<string, any>) => (wweb && r.channel === "whatsapp" ? !!(r.last_inbound_at || r.reservation_id) : isCswOpen(r as { channel: string; csw_expires_at: Date | null }, now));
     return {
       conversations: rows.map((r) => ({
         id: r.id,
@@ -315,7 +318,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
         unread: r.unread,
         intent: r.intent,
         pendingSuggestions: r.pending_suggestions,
-        windowOpen: isCswOpen(r as { channel: string; csw_expires_at: Date | null }, now),
+        windowOpen: open(r),
         cswExpiresAt: r.csw_expires_at?.toISOString?.() ?? null,
         handoff: !!r.handoff_at && r.owner !== "agent",
         handoffReason: r.handoff_reason,
@@ -332,8 +335,13 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const conv = await this.conv(id);
     const [contact, messages, runs] = await Promise.all([this.store.contact(conv.contact_id), this.store.messages(id, { includeNotes: true, limit: 300 }), this.store.runs({ conversationId: id, limit: 20 })]);
     const pending = runs.find((r) => r.decision === "pending" || r.decision === "blocked") ?? null;
+    let view: ReturnType<ChatService["viewConv"]> & { provider?: string; freeReply?: boolean } = this.viewConv(conv);
+    if (conv.channel === "whatsapp" && (await this.sender.provider()) === "wweb") {
+      const can = await this.sender.canReplyFreely(conv, contact, new Date(this.now()));
+      view = { ...view, provider: "wweb", windowOpen: can.ok, freeReply: can.ok };
+    }
     return {
-      conversation: this.viewConv(conv),
+      conversation: view,
       contact: contact && this.viewContact(contact),
       messages: messages.map((m) => ({
         id: m.id, direction: m.direction, type: m.type, body: m.body, transcript: m.transcript, mediaUrl: m.media_url, mediaType: m.media_type,
@@ -444,7 +452,10 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const changed = edited !== undefined && text !== (run.proposed_reply ?? "").trim();
     // Réponse refusée par le validateur : seulement après modification par le conseiller.
     if (run.decision === "blocked" && !changed) throw badRequest("Réponse refusée par le validateur : modifiez-la avant de l'envoyer.");
-    if (conv.channel === "whatsapp" && !isCswOpen(conv, new Date(this.now()))) throw badRequest("Fenêtre de 24 h fermée : envoyez un modèle WhatsApp.", "wa_window_closed");
+    if (conv.channel === "whatsapp") {
+      const can = await this.sender.canReplyFreely(conv, contact, new Date(this.now()));
+      if (!can.ok) throw badRequest(can.provider === "wweb" ? can.message! : "Fenêtre de 24 h fermée : envoyez un modèle WhatsApp.", can.code);
+    }
     const claimed = run.decision === "pending"
       ? await this.store.decideRun(runId, { decision: changed ? "edited" : "sent", decided_by: caller.id, decided_at: new Date(), final_reply: text })
       : await this.store.updateRun(runId, { decision: "edited", decided_by: caller.id, decided_at: new Date(), final_reply: text });

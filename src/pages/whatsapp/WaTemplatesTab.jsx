@@ -95,6 +95,11 @@ export default function WaTemplatesTab({ overview, isAdmin, reload }) {
   };
   return (
     <>
+      {overview.settings?.connection?.provider === "wweb" && (
+        <p className="soc-inline-msg info">
+          Fournisseur actif : WhatsApp Web. Les modèles Meta ne servent qu'avec l'API officielle (Kapso) ; les notifications partent avec les textes de WhatsApp → Automatisations → Textes des notifications.
+        </p>
+      )}
       <Card label="Modèles WhatsApp">
         <div className="wa-card-head">
           <div>

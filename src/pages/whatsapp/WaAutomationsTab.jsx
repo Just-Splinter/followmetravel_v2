@@ -5,6 +5,7 @@ import { Field } from "../social/SocialShared";
 import { WEBHOOK_URL, listOutbox, reconcileNow, testConnection, triggersUsing } from "../../services/whatsapp";
 import { AdminOnly, Msg, SaveBar, Switch } from "./WaShared";
 import { useSettingDraft } from "./useSettingDraft";
+import { ProviderCard, WwebConnectionCard, WwebSettingsCards } from "./WaWebConnection";
 
 const OUTBOX_STATUS = { pending: ["En attente", "warn"], sending: ["Envoi…", "info"], sent: ["Envoyé", "ok"], failed: ["Échec", "danger"], skipped: ["Non envoyé", "muted"], cancelled: ["Annulé", "muted"] };
 
@@ -75,16 +76,21 @@ function Connection({ overview, isAdmin, reload }) {
   );
 }
 
-function Triggers({ overview, isAdmin, reload }) {
+function Triggers({ overview, isAdmin, reload, wweb, onEditText }) {
   const st = useSettingDraft("triggers", overview.settings.triggers, reload);
   const templates = overview.templates || [];
   const names = [...new Set(templates.map((t) => t.name))];
+  const allowMarketing = !!overview.settings.wweb?.guardrails?.allowMarketing;
   return (
     <Card label="Notifications automatiques">
       <div className="wa-card-head soc-anchor" id="wa-triggers">
         <div>
           <h2 className="wa-section-title">Notifications du dossier</h2>
-          <p>Chaque notification part seulement si elle est activée, avec un modèle approuvé dont toutes les variables ont une source, et seulement aux clients qui ont accepté « le suivi de mon dossier sur WhatsApp ». Tout est désactivé par défaut. Une même notification ne part qu'une fois par dossier.</p>
+          {wweb ? (
+            <p>WhatsApp Web : chaque notification activée part avec son texte (bloc « Textes des notifications »), seulement aux clients qui ont accepté « le suivi de mon dossier sur WhatsApp », dans les limites des garde-fous. Tout est désactivé par défaut. Une même notification ne part qu'une fois par dossier.</p>
+          ) : (
+            <p>Chaque notification part seulement si elle est activée, avec un modèle approuvé dont toutes les variables ont une source, et seulement aux clients qui ont accepté « le suivi de mon dossier sur WhatsApp ». Tout est désactivé par défaut. Une même notification ne part qu'une fois par dossier.</p>
+          )}
         </div>
       </div>
       {!isAdmin && <AdminOnly />}
@@ -93,6 +99,26 @@ function Triggers({ overview, isAdmin, reload }) {
           const v = st.draft[t.key] || { enabled: false, template: "", language: "fr" };
           const tpl = templates.find((x) => x.name === v.template && x.language === v.language);
           const set = (p) => st.patch((d) => ({ [t.key]: { ...d[t.key], ...p } }));
+          if (wweb) {
+            const blocked = t.category === "MARKETING" && !allowMarketing;
+            return (
+              <div key={t.key} className="wa-trigger">
+                <div>
+                  <b>{t.label}</b> {t.category === "MARKETING" && <Badge cls="warn">Marketing</Badge>} {t.manual && <Badge cls="muted">Manuel</Badge>}
+                  <p>{t.description}</p>
+                </div>
+                <button type="button" className="res-btn ghost small" onClick={() => onEditText?.(t.key)}>Voir le texte</button>
+                <select className="soc-input" value={v.language.startsWith("ar") ? "ar" : "fr"} disabled={!isAdmin} onChange={(e) => set({ language: e.target.value })} aria-label={`Langue : ${t.label}`}>
+                  <option value="fr">fr</option>
+                  <option value="ar">ar</option>
+                </select>
+                <div className="wa-row">
+                  <Switch checked={v.enabled && !blocked} disabled={!isAdmin || blocked} onChange={(x) => set({ enabled: x })}>{t.manual ? "Disponible" : "Activée"}</Switch>
+                  {blocked && <Badge cls="muted">Coupée (garde-fou)</Badge>}
+                </div>
+              </div>
+            );
+          }
           return (
             <div key={t.key} className="wa-trigger">
               <div>
@@ -116,7 +142,7 @@ function Triggers({ overview, isAdmin, reload }) {
         })}
       </div>
       {isAdmin && <SaveBar state={st} />}
-      {templates.length > 0 && <p className="wa-muted">Modèles utilisés : {names.filter((n) => triggersUsing(st.draft, n).length).join(", ") || "aucun"}.</p>}
+      {!wweb && templates.length > 0 && <p className="wa-muted">Modèles utilisés : {names.filter((n) => triggersUsing(st.draft, n).length).join(", ") || "aucun"}.</p>}
     </Card>
   );
 }
@@ -206,15 +232,23 @@ function Outbox() {
 
 /** Onglet Automatisations : connexion, notifications ↔ modèles, heures calmes, routage, file d'envoi. */
 export default function WaAutomationsTab({ overview, isAdmin, reload }) {
+  const wweb = overview.settings.connection?.provider === "wweb";
+  const [textTrigger, setTextTrigger] = useState(null);
+  const editText = (key) => {
+    setTextTrigger(key);
+    setTimeout(() => document.getElementById("wa-wweb-texts")?.scrollIntoView({ behavior: "smooth", block: "start" }), 60);
+  };
   return (
     <>
-      <Connection overview={overview} isAdmin={isAdmin} reload={reload} />
-      <Triggers overview={overview} isAdmin={isAdmin} reload={reload} />
+      <ProviderCard overview={overview} isAdmin={isAdmin} reload={reload} />
+      {wweb ? <WwebConnectionCard overview={overview} isAdmin={isAdmin} reload={reload} /> : <Connection overview={overview} isAdmin={isAdmin} reload={reload} />}
+      <Triggers overview={overview} isAdmin={isAdmin} reload={reload} wweb={wweb} onEditText={editText} />
+      {wweb && overview.settings.wweb && <WwebSettingsCards overview={overview} isAdmin={isAdmin} reload={reload} selected={textTrigger} onSelect={setTextTrigger} />}
       <QuietAndRouting overview={overview} isAdmin={isAdmin} reload={reload} />
       {isAdmin && <Outbox />}
-      <p className="soc-inline-msg info soc-anchor" id="wa-meta">
+      {!wweb && <p className="soc-inline-msg info soc-anchor" id="wa-meta">
         Avant les premiers envois : vérification de l'entreprise dans Meta Business Suite (Centre de sécurité), numéro dédié connecté à Kapso, modèles approuvés par Meta. Campagnes marketing, Flows, paiements dans WhatsApp, publicités « clic vers WhatsApp » et appels : pas encore pris en charge.
-      </p>
+      </p>}
     </>
   );
 }

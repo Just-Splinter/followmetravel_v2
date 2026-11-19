@@ -49,6 +49,8 @@ function arabic(event: StaffEvent, p: StaffEventPayload): { title: string; body:
       return { title: "تم رفض نموذج واتساب", body: clip(p.templateName, 60) || "تم رفض نموذج" };
     case "wa_quality_drop":
       return { title: "انخفاض جودة واتساب", body: clip(p.templateName, 60) || "تقييم الجودة باللون الأحمر" };
+    case "wa_link_down":
+      return { title: "توقف واتساب ويب", body: clip(p.reason, 80) || "تم إيقاف إرسال رسائل واتساب" };
     case "social_post_pending":
       return { title: "منشور بانتظار المصادقة", body: clip(p.postTitle, 80) || "منشور ينتظر مصادقتك" };
     case "social_drafts_ready":

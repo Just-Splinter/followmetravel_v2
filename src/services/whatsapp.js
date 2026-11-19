@@ -43,6 +43,14 @@ export const listRuns = (q) => request("GET", "/v1/chat-admin/runs", { query: cl
 export const getStats = (from, to) => request("GET", "/v1/chat-admin/stats", { query: clean({ from, to }) });
 export const getAiSettings = () => request("GET", "/v1/settings/ai");
 
+/* ── WhatsApp Web (worker, QR code) — l'API relaie, le navigateur ne voit jamais le worker ── */
+
+export const getWwebStatus = () => request("GET", "/v1/chat-admin/wweb/status");
+export const wwebLogout = () => request("POST", "/v1/chat-admin/wweb/logout");
+export const wwebRestart = () => request("POST", "/v1/chat-admin/wweb/restart");
+export const wwebResume = () => request("POST", "/v1/chat-admin/wweb/resume");
+export const setProvider = (provider) => request("PUT", "/v1/chat-admin/wweb/provider", { body: { provider } });
+
 /** Relance « réservation abandonnée » sur WhatsApp (Relances). */
 export const waAbandonFollowup = (userId, packageId) => request("POST", "/v1/whatsapp/abandon-followup", { body: { userId, packageId } });
 
@@ -142,6 +150,12 @@ export const CONSENT_SOURCES = {
 export function windowState(conv, now = Date.now()) {
   if (!conv) return { open: false, label: "" };
   if (conv.channel === "web") return { open: true, label: "Chat du site : réponse libre" };
+  // WhatsApp Web : pas de fenêtre de 24 h, mais jamais de message à un contact qui ne nous a pas écrit.
+  if (conv.provider === "wweb") {
+    return conv.freeReply
+      ? { open: true, label: "WhatsApp Web : réponse libre", wweb: true }
+      : { open: false, label: "WhatsApp Web : ce contact ne nous a jamais écrit", wweb: true };
+  }
   const end = conv.cswExpiresAt ? Date.parse(conv.cswExpiresAt) : NaN;
   if (!Number.isFinite(end) || end <= now) return { open: false, label: "Fenêtre 24 h fermée : modèle obligatoire" };
   const min = Math.floor((end - now) / 60_000);
@@ -276,6 +290,119 @@ export function suggestMapping(slots, triggerKey) {
 /** Déclencheurs qui utilisent ce modèle (nom). */
 export const triggersUsing = (triggers, name) => Object.entries(triggers || {}).filter(([, t]) => t?.template === name).map(([k]) => k);
 
+/* ── WhatsApp Web : fournisseur, connexion, textes, garde-fous ─────── */
+
+export const PROVIDERS = [
+  {
+    key: "kapso",
+    label: "API officielle (Kapso)",
+    text: "Numéro connecté à l'API Cloud de Meta via Kapso. Les messages envoyés par l'agence d'elle-même passent par des modèles approuvés par Meta ; aucun risque de blocage lié à l'outil.",
+  },
+  {
+    key: "wweb",
+    label: "WhatsApp Web (QR code)",
+    text: "Le numéro de l'agence, connecté comme un ordinateur (Appareils connectés). Pas de modèle Meta : chaque notification part avec son texte local. WhatsApp n'autorise pas officiellement l'automatisation : risque de blocage du numéro, limité par les garde-fous ci-dessous.",
+  },
+];
+
+/** Défauts si l'API ne renvoie pas encore le catalogue WhatsApp Web. */
+export const GUARDRAIL_FIELDS = [
+  { key: "minDelaySeconds", label: "Attente minimale entre deux notifications (secondes)", fallback: [5, 120] },
+  { key: "maxDelaySeconds", label: "Attente maximale entre deux notifications (secondes)", fallback: [5, 300] },
+  { key: "maxPerHour", label: "Notifications automatiques par heure, au plus", fallback: [1, 60] },
+  { key: "maxPerDay", label: "Notifications automatiques par 24 h, au plus", fallback: [1, 300] },
+  { key: "failureThreshold", label: "Échecs d'affilée avant de suspendre les envois", fallback: [2, 10] },
+];
+
+/** Garde-fous saisis → valeurs dans les bornes (même règle que l'API). */
+export function clampGuardrails(g, bounds = {}) {
+  const out = { ...(g || {}) };
+  for (const f of GUARDRAIL_FIELDS) {
+    const [min, max] = bounds[f.key] || f.fallback;
+    const n = Math.round(Number(out[f.key]));
+    out[f.key] = Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : min;
+  }
+  out.maxDelaySeconds = Math.max(out.minDelaySeconds, out.maxDelaySeconds);
+  out.maxPerDay = Math.max(out.maxPerHour, out.maxPerDay);
+  out.allowMarketing = out.allowMarketing === true;
+  out.strictKnownContacts = out.strictKnownContacts === true;
+  return out;
+}
+
+const VAR_RE = /\{\{\s*([A-Za-z0-9_]+)\s*\}\}/g;
+
+/** Variables d'un texte local : utilisées, inconnues du catalogue. */
+export function localTextVars(text, variables = []) {
+  const known = new Set((variables || []).map((v) => v.key));
+  const used = [...new Set([...String(text || "").matchAll(VAR_RE)].map((m) => m[1]))];
+  return { used, unknown: used.filter((k) => !known.has(k)) };
+}
+
+/** Aperçu d'un texte local avec les exemples des variables (variable inconnue laissée telle quelle). */
+export function previewLocalText(text, variables = []) {
+  const ex = new Map((variables || []).map((v) => [v.key, v.example]));
+  return String(text || "").replace(VAR_RE, (m, k) => (ex.has(k) ? ex.get(k) : m));
+}
+
+/** Insère `{{clé}}` dans un texte à la position du curseur. */
+export function insertVariable(text, key, start, end) {
+  const s = String(text || "");
+  const a = Number.isInteger(start) ? start : s.length;
+  const b = Number.isInteger(end) ? end : a;
+  const token = `{{${key}}}`;
+  return { text: `${s.slice(0, a)}${token}${s.slice(b)}`, caret: a + token.length };
+}
+
+const PHASE_LABELS = {
+  starting: "Démarrage du navigateur…",
+  waiting_scan: "En attente du scan du QR code",
+  syncing: "Connexion acceptée, synchronisation des conversations…",
+  connected: "Connecté",
+  reconnecting: "Connexion perdue : nouvel essai automatique",
+  logged_out: "Appareil déconnecté",
+  qr_timeout: "QR code expiré",
+  auth_failure: "Session refusée par WhatsApp",
+  banned: "Numéro restreint par WhatsApp",
+};
+
+/**
+ * État affiché de la connexion WhatsApp Web (GET /v1/chat-admin/wweb/status) :
+ * ton, titre, explication, QR code à montrer, actions possibles.
+ */
+export function wwebView(res, now = Date.now()) {
+  if (!res) return { tone: "muted", title: "Lecture de l'état…", text: "", qr: null, canLogout: false, canRestart: false };
+  if (!res.configured) {
+    return { tone: "warn", title: "Service WhatsApp Web non installé", text: "Le serveur n'a pas l'adresse du service WhatsApp Web ou son secret (WWEB_URL, WWEB_SHARED_SECRET) : voir infra/k8s/README.md.", qr: null, canLogout: false, canRestart: false };
+  }
+  if (!res.worker) {
+    return { tone: "danger", title: "Service WhatsApp Web injoignable", text: res.workerError || "Le service ne répond pas. Il redémarre peut-être : réessayez dans une minute.", qr: null, canLogout: false, canRestart: true };
+  }
+  const w = res.worker;
+  const phase = PHASE_LABELS[w.phase] || "";
+  const qr = w.state === "qr" && w.qr?.dataUrl && Date.parse(w.qr.expiresAt) > now ? w.qr : null;
+  if (w.state === "ready") {
+    const who = [w.me?.pushname, w.me?.number ? `+${w.me.number}` : ""].filter(Boolean).join(" · ");
+    return { tone: "ok", title: "Connecté", text: who ? `Numéro connecté : ${who}.` : "Numéro connecté.", qr: null, canLogout: true, canRestart: true };
+  }
+  if (w.state === "authenticated") return { tone: "info", title: "Connexion en cours", text: phase, qr: null, canLogout: true, canRestart: true };
+  if (w.state === "qr") {
+    return { tone: "info", title: "QR code à scanner", text: qr ? "Sur le téléphone de l'agence : WhatsApp › Appareils connectés › Connecter un appareil, puis visez ce QR code." : "Nouveau QR code en préparation…", qr, canLogout: false, canRestart: true };
+  }
+  const tone = w.phase === "banned" ? "danger" : w.phase === "reconnecting" || w.phase === "starting" ? "info" : "warn";
+  return { tone, title: phase || "Déconnecté", text: w.lastError || (w.phase === "starting" ? "Le QR code s'affiche dans quelques secondes." : "Cliquez sur Redémarrer pour afficher un QR code."), qr: null, canLogout: false, canRestart: true };
+}
+
+/** « il y a 3 min », « il y a 2 h », date sinon. */
+export function sinceLabel(iso, now = Date.now()) {
+  const t = Date.parse(iso || "");
+  if (!Number.isFinite(t)) return "—";
+  const s = Math.max(0, Math.round((now - t) / 1000));
+  if (s < 60) return "à l'instant";
+  if (s < 3600) return `il y a ${Math.round(s / 60)} min`;
+  if (s < 86_400) return `il y a ${Math.round(s / 3600)} h`;
+  return new Date(t).toLocaleString("fr-FR", { dateStyle: "short", timeStyle: "short" });
+}
+
 /* ── Mise en route ─────────────────────────────────────────────────── */
 
 /**
@@ -300,6 +427,23 @@ export function whatsappSetup({ overview = null, aiConfigured = null, metaVerifi
   const ids = !!(conn?.phoneNumberId && conn?.wabaId);
   const keyOk = !!conn?.apiKeyConfigured;
   const step = (key, title, done, text, action, extra = {}) => ({ key, title, text, state: done ? "done" : extra.blocked ? "blocked" : "todo", action, ...extra });
+  const assistant = [
+    step("ai", "Clé du modèle IA de l'agent", aiConfigured === true, aiConfigured === false ? "Aucune clé pour le fournisseur choisi (DeepSeek par défaut) : Paramètres → Intégrations." : "Fournisseur et modèle : Paramètres → Intégrations → Modèles IA (« Agent conversationnel »).", { label: "Intégrations", href: "/dashboard/settings?rubrique=integrations" }, { optional: aiConfigured === null }),
+    step("faq", "Rédiger la FAQ de l'agent", faq >= 5, faq ? `${faq} réponse(s) validée(s).` : "Au moins 5 réponses validées (acompte, RIB, annulation, documents, Omra) en français, arabe et darija.", { label: "Agent", tab: "agent", anchor: "wa-faq" }),
+    step("agent", "Activer l'assistant", !!s.agent?.enabled, "Mode suggestion : chaque réponse est validée par un conseiller. Testez d'abord avec le simulateur.", { label: "Agent", tab: "agent" }),
+    step("webchat", "Ouvrir le chat du site", !!s.webchat?.enabled, "Bulle « FollowmeAgent » sur le site (mode du site : désactivé, suggestion ou automatique).", { label: "Agent", tab: "agent", anchor: "wa-webchat" }, { optional: true }),
+  ];
+  // WhatsApp Web : pas de Meta ni de Kapso, un QR code à scanner et des textes locaux.
+  if (s.connection?.provider === "wweb") {
+    const enabledTriggers = Object.values(triggers).filter((t) => t.enabled).length;
+    return [
+      step("wweb-server", "Installer le service WhatsApp Web", !!conn?.wwebConfigured, conn?.wwebConfigured ? "Service installé sur le serveur." : "Worker wweb déployé, WWEB_URL et WWEB_SHARED_SECRET dans les secrets de l'API (infra/k8s/README.md).", { label: "Voir", tab: "automatisations", anchor: "wa-wweb" }),
+      step("wweb-scan", "Scanner le QR code", conn?.wwebState === "ready", "Bloc « Connexion WhatsApp Web » : le téléphone de l'agence → WhatsApp › Appareils connectés › Connecter un appareil.", { label: "Connexion", tab: "automatisations", anchor: "wa-wweb" }, { blocked: !conn?.wwebConfigured, reason: "Service WhatsApp Web d'abord." }),
+      step("enabled", "Activer les envois", !!conn?.enabled, "Interrupteur général des envois WhatsApp (désactivé par défaut).", { label: "Activer", tab: "automatisations", anchor: "wa-wweb" }, { blocked: !conn?.wwebConfigured, reason: "Service WhatsApp Web d'abord." }),
+      step("triggers", "Brancher les déclencheurs", enabledTriggers > 0, enabledTriggers ? `${enabledTriggers} notification(s) activée(s).` : "Relisez le texte de chaque notification, puis activez celles voulues (offres commerciales coupées sur WhatsApp Web).", { label: "Automatisations", tab: "automatisations", anchor: "wa-triggers" }),
+      ...assistant,
+    ];
+  }
   return [
     step("meta", "Vérifier l'entreprise chez Meta", metaVerified, "Meta Business Suite → Paramètres → Centre de sécurité : vérification de Follow Me Travel (registre de commerce, ICE). Indispensable pour envoyer des modèles et lever les limites d'envoi.", { label: "C'est fait", tab: "automatisations", anchor: "wa-meta" }),
     step("number", "Choisir le numéro WhatsApp", !!conn?.displayPhone, conn?.displayPhone ? `Numéro : ${conn.displayPhone}.` : "Un numéro dédié (non utilisé dans l'application WhatsApp classique), de préférence le numéro de l'agence affiché sur le site.", { label: "Renseigner", tab: "automatisations", anchor: "wa-connection" }),
@@ -309,9 +453,6 @@ export function whatsappSetup({ overview = null, aiConfigured = null, metaVerifi
     step("enabled", "Activer les envois", !!conn?.enabled, "Interrupteur général des envois WhatsApp (désactivé par défaut).", { label: "Activer", tab: "automatisations", anchor: "wa-connection" }, { blocked: !keyOk || !ids, reason: "Clé et identifiants d'abord." }),
     step("templates", "Soumettre les modèles à Meta", approved.length > 0, approved.length ? `${approved.length} modèle(s) approuvé(s) sur ${templates.length}.` : "Créez les modèles proposés (onglet Modèles) dans Kapso ou WhatsApp Manager, puis synchronisez.", { label: "Modèles", tab: "templates" }),
     step("triggers", "Brancher les déclencheurs", ready.length > 0, active.length ? `${ready.length} déclencheur(s) prêt(s) sur ${active.length} activé(s).` : "Choisissez un modèle approuvé pour chaque notification et activez-la.", { label: "Automatisations", tab: "automatisations", anchor: "wa-triggers" }),
-    step("ai", "Clé du modèle IA de l'agent", aiConfigured === true, aiConfigured === false ? "Aucune clé pour le fournisseur choisi (DeepSeek par défaut) : Paramètres → Intégrations." : "Fournisseur et modèle : Paramètres → Intégrations → Modèles IA (« Agent conversationnel »).", { label: "Intégrations", href: "/dashboard/settings?rubrique=integrations" }, { optional: aiConfigured === null }),
-    step("faq", "Rédiger la FAQ de l'agent", faq >= 5, faq ? `${faq} réponse(s) validée(s).` : "Au moins 5 réponses validées (acompte, RIB, annulation, documents, Omra) en français, arabe et darija.", { label: "Agent", tab: "agent", anchor: "wa-faq" }),
-    step("agent", "Activer l'assistant", !!s.agent?.enabled, "Mode suggestion : chaque réponse est validée par un conseiller. Testez d'abord avec le simulateur.", { label: "Agent", tab: "agent" }),
-    step("webchat", "Ouvrir le chat du site", !!s.webchat?.enabled, "Bulle « FollowmeAgent » sur le site (mode du site : désactivé, suggestion ou automatique).", { label: "Agent", tab: "agent", anchor: "wa-webchat" }, { optional: true }),
+    ...assistant,
   ];
 }

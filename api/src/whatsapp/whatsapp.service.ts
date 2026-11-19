@@ -20,6 +20,14 @@ import {
   renderPreview, statusAdvances, templateSlots, triggerDef, verifySignature, type WaEvent, type WaMessage,
 } from "./whatsapp.core";
 import { WhatsappSender, parseConnection } from "./whatsapp.sender";
+import {
+  WWEB_SKIP_LABELS, parseWorkerState, parseWwebEvent, randomDelayMs, recipientError, recipientIssue, renderText, textFor, wwebEventKey, wwebVerify,
+} from "./wweb.core";
+
+/** Chemin de l'endpoint des événements du worker (signature calculée dessus). */
+export const WWEB_INBOUND_PATH = "/v1/whatsapp/wweb/inbound";
+/** Modèle « texte local » des envois en file par WhatsApp Web (pas de modèle Meta). */
+const WWEB_TEXT = "wweb_text";
 
 /**
  * WhatsApp (Kapso) :
@@ -48,7 +56,11 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
   private busy = false;
   private lastReconcile = 0;
   private lastDaily = 0;
+  /** WhatsApp Web : pas de notification avant cette heure (attente aléatoire entre deux envois). */
+  wwebNextAt = 0;
+  private wwebCapLogged: string | null = null;
   now = () => Date.now();
+  rand = () => Math.random();
 
   constructor(
     private readonly store: ChatStore,
@@ -123,11 +135,35 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     return { status: 200 };
   }
 
+  /**
+   * Événement du worker WhatsApp Web (POST /v1/whatsapp/wweb/inbound) :
+   * signature HMAC (WWEB_SHARED_SECRET), puis même chemin qu'un webhook Kapso
+   * (dédoublonnage en base, traitement, reprise). Un changement d'état de la
+   * connexion est appliqué tout de suite (suspension, reprise).
+   */
+  async receiveWweb(raw: Buffer | undefined, headers: Record<string, unknown>, body: unknown): Promise<{ status: number; duplicate?: boolean }> {
+    const wweb = this.sender.wweb;
+    if (!wweb?.configured()) return { status: 503 };
+    if (!wwebVerify(wweb.secret, headers, "POST", WWEB_INBOUND_PATH, raw, this.now())) return { status: 401 };
+    const state = parseWorkerState(body);
+    if (state) {
+      await wweb.onWorkerState(state);
+      return { status: 200 };
+    }
+    const key = wwebEventKey(body);
+    if (!key) return { status: 400 };
+    const fresh = await this.store.recordWebhook(key, `wweb.${(body as Json).event}`, body);
+    if (!fresh) return { status: 200, duplicate: true };
+    setImmediate(() => void this.processWebhook(key));
+    return { status: 200 };
+  }
+
   async processWebhook(key: string) {
     const claimed = await this.store.claimWebhook(key);
     if (!claimed) return;
     try {
-      for (const ev of parseWebhook(claimed.event, claimed.payload)) await this.handleEvent(ev);
+      const events = claimed.event.startsWith("wweb.") ? parseWwebEvent(claimed.payload) : parseWebhook(claimed.event, claimed.payload);
+      for (const ev of events) await this.handleEvent(ev);
       await this.store.finishWebhook(key, true);
     } catch (e) {
       this.logger.warn(`webhook ${claimed.event} non traité : ${(e as Error).message}`);
@@ -188,6 +224,9 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
       });
       return;
     }
+    // Accusé WhatsApp Web arrivé avant son message (envoi en cours d'enregistrement, ou message
+    // écrit sur le téléphone transmis quelques secondes plus tard) : nouvel essai au passage suivant.
+    if (m.origin === "wweb_ack") throw new Error("accusé d'un message pas encore enregistré");
     if (m.status !== "sent" && m.status !== "delivered" && m.status !== "read") return;
     const contact = await this.store.upsertWaContact({ bsuid: m.bsuid, parentBsuid: m.parentBsuid, phone: m.phone, username: m.username, name: m.contactName });
     const { conv } = await this.store.openConversation(contact.id, "whatsapp", { kapso_id: m.kapsoConversationId, source: "whatsapp" });
@@ -236,6 +275,8 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
 
   /** Relit les messages des 2 dernières heures chez Kapso et rejoue ceux qui nous manquent (même traitement qu'un webhook). */
   async reconcile(): Promise<{ checked: number; recovered: number }> {
+    // WhatsApp Web : pas d'historique à relire chez Kapso (le worker retransmet lui-même).
+    if ((await this.sender.provider()) === "wweb") return { checked: 0, recovered: 0 };
     const ready = await this.sender.ready();
     if (!ready.ok) return { checked: 0, recovered: 0 };
     const cfg = await this.sender.config();
@@ -426,7 +467,10 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     const raw = await this.store.settings();
     const cfg = parseTriggers(raw.triggers)[key];
     const def = triggerDef(key);
-    if (!def || !cfg?.enabled || !cfg.template) return { queued: false, reason: "trigger_disabled" };
+    const wweb = parseConnection(raw.connection).provider === "wweb";
+    // WhatsApp Web : texte local (pas de modèle Meta à choisir).
+    if (!def || !cfg?.enabled || (!wweb && !cfg.template)) return { queued: false, reason: "trigger_disabled" };
+    if (wweb && def.category === "MARKETING" && !(await this.sender.wweb?.settings())?.guardrails.allowMarketing) return { queued: false, reason: "marketing_disabled_wweb" };
     const contact = await this.reservationContact(r as Record<string, any>);
     if (!contact) return { queued: false, reason: "no_contact" };
     const consent = this.consentIssue(contact, def.category);
@@ -438,7 +482,7 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
       trigger: key,
       contact_id: contact.id,
       reservation_id: String(r.$id ?? "") || null,
-      template_name: cfg.template,
+      template_name: wweb ? WWEB_TEXT : cfg.template,
       language: cfg.language,
       category: def.category,
       payload: { values },
@@ -464,13 +508,57 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     const ready = await this.sender.ready();
     if (!ready.ok) return;
     const quiet = parseQuietHours((await this.store.settings()).quiet_hours);
+    if ((await this.sender.provider()) === "wweb") {
+      await this.store.tryLock("wa:wweb-send", () => this.drainWweb(quiet));
+      return;
+    }
     for (const job of await this.store.claimOutbox(10)) await this.sendJob(job, quiet);
   }
 
-  async sendJob(job: OutboxRow, quietHours?: ReturnType<typeof parseQuietHours>) {
+  /**
+   * WhatsApp Web, garde-fous anti-blocage : une notification à la fois (un
+   * seul pod), attente aléatoire entre deux envois, plafonds par heure et par
+   * 24 h. Plafond atteint : rien n'est pris dans la file (les envois attendent).
+   */
+  async drainWweb(quiet: ReturnType<typeof parseQuietHours>) {
+    const wweb = this.sender.wweb!;
+    const { guardrails: g } = await wweb.settings();
+    const now = this.now();
+    if (now < this.wwebNextAt) return;
+    const last = await this.store.wwebLastSentAt();
+    if (last && now - last.getTime() < g.minDelaySeconds * 1000) return;
+    const usage = await wweb.usage();
+    if (usage.cap) {
+      const mark = `${usage.cap}:${Math.floor(now / 3_600_000)}`;
+      if (this.wwebCapLogged !== mark) this.logger.warn(`WhatsApp Web : plafond ${usage.cap === "hour" ? "horaire" : "des 24 h"} atteint, notifications en attente`);
+      this.wwebCapLogged = mark;
+      return;
+    }
+    for (let i = 0; i < 5; i++) {
+      const [job] = await this.store.claimOutbox(1);
+      if (!job) return;
+      // Ignorés (accord, garde-fou) sans envoi : on passe au suivant tout de suite.
+      if (await this.sendJob(job, quiet)) {
+        this.wwebNextAt = this.now() + randomDelayMs(g, this.rand);
+        return;
+      }
+    }
+  }
+
+  /** Envoie une notification de la file. true : un envoi a été tenté (WhatsApp Web : compte pour l'attente entre envois). */
+  async sendJob(job: OutboxRow, quietHours?: ReturnType<typeof parseQuietHours>): Promise<boolean> {
     const quiet = quietHours ?? parseQuietHours((await this.store.settings()).quiet_hours);
     const now = new Date(this.now());
-    if (inQuietHours(quiet, now)) return this.store.finishOutbox(job.id, { status: "pending", scheduled_for: nextSendTime(quiet, now) });
+    if (inQuietHours(quiet, now)) {
+      await this.store.finishOutbox(job.id, { status: "pending", scheduled_for: nextSendTime(quiet, now) });
+      return false;
+    }
+    if ((await this.sender.provider()) === "wweb") return this.sendJobWweb(job);
+    await this.sendJobKapso(job);
+    return true;
+  }
+
+  private async sendJobKapso(job: OutboxRow) {
     const contact = job.contact_id ? await this.store.contact(job.contact_id) : null;
     if (!contact) return this.store.finishOutbox(job.id, { status: "skipped", last_error: "contact supprimé" });
     const consent = this.consentIssue(contact, job.category ?? "UTILITY");
@@ -502,6 +590,54 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     await this.audit?.record({ caller: null, collection: job.reservation_id ? "reservations" : "chat_contacts", documentId: job.reservation_id ?? contact.id, action: "whatsapp", message: `WhatsApp « ${job.trigger} » en échec : ${result.message.slice(0, 200)}` });
   }
 
+  /**
+   * Notification par WhatsApp Web : mêmes accords que Kapso (suivi de dossier,
+   * offres), plus les garde-fous (offres coupées par défaut, jamais un numéro
+   * qui ne nous a pas écrit sauf pour son dossier), texte local rempli au
+   * moment de l'envoi (une correction du texte vaut pour la file).
+   */
+  private async sendJobWweb(job: OutboxRow): Promise<boolean> {
+    const contact = job.contact_id ? await this.store.contact(job.contact_id) : null;
+    if (!contact) {
+      await this.store.finishOutbox(job.id, { status: "skipped", last_error: "contact supprimé" });
+      return false;
+    }
+    const category = job.category ?? "UTILITY";
+    const consent = this.consentIssue(contact, category);
+    if (consent) return this.skip(job, consent).then(() => false);
+    const settings = await this.sender.wweb!.settings();
+    const issue = recipientIssue(settings.guardrails, { category, hasWrittenToUs: !!contact.last_inbound_at, reservationId: job.reservation_id });
+    if (issue) return this.skip(job, WWEB_SKIP_LABELS[issue] ?? issue).then(() => false);
+    const text = textFor(settings, job.trigger ?? "", job.language);
+    if (!text) return this.skip(job, "texte WhatsApp Web vide pour ce déclencheur").then(() => false);
+    const values = { ...((job.payload?.values ?? {}) as Record<string, string>) };
+    // Rien encore réglé : « Déjà réglé : 0 DH » plutôt qu'une notification bloquée.
+    if (!values.paid) values.paid = "0";
+    const rendered = renderText(text, values);
+    if (rendered.missing.length) return this.skip(job, `variables sans valeur : ${rendered.missing.join(", ")}`).then(() => false);
+    const { conv } = await this.store.openConversation(contact.id, "whatsapp", { source: "notification" });
+    const { message, result } = await this.sender.sendWweb(conv, contact, rendered.text, { origin: category === "MARKETING" ? "campaign" : "system" }, `outbox:${job.id}`, { category });
+    const label = triggerDef(job.trigger ?? "")?.label ?? job.trigger;
+    if (result.ok) {
+      await this.store.finishOutbox(job.id, { status: "sent", wamid: result.wamid, message_id: message?.id ?? null });
+      if (job.reservation_id) await this.store.updateConversation(conv.id, { reservation_id: conv.reservation_id ?? job.reservation_id });
+      await this.audit?.record({ caller: null, collection: job.reservation_id ? "reservations" : "chat_contacts", documentId: job.reservation_id ?? contact.id, action: "whatsapp", message: `WhatsApp « ${label} » envoyé (WhatsApp Web)` });
+      return true;
+    }
+    if (recipientError(result.code)) {
+      await this.skip(job, result.code === "not_registered" ? "numéro sans compte WhatsApp" : result.message);
+      return true;
+    }
+    // Worker injoignable ou pas connecté : nouvel essai plus tard (le disjoncteur suspend la file au besoin).
+    if (job.attempts < MAX_ATTEMPTS) {
+      await this.store.finishOutbox(job.id, { status: "pending", last_error: result.message, scheduled_for: new Date(this.now() + 120_000 * 2 ** job.attempts) });
+      return true;
+    }
+    await this.store.finishOutbox(job.id, { status: "failed", last_error: result.message });
+    await this.audit?.record({ caller: null, collection: job.reservation_id ? "reservations" : "chat_contacts", documentId: job.reservation_id ?? contact.id, action: "whatsapp", message: `WhatsApp « ${label} » en échec (WhatsApp Web) : ${result.message.slice(0, 200)}` });
+    return true;
+  }
+
   private async skip(job: OutboxRow, reason: string) {
     await this.store.finishOutbox(job.id, { status: "skipped", last_error: reason });
   }
@@ -518,6 +654,7 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
   async sendTemplateFromInbox(conversationId: string, caller: Caller, body: Record<string, unknown>) {
     const conv = await this.store.conversation(conversationId);
     if (!conv || conv.channel !== "whatsapp") throw notFound("conversation_not_found", "Conversation WhatsApp introuvable.");
+    if ((await this.sender.provider()) === "wweb") throw badRequest("WhatsApp Web : pas de modèle Meta. Écrivez directement votre message dans la conversation.", "wa_no_templates");
     const contact = await this.store.contact(conv.contact_id);
     if (!contact) throw notFound("contact_not_found", "Contact introuvable.");
     const tpl = await this.store.template(String(body.name ?? ""), String(body.language ?? "fr"));
@@ -544,8 +681,13 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
 
   /** Relance « réservation abandonnée » sur WhatsApp (Suivi → Relances) : modèle MARKETING, accord « offres » obligatoire. */
   async abandonFollowup(userId: string, packageId: string, caller: Caller) {
-    const cfg = parseTriggers((await this.store.settings()).triggers).booking_abandoned;
-    if (!cfg.template) throw badRequest("Choisissez un modèle pour « Réservation abandonnée » dans WhatsApp → Automatisations.");
+    const raw = await this.store.settings();
+    const cfg = parseTriggers(raw.triggers).booking_abandoned;
+    const wweb = parseConnection(raw.connection).provider === "wweb";
+    if (wweb && !(await this.sender.wweb?.settings())?.guardrails.allowMarketing) {
+      throw badRequest("Relances commerciales désactivées sur WhatsApp Web (garde-fou anti-blocage) : WhatsApp → Automatisations → Garde-fous.", "marketing_disabled_wweb");
+    }
+    if (!wweb && !cfg.template) throw badRequest("Choisissez un modèle pour « Réservation abandonnée » dans WhatsApp → Automatisations.");
     const contact = await this.store.contactByUser(userId);
     if (!contact) throw badRequest("Ce client n'a pas de contact WhatsApp (aucun numéro avec accord).");
     const consent = this.consentIssue(contact, "MARKETING");
@@ -555,7 +697,7 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     const title = String(pkg?.data.title ?? "");
     const values = { ...this.agencyValues(agency), client_first_name: firstName(contact.profile_name), client_name: contact.profile_name ?? "", package_title: title, package_url: `${this.site(agency)}${packagePath(packageId, title)}` };
     const row = await this.store.enqueue({
-      dedupe_key: `booking_abandoned:${userId}:${packageId}:${todayIso()}`, trigger: "booking_abandoned", contact_id: contact.id, template_name: cfg.template, language: cfg.language,
+      dedupe_key: `booking_abandoned:${userId}:${packageId}:${todayIso()}`, trigger: "booking_abandoned", contact_id: contact.id, template_name: wweb ? WWEB_TEXT : cfg.template, language: cfg.language,
       category: "MARKETING", payload: { values }, scheduled_for: nextSendTime(parseQuietHours((await this.store.settings()).quiet_hours), new Date(this.now())), created_by: caller.id,
     });
     if (!row) throw badRequest("Relance WhatsApp déjà envoyée aujourd'hui pour ce voyage.");
@@ -570,7 +712,12 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     const key = await this.secrets.describe("KAPSO_API_KEY");
     const secret = await this.secrets.describe("KAPSO_WEBHOOK_SECRET");
     const last = await this.store.query<{ received_at: Date }>("SELECT received_at FROM wa_webhook_events ORDER BY received_at DESC LIMIT 1");
-    return { ...conn, apiKeyConfigured: key.configured, webhookSecretConfigured: secret.configured, lastWebhookAt: last.rows[0]?.received_at?.toISOString?.() ?? null };
+    return {
+      ...conn, apiKeyConfigured: key.configured, webhookSecretConfigured: secret.configured, lastWebhookAt: last.rows[0]?.received_at?.toISOString?.() ?? null,
+      wwebConfigured: !!this.sender.wweb?.configured(),
+      // Mise en route : appareil connecté ? (seulement si WhatsApp Web est le fournisseur actif)
+      wwebState: conn.provider === "wweb" && this.sender.wweb?.configured() ? await this.sender.wweb.client.status().then((s) => s.state, () => null) : null,
+    };
   }
 }
 

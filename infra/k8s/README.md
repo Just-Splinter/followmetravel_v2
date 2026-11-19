@@ -8,6 +8,7 @@ Namespace `followmetravel` sur le cluster OVH (`KUBECONFIG=C:\saad\oneiro-srv`).
 | MinIO (S3) | `http://minio.followmetravel.svc.cluster.local:9000` | `https://s3-followmetravel.oneiro-lego.com` (lecture d'objets seulement) |
 | Console MinIO | `minio:9001` | aucun — `port-forward` |
 | API NestJS (`api/`) | `api.followmetravel.svc.cluster.local:3000` | `https://api-followmetravel.oneiro-lego.com` |
+| Worker WhatsApp Web (`wweb/`) | `wweb.followmetravel.svc.cluster.local:3100` (API seulement, NetworkPolicy) | aucun |
 
 Bucket : `followmetravel`. Lecture anonyme des objets (`GetObject`) ; listing et
 écriture anonymes refusés (403). Les URLs publiques des images ont la forme
@@ -434,6 +435,52 @@ Modèles IA → « Agent Réseaux » → Tester, puis un « Créer avec l'IA » 
 package avec départs et relecture des légendes FR et AR.
 
 
+## WhatsApp Web (worker `wweb/`, dashboard → WhatsApp → Automatisations)
+
+Fournisseur WhatsApp optionnel : le numéro de l'agence connecté par QR code
+(whatsapp-web.js + Chromium). Guide d'usage : `docs/whatsapp-web.md`. Tant que
+le dashboard reste sur « API officielle (Kapso) », le worker ne sert à rien
+(il peut tourner sans session).
+
+- `wweb.yaml` : Deployment `wweb` (replicas 1, stratégie `Recreate` : jamais deux
+  navigateurs sur la même session), PVC `wweb-session` (1 Gi, session WhatsApp),
+  Service ClusterIP `wweb:3100` **sans Ingress**, NetworkPolicy : seuls les pods
+  `app=api` le joignent. Mémoire : 300 Mi demandés, 900 Mi au plus.
+- Requêtes API ⇄ worker signées dans les deux sens (HMAC-SHA256, horodatage ±5 min)
+  avec **le même** `WWEB_SHARED_SECRET`. Le navigateur ne voit jamais l'adresse
+  du worker ni le secret.
+- L'API reçoit les messages sur `POST /v1/whatsapp/wweb/inbound` (appel interne :
+  une requête passée par l'Ingress est refusée).
+
+Mise en place (une fois, secret aléatoire jamais affiché) :
+
+```bash
+S=$(openssl rand -hex 32)
+kubectl -n followmetravel create secret generic wweb-env --from-literal=WWEB_SHARED_SECRET="$S"
+# même valeur dans le Secret de l'API (WWEB_URL est déjà dans api-config) :
+kubectl -n followmetravel patch secret api-env --type merge -p "{\"stringData\":{\"WWEB_SHARED_SECRET\":\"$S\"}}"
+unset S
+```
+
+Image (publique, sans secret ni session), puis « Déployer » ci-dessus :
+
+```powershell
+docker build -t hamzashoul/followmetravel-wweb:<tag> wweb
+docker push hamzashoul/followmetravel-wweb:<tag>
+# newTag de followmetravel/wweb dans infra/k8s/kustomization.yaml, puis appliquer
+kubectl -n followmetravel rollout status deploy/wweb
+kubectl -n followmetravel rollout restart deploy/api   # relit WWEB_SHARED_SECRET
+```
+
+Connexion : dashboard → WhatsApp → Automatisations → « Fournisseur WhatsApp » →
+WhatsApp Web, puis scanner le QR code avec le téléphone de l'agence (WhatsApp ›
+Appareils connectés › Connecter un appareil). Journaux sans texte ni numéro en
+clair : `kubectl -n followmetravel logs deploy/wweb`.
+
+Perte du volume = nouveau scan (aucune autre donnée dedans). WhatsApp change
+régulièrement son site : QR code qui ne vient plus ou envois en échec → nouvelle
+version de whatsapp-web.js dans `wweb/package.json`, nouvelle image.
+
 ## Pièces sensibles (bucket MinIO privé)
 
 Passeports, reçus de paiement, certificats de vaccin, justificatifs de dépense et
@@ -511,11 +558,16 @@ Même namespace et mêmes serveurs que la prod, mais **isolée** :
 - **API** : Deployment `api-recette`, https://api-recette-followmetravel.oneiro-lego.com.
   Pas de `SMTP_URL` (aucun email), WhatsApp et réseaux coupés, reCAPTCHA désactivé, pas de CronJob.
 - Manifestes à part : `infra/k8s/recette/` (**non inclus** dans le déploiement de la prod).
+- **WhatsApp Web** : worker `wweb-recette` à lui (session, volume, secret `wweb-env-recette`), joignable par
+  `api-recette` seulement : il ne peut pas utiliser le numéro de la prod. **replicas 0** par défaut (mémoire
+  du nœud) ; pour un test avec un numéro de **test** : `kubectl -n followmetravel scale deploy/wweb-recette --replicas=1`,
+  QR code scanné depuis le dashboard branché sur la recette, puis `--replicas=0`.
 
 Création (une seule fois, mots de passe aléatoires jamais affichés) :
 
 ```bash
 P=$(openssl rand -hex 24)
+W=$(openssl rand -hex 32)   # secret API ⇄ worker WhatsApp Web de la recette
 kubectl -n followmetravel exec -i postgres-0 -- sh -c 'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d "$POSTGRES_DB"' <<SQL
 CREATE ROLE fmt_recette LOGIN PASSWORD '$P' CONNECTION LIMIT 20;
 CREATE SCHEMA recette AUTHORIZATION fmt_recette;
@@ -527,8 +579,9 @@ kubectl -n followmetravel create secret generic api-env-recette \
   --from-literal=SESSION_SECRET="$(openssl rand -hex 32)" --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
   --from-literal=S3_ACCESS_KEY=fmt-recette-api --from-literal=S3_SECRET_KEY="$(openssl rand -hex 24)" \
   --from-literal=CRON_TOKEN="$(openssl rand -hex 32)" --from-literal=DOSSIER_LINK_SECRET="$(openssl rand -hex 32)" \
-  --from-literal=E2E_PASSWORD="E2e-$(openssl rand -hex 8)"
-unset P
+  --from-literal=E2E_PASSWORD="E2e-$(openssl rand -hex 8)" --from-literal=WWEB_SHARED_SECRET="$W"
+kubectl -n followmetravel create secret generic wweb-env-recette --from-literal=WWEB_SHARED_SECRET="$W"
+unset P W
 kubectl apply -k infra/k8s/recette
 ```
 

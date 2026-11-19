@@ -1,0 +1,135 @@
+# Worker WhatsApp Web (wweb/) : whatsapp-web.js + Chromium, numéro de l'agence
+# connecté par QR code (dashboard → WhatsApp → Automatisations). Interne au
+# cluster : Service ClusterIP sans Ingress, joignable par l'API seulement
+# (NetworkPolicy). Secret `wweb-env` (WWEB_SHARED_SECRET, même valeur que
+# dans `api-env`) créé hors git — voir README.md, section « WhatsApp Web ».
+#
+# Une seule session par numéro : replicas 1 et stratégie Recreate (deux
+# navigateurs sur la même session = conflit WhatsApp, session corrompue).
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: wweb-config
+data:
+  PORT: "3100"
+  API_INBOUND_URL: "http://api:3000/v1/whatsapp/wweb/inbound"
+  SESSION_DIR: "/data/session"
+  WWEB_CLIENT_ID: "agence"
+  LOG_LEVEL: "info"
+---
+# Session WhatsApp (profil Chromium, LocalAuth) : la perdre = rescanner le QR code.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: wweb-session
+  labels:
+    app: wweb
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 1Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: wweb
+  labels:
+    app: wweb
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: wweb
+  template:
+    metadata:
+      labels:
+        app: wweb
+    spec:
+      # Arrêt propre : navigateur fermé, session écrite sur le volume (25 s au plus côté worker).
+      terminationGracePeriodSeconds: 40
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # Utilisateur `node` de l'image node:alpine.
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+      containers:
+        - name: wweb
+          image: followmetravel/wweb # remplacé par kustomization.yaml (images)
+          ports:
+            - name: http
+              containerPort: 3100
+          envFrom:
+            - configMapRef:
+                name: wweb-config
+            - secretRef:
+                name: wweb-env
+          # Prêt dès que l'API interne répond, même sans session : le QR code doit pouvoir s'afficher.
+          readinessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /health, port: http }
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+            failureThreshold: 4
+          resources:
+            # Chromium + WhatsApp Web : ~250-450 Mi en régime normal (nœud chargé : rester sobre).
+            requests: { cpu: 50m, memory: 300Mi }
+            limits: { memory: 900Mi }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          volumeMounts:
+            - name: session
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: session
+          persistentVolumeClaim:
+            claimName: wweb-session
+        - name: tmp
+          emptyDir: { sizeLimit: 512Mi }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: wweb
+  labels:
+    app: wweb
+spec:
+  type: ClusterIP
+  selector:
+    app: wweb
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http
+---
+# Seule l'API de production parle au worker de production (pas la recette, pas l'Ingress).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: wweb-ingress
+spec:
+  podSelector:
+    matchLabels:
+      app: wweb
+  policyTypes: [Ingress]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: api
+      ports:
+        - port: 3100
+          protocol: TCP

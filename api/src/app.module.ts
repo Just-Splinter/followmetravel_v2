@@ -88,6 +88,8 @@ import { KapsoClient } from "./whatsapp/kapso.client";
 import { WhatsappController } from "./whatsapp/whatsapp.controller";
 import { WhatsappSender } from "./whatsapp/whatsapp.sender";
 import { WhatsappService } from "./whatsapp/whatsapp.service";
+import { WwebAdminController } from "./whatsapp/wweb.controller";
+import { WwebTransport } from "./whatsapp/wweb.transport";
 import { BookingController } from "./booking/booking.controller";
 import { BookingRepo } from "./booking/booking.repo";
 import { BookingService } from "./booking/booking.service";
@@ -136,6 +138,7 @@ class HealthController {
     VideoController,
     PushController,
     WhatsappController,
+    WwebAdminController,
     ChatController,
     WebchatController,
     MobileController,
@@ -211,6 +214,7 @@ class HealthController {
     PushCampaignService,
     ChatStore,
     KapsoClient,
+    WwebTransport,
     WhatsappSender,
     AgentTools,
     ChatAgentService,

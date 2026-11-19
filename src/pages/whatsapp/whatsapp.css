@@ -121,3 +121,28 @@ body.adm .wa-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; 
   .wa-hours > :nth-child(4n) { grid-column: 1 / -1; }
   .wa-map { grid-template-columns: minmax(0, 1fr); }
 }
+
+/* ── WhatsApp Web : fournisseur, QR code, textes locaux ── */
+.wa-sr { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+.wa-providers { border: 0; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.wa-provider { display: flex; gap: 10px; align-items: flex-start; padding: 12px; border: 1px solid var(--adm-line); border-radius: var(--adm-radius); cursor: pointer; background: var(--adm-surface); }
+.wa-provider.is-selected { border-color: var(--adm-line-strong); background: var(--adm-surface-2); box-shadow: inset 0 0 0 1px var(--adm-line-strong); }
+.wa-provider.is-disabled { cursor: not-allowed; opacity: .7; }
+.wa-provider input { margin-top: 3px; accent-color: var(--adm-brand); flex-shrink: 0; }
+.wa-provider b { font-size: 13px; color: var(--adm-ink); }
+.wa-provider-text { display: block; margin-top: 4px; font-size: 12.5px; line-height: 1.5; color: var(--adm-text-2); }
+.wa-provider:focus-within { outline: 2px solid var(--adm-line-strong); outline-offset: 2px; }
+.wa-wweb { display: flex; gap: 16px 20px; flex-wrap: wrap; align-items: flex-start; }
+.wa-wweb-qr { flex: 0 0 auto; width: 256px; height: 256px; display: grid; place-items: center; background: #fff; border: 1px solid var(--adm-line); border-radius: var(--adm-radius); }
+.wa-wweb-qr img { display: block; width: 240px; height: 240px; image-rendering: pixelated; }
+.wa-wweb-qr-empty { display: flex; flex-direction: column; align-items: center; gap: 8px; color: var(--adm-muted); font-size: 12.5px; text-align: center; padding: 12px; }
+.wa-steps-list { margin: 0; padding-left: 20px; font-size: 13px; line-height: 1.6; color: var(--adm-text); }
+.wa-vars { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.wa-vars .ops-chip { height: 26px; font-size: 11.5px; }
+.wa-vars .ops-chip.is-used { border-color: var(--adm-success-line); background: var(--adm-success-bg); color: var(--adm-success-fg); }
+.wa-preview { max-width: 520px; align-self: flex-start; margin-top: 6px; }
+.wa-preview[dir=rtl] { text-align: right; }
+.wa-texts { display: flex; flex-direction: column; gap: 12px; max-width: 760px; }
+@media (max-width: 760px) {
+  .wa-wweb-qr { width: 100%; max-width: 280px; }
+}

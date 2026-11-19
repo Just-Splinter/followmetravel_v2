@@ -217,14 +217,25 @@ export class MemStore extends ChatStore {
     this.box.push(row);
     return row;
   }
-  override async claimOutbox() {
-    const due = this.box.filter((b) => b.status === "pending" && b.scheduled_for.getTime() <= Date.now() + 1000);
+  override async claimOutbox(limit = 10) {
+    const due = this.box.filter((b) => b.status === "pending" && b.scheduled_for.getTime() <= Date.now() + 1000).slice(0, limit);
     for (const b of due) Object.assign(b, { status: "sending", attempts: b.attempts + 1 });
     return due;
   }
   override async finishOutbox(id: string, patch: { status: string; last_error?: string | null; wamid?: string | null; scheduled_for?: Date }) {
     const b = this.box.find((x) => x.id === id)!;
     Object.assign(b, { status: patch.status, last_error: patch.last_error ?? null, ...(patch.wamid ? { wamid: patch.wamid } : {}), ...(patch.scheduled_for ? { scheduled_for: patch.scheduled_for } : {}) });
+  }
+
+  private wwebSent() {
+    return this.msgs.filter((m) => m.wamid?.startsWith("wweb:") && m.direction === "out" && (m.origin === "system" || m.origin === "campaign") && m.sent_at);
+  }
+  override async wwebSentSince(since: Date) {
+    return this.wwebSent().filter((m) => m.sent_at!.getTime() >= since.getTime()).length;
+  }
+  override async wwebLastSentAt() {
+    const t = Math.max(0, ...this.wwebSent().map((m) => m.sent_at!.getTime()));
+    return t ? new Date(t) : null;
   }
 
   override async recordWebhook(key: string, event: string, payload: unknown) {

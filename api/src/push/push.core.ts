@@ -26,6 +26,7 @@ export type StaffEvent =
   | "wa_sla_breach"
   | "wa_template_rejected"
   | "wa_quality_drop"
+  | "wa_link_down"
   | "approval_requested"
   | "omra_visa_refused"
   | "trip_incident"
@@ -72,6 +73,7 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "wa_sla_breach", label: "Client sans réponse", description: "Un message attend une réponse depuis plus que le délai fixé (heures d'ouverture).", group: "WhatsApp et chat", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
   { key: "wa_template_rejected", label: "Modèle WhatsApp refusé", description: "Meta a refusé ou désactivé un modèle de message.", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "wa_quality_drop", label: "Qualité WhatsApp en baisse", description: "La note de qualité d'un modèle passe au rouge (risque de pause par Meta).", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "normal", ttl: 2 * DAY },
+  { key: "wa_link_down", label: "WhatsApp Web suspendu", description: "Téléphone de l'agence déconnecté, numéro restreint ou envois en échec : les messages WhatsApp Web sont suspendus.", group: "WhatsApp et chat", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
   { key: "approval_requested", label: "Demande à valider (remise, annulation)", description: "Un conseiller demande une remise au-delà de son plafond ou une annulation (application mobile).", group: "Réservations", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
   { key: "omra_visa_refused", label: "Visa Omra refusé", description: "Le visa d'un pèlerin est refusé : dossier signalé (application mobile).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
   { key: "trip_incident", label: "Incident en voyage", description: "Un incident est signalé sur un groupe en voyage (vol, bagage, santé, hôtel).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: false, urgency: "high", ttl: DAY },
@@ -257,6 +259,8 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
       return { title: "Modèle WhatsApp refusé", body: safe(p.templateName, 60) || "Un modèle a été refusé", url: "/dashboard/whatsapp?tab=templates", tag };
     case "wa_quality_drop":
       return { title: "Qualité WhatsApp en baisse", body: safe(p.templateName, 60) || "Note de qualité au rouge", url: "/dashboard/whatsapp?tab=templates", tag };
+    case "wa_link_down":
+      return { title: "WhatsApp Web suspendu", body: safe(p.reason, 80) || "Envois WhatsApp suspendus", url: "/dashboard/whatsapp?tab=automatisations", tag };
     case "social_post_pending":
       return { title: "Post à valider", body: safe(p.postTitle, 80) || "Un post attend votre validation", url: "/dashboard/reseaux", tag };
     case "social_drafts_ready": {

@@ -25,4 +25,9 @@ export default defineConfig([
     files: ['src/context/**/*.{js,jsx}', 'src/marketing/i18n.jsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
+  {
+    // Worker WhatsApp Web (Node, pas de navigateur).
+    files: ['wweb/**/*.js'],
+    languageOptions: { globals: globals.node },
+  },
 ])

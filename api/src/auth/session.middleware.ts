@@ -49,7 +49,7 @@ export class SessionMiddleware implements NestMiddleware {
  * des origines autorisées. L'app mobile l'envoie aussi (X-Fmt-Client: mobile).
  */
 /** Webhooks de serveur à serveur (signature HMAC vérifiée, sans cookie) : pas d'en-tête X-Fmt-Client. */
-export const SIGNED_WEBHOOKS = ["/v1/whatsapp/webhook"];
+export const SIGNED_WEBHOOKS = ["/v1/whatsapp/webhook", "/v1/whatsapp/wweb/inbound"];
 
 export function requireClientHeader(req: Request, res: Response, next: NextFunction) {
   const safe = req.method === "GET" || req.method === "HEAD" || req.method === "OPTIONS";
