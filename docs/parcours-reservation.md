@@ -218,11 +218,13 @@ Montants en DH. Les départs sont des dates ISO `AAAA-MM-JJ` (année résolue pa
   "pax": { "adults": 2, "children": [{ "age": 4, "band": "2–5 ans" }, { "age": 9, "band": "adulte" }], "infants": 0, "total": 4 },
   "hotels": [{
     "hotelId": "…", "name": "…", "city": "…", "stars": 4, "nights": 9, "photo": "https://…",
+    "photos": [{ "url": "https://…", "alt": "Façade" }],
     "formula": "Confort",
     "itinerary": [{ "name": "…", "city": "…", "nights": 3 }],
     "options": [{
       "key": "Double:1|Single:1",
-      "rooms": [{ "type": "Double", "qty": 1, "capacity": 2 }],
+      "rooms": [{ "type": "Double", "qty": 1, "capacity": 2, "label": "Double",
+                  "photo": "https://…" | null, "description": "Lit queen, 25 m²" | null }],
       "onRequest": false,
       "perPerson": 14900, "total": 29800
     }]
@@ -241,6 +243,17 @@ Montants en DH. Les départs sont des dates ISO `AAAA-MM-JJ` (année résolue pa
 - `onRequest` : la combinaison dépasse un contingent non bloquant, d'où le badge « Disponibilité à
   confirmer ».
 - Les hôtels sans combinaison sont absents.
+- Photos (ajout de novembre 2026, contrat additif) : elles viennent de la **fiche hôtel du
+  catalogue** (collection `hotels`), partagée par tous les voyages qui utilisent l'hôtel.
+  - `photo` : couverture (première photo de `gallery`, sinon l'ancien champ `image`), `null`
+    sans photo. Le site affiche alors un visuel neutre, jamais une photo du voyage.
+  - `photos` : galerie ordonnée `{ url, alt }`, couverture comprise ; vide pour un circuit de
+    plusieurs hôtels (la couverture est celle de la première étape).
+  - `rooms[].photo` / `rooms[].description` : première photo et description du type de chambre
+    canonique (`single`, `double`, `twin`, `triple`, `quad`) de la fiche (`roomMedia`), d'après le
+    libellé de la colonne (« DBL / pers. » → `double`, `canonicalRoomType()` de
+    `api/src/reservations/pricing.ts`, miroir de `src/services/roomTypes.js`) ; `null` sinon. Ces
+    deux champs ne sont jamais enregistrés dans le dossier.
 - Erreurs : `404` (voyage inconnu), `409 departure_closed`.
 
 `POST /v1/prereservations` (reCAPTCHA, 5 requêtes par minute et par IP)

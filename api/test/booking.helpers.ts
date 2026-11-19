@@ -6,6 +6,7 @@ import { DEFAULT_AGENCY, type Agency } from "../src/agency/agency";
 import { BookingService } from "../src/booking/booking.service";
 import type { Expect, LockedTx } from "../src/booking/booking.repo";
 import type { Send } from "../src/booking/dossier";
+import { hotelMediaOf } from "../src/booking/hotel-media";
 import type { Row } from "../src/collections/documents.service";
 import type { Config } from "../src/config";
 import { ACTIVE_STATUSES } from "../src/finance/finance.service";
@@ -67,8 +68,17 @@ export class MemBookingRepo {
     return [...this.rows.values()].filter((r) => r.collection === "reservations" && r.data.bookingFlow === "prereservation" && ["pending", "confirmed", "paid"].includes(String(r.data.status))).map((r) => structuredClone(r));
   }
 
-  async hotelPhotos(ids: string[]) {
-    return new Map(ids.filter((i) => i === "h1").map((i) => [i, `https://media.test/${i}.jpg`]));
+  /** Fiches hôtel du catalogue (données brutes, lues comme BookingRepo.hotelMedia). */
+  hotelDocs: Record<string, Record<string, unknown>> = {
+    h1: {
+      image: "https://media.test/h1.jpg",
+      gallery: [{ url: "https://media.test/h1.jpg", alt: "Façade" }, { url: "https://media.test/h1-pool.jpg" }],
+      roomMedia: { double: { photos: [{ url: "https://media.test/h1-dbl.jpg" }], description: "Lit queen, 25 m²" }, triple: { photos: [], description: "Trois lits simples" } },
+    },
+  };
+
+  async hotelMedia(ids: string[]) {
+    return new Map(ids.filter((i) => this.hotelDocs[i]).map((i) => [i, hotelMediaOf(this.hotelDocs[i])]));
   }
 
   async sends(): Promise<Send[]> {

@@ -16,11 +16,12 @@ import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
 import { assertPassports } from "../reservations/passport";
-import { parseJSON } from "../reservations/pricing";
+import { canonicalRoomType, parseJSON } from "../reservations/pricing";
 import { verifyRecaptcha } from "../reservations/recaptcha";
 import { generateRef } from "../reservations/reservations.service";
 import { StorageService } from "../storage/storage.service";
 import { BookingRepo, type Expect } from "./booking.repo";
+import type { HotelMedia } from "./hotel-media";
 import { RESENDABLE, bookingParams, clientDocumentTypes, dossierView, missingDocuments, offerOf, requestOf, requiredDocumentsOf, type Offer } from "./dossier";
 import { dossierToken, dossierUrl, validDossierToken } from "./dossier-link";
 import { BOOKING_FLOW, isFlowDossier, nextAction, proofsOf, stepOf, type BookingStep, type CancelReason, type PaymentProof } from "./lifecycle";
@@ -195,8 +196,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
 
   /* ── Public : choix du séjour ─────────────────────────────────────── */
 
-  private tripContext(pkg: Pkg, dep: DepartureInfo, party: Party, agency: Agency, rows: Row[], photos?: Map<string, string>, exceptId?: string) {
-    return { pkg, departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, held: heldRooms(rows, dep.date, exceptId), photos };
+  private tripContext(pkg: Pkg, dep: DepartureInfo, party: Party, agency: Agency, rows: Row[], media?: Map<string, HotelMedia>, exceptId?: string) {
+    return { pkg, departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, held: heldRooms(rows, dep.date, exceptId), media };
   }
 
   async stayOptions(packageId: string, q: Record<string, unknown>) {
@@ -227,7 +228,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     };
     if (isOmra) return { ...common, mode: "omra", hotels: [], omra: this.omraOptions(pkg, dep, party, agency, remaining, fits, q.formulaId) };
     const ids = (pkg.hotelCategories || []).flatMap((c) => (c.hotels || []).map((h) => String(h.hotelId ?? ""))).filter(Boolean);
-    const cards = fits ? tripCards(this.tripContext(pkg, dep, party, agency, rows, await this.repo.hotelPhotos([...new Set(ids)]))) : [];
+    const cards = fits ? tripCards(this.tripContext(pkg, dep, party, agency, rows, await this.repo.hotelMedia([...new Set(ids)]))) : [];
     return { ...common, mode: cards.some((c) => c.mode === "circuit") ? "circuit" : "sejour", hotels: cards.map(publicCard) };
   }
 
@@ -752,11 +753,23 @@ const invalidPlaces = (): never => {
   throw invalid("Places : type (quad, triple, double, single), sexe (m, f) et nombre.");
 };
 
-/** Carte d'hôtel publique : sans les champs internes du calcul. */
+/**
+ * Carte d'hôtel publique : sans les champs internes du calcul. Photo et description de chaque
+ * chambre proposée, d'après son type canonique (« DBL / pers. » → double) ; ajoutées ici seulement,
+ * jamais aux lignes de chambre enregistrées dans le dossier.
+ */
 function publicCard(c: HotelCard) {
+  const roomOf = (type: string) => {
+    const key = canonicalRoomType(type);
+    return (key && c.roomMedia[key]) || null;
+  };
   return {
-    hotelId: c.hotelId, name: c.name, city: c.city, stars: c.stars, nights: c.nights, photo: c.photo, formula: c.formula, itinerary: c.itinerary,
-    options: c.options.map((o) => ({ key: o.key, rooms: o.rooms, onRequest: o.onRequest, perPerson: o.perPerson, total: o.total })),
+    hotelId: c.hotelId, name: c.name, city: c.city, stars: c.stars, nights: c.nights, photo: c.photo, photos: c.photos, formula: c.formula, itinerary: c.itinerary,
+    options: c.options.map((o) => ({
+      key: o.key,
+      rooms: o.rooms.map((r) => ({ ...r, photo: roomOf(r.type)?.photo ?? null, description: roomOf(r.type)?.description ?? null })),
+      onRequest: o.onRequest, perPerson: o.perPerson, total: o.total,
+    })),
   };
 }
 
