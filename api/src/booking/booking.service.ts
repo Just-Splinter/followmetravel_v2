@@ -17,7 +17,7 @@ import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
 import { assertPassports } from "../reservations/passport";
-import { canonicalRoomType, parseJSON } from "../reservations/pricing";
+import { canonicalRoomType, parseJSON, unitPricesOf } from "../reservations/pricing";
 import { verifyRecaptcha } from "../reservations/recaptcha";
 import { generateRef } from "../reservations/reservations.service";
 import { StorageService } from "../storage/storage.service";
@@ -317,6 +317,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         departureSupplement: stay.departureSupplement,
         infants: bands.filter((b) => b.band === "bébé").length,
         infantPrice: agency.infantPrice,
+        // Prix unitaires du jour : devis et factures ne bougent plus si le catalogue change.
+        unitPrices: unitPricesOf(pkg),
         totalEstimate: total,
         clientEstimate: Number(body.clientTotal) || 0,
         priceVerified: true,
@@ -580,7 +582,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       stay = { hotelId: s.hotelId, hotelName: s.hotelName, rooms: s.rooms, total: s.total + supplementsTotal };
       if (stay.hotelId !== current.hotelId) changes.push(`Hébergement : ${current.hotelName || "—"} → ${stay.hotelName}`);
       if (JSON.stringify(stay.rooms) !== JSON.stringify(current.rooms)) changes.push(`Chambres : ${describeRooms(current.rooms)} → ${describeRooms(stay.rooms)}`);
-      patch = { hotels: s.hotels, category: s.formula, ...(isOmra ? { omraPlaces: s.places, wholeRoom: s.wholeRoom } : {}) };
+      patch = { hotels: s.hotels, category: s.formula, unitPrices: unitPricesOf(pkg), ...(isOmra ? { omraPlaces: s.places, wholeRoom: s.wholeRoom } : {}) };
     }
     const finalTotal = total ?? stay.total;
     if (Math.round(finalTotal) !== Math.round(current.total)) changes.push(`Prix total : ${current.total} DH → ${finalTotal} DH`);

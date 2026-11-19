@@ -4,6 +4,8 @@
 //   hotels: [{ hotelId: <id de formule>, rooms: [{ type: "quad"|"triple"|"double"|"single"|"child", qty }] }]
 // et dateFrom = début d'un départ du programme (ISO).
 
+import { addDays, daysBetween } from "./travel-dates";
+
 const ROOMS = [
   { key: "quad", label: "Chambre quadruple" },
   { key: "triple", label: "Chambre triple" },
@@ -19,8 +21,8 @@ const num = (v: unknown) => {
 
 const hotelName = (h?: { name?: unknown; nameLatin?: unknown }) => String(h?.nameLatin || h?.name || "").trim();
 
-type OmraHotel = { name?: unknown; nameLatin?: unknown; stars?: unknown };
-type OmraDeparture = { id?: unknown; from?: unknown; to?: unknown; capacity?: unknown; closed?: unknown; guaranteed?: unknown; stays?: { city?: unknown; nights?: unknown }[] };
+type OmraHotel = { name?: unknown; nameLatin?: unknown; stars?: unknown; meals?: unknown };
+type OmraDeparture = { id?: unknown; from?: unknown; to?: unknown; capacity?: unknown; closed?: unknown; guaranteed?: unknown; stays?: { city?: unknown; nights?: unknown; from?: unknown; to?: unknown }[] };
 
 export interface OmraData {
   kind?: unknown;
@@ -110,6 +112,51 @@ export function omraProgram(d: OmraData): OmraProgram {
   };
 }
 
+const CITY_LABELS: Record<string, string> = { makkah: "Makkah", madinah: "Madinah" };
+/** Repas d'un hôtel de formule (OMRA_MEALS de src/services/omra.js). */
+const MEAL_LABELS: Record<string, string> = { none: "Sans repas", breakfast: "Petit-déjeuner", half: "Demi-pension", full: "Pension complète" };
+
+/** Séjour d'une formule Omra dans une ville : hôtel, dates, nuits, repas. */
+export interface OmraStay {
+  city: string;
+  name: string;
+  stars: number | null;
+  nights: number;
+  checkIn: string | null;
+  checkOut: string | null;
+  board: string;
+}
+
+/**
+ * Hébergement d'une formule sur un départ : un hôtel par ville, dans l'ordre
+ * des séjours du départ (Makkah puis Madinah, ou l'inverse), dates du séjour
+ * ou enchaînées depuis le départ avec les nuits. Départ sans séjours (ou v1) :
+ * nuits du programme (nightsMakkah / nightsMadinah), Makkah d'abord.
+ */
+export function omraStays(d: OmraData, formulaId: unknown, start: unknown): OmraStay[] {
+  const year = num(d.year) || new Date().getFullYear();
+  const startIso = iso(start, year);
+  const v2 = d.v === 2;
+  const formula = v2 ? (d.formulas || []).find((f) => String(f.id ?? "") === String(formulaId ?? "")) : { makkah: d.makkahHotel, madinah: d.madinahHotel };
+  if (!formula) return [];
+  const dep = ((v2 ? d.departures : d.dates) || []).find((x) => startIso && iso(x?.from, year) === startIso);
+  const fromDep = Array.isArray(dep?.stays) ? dep!.stays.map((s) => ({ city: String(s?.city ?? "").trim().toLowerCase(), nights: num(s?.nights), from: iso(s?.from, year), to: iso(s?.to, year) })).filter((s) => s.city) : [];
+  const list = fromDep.length ? fromDep : [{ city: "makkah", nights: num(d.nightsMakkah), from: "", to: "" }, { city: "madinah", nights: num(d.nightsMadinah), from: "", to: "" }];
+  const out: OmraStay[] = [];
+  let cursor: string | null = startIso || null;
+  for (const s of list) {
+    const hotel = s.city === "makkah" ? formula.makkah : s.city === "madinah" ? formula.madinah : undefined;
+    const checkIn = s.from || cursor;
+    const nights = s.nights || (s.from && s.to ? Math.max(0, daysBetween(s.from, s.to)) : 0);
+    const checkOut = s.to || (checkIn && nights ? addDays(checkIn, nights) : null);
+    cursor = checkOut;
+    const name = hotelName(hotel);
+    if (!name && !nights) continue;
+    out.push({ city: CITY_LABELS[s.city] ?? s.city, name, stars: num(hotel?.stars) || null, nights, checkIn, checkOut, board: MEAL_LABELS[String(hotel?.meals ?? "")] ?? "" });
+  }
+  return out;
+}
+
 export interface OmraPrice {
   total: number | null;
   verified: boolean;
@@ -167,10 +214,14 @@ export function omraServerPrice(d: OmraData, body: { hotels?: unknown; dateFrom?
     rooms.push({ type: room.label, qty });
   }
   if (!pax) return fail("omra : aucun voyageur");
+  // Une ligne par ville (Makkah, Madinah) pour les vouchers et la fiche. L'entrée reste
+  // unique : elle porte la formule (hotelId), les chambres et le prix — recalcul,
+  // modification et chambres tenues par départ en dépendent.
+  const stays = omraStays(d, formula.id, start);
   return {
     total,
     verified: true,
     pax,
-    hotels: JSON.stringify([{ hotelId: formula.id, name: formula.name || "Omra", rooms, subtotal: total, pax }]),
+    hotels: JSON.stringify([{ hotelId: formula.id, name: formula.name || "Omra", rooms, subtotal: total, pax, ...(stays.length ? { stays } : {}) }]),
   };
 }

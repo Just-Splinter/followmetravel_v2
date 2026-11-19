@@ -28,6 +28,11 @@ describe("omraServerPrice", () => {
       hotelId: "f1", name: "Makkah — اعمار الديوان · Madinah — Emaar Taiba",
       rooms: [{ type: "Chambre quadruple", qty: 4 }, { type: "Chambre double", qty: 2 }, { type: "Enfant", qty: 1 }],
       subtotal: 14700 * 4 + 17200 * 2 + 9000, pax: 7,
+      // Départ sans séjours saisis : un hôtel par ville, nuits inconnues (vouchers « — »).
+      stays: [
+        { city: "Makkah", name: "اعمار الديوان", stars: null, nights: 0, checkIn: "2026-11-25", checkOut: null, board: "" },
+        { city: "Madinah", name: "Emaar Taiba", stars: null, nights: 0, checkIn: null, checkOut: null, board: "" },
+      ],
     }]);
     expect(JSON.parse(omraServerPrice(NOV, { dateFrom: "2026-11-28", hotels: hotels("f2", [{ type: "single", qty: 1 }]) }).hotels!)[0].name).toBe("Makkah — Fairmont");
   });

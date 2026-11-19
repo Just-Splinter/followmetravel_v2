@@ -8,6 +8,7 @@ import { ADMIN, Caller, POLICIES, Policy, STAFF, allows, hasFullAccess, hasRole,
 import { ParsedQuery, buildListPlan, cursorCondition } from "./query";
 import { AgencyService, INTERNAL_AGENCY_KEYS } from "../agency/agency";
 import { assertPassports } from "../reservations/passport";
+import { parseJSON, unitPricesOf, type PackageData } from "../reservations/pricing";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
 
@@ -210,6 +211,11 @@ export class DocumentsService {
     // Fiche agence, envois d'e-mails : réglages de la Console, écrits par le gérant seulement.
     if (collection === "products" && !hasRole(caller, ADMIN) && isAdminProduct(payload)) this.deny(caller);
     if (collection === "reservations") payload = normalizeReservation(payload, {}, new Date());
+    // Dossier saisi au dashboard : prix unitaires du voyage figés à la création (devis, factures).
+    if (collection === "reservations" && payload.packageId && payload.unitPrices === undefined) {
+      const pkg = await this.findRow("products", String(payload.packageId)).catch(() => null);
+      if (pkg) payload = { ...payload, unitPrices: unitPricesOf(parseJSON<PackageData>(pkg.data.data, {})) };
+    }
     const doc = await this.insert(collection, id, payload);
     if (this.audited(policy)) await this.audit.record({ caller, collection, documentId: id, action: "create" });
     // Réservation saisie dans le dashboard : les autres membres sont prévenus (push, sans attendre).

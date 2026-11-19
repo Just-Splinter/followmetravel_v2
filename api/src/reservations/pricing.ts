@@ -238,7 +238,10 @@ export function normalizeSupplements(pkgData: PackageData, raw: unknown, pax: nu
     if (cat) {
       const wanted = obj.qty === undefined || obj.qty === null || obj.qty === "" ? pax : Math.floor(Number(obj.qty) || 0);
       const qty = Math.max(0, Math.min(wanted, pax || wanted));
-      if (qty > 0) lines.push({ key: String(cat.key), label: cat.label, qty, pricePerPax: cat.pricePerPax, price: cat.pricePerPax * qty });
+      // Relecture d'un dossier : le prix unitaire enregistré à la réservation, pas celui
+      // du catalogue d'aujourd'hui. Recalcul (catalogOnly) : toujours le catalogue.
+      const unit = !catalogOnly && storedUnit(obj.pricePerPax) !== null ? storedUnit(obj.pricePerPax)! : cat.pricePerPax;
+      if (qty > 0) lines.push({ key: String(cat.key), label: cat.label, qty, pricePerPax: unit, price: unit * qty });
     } else if (!catalogOnly && (obj.label || obj.name)) {
       const price = Number(obj.price) || 0;
       lines.push({ key: "", label: String(obj.label || obj.name), qty: Number(obj.qty) || 0, pricePerPax: Number(obj.pricePerPax) || 0, price });
@@ -247,8 +250,15 @@ export function normalizeSupplements(pkgData: PackageData, raw: unknown, pax: nu
   return lines;
 }
 
+/** Prix unitaire enregistré sur une ligne (nombre, même 0) ; null si absent. */
+function storedUnit(v: unknown): number | null {
+  if (v === undefined || v === null || v === "") return null;
+  const n = Number(v);
+  return Number.isFinite(n) ? n : null;
+}
+
 /** Hôtel de la formule correspondant à une ligne de réservation (id du catalogue, sinon nom). */
-function matchHotel<T extends Hotel & { name?: string }>(hotels: T[], line: { hotelId?: string | null; name?: string }) {
+export function matchHotel<T extends Hotel & { name?: string }>(hotels: T[], line: { hotelId?: string | null; name?: string }) {
   return hotels.find((h) => line.hotelId && h.hotelId === line.hotelId) ?? hotels.find((h) => !line.hotelId && line.name && h.name === line.name);
 }
 
@@ -345,11 +355,38 @@ export interface LineItem {
 }
 
 /**
+ * Prix unitaires figés sur le dossier à la réservation (et à chaque nouveau
+ * chiffrage) : devis et factures se relisent avec eux, même si le catalogue
+ * change ensuite. Les sous-totaux d'hôtel et les suppléments (pricePerPax)
+ * sont déjà sur leurs lignes ; seul le prix par personne du voyage manquait.
+ */
+export interface UnitPrices {
+  /** Prix par personne du voyage (voyages sans chambres tarifées). */
+  basePerPax: number;
+}
+
+export const unitPricesOf = (pkgData: PackageData): UnitPrices => ({ basePerPax: Number(pkgData.basePrice) || 0 });
+
+/** Prix unitaires enregistrés sur le dossier, ou null (dossier antérieur). */
+export function storedUnitPrices(r: Record<string, any>): UnitPrices | null {
+  const u = parseJSON<Record<string, unknown> | null>(r.unitPrices, null);
+  if (!u || typeof u !== "object" || Array.isArray(u)) return null;
+  const base = storedUnit(u.basePerPax);
+  return base === null ? null : { basePerPax: base };
+}
+
+/**
  * Détail du prix d'une réservation pour le devis et la facture. La somme des
  * lignes vaut toujours le total du dossier : un écart (prix modifié à la main
  * dans le dashboard, remise) devient une ligne « Ajustement ».
+ *
+ * Dossier antérieur (sans prix unitaires enregistrés) : les lignes reprennent
+ * le catalogue actuel ; si elles ne retombent pas sur le total enregistré
+ * (prix changé depuis), une seule ligne « Séjour » au total du dossier plutôt
+ * qu'un détail faux.
  */
 export function lineItems(r: Record<string, any>, pkgData: PackageData): LineItem[] {
+  const stored = storedUnitPrices(r);
   const pax = Number(r.totalPax) || 0;
   const items: LineItem[] = [];
   const hotels = parseJSON<{ name?: string; rooms?: { type?: string; qty?: unknown }[]; subtotal?: unknown; pax?: unknown }[]>(r.hotels, []);
@@ -372,7 +409,7 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
       });
     }
   } else if (pax) {
-    const unit = Number(pkgData.basePrice) || 0;
+    const unit = stored ? stored.basePerPax : Number(pkgData.basePrice) || 0;
     items.push({ label: `Forfait ${r.packageTitle || ""}`, quantity: `${pax} pers.`, unit, amount: unit * pax });
   }
   for (const s of normalizeSupplements(pkgData, r.supplements, pax)) {
@@ -387,14 +424,31 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
   if (dep) {
     items.push({ label: `${dep > 0 ? "Supplément" : "Réduction"} départ du ${r.dateFrom}`, quantity: `${pax} pers.`, unit: dep, amount: dep * pax });
   }
-  // Remises accordées (app mobile, plafond par rôle ou validation du gérant) : une ligne chacune.
-  for (const d of parseJSON<{ amount?: unknown; reason?: unknown }[]>(r.discounts, [])) {
-    const amount = Number(d?.amount) || 0;
-    if (amount > 0) items.push({ label: `Remise${d.reason ? ` — ${String(d.reason).slice(0, 80)}` : ""}`, quantity: "", amount: -amount });
+  // Bébés au tarif agence (parcours de réservation en ligne : infants × infantPrice).
+  const infants = Number(r.infants) || 0;
+  const infantPrice = Number(r.infantPrice) || 0;
+  if (infants > 0 && infantPrice > 0) {
+    items.push({ label: "Bébés", quantity: `${infants} bébé${infants > 1 ? "s" : ""}`, unit: infantPrice, amount: infants * infantPrice });
   }
+  // Remises accordées (app mobile, plafond par rôle ou validation du gérant) : une ligne chacune.
+  const discounts: LineItem[] = [];
+  const rawDiscounts = parseJSON<{ amount?: unknown; reason?: unknown }[]>(r.discounts, []);
+  for (const d of Array.isArray(rawDiscounts) ? rawDiscounts : []) {
+    const amount = Number(d?.amount) || 0;
+    if (amount > 0) discounts.push({ label: `Remise${d.reason ? ` — ${String(d.reason).slice(0, 80)}` : ""}`, quantity: "", amount: -amount });
+  }
+  items.push(...discounts);
   const total = Number(r.totalEstimate) || 0;
   const sum = items.reduce((a, i) => a + i.amount, 0);
   if (Math.abs(total - sum) >= 1) {
+    if (!stored) {
+      // Dossier antérieur repricé au catalogue d'aujourd'hui : le détail ne tient plus.
+      const before = total - discounts.reduce((a, i) => a + i.amount, 0);
+      return [
+        { label: `Séjour ${r.packageTitle || ""}${r.category ? ` — formule ${r.category}` : ""}`.trim(), quantity: pax ? `${pax} pers.` : "", amount: before },
+        ...discounts,
+      ];
+    }
     items.push({ label: total < sum ? "Remise / ajustement" : "Ajustement", quantity: "", amount: total - sum });
   }
   return items;

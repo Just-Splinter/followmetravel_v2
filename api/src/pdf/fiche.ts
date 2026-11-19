@@ -3,8 +3,11 @@ import type { Agency } from "../agency/agency";
 import { cancellationLines } from "../agency/agency";
 import type { financeOf } from "../finance/schedule";
 import { formuleMode, formuleNights } from "../reservations/formules";
+import { isOmraData } from "../reservations/omra";
 import { lineItems, normalizeSupplements, type PackageData } from "../reservations/pricing";
+import { renderDepartureSections, type DepartureDetails } from "./departure";
 import { GOLD, LOGO, LOGO_ASFARI, Layout, clean, frDate, money } from "./layout";
+import { hotelStays } from "./stays";
 
 // Fiche de réservation — document remis au client (charte Asfari Voyage ×
 // Follow Me Travel) : page 1 en cartes comme la fiche papier de l'agence,
@@ -16,7 +19,7 @@ export interface FicheTraveler {
   nationality?: string; passportNumber?: string; passportExpiry?: string;
 }
 export interface FichePayment { date?: string; amount?: number; method?: string; reference?: string }
-export interface FicheHotel { name?: string; hotelId?: string; rooms?: { type?: string; qty?: unknown }[] }
+export interface FicheHotel { name?: string; hotelId?: string; rooms?: { type?: string; qty?: unknown }[]; stays?: unknown }
 
 export interface FicheInput {
   r: Record<string, any>;
@@ -31,6 +34,8 @@ export interface FicheInput {
   photo: Buffer | null;
   /** Lien vers l'espace client (validation / annulation). */
   clientSpaceUrl: string;
+  /** Vols et hôtels par étape du départ (sections « Vols » et « Hébergement »). */
+  departure?: DepartureDetails;
 }
 
 export const METHODS: Record<string, string> = {
@@ -192,19 +197,18 @@ export class FicheRenderer {
     return (this.f.pkg.hotelCategories || []).find((c) => c.label === this.f.r.category) ?? null;
   }
 
+  /** Un bloc par hôtel et par ville (Omra : Makkah puis Madinah), comme les vouchers. */
   private stays() {
-    const cat = this.category();
-    return this.f.hotels.map((h) => {
-      const row = cat?.hotels?.find((x) => (h.hotelId && x.hotelId === h.hotelId) || (!h.hotelId && x.name === h.name));
-      return {
-        name: h.name || row?.name || "—",
-        city: (row?.city as string) || "—",
-        stars: row?.stars ? `${row.stars}*` : "—",
-        nights: row?.nights ? String(row.nights) : "—",
-        rooms: (h.rooms || []).filter((x) => Number(x.qty) > 0).map((x) => `${Number(x.qty)} × ${x.type}`).join(", ") || "—",
-        board: (cat?.board as string) || "—",
-      };
-    });
+    return hotelStays(this.f.r, this.f.pkg, this.f.hotels, this.f.finance.travel).map((s) => ({
+      name: s.name || "—",
+      city: s.city || "—",
+      stars: s.stars ? `${s.stars}*` : "—",
+      nights: s.nights ? String(s.nights) : "—",
+      nightsCount: s.nights,
+      dates: s.checkIn && s.checkOut ? `${frDate(s.checkIn)} → ${frDate(s.checkOut)}` : s.checkIn ? `à partir du ${frDate(s.checkIn)}` : "—",
+      rooms: s.rooms.filter((x) => Number(x.qty) > 0).map((x) => `${Number(x.qty)} × ${x.type}`).join(", ") || "—",
+      board: s.board || "—",
+    }));
   }
 
   private included(): string[] {
@@ -222,7 +226,9 @@ export class FicheRenderer {
     const pax = Number(r.totalPax) || this.f.participants.length;
     const groups = travelerGroups(this.f.participants, pax, travel?.travelStart);
     const lead = this.f.participants[0] ?? {};
-    const nights = cat ? formuleNights(cat) : 0;
+    const stays = this.stays();
+    // Sans formule de package (Omra) : nuits des séjours par ville.
+    const nights = cat ? formuleNights(cat) : stays.reduce((a, s) => a + s.nightsCount, 0);
     const w = this.colW;
     const card = (title: string, icon: string, rows: Row[], extra?: { height: number; draw: (x: number, y: number) => void }) => ({
       height: this.cardHeight(rows, w, extra?.height ?? 0),
@@ -234,7 +240,7 @@ export class FicheRenderer {
     const typeRows: Row[] = [
       ["Voyage", r.packageTitle || "—", { strong: true }],
       ["Formule", r.category || "Prix par personne"],
-      ["Type", cat ? (formuleMode(cat) === "circuit" ? "Circuit (plusieurs villes)" : "Séjour (une ville)") : "—"],
+      ["Type", cat ? (formuleMode(cat) === "circuit" ? "Circuit (plusieurs villes)" : "Séjour (une ville)") : isOmraData(pkg) ? "Omra" : "—"],
     ];
     const clientRows: Row[] = [
       ["Nom & prénom", r.userName || [lead.civility, lead.fullName].filter(Boolean).join(" ") || "—", { strong: true }],
@@ -265,13 +271,13 @@ export class FicheRenderer {
     const yr = top + photoH + 10 + card("Voyage", "V", voyageRows).draw(xr, top + photoH + 10, w) + 10;
 
     // Puis les autres cartes, en colonnes équilibrées.
-    const stays = this.stays();
     const hotelCards = stays.map((st, i) =>
       card(stays.length > 1 ? `Hébergement ${i + 1}` : "Hébergement", "H", [
         ["Ville", st.city],
         ["Hôtel", st.name, { strong: true }],
         ["Catégorie", st.stars],
         ["Nombre de nuits", st.nights],
+        ["Dates", st.dates],
         ["Type de chambre", st.rooms],
         ["Restauration", st.board],
       ]),
@@ -447,6 +453,9 @@ export class FicheRenderer {
         l.paragraph(`Passeport obligatoire, valable au moins ${agency.passportValidityMonths} mois après la date de retour (${frDate(travel?.travelEnd)}).`, { muted: true, size: 8.5 });
       }
     }
+
+    // Vols et hôtels par étape du départ
+    if (this.f.departure) renderDepartureSections(l, this.f.departure);
 
     // Suppléments choisis
     const supps = normalizeSupplements(pkg, r.supplements, Number(r.totalPax) || 0);
