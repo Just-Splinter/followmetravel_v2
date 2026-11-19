@@ -715,6 +715,8 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     return {
       ...conn, apiKeyConfigured: key.configured, webhookSecretConfigured: secret.configured, lastWebhookAt: last.rows[0]?.received_at?.toISOString?.() ?? null,
       wwebConfigured: !!this.sender.wweb?.configured(),
+      // Mise en route : appareil connecté ? (seulement si WhatsApp Web est le fournisseur actif)
+      wwebState: conn.provider === "wweb" && this.sender.wweb?.configured() ? await this.sender.wweb.client.status().then((s) => s.state, () => null) : null,
     };
   }
 }
