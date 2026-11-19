@@ -31,6 +31,7 @@ export function hotelCards(category, { catalog = {}, fallbackImages = [] } = {})
     return {
       index: i,
       key: h.id ?? i,
+      hotelId: h.hotelId ? String(h.hotelId) : null,
       name: String(h.name || doc?.name || "").trim(),
       city: String(h.city || doc?.city || "").trim(),
       nights: Number(h.nights) || 0,

@@ -1,0 +1,618 @@
+// Pré-réservation sans compte (docs/parcours-reservation.md §3), pour un
+// voyage ou une Omra. Deux écrans : « Votre séjour » (départ, voyageurs,
+// hôtels ou places, compléments, récapitulatif) puis « Vos coordonnées ».
+// Le serveur recalcule prix, stock et délais : les montants d'ici ne sont
+// qu'un affichage.
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
+import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
+import { useEvents } from "../../context/EventsContext";
+import { useLocale } from "../i18n";
+import Header from "../Header";
+import { Footer } from "../Sections";
+import { Arrow } from "../ui";
+import { accessPath, createPrereservation, getStayOptions } from "../../services/booking";
+import {
+  MAX_CHILD_AGE,
+  MAX_TRAVELERS,
+  agesComplete,
+  bookingErrorKind,
+  cheapestPerPerson,
+  childAges,
+  findSelection,
+  isInfant,
+  omraPilgrims,
+  omraPlaces,
+  omraPlacesTotal,
+  optionLabel,
+  prereservationBody,
+  recapTotals,
+  validateContact,
+  wholeRoomType,
+} from "../../services/bookingLogic";
+import { fill } from "./bookingI18n";
+import { Notice, Stepper } from "./parts";
+import { useDayLabel, useMoney } from "./hooks";
+import "./booking.css";
+
+const ERROR_KEYS = {
+  room_unavailable: "pr_err_room",
+  departure_full: "pr_err_full",
+  departure_closed: "pr_err_closed",
+  validation: "pr_err_validation",
+  rate_limited: "pr_err_rate",
+  network: "pr_err_network",
+};
+const STAY_ERRORS = ["room_unavailable", "departure_full", "departure_closed"];
+
+const ageLabel = (t, a) => (a === 0 ? t("pr_age_infant") : a === 1 ? t("pr_age_year") : fill(t("pr_age_years"), { n: a }));
+
+/**
+ * @param {object} props
+ * @param {"trip"|"omra"} props.kind
+ * @param {{ id: string, title: string, subtitle?: string, image?: string }} props.pkg
+ * @param {Array} props.departures  departureOptions() (services/bookingLogic)
+ * @param {Array} [props.formulas]  Omra : [{ id, label, hotels: [{ city, name, stars }], from }]
+ * @param {object} [props.prefill]  { date, adults, ages, men, women, hotelId, formulaId }
+ */
+export default function StayBooking({ kind, pkg, departures, formulas = [], prefill = {}, infantMaxAge = 2, preview = false, onBack, backLabel }) {
+  const { t } = useLocale();
+  const navigate = useNavigate();
+  const money = useMoney();
+  const day = useDayLabel();
+  const { executeRecaptcha } = useGoogleReCaptcha();
+  const { trackBookingStep, trackAbandon, trackPayment } = useEvents();
+  const omra = kind === "omra";
+
+  const openDates = departures.filter((d) => !d.closed);
+  const [date, setDate] = useState(() => (departures.some((d) => d.date === prefill.date && !d.closed) ? prefill.date : openDates.length === 1 ? openDates[0].date : ""));
+  const [adults, setAdults] = useState(() => Math.max(1, Math.min(MAX_TRAVELERS, Number(prefill.adults) || 2)));
+  const [men, setMen] = useState(() => Math.max(0, Number(prefill.men) || 0));
+  const [women, setWomen] = useState(() => Math.max(0, Number(prefill.women) || (omra && !prefill.men ? 1 : 0)));
+  const [ages, setAges] = useState(() => (Array.isArray(prefill.ages) ? prefill.ages.slice(0, 10) : []));
+  const [formulaId, setFormulaId] = useState(() => prefill.formulaId || (formulas.length === 1 ? formulas[0].id : ""));
+  const [selection, setSelection] = useState(null); // voyage : { hotelId, optionKey }
+  const [placeChoice, setPlaceChoice] = useState({}); // Omra : { pèlerin: type }
+  const [wholeRoom, setWholeRoom] = useState(false);
+  const [extras, setExtras] = useState({});
+  const [step, setStep] = useState("stay");
+  const [contact, setContact] = useState({ name: "", phone: "", email: "" });
+  const [wa, setWa] = useState(false);
+  const [notes, setNotes] = useState("");
+  const [attempted, setAttempted] = useState(false);
+  const [sending, setSending] = useState(false);
+  const [submitError, setSubmitError] = useState(null); // { kind, message }
+  const [done, setDone] = useState(null);
+  const [tick, setTick] = useState(0);
+  const [result, setResult] = useState({ key: null, stay: null, error: null });
+
+  /* ── Disponibilités ─────────────────────────────────────────────── */
+  const ageList = childAges(ages);
+  const agesKey = ages.join(",");
+  const group = useMemo(
+    () => ({ kind, date, adults, men, women, ages: agesKey ? agesKey.split(",") : [], formulaId }),
+    [kind, date, adults, men, women, agesKey, formulaId]
+  );
+  const ready = !!date && agesComplete(ages) && (omra ? men + women > 0 && !!formulaId : adults > 0);
+  const queryKey = ready ? JSON.stringify([pkg.id, group, tick]) : null;
+  useEffect(() => {
+    if (!queryKey) return undefined;
+    let alive = true;
+    const timer = setTimeout(() => {
+      getStayOptions(pkg.id, group).then(
+        (stay) => alive && setResult({ key: queryKey, stay, error: null }),
+        (error) => alive && setResult({ key: queryKey, stay: null, error })
+      );
+    }, 180);
+    return () => {
+      alive = false;
+      clearTimeout(timer);
+    };
+  }, [queryKey, pkg.id, group]);
+  const loading = !!queryKey && result.key !== queryKey;
+  const stay = queryKey && result.key === queryKey ? result.stay : null;
+  const stayError = queryKey && result.key === queryKey ? result.error : null;
+  const stayErrorKind = stayError ? bookingErrorKind(stayError) : null;
+
+  /* ── Choix ──────────────────────────────────────────────────────── */
+  const sel = omra ? null : findSelection(stay, selection);
+  const pilgrims = omra ? omraPilgrims({ men, women, ages }, infantMaxAge) : [];
+  const placeTypes = stay?.omra?.placeTypes || [];
+  const bookable = placeTypes.filter((p) => p.available !== 0);
+  const cheapest = bookable.reduce((a, p) => (!a || p.pricePerPerson < a.pricePerPerson ? p : a), null);
+  const typeOf = (p) => (bookable.some((x) => x.type === placeChoice[p.id]) ? placeChoice[p.id] : cheapest?.type || "");
+  const wholeType = wholeRoomType(pilgrims.length);
+  const wholeOffered = !!stay?.omra?.wholeRoom && !!wholeType && bookable.some((x) => x.type === wholeType);
+  const wholeOn = wholeOffered && wholeRoom;
+  const places = omra ? omraPlaces(pilgrims, Object.fromEntries(pilgrims.map((p) => [p.id, typeOf(p)])), { wholeRoom: wholeOn }) : [];
+  const placedCount = places.reduce((a, p) => a + p.count, 0);
+  const paxTotal = (omra ? men + women : adults) + ages.length;
+  const depSupp = stay?.departure.supplement || 0;
+  const stayTotal = omra ? omraPlacesTotal(places, placeTypes, depSupp) : sel?.option.total || 0;
+  const recap = recapTotals({
+    stayTotal,
+    supplements: stay?.supplements || [],
+    chosen: extras,
+    paxTotal,
+    payingPax: omra ? placedCount : stay?.pax.total || paxTotal,
+    departureSupplement: depSupp,
+    depositPercent: stay?.deposit.percent || 0,
+  });
+  const departure = departures.find((d) => d.date === date) || null;
+  const seatsShort = !!stay && stay.departure.remaining !== null && stay.departure.remaining < paxTotal;
+  const choiceOk = omra ? !!stay && pilgrims.length > 0 && placedCount === pilgrims.length : !!sel;
+  const canContinue = ready && !loading && choiceOk && !seatsShort && !stay?.departure.closed;
+  const onRequest = omra ? places.some((p) => placeTypes.find((x) => x.type === p.type)?.onRequest) : !!sel?.option.onRequest;
+
+  /* ── Coordonnées ────────────────────────────────────────────────── */
+  const errors = validateContact(contact);
+  const showErr = (k) => (attempted || contact[`_${k}`]) && errors[k];
+  const touch = (k) => setContact((c) => ({ ...c, [`_${k}`]: true }));
+  const fieldRefs = { name: useRef(null), phone: useRef(null), email: useRef(null) };
+
+  /* ── Suivi (analytics) ──────────────────────────────────────────── */
+  const doneRef = useRef(false);
+  useEffect(() => {
+    doneRef.current = !!done;
+  }, [done]);
+  useEffect(
+    () => () => {
+      if (!doneRef.current && !preview) trackAbandon({ targetId: pkg.id, label: pkg.title, page: window.location.pathname });
+    },
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    []
+  );
+
+  const headRef = useRef(null);
+  useEffect(() => {
+    headRef.current?.focus({ preventScroll: true });
+  }, [step]);
+  const goStep = (next) => {
+    setStep(next);
+    window.scrollTo({ top: 0, behavior: "instant" });
+  };
+
+  /* ── Changements de groupe : la sélection suit ──────────────────── */
+  const setChildren = (n) => setAges((a) => (n > a.length ? [...a, ...Array(n - a.length).fill("")] : a.slice(0, n)));
+  const setAge = (i, v) => setAges((a) => a.map((x, n) => (n === i ? (v === "" ? "" : Number(v)) : x)));
+  const pickDate = (d) => {
+    setDate(d);
+    setSubmitError(null);
+  };
+
+  const submit = async (e) => {
+    e.preventDefault();
+    setAttempted(true);
+    const first = ["name", "phone", "email"].find((k) => errors[k]);
+    if (first) {
+      fieldRefs[first].current?.focus();
+      return;
+    }
+    if (preview) {
+      setSubmitError({ kind: "preview" });
+      return;
+    }
+    setSending(true);
+    setSubmitError(null);
+    trackBookingStep({ targetId: pkg.id, label: pkg.title, step: "submit", data: { totalPax: paxTotal } });
+    try {
+      const recaptchaToken = executeRecaptcha ? await executeRecaptcha("prereservation") : null;
+      const body = prereservationBody({
+        kind, packageId: pkg.id, date, adults, men, women, ages, formulaId,
+        selection: sel ? { hotelId: sel.hotel.hotelId, optionKey: sel.option.key } : null,
+        places, wholeRoom: wholeOn, supplements: stay?.supplements || [], chosen: extras, paxTotal,
+        contact, whatsappConsent: wa, notes, recaptchaToken, clientTotal: recap.total,
+      });
+      const res = await createPrereservation(body);
+      setDone({ ...res, email: contact.email.trim() });
+      goStep("done");
+      trackBookingStep({ targetId: pkg.id, label: pkg.title, step: "success", data: { totalEstimate: recap.total, totalPax: paxTotal } });
+      trackPayment({ targetId: pkg.id, label: pkg.title, data: { totalEstimate: recap.total, totalPax: paxTotal } });
+    } catch (err) {
+      const k = bookingErrorKind(err);
+      setSubmitError({ kind: k, message: err?.message || "" });
+      trackBookingStep({ targetId: pkg.id, label: pkg.title, step: "error", data: { message: err?.message || k } });
+      if (STAY_ERRORS.includes(k)) {
+        if (k === "room_unavailable") setSelection(null);
+        setTick((n) => n + 1);
+        goStep("stay");
+      }
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const errorText = (se) => (se.kind === "preview" ? t("pr_preview") : ERROR_KEYS[se.kind] ? t(ERROR_KEYS[se.kind]) : se.message || t("pr_err_generic"));
+
+  /* ── Rendu ──────────────────────────────────────────────────────── */
+  const otherDates = openDates.filter((d) => d.date !== date).slice(0, 4);
+  const datePills = (list) => (
+    <div className="bk2-dates" role="radiogroup" aria-label={t("pr_departure")}>
+      {list.map((d) => {
+        const meta = d.closed
+          ? t("pr_full")
+          : [
+              d.remaining !== null && d.remaining <= 6 ? (d.remaining === 1 ? t("pr_seat") : fill(t("pr_seats"), { n: d.remaining })) : "",
+              d.supplement ? `${d.supplement > 0 ? "+" : "−"}${money(Math.abs(d.supplement))} ${t("pr_per_pers")}` : "",
+              d.guaranteed ? t("pr_guaranteed") : "",
+            ].filter(Boolean).join(" · ");
+        return (
+          <button key={d.date} type="button" role="radio" aria-checked={d.date === date} disabled={d.closed} className={`bk2-date${d.date === date ? " is-on" : ""}${d.guaranteed ? " is-sure" : ""}`} onClick={() => pickDate(d.date)}>
+            <b>{day(d.date)}</b>
+            {d.to && <span>→ {day(d.to)}</span>}
+            {meta && <small>{meta}</small>}
+          </button>
+        );
+      })}
+    </div>
+  );
+
+  const childAgesBlock = ages.length > 0 && (
+    <div className="bk2-ages">
+      {ages.map((a, i) => (
+        <label key={i} className="bk2-field bk2-field--age">
+          <span>{fill(t("pr_child_age"), { n: i + 1 })}</span>
+          <select value={a === "" ? "" : String(a)} onChange={(e) => setAge(i, e.target.value)} aria-invalid={a === ""}>
+            <option value="">{t("pr_age_pick")}</option>
+            {Array.from({ length: MAX_CHILD_AGE + 1 }, (_, n) => (
+              <option key={n} value={n}>{ageLabel(t, n)}</option>
+            ))}
+          </select>
+        </label>
+      ))}
+      <p className="bk2-hint">{fill(t("pr_infant_note"), { age: infantMaxAge })}</p>
+      {!agesComplete(ages) && <p className="bk2-hint is-strong">{t("pr_ages_missing")}</p>}
+    </div>
+  );
+
+  const who = (
+    <section className="bk2-sec" aria-labelledby="bk2-who">
+      <h3 id="bk2-who">{t("pr_who")}</h3>
+      <div className="bk2-card">
+        {omra ? (
+          <>
+            <Stepper id="bk2-men" label={t("pr_men")} value={men} min={0} max={MAX_TRAVELERS} onChange={setMen} />
+            <Stepper id="bk2-women" label={t("pr_women")} value={women} min={0} max={MAX_TRAVELERS} onChange={setWomen} />
+          </>
+        ) : (
+          <Stepper id="bk2-adults" label={t("pr_adults")} value={adults} min={1} max={MAX_TRAVELERS} onChange={setAdults} />
+        )}
+        <Stepper id="bk2-children" label={t("pr_children")} hint={t("pr_children_hint")} value={ages.length} min={0} max={10} onChange={setChildren} />
+        {childAgesBlock}
+      </div>
+    </section>
+  );
+
+  const formulaBlock = omra && formulas.length > 0 && (
+    <section className="bk2-sec" aria-labelledby="bk2-formula">
+      <h3 id="bk2-formula">{t("pr_formula")}</h3>
+      <div className="bk2-formulas" role="radiogroup" aria-labelledby="bk2-formula">
+        {formulas.map((f) => (
+          <button key={f.id} type="button" role="radio" aria-checked={f.id === formulaId} className={`bk2-formula${f.id === formulaId ? " is-on" : ""}`} onClick={() => setFormulaId(f.id)}>
+            <i aria-hidden="true" />
+            <span>
+              {f.label && <b>{f.label}</b>}
+              {f.hotels.map((h) => (
+                <small key={h.city}>{h.cityLabel} · {h.name}{h.stars ? ` · ${"★".repeat(h.stars)}` : ""}</small>
+              ))}
+            </span>
+            {f.from > 0 && <em>{t("pr_from")} {money(f.from)}</em>}
+          </button>
+        ))}
+      </div>
+    </section>
+  );
+
+  const hotelsBlock = !omra && ready && (
+    <section className="bk2-sec" aria-labelledby="bk2-hotels" aria-busy={loading}>
+      <h3 id="bk2-hotels">{t("pr_hotels")}</h3>
+      <p className="bk2-hint">{t("pr_hotels_hint")}</p>
+      {loading && <div className="bk2-skeleton" role="status">{t("pr_loading")}</div>}
+      {stayError && (
+        <Notice action={<button type="button" className="bk2-link" onClick={() => setTick((n) => n + 1)}>{t("pr_retry")}</button>}>
+          {stayErrorKind === "departure_closed" ? t("pr_err_closed") : t("pr_err_options")}
+        </Notice>
+      )}
+      {stay && stay.hotels.length === 0 && (
+        <div className="bk2-empty" role="status">
+          <b>{t("pr_empty_t")}</b>
+          {otherDates.length > 0 && (
+            <>
+              <span>{t("pr_empty_d")}</span>
+              {datePills(otherDates)}
+            </>
+          )}
+        </div>
+      )}
+      {stay && stay.hotels.length > 0 && (
+        <div className="bk2-hotels">
+          {[...stay.hotels]
+            .sort((a, b) => (a.hotelId === prefill.hotelId ? -1 : b.hotelId === prefill.hotelId ? 1 : 0))
+            .map((h) => {
+              const from = cheapestPerPerson(h);
+              return (
+                <article key={h.hotelId} className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
+                  <div className="bk2-hotel-img">{h.photo ? <img src={h.photo} alt="" loading="lazy" /> : <span aria-hidden="true">{h.name.slice(0, 1)}</span>}</div>
+                  <div className="bk2-hotel-body">
+                    {h.stars > 0 && <span className="bk2-stars" aria-label={`${h.stars} ★`}>{"★".repeat(h.stars)}</span>}
+                    <h4 id={`bk2-h-${h.hotelId}`}>{h.name}</h4>
+                    <p className="bk2-meta">
+                      {[h.city, h.nights ? (h.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: h.nights })) : "", h.formula].filter(Boolean).join(" · ")}
+                      {from !== null && <> · {t("pr_from")} <b>{money(from)}</b> {t("pr_per_pers")}</>}
+                    </p>
+                    {h.itinerary.length > 1 && (
+                      <ol className="bk2-itin" aria-label={t("pr_itinerary")}>
+                        {h.itinerary.map((s, i) => (
+                          <li key={i}><b>{s.city || s.name}</b> <span>{s.name}{s.nights ? ` · ${s.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: s.nights })}` : ""}</span></li>
+                        ))}
+                      </ol>
+                    )}
+                    <div className="bk2-options" role="radiogroup" aria-labelledby={`bk2-h-${h.hotelId}`}>
+                      {h.options.map((o) => {
+                        const on = sel?.hotel.hotelId === h.hotelId && sel.option.key === o.key;
+                        return (
+                          <button key={o.key} type="button" role="radio" aria-checked={on} className={`bk2-option${on ? " is-on" : ""}`} onClick={() => setSelection({ hotelId: h.hotelId, optionKey: o.key })}>
+                            <i aria-hidden="true" />
+                            <span className="bk2-option-main">
+                              <b>{optionLabel(o)}</b>
+                              {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
+                            </span>
+                            <span className="bk2-option-price">
+                              <small>{money(o.perPerson)} {t("pr_per_pers")}</small>
+                              <b>{money(o.total)}</b>
+                            </span>
+                          </button>
+                        );
+                      })}
+                    </div>
+                  </div>
+                </article>
+              );
+            })}
+        </div>
+      )}
+    </section>
+  );
+
+  const placesBlock = omra && ready && (
+    <section className="bk2-sec" aria-labelledby="bk2-places" aria-busy={loading}>
+      <h3 id="bk2-places">{t("pr_places")}</h3>
+      <p className="bk2-hint">{t("pr_places_hint")}</p>
+      {loading && <div className="bk2-skeleton" role="status">{t("pr_loading")}</div>}
+      {stayError && (
+        <Notice action={<button type="button" className="bk2-link" onClick={() => setTick((n) => n + 1)}>{t("pr_retry")}</button>}>
+          {stayErrorKind === "departure_closed" ? t("pr_err_closed") : t("pr_err_options")}
+        </Notice>
+      )}
+      {stay && bookable.length === 0 && (
+        <div className="bk2-empty" role="status">
+          <b>{t("pr_empty_t")}</b>
+          {otherDates.length > 0 && (<><span>{t("pr_empty_d")}</span>{datePills(otherDates)}</>)}
+        </div>
+      )}
+      {stay && bookable.length > 0 && (
+        <div className="bk2-card">
+          {wholeOffered && (
+            <label className="bk2-check">
+              <input type="checkbox" checked={wholeRoom} onChange={(e) => setWholeRoom(e.target.checked)} />
+              <span>
+                <b>{t("pr_whole_room")}</b>
+                <small>{fill(t("pr_whole_room_hint"), { type: t(`pr_place_${wholeType}`) })}</small>
+              </span>
+            </label>
+          )}
+          {!wholeOn && (() => {
+            let m = 0, f = 0, c = 0;
+            return pilgrims.map((p) => {
+              const label = p.gender === "m" ? fill(t("pr_man"), { n: ++m }) : p.gender === "f" ? fill(t("pr_woman"), { n: ++f }) : `${fill(t("pr_child"), { n: ++c })} · ${ageLabel(t, p.age)}`;
+              return (
+                <label key={p.id} className="bk2-field bk2-field--row">
+                  <span>{label}</span>
+                  <select value={typeOf(p)} onChange={(e) => setPlaceChoice((x) => ({ ...x, [p.id]: e.target.value }))}>
+                    {placeTypes.map((pt) => (
+                      <option key={pt.type} value={pt.type} disabled={pt.available === 0}>
+                        {t(`pr_place_${pt.type}`)} · {money(pt.pricePerPerson + depSupp)}{pt.available === 0 ? ` · ${t("pr_place_out")}` : pt.onRequest ? ` · ${t("pr_on_request")}` : ""}
+                      </option>
+                    ))}
+                  </select>
+                </label>
+              );
+            });
+          })()}
+          {ageList.some((a) => isInfant(a, infantMaxAge)) && <p className="bk2-hint">{fill(t("pr_infant_note"), { age: infantMaxAge })}</p>}
+        </div>
+      )}
+    </section>
+  );
+
+  const extrasBlock = choiceOk && stay?.supplements.length > 0 && (
+    <section className="bk2-sec" aria-labelledby="bk2-extras">
+      <h3 id="bk2-extras">{t("pr_extras")}</h3>
+      <p className="bk2-hint">{t("pr_extras_hint")}</p>
+      <div className="bk2-card">
+        {stay.supplements.map((s) =>
+          s.mandatory ? (
+            <div key={s.id} className="bk2-stepper-row">
+              <div className="bk2-stepper-text">
+                <span>{s.label}</span>
+                <small>{money(s.pricePerPerson)} {t("pr_per_pers")}</small>
+              </div>
+              <em className="bk2-badge is-neutral">{t("pr_extra_included")}</em>
+            </div>
+          ) : (
+            <Stepper key={s.id} id={`bk2-x-${s.id}`} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
+          )
+        )}
+      </div>
+    </section>
+  );
+
+  const recapAside = (cta) => (
+    <aside className="bk2-recap" aria-labelledby="bk2-recap-t">
+      <div className="bk2-recap-trip">
+        {pkg.image ? <img src={pkg.image} alt="" /> : <span aria-hidden="true" />}
+        <div>
+          <b>{pkg.title}</b>
+          {departure && <small>{day(departure.date, { weekday: "long", day: "numeric", month: "long" })}{departure.to ? ` → ${day(departure.to, { day: "numeric", month: "long" })}` : ""}</small>}
+        </div>
+      </div>
+      <h3 id="bk2-recap-t">{t("pr_recap")}</h3>
+      <dl className="bk2-recap-rows">
+        {stayTotal > 0 && (
+          <div>
+            <dt>
+              {omra ? t("pr_recap_stay") : sel.hotel.name}
+              <small>{omra ? places.map((p) => `${p.count} × ${t(`pr_place_${p.type}`)}`).join(" · ") : optionLabel(sel.option)}</small>
+            </dt>
+            <dd>{money(stayTotal)}</dd>
+          </div>
+        )}
+        {recap.departureTotal !== 0 && (
+          <div className="is-sub"><dt>{t("pr_recap_dep_supp")}</dt><dd>{money(recap.departureTotal)}</dd></div>
+        )}
+        {recap.supplementLines.map((l) => (
+          <div key={l.id}><dt>{l.label} <small>× {l.persons}</small></dt><dd>{money(l.total)}</dd></div>
+        ))}
+      </dl>
+      <div className="bk2-total">
+        <span>{t("pr_total")}</span>
+        <b>{stayTotal > 0 ? money(recap.total) : "—"}</b>
+      </div>
+      {stayTotal > 0 && stay?.deposit.percent > 0 && (
+        <p className="bk2-deposit">{fill(t("pr_recap_deposit"), { p: stay.deposit.percent })} <b>{money(recap.deposit)}</b></p>
+      )}
+      {onRequest && <p className="bk2-hint"><em className="bk2-badge">{t("pr_on_request")}</em> {t("pr_on_request_hint")}</p>}
+      <p className="bk2-nopay"><b>{t("pr_no_payment")}</b> {t("pr_no_payment_d")}</p>
+      {cta}
+    </aside>
+  );
+
+  let body;
+  if (step === "done" && done) {
+    body = (
+      <div className="bk2-done">
+        <span className="mk-eyebrow">{t("pr_done_t")}</span>
+        {done.ref && (
+          <p className="bk2-ref"><span>{t("pr_done_ref")}</span><b>{done.ref}</b></p>
+        )}
+        <p className="bk2-done-lead">{t("pr_done_d")}</p>
+        {done.email && <p className="bk2-hint">{fill(t("pr_done_mail"), { email: done.email })}</p>}
+        <button type="button" className="mk-btn" onClick={() => navigate(accessPath(done.accessUrl, done.id))}>
+          {t("pr_done_open")} <span className="mk-btn-arrow"><Arrow size={14} /></span>
+        </button>
+        <h3>{t("pr_next_t")}</h3>
+        <ol className="bk2-after">
+          {["pr_next_1", "pr_next_2", "pr_next_3", "pr_next_4"].map((k) => <li key={k}>{t(k)}</li>)}
+        </ol>
+      </div>
+    );
+  } else if (step === "contact") {
+    const field = (k, { help, ...props }) => (
+      <label className="bk2-field">
+        <span>{t(`pr_${k}`)} <em>{t("pr_required")}</em></span>
+        <input
+          ref={fieldRefs[k]}
+          value={contact[k]}
+          onChange={(e) => setContact((c) => ({ ...c, [k]: e.target.value }))}
+          onBlur={() => touch(k)}
+          aria-invalid={!!showErr(k)}
+          aria-describedby={`bk2-${k}-help`}
+          required
+          {...props}
+        />
+        <small id={`bk2-${k}-help`} className={showErr(k) ? "is-error" : ""}>
+          {showErr(k) ? t(errors[k]) : help ? t(help) : ""}
+        </small>
+      </label>
+    );
+    body = (
+      <div className="bk2-grid">
+        <form className="bk2-form" onSubmit={submit} noValidate>
+          <section className="bk2-sec">
+            {field("name", { autoComplete: "name" })}
+            {field("phone", { type: "tel", inputMode: "tel", autoComplete: "tel", help: "pr_phone_hint" })}
+            {field("email", { type: "email", inputMode: "email", autoComplete: "email", help: "pr_email_hint" })}
+            <label className="bk2-check">
+              <input type="checkbox" checked={wa} onChange={(e) => setWa(e.target.checked)} />
+              <span>
+                <b>{t("pr_whatsapp")}</b>
+                <small>{t("pr_whatsapp_hint")}</small>
+              </span>
+            </label>
+            <label className="bk2-field">
+              <span>{t("pr_notes")}</span>
+              <textarea rows={3} value={notes} maxLength={1000} placeholder={t("pr_notes_ph")} onChange={(e) => setNotes(e.target.value)} />
+            </label>
+          </section>
+          {submitError && <Notice tone={submitError.kind === "preview" ? "info" : "error"}>{errorText(submitError)}</Notice>}
+          <div className="bk2-actions">
+            <button type="button" className="mk-btn mk-btn--ghost mk-btn--sm" onClick={() => goStep("stay")}>{t("pr_back")}</button>
+            <button type="submit" className="mk-btn" disabled={sending}>{sending ? t("pr_sending") : t("pr_submit")}</button>
+          </div>
+        </form>
+        {recapAside(null)}
+      </div>
+    );
+  } else {
+    const cta = (
+      <>
+        {!canContinue && ready && !loading && stay && <p className="bk2-hint">{t(omra ? "pr_choose_places" : "pr_choose_first")}</p>}
+        <button type="button" className="mk-btn bk2-next" disabled={!canContinue} onClick={() => goStep("contact")}>
+          {t("pr_continue")} <span className="mk-btn-arrow"><Arrow size={14} /></span>
+        </button>
+      </>
+    );
+    body = (
+      <div className="bk2-grid">
+        <div className="bk2-form">
+          {submitError && <Notice>{errorText(submitError)}</Notice>}
+          <section className="bk2-sec" aria-labelledby="bk2-dep">
+            <h3 id="bk2-dep">{t("pr_departure")}</h3>
+            {departures.length === 0 ? <p className="bk2-hint">{t("pr_no_dates")}</p> : datePills(departures)}
+            {seatsShort && <Notice>{t("pr_err_full")}</Notice>}
+          </section>
+          {formulaBlock}
+          {who}
+          {hotelsBlock}
+          {placesBlock}
+          {extrasBlock}
+        </div>
+        {recapAside(cta)}
+        {canContinue && (
+          <div className="bk2-bar">
+            <div><span>{t("pr_total")}</span><b>{money(recap.total)}</b></div>
+            <button type="button" className="mk-btn mk-btn--sm" onClick={() => goStep("contact")}>{t("pr_continue")}</button>
+          </div>
+        )}
+      </div>
+    );
+  }
+
+  return (
+    <div className="mk bk2-page">
+      {!preview && <Header />}
+      <main className="mk-wrap bk2-main">
+        <button type="button" className="bk2-back" onClick={onBack}>
+          <span aria-hidden="true"><Arrow size={13} /></span>
+          {backLabel || t("pr_back_trip")}
+        </button>
+        <header className="bk2-head">
+          <div>
+            <span className="mk-eyebrow">{t("pr_eyebrow")}</span>
+            <h1 className="mk-h2">{pkg.title}</h1>
+            {pkg.subtitle && <p className="bk2-sub">{pkg.subtitle}</p>}
+          </div>
+          {step !== "done" && (
+            <ol className="bk2-steps" aria-label={t("pr_eyebrow")}>
+              <li aria-current={step === "stay" ? "step" : undefined} className={step === "stay" ? "is-on" : "is-done"}>1 · {t("pr_step_stay")}</li>
+              <li aria-current={step === "contact" ? "step" : undefined} className={step === "contact" ? "is-on" : ""}>2 · {t("pr_step_contact")}</li>
+            </ol>
+          )}
+        </header>
+        <h2 ref={headRef} tabIndex={-1} className="bk2-sr">{step === "done" ? t("pr_done_t") : t(step === "contact" ? "pr_step_contact" : "pr_step_stay")}</h2>
+        {body}
+      </main>
+      {!preview && <Footer />}
+    </div>
+  );
+}

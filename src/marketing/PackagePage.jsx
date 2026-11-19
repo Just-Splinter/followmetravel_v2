@@ -1,16 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useLocation, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { GoogleReCaptchaProvider } from "react-google-recaptcha-v3";
-import { RECAPTCHA_SITE_KEY } from "../services/recaptcha";
 import { usePackages } from "../context/PackageViewerContext";
-import { ReservationProvider } from "../context/ReservationContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
 import { travelersLabel } from "./travelersLabel";
 import Header from "./Header";
 import { Footer } from "./Sections";
 import { Reveal, Arrow, FavoriteButton } from "./ui";
-import BookingFlow from "./BookingFlow";
 import WhatsAppButton from "./WhatsAppButton";
 import { useAgency } from "../services/useAgency";
 import { getAvailability } from "../services/operations";
@@ -18,7 +14,9 @@ import { cancellationLines, whatsappLink } from "../services/agency";
 import { upcomingDepartures } from "./dates";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
-import { packageFromDoc, bookingPath } from "./packageDoc";
+import { packageFromDoc } from "./packageDoc";
+import { tripBookingPath } from "./booking/prefill";
+import { toIsoDay } from "../services/bookingLogic";
 import { usePageMeta } from "./usePageMeta";
 import { breadcrumbJsonLd, packageJsonLd, packagePath, packageSeo } from "./seo";
 import { customIntro, destinationPageForPackage, seoFaq, useSeoPages, withSeo } from "../services/seoPages";
@@ -144,16 +142,14 @@ export default function PackagePage({ previewDoc = null }) {
   const location = useLocation();
   // /voyages/<id>/<slug> (canonique) ou l'ancienne /packages/view?pkgId=<id>
   const pkgId = params.id || searchParams.get("pkgId");
-  const [booking, setBooking] = useState(false);
-  const [bookDateIdx, setBookDateIdx] = useState(null);
   const [lb, setLb] = useState(null);
   const [descModal, setDescModal] = useState(null); // {title, text} | null
   const [catTab, setCatTab] = useState(0);
   const [activeCh, setActiveCh] = useState(null);
-  // Carte de réservation : départ, formule et voyageurs choisis avant d'ouvrir la page de réservation.
+  // Carte de réservation : départ et voyageurs choisis avant d'ouvrir la page de réservation.
   const [selDate, setSelDate] = useState(null);
-  const [selCat, setSelCat] = useState(0);
   const [selPax, setSelPax] = useState(2);
+  const [selKids, setSelKids] = useState(0);
   const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
 
   useEffect(() => {
@@ -338,21 +334,19 @@ export default function PackagePage({ previewDoc = null }) {
     return () => io.disconnect();
   }, [pkg, chapters.length]);
 
+  // Date ISO d'un départ « JJ/MM » : celle résolue par l'API, sinon la prochaine occurrence.
+  const isoOf = (d) => (d ? availOf(d)?.start || toIsoDay(d.when) : "");
+  // Page de réservation : départ et voyageurs déjà choisis, elle s'ouvre sur les hôtels disponibles.
   const openBooking = (dateIdx = null, opts = {}) => {
+    // Aperçu de l'éditeur : pas de réservation possible (le voyage n'est pas encore publié).
+    if (preview) return;
     trackReserve({ targetId: pkg.$id, label: pkg.title || pkg.destination, page: window.location.pathname });
-    // Aperçu de l'éditeur : pas d'URL publique, la page de réservation s'affiche sur place.
-    if (preview) {
-      setBookDateIdx(dateIdx);
-      setBooking(true);
-      window.scrollTo(0, 0);
-      return;
-    }
-    navigate(bookingPath(pkg.$id, {
-      dateIdx,
+    const wanted = searchParams.get("date");
+    navigate(tripBookingPath(pkg.$id, {
+      date: dateIdx !== null && dates[dateIdx] ? isoOf(dates[dateIdx]) : wanted || "",
       adults: opts.adults ?? searchParams.get("adults"),
-      date: searchParams.get("date"),
-      formule: opts.formule,
-      hotel: opts.hotel,
+      children: opts.children,
+      hotelId: opts.hotelId,
     }));
   };
   const goCh = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
@@ -376,22 +370,6 @@ export default function PackagePage({ previewDoc = null }) {
         <Header />
         <main style={{ minHeight: "70vh" }} />
       </div>
-    );
-  }
-
-  if (preview && booking) {
-    return (
-      <GoogleReCaptchaProvider reCaptchaKey={RECAPTCHA_SITE_KEY}>
-        <ReservationProvider>
-          <BookingFlow
-            asPage
-            pkg={pkg}
-            preview
-            initialDateIdx={bookDateIdx}
-            onClose={() => { setBooking(false); setBookDateIdx(null); }}
-          />
-        </ReservationProvider>
-      </GoogleReCaptchaProvider>
     );
   }
 
@@ -650,7 +628,7 @@ export default function PackagePage({ previewDoc = null }) {
                                 <button
                                   type="button"
                                   className="mk-pk-hcard-cta"
-                                  onClick={() => openBooking(null, { formule: catTab, hotel: formula.mode === "circuit" ? null : h.index })}
+                                  onClick={() => openBooking(dateValue, { adults: selPax, children: selKids, hotelId: formula.mode === "circuit" ? null : h.hotelId })}
                                 >
                                   {t("pk_hotel_book")} <Arrow size={13} />
                                 </button>
@@ -674,7 +652,7 @@ export default function PackagePage({ previewDoc = null }) {
                       const a = availOf(d);
                       const full = !!a?.closed;
                       return (
-                        <Reveal as="button" key={d.id ?? i} delay={(i % 4) * 50} className={`mk-pk-ticket${full ? " is-full" : ""}`} disabled={full} onClick={() => !full && openBooking(i)}>
+                        <Reveal as="button" key={d.id ?? i} delay={(i % 4) * 50} className={`mk-pk-ticket${full ? " is-full" : ""}`} disabled={full} onClick={() => !full && openBooking(i, { adults: selPax, children: selKids })}>
                           <em>{t("pk_departure")}</em>
                           <b>{d.from} → {d.to}</b>
                           {a && (
@@ -786,24 +764,24 @@ export default function PackagePage({ previewDoc = null }) {
                     </select>
                   </label>
                 )}
-                {cats.length > 1 && (
-                  <label className="mk-pk-field">
-                    <span>{t("bk_formule")}</span>
-                    <select value={selCat} onChange={(e) => setSelCat(Number(e.target.value))}>
-                      {cats.map((c, i) => <option key={c.id ?? i} value={i}>{c.label}</option>)}
-                    </select>
-                  </label>
-                )}
                 <label className="mk-pk-field">
-                  <span>{t("bk_pax_label")}</span>
+                  <span>{t("pr_adults")}</span>
                   <select value={selPax} onChange={(e) => setSelPax(Number(e.target.value))}>
                     {Array.from({ length: 12 }, (_, i) => i + 1).map((n) => (
                       <option key={n} value={n}>{travelersLabel(t, n)}</option>
                     ))}
                   </select>
                 </label>
-                <button className="mk-btn" onClick={() => openBooking(dateValue, { adults: selPax, formule: cats.length > 1 ? selCat : undefined })}>
-                  {t("pk_book")}
+                <label className="mk-pk-field">
+                  <span>{t("pr_children")}</span>
+                  <select value={selKids} onChange={(e) => setSelKids(Number(e.target.value))}>
+                    {Array.from({ length: 7 }, (_, i) => i).map((n) => (
+                      <option key={n} value={n}>{n}</option>
+                    ))}
+                  </select>
+                </label>
+                <button className="mk-btn" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>
+                  {t("pk_see_rooms")}
                   <span className="mk-btn-arrow"><Arrow size={14} /></span>
                 </button>
                 <p className="mk-pk-book-note">{t("pk_no_pay")}</p>
@@ -828,7 +806,7 @@ export default function PackagePage({ previewDoc = null }) {
             <span>{t("trips_from")}</span>
             <b>{nf.format(priceFrom || 0)} DH</b>
           </div>
-          <button className="mk-btn mk-btn--sm" onClick={() => openBooking()}>{t("pk_book")}</button>
+          <button className="mk-btn mk-btn--sm" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>{t("pk_book")}</button>
         </div>
       </main>
       {!preview && <Footer />}
