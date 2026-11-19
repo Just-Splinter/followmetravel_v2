@@ -2,6 +2,7 @@
 // carte par hôtel de la formule choisie, avec photo, étoiles, nuits et prix
 // par personne selon la chambre. Pur (testé dans packageHotels.test.js).
 import { formuleMode } from "../services/formules";
+import { hotelGallery } from "../services/hotelMedia";
 import { roomTypesFor } from "../services/roomTypes";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -13,17 +14,20 @@ export function catalogHotelIds(categories) {
 
 /**
  * Formule → { mode, cards } ; `catalog` = { [hotelId]: doc hôtel du catalogue }
- * (photo, étoiles, ville), `fallbackImages` = photos du package, utilisées en
- * rotation quand l'hôtel n'a pas de photo.
+ * (photos, étoiles, ville). Les photos sont celles de la fiche hôtel
+ * (`photos` : galerie, première = couverture) ; un hôtel sans photo n'en
+ * reçoit aucune autre (ni de la ville, ni du voyage) : la carte affiche un
+ * visuel neutre.
  * mode « circuit » : les hôtels sont des étapes (même groupe partout) ;
  * « sejour » : des alternatives, une seule est réservée.
  */
-export function hotelCards(category, { catalog = {}, fallbackImages = [] } = {}) {
+export function hotelCards(category, { catalog = {} } = {}) {
   if (!category) return { mode: "sejour", cards: [] };
   const mode = formuleMode(category);
   const types = roomTypesFor(category);
   const cards = (category.hotels || []).map((h, i) => {
     const doc = h.hotelId ? catalog[String(h.hotelId)] : null;
+    const photos = doc ? hotelGallery(doc) : [];
     const prices = types
       .map((rt) => ({ key: rt.key, label: rt.label, price: parsePrice(h.cols?.[rt.colIdx]) }))
       .filter((p) => p.price > 0);
@@ -36,7 +40,8 @@ export function hotelCards(category, { catalog = {}, fallbackImages = [] } = {})
       city: String(h.city || doc?.city || "").trim(),
       nights: Number(h.nights) || 0,
       stars,
-      image: doc?.image || (fallbackImages.length ? fallbackImages[i % fallbackImages.length] : ""),
+      image: photos[0]?.url || "",
+      photos,
       prices,
       from: prices.length ? Math.min(...prices.map((p) => p.price)) : parsePrice(category.basePrice),
     };

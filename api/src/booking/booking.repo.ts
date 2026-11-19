@@ -5,6 +5,7 @@ import { DbService } from "../db/db.service";
 import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { BOOKING_FLOW } from "./lifecycle";
 import type { Send } from "./dossier";
+import { hotelMediaOf, type HotelMedia } from "./hotel-media";
 
 const COLUMNS = "collection, id, data, created_at, updated_at";
 
@@ -115,14 +116,14 @@ export class BookingRepo {
     return rows;
   }
 
-  /** Photos des hôtels du catalogue (collection hotels, champ image). */
-  async hotelPhotos(ids: string[]): Promise<Map<string, string>> {
+  /** Photos des hôtels du catalogue (collection hotels : galerie, ancien champ image, photos de chambre). */
+  async hotelMedia(ids: string[]): Promise<Map<string, HotelMedia>> {
     if (!ids.length) return new Map();
-    const { rows } = await this.db.query<{ id: string; image: string | null }>(
-      "SELECT id, data->>'image' AS image FROM documents WHERE collection = 'hotels' AND id = ANY($1::text[])",
+    const { rows } = await this.db.query<{ id: string; gallery: unknown; image: string | null; room_media: unknown }>(
+      "SELECT id, data->'gallery' AS gallery, data->>'image' AS image, data->'roomMedia' AS room_media FROM documents WHERE collection = 'hotels' AND id = ANY($1::text[])",
       [ids],
     );
-    return new Map(rows.filter((r) => r.image).map((r) => [r.id, r.image!]));
+    return new Map(rows.map((r) => [r.id, hotelMediaOf({ gallery: r.gallery, image: r.image, roomMedia: r.room_media })]));
   }
 
   /** Historique des envois au client : e-mails (boîte de réception) et WhatsApp (file d'envoi). */

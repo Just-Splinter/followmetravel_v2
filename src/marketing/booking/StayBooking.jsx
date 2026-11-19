@@ -34,6 +34,9 @@ import { fill } from "./bookingI18n";
 import { Notice, Stepper } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
 import "./booking.css";
+import HotelCover from "../HotelGallery";
+import MediaImg from "../MediaImg";
+import { useHotelMediaText } from "../hotelMediaText";
 
 const ERROR_KEYS = {
   room_unavailable: "pr_err_room",
@@ -55,6 +58,31 @@ const ageLabel = (t, a) => (a === 0 ? t("pr_age_infant") : a === 1 ? t("pr_age_y
  * @param {Array} [props.formulas]  Omra : [{ id, label, hotels: [{ city, name, stars }], from }]
  * @param {object} [props.prefill]  { date, adults, ages, men, women, hotelId, formulaId }
  */
+/**
+ * Photo et description des chambres d'une combinaison (« 1 Triple ») quand la
+ * fiche hôtel en a ; rien sinon. Le nom de la chambre n'est répété que si la
+ * combinaison en mêle plusieurs.
+ */
+function RoomDetails({ rooms }) {
+  const { t } = useHotelMediaText();
+  const shown = rooms.filter((r) => r.photo || r.description);
+  if (!shown.length) return null;
+  const named = rooms.length > 1;
+  return (
+    <span className="hm-rooms">
+      {shown.map((r) => (
+        <span key={r.type} className="hm-room">
+          {r.photo ? <MediaImg src={r.photo} sizes="56px" alt={t("room", { room: r.label })} loading="lazy" decoding="async" /> : <span className="hm-room-ph" aria-hidden="true" />}
+          <span className="hm-room-text">
+            {named && <b>{r.label}{r.description ? " : " : ""}</b>}
+            {r.description}
+          </span>
+        </span>
+      ))}
+    </span>
+  );
+}
+
 export default function StayBooking({ kind, pkg, departures, formulas = [], prefill = {}, infantMaxAge = 2, preview = false, onBack, backLabel }) {
   const { t } = useLocale();
   const navigate = useNavigate();
@@ -329,11 +357,13 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         <div className="bk2-hotels">
           {[...stay.hotels]
             .sort((a, b) => (a.hotelId === prefill.hotelId ? -1 : b.hotelId === prefill.hotelId ? 1 : 0))
-            .map((h, hi) => {
+            .map((h) => {
               const from = cheapestPerPerson(h);
               return (
                 <article key={h.hotelId} className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
-                  <div className="bk2-hotel-img">{(h.photo || pkg.images?.length) ? <img src={h.photo || pkg.images[hi % pkg.images.length]} alt="" loading="lazy" /> : <span aria-hidden="true">{h.name.slice(0, 1)}</span>}</div>
+                  <div className="bk2-hotel-img">
+                    <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
+                  </div>
                   <div className="bk2-hotel-body">
                     {h.stars > 0 && <span className="bk2-stars" aria-label={`${h.stars} ★`}>{"★".repeat(h.stars)}</span>}
                     <h4 id={`bk2-h-${h.hotelId}`}>{h.name}</h4>
@@ -357,6 +387,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                             <span className="bk2-option-main">
                               <b>{optionLabel(o)}</b>
                               {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
+                              <RoomDetails rooms={o.rooms} />
                             </span>
                             <span className="bk2-option-price">
                               <small>{money(o.perPerson)} {t("pr_per_pers")}</small>

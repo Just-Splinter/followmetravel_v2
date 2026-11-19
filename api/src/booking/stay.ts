@@ -20,6 +20,7 @@ import {
   type SupplementLine,
 } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
+import type { HotelMedia, HotelPhoto } from "./hotel-media";
 
 export const LIMITS = { adults: 20, children: 10, age: 17 };
 /** Combinaisons proposées par hôtel au plus (les moins de chambres, puis les moins chères). */
@@ -227,7 +228,12 @@ export interface HotelCard {
   city: string;
   stars: number | null;
   nights: number;
+  /** Couverture de l'hôtel du catalogue (première photo de sa galerie). */
   photo: string | null;
+  /** Galerie de l'hôtel, couverture comprise (vide pour un circuit de plusieurs hôtels : la couverture suffit). */
+  photos: HotelPhoto[];
+  /** Interne : photo et description par type canonique (séjour ; un circuit change d'hôtel à chaque étape). */
+  roomMedia: HotelMedia["rooms"];
   formula: string;
   itinerary: { name: string; city: string; nights: number }[];
   options: StayOption[];
@@ -243,7 +249,8 @@ export interface TripContext {
   infantMaxAge: number;
   infantPrice: number;
   held: Map<string, number>;
-  photos?: Map<string, string>;
+  /** Photos des hôtels du catalogue, par id (BookingRepo.hotelMedia). */
+  media?: Map<string, HotelMedia>;
 }
 
 const priced = (h: Hotel, colIdx: number) => parsePrice(h.cols?.[colIdx]) > 0;
@@ -359,13 +366,17 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
       const kept = all ? options : selectOptions(options.filter((o) => !o.blocked), singlesOf, ctx.adults);
       if (!kept.length) continue;
       const first = g.stages[0];
+      const media = first.hotelId ? ctx.media?.get(String(first.hotelId)) : undefined;
+      const single = mode !== "circuit" || g.stages.length === 1;
       cards.push({
         hotelId: g.id,
         name: mode === "circuit" ? String(category.label ?? "Circuit") : String(first.name ?? ""),
         city: String(first.city ?? ""),
         stars: Number(first.stars) || null,
         nights: mode === "circuit" ? formuleNights(category) : Number(first.nights) || 0,
-        photo: (first.hotelId && ctx.photos?.get(String(first.hotelId))) || null,
+        photo: media?.photo ?? null,
+        photos: single ? (media?.photos ?? []) : [],
+        roomMedia: single ? (media?.rooms ?? {}) : {},
         formula: String(category.label ?? ""),
         itinerary: mode === "circuit" ? g.stages.map((h) => ({ name: String(h.name ?? ""), city: String(h.city ?? ""), nights: Number(h.nights) || 0 })) : [],
         options: kept,
@@ -385,7 +396,7 @@ export function perPersonCard(ctx: TripContext, title: string): HotelCard | null
   if (!price.verified || price.total === null || !(Number(ctx.pkg.basePrice) > 0)) return null;
   const total = price.total + infants * ctx.infantPrice;
   return {
-    hotelId: "package", name: title, city: "", stars: null, nights: 0, photo: null, formula: "", itinerary: [], category: "", mode: "sejour",
+    hotelId: "package", name: title, city: "", stars: null, nights: 0, photo: null, photos: [], roomMedia: {}, formula: "", itinerary: [], category: "", mode: "sejour",
     options: [{ key: "pax", rooms: [], onRequest: false, blocked: false, perPerson: paying ? Math.round(total / paying) : total, total, combination: new Map(), hotels: [], pax: paying, departureSupplement: price.departureSupplement ?? 0 }],
   };
 }

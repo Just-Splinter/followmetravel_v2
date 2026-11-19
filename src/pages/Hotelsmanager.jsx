@@ -6,7 +6,9 @@ import {
 } from "lucide-react";
 import { useHotels, parseHotelRoomTypes } from "../context/HotelsContext";
 import StorageService from "../services/storage";
-import { ROOM_TYPES } from "../services/roomTypes";
+import { ROOM_TYPES, canonicalRoomType } from "../services/roomTypes";
+import { hotelCover, photoCount } from "../services/hotelMedia";
+import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { loadHotelUsage, propagateHotel } from "../services/hotelUsage";
 import { ADM } from "../styles/adminTokens";
 import { useDetailModal } from "../services/detailModal";
@@ -102,6 +104,8 @@ export default function HotelManager() {
   const [modalMode, setModalMode] = useState(null); // null | "create" | "edit"
   const [editing, setEditing] = useState(null);
   const [saving, setSaving] = useState(false);
+  // Fiche dont le panneau « Photos de l'hôtel et des chambres » est ouvert.
+  const [mediaFor, setMediaFor] = useState(null);
   // Packages qui utilisent chaque hôtel (lignes de formule reliées au catalogue).
   const [usage, setUsage] = useState({ products: [], usage: {} });
   const [usageLoaded, setUsageLoaded] = useState(false);
@@ -153,7 +157,7 @@ export default function HotelManager() {
     const rated = hotels.filter((h) => Number(h.stars) > 0);
     return {
       total: hotels.length,
-      noPhoto: hotels.filter((h) => !h.image).length,
+      noPhoto: hotels.filter((h) => !hotelCover(h)).length,
       cities: cities.length,
       rated: rated.length,
       avgStars: rated.length ? rated.reduce((a, h) => a + Number(h.stars), 0) / rated.length : 0,
@@ -173,7 +177,9 @@ export default function HotelManager() {
         city: editing.city.trim(),
         address: editing.address || "",
         stars: Number(editing.stars) || 0,
-        image: editing.image || "",
+        // Photos : la photo choisie à la création devient la couverture de la galerie ;
+        // ensuite elles se gèrent dans le panneau « Photos de l'hôtel et des chambres ».
+        ...(modalMode === "create" ? { image: editing.image || "", gallery: editing.image ? [{ url: editing.image }] : [] } : {}),
         rooms: JSON.stringify(
           (editing.roomTypes || [])
             .map((r) => ({ type: r.type?.trim(), price: Number(r.price) || 0 }))
@@ -302,18 +308,43 @@ export default function HotelManager() {
       ) : (
         <div className={s.grid}>
           {filtered.map((h) => (
-            <HotelCard key={h.$id} hotel={h} usedIn={usage.usage[h.$id] || []} usageLoaded={usageLoaded} onEdit={() => openEdit(h)} onDelete={() => remove(h)} />
+            <HotelCard key={h.$id} hotel={h} usedIn={usage.usage[h.$id] || []} usageLoaded={usageLoaded} onEdit={() => openEdit(h)} onPhotos={() => setMediaFor(h.$id)} onDelete={() => remove(h)} />
           ))}
         </div>
       )}
 
       <Modal isOpen={!!modalMode} onClose={close} title={modalMode === "create" ? "Nouvel hôtel" : editing?.name || "Hôtel"}>
         {editing && (
-          <HotelForm hotel={editing} onChange={setEditing} onSave={save} onCancel={close} saving={saving} />
+          <HotelForm
+            hotel={editing}
+            creating={modalMode === "create"}
+            catalogDoc={modalMode === "edit" ? hotels.find((h) => h.$id === editing.$id) : null}
+            onPhotos={() => setMediaFor(editing.$id)}
+            onChange={setEditing}
+            onSave={save}
+            onCancel={close}
+            saving={saving}
+          />
         )}
       </Modal>
+
+      {mediaFor && (
+        <HotelMediaPanel
+          hotelId={mediaFor}
+          pricedTypes={catalogRoomKeys(hotels.find((h) => h.$id === mediaFor))}
+          pricedLabel="Types de chambre de la fiche"
+          pricedBadge="Dans la fiche"
+          usedIn={usage.usage[mediaFor] || []}
+          onClose={() => setMediaFor(null)}
+        />
+      )}
     </div>
   );
+}
+
+/** Types canoniques des chambres de la fiche (types et prix par défaut) : mis en avant dans le panneau photos. */
+function catalogRoomKeys(doc) {
+  return [...new Set(parseHotelRoomTypes(doc?.rooms).map((r) => canonicalRoomType(r.type)).filter(Boolean))];
 }
 
 // ─── KPI ────────────────────────────────────────────────────────────────────
@@ -328,10 +359,12 @@ function Kpi({ label, value, help }) {
 }
 
 // ─── Hotel Card ─────────────────────────────────────────────────────────────
-function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onDelete }) {
+function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onPhotos, onDelete }) {
   const { openPackage, openHotel } = useDetailModal();
   const roomTypes = parseHotelRoomTypes(hotel.rooms);
   const stars = Number(hotel.stars) || 0;
+  const cover = hotelCover(hotel);
+  const photos = photoCount(hotel);
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   useClickOutside(menuRef, () => setMenuOpen(false));
@@ -340,11 +373,11 @@ function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onDelete }) {
     <article className={s.card}>
       <div
         className={s.media}
-        style={hotel.image ? { backgroundImage: `url(${hotel.image})` } : { background: tintFor(hotel.$id) }}
+        style={cover ? { backgroundImage: `url(${cover})` } : { background: tintFor(hotel.$id) }}
       >
-        {!hotel.image && <span className={s.initial} aria-hidden="true">{(hotel.name || "?").trim().charAt(0).toUpperCase()}</span>}
+        {!cover && <span className={s.initial} aria-hidden="true">{(hotel.name || "?").trim().charAt(0).toUpperCase()}</span>}
         {stars > 0 && <span className={s.stars} aria-label={`${stars} étoile${stars > 1 ? "s" : ""}`}>{"★".repeat(stars)}</span>}
-        {!hotel.image && <span className={s.photoBadge}>Sans photo</span>}
+        <span className={s.photoBadge}>{photos ? `${photos} photo${photos > 1 ? "s" : ""}` : "Sans photo"}</span>
       </div>
 
       <div className={s.body}>
@@ -373,6 +406,9 @@ function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onDelete }) {
 
       <div className={s.foot}>
         <button type="button" onClick={onEdit} className={`${s.btn} ${s.btnSm}`}>Modifier</button>
+        <button type="button" onClick={onPhotos} className={`${s.btn} ${s.btnSm}`} aria-label={`Photos de l'hôtel et des chambres : ${hotel.name}`}>
+          <ImageIcon size={14} aria-hidden="true" /> Photos
+        </button>
         <span className={s.usage}>
           {!usageLoaded ? "" : usedIn.length ? `Dans ${usedIn.length} offre${usedIn.length > 1 ? "s" : ""}` : "Non utilisé"}
         </span>
@@ -398,7 +434,7 @@ function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onDelete }) {
 }
 
 // ─── Hotel Form ─────────────────────────────────────────────────────────────
-function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
+function HotelForm({ hotel, creating, catalogDoc, onPhotos, onChange, onSave, onCancel, saving }) {
   const inputRef = useRef();
   const [uploading, setUploading] = useState(false);
   const [newType, setNewType] = useState("");
@@ -434,7 +470,20 @@ function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 18 }}>
-      <FormField label="Image">
+      {!creating ? (
+        <FormField label="Photos de l'hôtel et des chambres">
+          <div style={{ display: "flex", alignItems: "center", gap: 12, flexWrap: "wrap" }}>
+            <HotelMediaSummary doc={catalogDoc} linked />
+            <button type="button" onClick={onPhotos} style={{ ...cancelButtonStyle, display: "inline-flex", alignItems: "center", gap: 6 }}>
+              <ImageIcon size={14} aria-hidden="true" /> Gérer les photos
+            </button>
+          </div>
+          <p style={{ fontSize: 11.5, color: T.gray, margin: "8px 0 0" }}>
+            Galerie, couverture et photos par type de chambre, partagées avec tous les voyages qui utilisent cet hôtel.
+          </p>
+        </FormField>
+      ) : (
+      <FormField label="Photo de couverture">
         <div
           onClick={() => !uploading && inputRef.current.click()}
           style={{
@@ -448,8 +497,12 @@ function HotelForm({ hotel, onChange, onSave, onCancel, saving }) {
             <span style={{ display: "flex", alignItems: "center", gap: 6 }}><ImageIcon size={16} /> Choisir une image</span>
           )}
         </div>
-        <input ref={inputRef} type="file" accept="image/*" style={{ display: "none" }} onChange={handleUpload} />
+        <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,image/avif" style={{ display: "none" }} onChange={handleUpload} />
+        <p style={{ fontSize: 11.5, color: T.gray, margin: "8px 0 0" }}>
+          Les autres photos (galerie, chambres) s'ajoutent ensuite avec le bouton « Photos » de la fiche.
+        </p>
       </FormField>
+      )}
 
       <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 16 }}>
         <FormField label="Nom de l'hôtel" required>

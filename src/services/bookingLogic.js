@@ -125,13 +125,17 @@ export function normalizeStayOptions(raw) {
       stars: Math.max(0, Math.min(5, Math.round(num(h.stars)))),
       nights: num(h.nights),
       photo: str(h.photo),
+      // Galerie de la fiche hôtel ({ url, alt } ; une simple liste d'URL est aussi acceptée).
+      photos: arr(h.photos)
+        .map((p) => (typeof p === "string" ? { url: str(p), alt: "" } : { url: str(p?.url), alt: str(p?.alt) }))
+        .filter((p) => p.url),
       formula: str(h.formula),
       itinerary: arr(h.itinerary).map((s) => ({ name: str(s.name), city: str(s.city), nights: num(s.nights) })),
       options: arr(h.options)
         .map((o) => ({
           key: str(o.key),
           // label : nom affiché (« Double » pour la colonne « DBL / pers. ») ; type : clé de la colonne.
-          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity), label: str(rm.label) || str(rm.type) })),
+          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity), label: str(rm.label) || str(rm.type), photo: str(rm.photo), description: str(rm.description) })),
           onRequest: !!o.onRequest,
           perPerson: num(o.perPerson),
           total: num(o.total),

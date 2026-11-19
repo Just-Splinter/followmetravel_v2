@@ -16,12 +16,18 @@ describe("packageHotels", () => {
     expect(catalogHotelIds([CAT, { hotels: [{ hotelId: "h1" }, { hotelId: "h2" }] }])).toEqual(["h1", "h2"]);
   });
 
-  it("cartes : photo du catalogue sinon photo du package, prix > 0 seulement, prix mini", () => {
-    const { cards } = hotelCards(CAT, { catalog: { h1: { image: "https://x/h1.jpg" } }, fallbackImages: ["a.jpg", "b.jpg"] });
-    expect(cards[0]).toMatchObject({ name: "GOLDEN AGE", stars: 5, nights: 7, image: "https://x/h1.jpg", from: 9900 });
+  it("cartes : photos de la fiche hôtel seulement (jamais celles du voyage), prix > 0 seulement, prix mini", () => {
+    const { cards } = hotelCards(CAT, { catalog: { h1: { image: "https://x/h1.jpg" } } });
+    expect(cards[0]).toMatchObject({ name: "GOLDEN AGE", stars: 5, nights: 7, image: "https://x/h1.jpg", photos: [{ url: "https://x/h1.jpg", alt: "" }], from: 9900 });
     expect(cards[0].prices.map((p) => [p.label, p.price])).toEqual([["Triple", 9900], ["Double", 9900], ["Single", 10700]]);
-    expect(cards[1]).toMatchObject({ image: "b.jpg", from: 6990, stars: 3 });
+    expect(cards[1]).toMatchObject({ image: "", photos: [], from: 6990, stars: 3 });
     expect(cards[1].prices).toHaveLength(1);
+  });
+
+  it("galerie de la fiche : ordre gardé, couverture = première, textes alternatifs", () => {
+    const { cards } = hotelCards(CAT, { catalog: { h1: { image: "https://x/old.jpg", gallery: [{ url: "https://x/c.jpg", alt: "Façade" }, { url: "https://x/p.jpg" }] } } });
+    expect(cards[0].image).toBe("https://x/c.jpg");
+    expect(cards[0].photos).toEqual([{ url: "https://x/c.jpg", alt: "Façade" }, { url: "https://x/p.jpg", alt: "" }]);
   });
 
   it("étoiles du catalogue en secours ; formule absente ; prix de base sans tarif", () => {

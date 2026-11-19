@@ -1,0 +1,21 @@
+import { describe, expect, it } from "vitest";
+import { canonicalRoomType, roomCapacity } from "../src/reservations/pricing";
+
+describe("canonicalRoomType : même table que le site", () => {
+  it("chaque libellé de src/services/roomTypes.cases.js, côté API et côté site", async () => {
+    // @ts-expect-error — module JS du front, sans types
+    const { ROOM_LABEL_CASES } = await import("../../src/services/roomTypes.cases.js");
+    // @ts-expect-error — module JS du front, sans types
+    const front = await import("../../src/services/roomTypes.js");
+    const cases = ROOM_LABEL_CASES as [string, string | null, number | null][];
+    expect(cases.length).toBeGreaterThan(10);
+    for (const [label, key, beds] of cases) {
+      expect(canonicalRoomType(label), label).toBe(key);
+      expect(front.canonicalRoomType(label), label).toBe(key);
+      if (key) {
+        expect(roomCapacity(label), label).toBe(beds);
+        expect(front.roomCapacity(label), label).toBe(beds);
+      }
+    }
+  });
+});
