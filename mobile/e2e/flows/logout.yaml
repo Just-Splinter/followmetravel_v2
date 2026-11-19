@@ -12,8 +12,14 @@ appId: ma.followmetravel.agence
     timeout: 60000
 - tapOn:
     id: "profile.logout.button"
+# La confirmation remplace le bouton : on lui laisse le temps d'apparaître avant de conclure.
+- extendedWaitUntil:
+    visible:
+      id: "profile.logout.confirm"
+    timeout: 5000
+    optional: true
 # La liste des appareils se rafraîchit et peut décaler la page sous le doigt : si la
-# confirmation n'est pas venue, on redescend jusqu'au bouton et on touche à nouveau.
+# confirmation n'est toujours pas venue, on redescend jusqu'au bouton et on touche à nouveau.
 - runFlow:
     when:
       notVisible:

@@ -25,36 +25,7 @@ appId: ma.followmetravel.agence
             visible:
               id: "today.screen"
           commands:
-            - tapOn:
-                id: "today.header.profile"
-            - scrollUntilVisible:
-                element:
-                  id: "profile.logout.button"
-                direction: DOWN
-                # La liste des appareils du compte peut être longue (une session par flux).
-                timeout: 60000
-            - tapOn:
-                id: "profile.logout.button"
-            # La liste des appareils se rafraîchit et peut décaler la page sous le doigt : si la
-            # confirmation n'est pas venue, on redescend jusqu'au bouton et on touche à nouveau.
-            - runFlow:
-                when:
-                  notVisible:
-                    id: "profile.logout.confirm"
-                commands:
-                  - scrollUntilVisible:
-                      element:
-                        id: "profile.logout.button"
-                      direction: DOWN
-                      timeout: 60000
-                  - tapOn:
-                      id: "profile.logout.button"
-            - extendedWaitUntil:
-                visible:
-                  id: "profile.logout.confirm"
-                timeout: 5000
-            - tapOn:
-                id: "profile.logout.confirm"
+            - runFlow: logout.yaml
 # Démarrage à froid après effacement : ~5 s d'habitude, jusqu'à 40 s sur un émulateur chargé
 # (machine à court de mémoire).
 - extendedWaitUntil:

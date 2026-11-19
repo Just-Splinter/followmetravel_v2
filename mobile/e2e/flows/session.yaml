@@ -27,7 +27,7 @@ appId: ma.followmetravel.agence
 # Démarrage : ~5 s d'habitude, jusqu'à 40 s sur un émulateur chargé.
 - extendedWaitUntil:
     visible:
-      id: "today\.screen|login\.screen|lock\.screen"
+      id: 'today\.screen|login\.screen|lock\.screen'
     timeout: 90000
 - runFlow:
     when:
