@@ -19,6 +19,8 @@ import { packagePath } from "../marketing/seo";
 import { AdminCardsSkeleton, AdminTableSkeleton } from "../components/skeleton/AdminSkeletons";
 import "../styles/Analyticsdashboard.css";
 import "../styles/PackagesPage.css";
+// Icônes (ex-police Tabler, retirée du back-office) : lucide, comme le reste du dashboard.
+import { ArrowRight as TiArrowRight, Building2 as TiBuilding2, PlaneTakeoff as TiPlaneTakeoff } from "lucide-react";
 
 // ── Helper: normalize real package data into display-friendly shape ──
 
@@ -1190,10 +1192,10 @@ function DeparturesTab({ pkg }) {
               <div className="pkg-departure-num">{String(i + 1).padStart(2, "0")}</div>
               <div style={{ flex: 1 }}>
                 <span style={{ fontWeight: 500, fontSize: 14 }}>{d.from}</span>
-                <i className="ti ti-arrow-right" style={{ fontSize: 13, margin: "0 8px", color: "#94a3b8" }} aria-hidden="true" />
+                <TiArrowRight size={13} style={{ flexShrink: 0, margin: "0 8px", color: "#94a3b8" }} aria-hidden="true" />
                 <span style={{ fontWeight: 500, fontSize: 14 }}>{d.to}</span>
               </div>
-              <i className="ti ti-plane-departure" style={{ fontSize: 15, color: "#ff750e" }} aria-hidden="true" />
+              <TiPlaneTakeoff size={15} style={{ flexShrink: 0, color: "#ff750e" }} aria-hidden="true" />
             </div>
           ))
         }
@@ -1236,7 +1238,7 @@ function HotelsTab({ pkg }) {
               <div key={h.id} className="pkg-hotel-card">
                 <div className="pkg-hotel-head">
                   <div className="pkg-hotel-icon">
-                    <i className="ti ti-building" aria-hidden="true" />
+                    <TiBuilding2 size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
                   </div>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 500, fontSize: 14 }}>{h.name}</div>

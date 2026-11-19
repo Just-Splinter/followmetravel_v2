@@ -1,9 +1,10 @@
 // Polices et icônes du back-office, chargées seulement quand un écran de
 // l'équipe s'ouvre (import à effet de bord dans Layout et LoginPage) : le site
 // public ne télécharge plus ces feuilles de style bloquantes.
+// Interface : Geist + Geist Mono seulement (les icônes sont lucide, en SVG). Les titres de page
+// utilisent Fraunces, la police de la charte, déjà hébergée avec le site (styles/fonts.css).
 const STYLESHEETS = [
-  "https://cdn.jsdelivr.net/npm/@tabler/icons-webfont@3.49.0/dist/tabler-icons.min.css",
-  "https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;500;600;700;800&family=DM+Sans:wght@400;500;600;700&family=Inter:wght@400;500;600;700;800&family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&family=JetBrains+Mono:wght@400;500&family=Poppins:wght@400;500;600;700;800&display=swap",
+  "https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600;700&family=Geist+Mono:wght@400;500&display=swap",
 ];
 
 if (typeof document !== "undefined") {

@@ -698,7 +698,7 @@
 }
 
 .em-textarea {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
   font-size: 12px;
   line-height: 1.6;
   resize: vertical;
@@ -722,7 +722,7 @@
 .em-code-editor .cm-editor {
   height: 100%;
   background: transparent;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
   font-size: 12px;
 }
 
@@ -841,7 +841,7 @@
   background: rgba(0, 0, 0, 0.06);
   padding: 1px 6px;
   border-radius: 4px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
   font-size: 12px;
 }
 
@@ -879,7 +879,7 @@
 }
 
 .em-var-input.mono {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
   background: #fff;
 }
 
@@ -913,7 +913,7 @@
   color: var(--adm-info-fg);
   border-radius: 20px;
   font-size: 11px;
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--adm-mono);
   border: 1px solid var(--adm-info-line);
   cursor: pointer;
   transition: all 0.2s;

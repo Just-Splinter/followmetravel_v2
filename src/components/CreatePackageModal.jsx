@@ -3,6 +3,8 @@ import { Modal } from "../components/UI";
 import { usePackages } from "../context/PackagesContext";
 import { useTravelData } from "../context/TravelDataContext";
 import { toast } from "react-toastify";
+// Icônes (ex-police Tabler, retirée du back-office) : lucide, comme le reste du dashboard.
+import { MapPin as TiMapPin, Route as TiRoute, Mountain as TiMountain, Package as TiPackage, AlertTriangle as TiAlertTriangle, Check as TiCheck, CheckCircle2 as TiCheckCircle2, ChevronDown as TiChevronDown, Circle as TiCircle, FileText as TiFileText, Info as TiInfo, ListChecks as TiListChecks, Save as TiSave, X as TiX } from "lucide-react";
 import {
   pdfIngestConfigured,
   extractPdfContent,
@@ -20,11 +22,6 @@ const STATUS_OPTIONS = [
   { value: "archived", label: "Archivé", bg: "#f1f5f9", text: "#64748b", dot: "#94a3b8" },
 ];
 
-const CATEGORY_OPTIONS = [
-  { value: "destinations", label: "Destinations", icon: "ti-map-pin" },
-  { value: "tours", label: "Tours", icon: "ti-route" },
-  { value: "adventures", label: "Adventures", icon: "ti-mountain" },
-];
 
 const COUNTRY_OPTIONS = [
   "Maroc", "France", "Espagne", "Italie", "Turquie",
@@ -81,7 +78,7 @@ function PdfImportSection({ importer }) {
     return (
       <div style={SI.wrap}>
         <button style={{ ...SI.importBtn, opacity: 0.55, cursor: "not-allowed" }} disabled>
-          <i className="ti ti-file-type-pdf" style={{ fontSize: 16 }} />
+          <TiFileText size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
           Importer depuis un PDF
           <span style={SI.importHint}>
             Indisponible — ajoutez OPENROUTER_API_KEY à la configuration de l'API (Secret api-env), puis redémarrez-la
@@ -110,7 +107,7 @@ function PdfImportSection({ importer }) {
 
       {state.stage === "idle" && (
         <button style={SI.importBtn} onClick={() => inputRef.current?.click()}>
-          <i className="ti ti-file-type-pdf" style={{ fontSize: 16 }} />
+          <TiFileText size={16} style={{ flexShrink: 0 }} aria-hidden="true" />
           Importer depuis un PDF
           <span style={SI.importHint}>Le formulaire sera pré-rempli automatiquement</span>
         </button>
@@ -119,17 +116,17 @@ function PdfImportSection({ importer }) {
       {(state.stage === "extract" || state.stage === "analyze" || state.stage === "apply") && (
         <div style={SI.progressBox}>
           <div style={SI.fileName}>
-            <i className="ti ti-file-type-pdf" style={{ fontSize: 14, color: C.orange }} />
+            <TiFileText size={14} style={{ flexShrink: 0, color: C.orangeText }} aria-hidden="true" />
             {state.fileName}
           </div>
           {IMPORT_STAGES.map((s, i) => (
             <div key={s.key} style={{ ...SI.stageRow, opacity: i > stageIdx ? 0.4 : 1 }}>
               {i < stageIdx ? (
-                <i className="ti ti-circle-check" style={{ fontSize: 14, color: "#16a34a" }} />
+                <TiCheckCircle2 size={14} style={{ flexShrink: 0, color: "#16a34a" }} aria-hidden="true" />
               ) : i === stageIdx ? (
                 <span style={SI.spinner} />
               ) : (
-                <i className="ti ti-circle" style={{ fontSize: 14, color: "var(--color-text-tertiary)" }} />
+                <TiCircle size={14} style={{ flexShrink: 0, color: "var(--color-text-tertiary)" }} aria-hidden="true" />
               )}
               <span style={{ fontSize: 12 }}>{s.label}</span>
               {i === stageIdx && s.key === "analyze" && (
@@ -145,7 +142,7 @@ function PdfImportSection({ importer }) {
       {state.stage === "checklist" && (
         <div style={SI.progressBox}>
           <div style={SI.checklistTitle}>
-            <i className="ti ti-list-check" style={{ fontSize: 14, color: C.orange }} />
+            <TiListChecks size={14} style={{ flexShrink: 0, color: C.orangeText }} aria-hidden="true" />
             Nouveaux éléments à créer
           </div>
           <div style={SI.checklistHint}>
@@ -159,7 +156,7 @@ function PdfImportSection({ importer }) {
               </span>
               {m.approved ? (
                 <span style={SI.approvedTag}>
-                  <i className="ti ti-check" style={{ fontSize: 12 }} /> {m.created ? "Créé" : "Approuvé"}
+                  <TiCheck size={12} style={{ flexShrink: 0 }} aria-hidden="true" /> {m.created ? "Créé" : "Approuvé"}
                 </span>
               ) : m.creating ? (
                 <span style={{ ...SI.approvedTag, color: "var(--color-text-tertiary)" }}>Création…</span>
@@ -180,7 +177,7 @@ function PdfImportSection({ importer }) {
       {state.stage === "done" && (
         <div style={{ ...SI.progressBox, borderColor: "rgba(22,163,74,.4)" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 12, color: "#16a34a", fontWeight: 600 }}>
-            <i className="ti ti-circle-check" style={{ fontSize: 15 }} />
+            <TiCheckCircle2 size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
             PDF importé — vérifiez les champs puis cliquez sur Enregistrer.
           </div>
           <div style={SI.doneStats}>{state.summary}</div>
@@ -191,7 +188,7 @@ function PdfImportSection({ importer }) {
       {state.stage === "error" && (
         <div style={{ ...SI.progressBox, borderColor: "rgba(239,68,68,.4)" }}>
           <div style={{ display: "flex", alignItems: "flex-start", gap: 8, fontSize: 12, color: "#dc2626" }}>
-            <i className="ti ti-alert-triangle" style={{ fontSize: 15, marginTop: 1 }} />
+            <TiAlertTriangle size={15} style={{ flexShrink: 0, marginTop: 1 }} aria-hidden="true" />
             <span>{state.error}</span>
           </div>
           <div style={{ fontSize: 11, color: "var(--color-text-tertiary)", marginTop: 6 }}>
@@ -414,15 +411,17 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
         <div style={S.header}>
           <div style={S.headerLeft}>
             <div style={S.headerIcon}>
-              <i className={`ti ${CATEGORY_OPTIONS.find(c => c.value === form.category)?.icon || "ti-package"}`}
-                style={{ fontSize: 16, color: C.orange }} />
+              {(() => {
+                const Icon = CATEGORY_ICON[form.category] || TiPackage;
+                return <Icon size={16} style={{ flexShrink: 0, color: C.orangeText }} aria-hidden="true" />;
+              })()}
             </div>
             <div>
               <h2 style={S.headerTitle}>{pkg ? "Modifier" : "Créer"} package</h2>
             </div>
           </div>
           <button onClick={onClose} style={S.closeBtn}>
-            <i className="ti ti-x" style={{ fontSize: 15 }} />
+            <TiX size={15} style={{ flexShrink: 0 }} aria-hidden="true" />
           </button>
         </div>
 
@@ -455,7 +454,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                   ))}
                 </select>
                 <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 8, height: 8, borderRadius: "50%", background: currentStatus.dot, pointerEvents: "none" }} />
-                <i className="ti ti-chevron-down" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
             </Field>
             <Field label="En ligne à partir du" hint="Vide : dès que le statut est Actif / Publié">
@@ -505,7 +504,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                   <option value="">Sélectionner…</option>
                   {[...CONTINENTS, ...extraOptions.continent].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
-                <i className="ti ti-chevron-down" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
             </Field>
 
@@ -519,7 +518,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                   <option value="">Sélectionner…</option>
                   {[...COUNTRY_OPTIONS, ...extraOptions.country].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
-                <i className="ti ti-chevron-down" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
             </Field>
 
@@ -540,7 +539,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                     <option key={o.$id} value={o.$id}>{o.name}</option>
                   ))}
                 </select>
-                <i className="ti ti-chevron-down" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
             </Field>
 
@@ -556,7 +555,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                     <option key={o.$id} value={o.$id}>{o.name}</option>
                   ))}
                 </select>
-                <i className="ti ti-chevron-down" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
             </Field>
 
@@ -572,7 +571,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                     <option key={o.$id} value={o.$id}>{o.name}</option>
                   ))}
                 </select>
-                <i className="ti ti-chevron-down" style={{ position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)", fontSize: 12, color: "var(--color-text-tertiary)", pointerEvents: "none" }} />
+                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
             </Field>
 
@@ -584,7 +583,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
         {/* ── Footer ── */}
         <div style={S.footer}>
           <span style={S.footerHint}>
-            <i className="ti ti-info-circle" style={{ fontSize: 13 }} />
+            <TiInfo size={13} style={{ flexShrink: 0 }} aria-hidden="true" />
             Les champs <span style={{ color: "#dc2626" }}>*</span> sont obligatoires
           </span>
           <button onClick={onClose} style={S.btnCancel}>Annuler</button>
@@ -593,7 +592,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
             disabled={saving}
             style={{ ...S.btnSave, opacity: saving ? 0.7 : 1 }}
           >
-            <i className="ti ti-device-floppy" style={{ fontSize: 14 }} />
+            <TiSave size={14} style={{ flexShrink: 0 }} aria-hidden="true" />
             {saving ? "Enregistrement…" : "Enregistrer"}
           </button>
         </div>
@@ -621,8 +620,13 @@ function Field({ label, children, error, hint }) {
 }
 
 // ── Design Tokens ─────────────────────────────────────────────────────
+/** Icône de l'en-tête selon la catégorie (ex-icônes Tabler). */
+const CATEGORY_ICON = { destinations: TiMapPin, tours: TiRoute, adventures: TiMountain };
+
 const C = {
   orange: "rgb(255 117 14)",
+  // Texte et icônes orange, et fonds des boutons à texte blanc : version lisible (5,18:1).
+  orangeText: "var(--adm-brand-text)",
   dark: "#1a1a2e",
   border: "var(--color-border-tertiary)",
   bgSec: "var(--color-background-secondary)",
@@ -638,7 +642,7 @@ const SI = {
     borderRadius: C.radius,
     border: `1px dashed rgb(255 117 14 / 0.5)`,
     background: "rgb(255 117 14 / 0.05)",
-    color: C.orange, fontSize: 13, fontWeight: 600,
+    color: C.orangeText, fontSize: 13, fontWeight: 600,
     cursor: "pointer",
   },
   importHint: {
@@ -680,7 +684,7 @@ const SI = {
   },
   approveBtn: {
     padding: "4px 12px", borderRadius: C.radius,
-    border: "none", background: C.orange, color: "#fff",
+    border: "none", background: "var(--adm-primary)", color: "var(--adm-on-primary)",
     fontSize: 11, fontWeight: 600, cursor: "pointer",
   },
   approvedTag: {
@@ -689,7 +693,7 @@ const SI = {
   },
   applyBtn: {
     flex: 1, padding: "7px 12px", borderRadius: C.radius,
-    border: "none", background: C.orange, color: "#fff",
+    border: "none", background: "var(--adm-primary)", color: "var(--adm-on-primary)",
     fontSize: 12, fontWeight: 600, cursor: "pointer",
   },
   cancelSmall: {
@@ -714,7 +718,7 @@ const S = {
     background: "var(--color-background-primary)",
     borderRadius: "var(--border-radius-lg)",
     overflow: "hidden",
-    fontFamily: "DM Sans, sans-serif",
+    fontFamily: "var(--adm-font)",
   },
 
   // Header
@@ -776,7 +780,7 @@ const S = {
   catBtnActive: {
     background: "rgb(255 117 14 / 0.08)",
     border: `0.5px solid rgb(255 117 14 / 0.5)`,
-    color: C.orange,
+    color: C.orangeText,
   },
 
   // Footer
@@ -800,8 +804,8 @@ const S = {
   btnSave: {
     padding: "8px 16px", borderRadius: C.radius,
     border: "none",
-    background: C.orange,
-    color: "#fff", fontSize: 13, fontWeight: 500,
+    background: "var(--adm-primary)",
+    color: "var(--adm-on-primary)", fontSize: 13, fontWeight: 500,
     cursor: "pointer",
     display: "flex", alignItems: "center", gap: 6,
     transition: "opacity 0.15s",

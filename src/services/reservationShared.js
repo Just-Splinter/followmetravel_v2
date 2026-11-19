@@ -73,7 +73,7 @@ const RES_CSS = `
 
 /* ── Cells ── */
 .res-pkg-title  { font-weight: 700; color: var(--adm-text); font-size: 13px; margin-bottom: 3px; display: flex; align-items: center; gap: 6px; }
-.res-pkg-ref    { color: var(--adm-subtle); font-size: 11px; font-family: 'JetBrains Mono', monospace; margin-top: 2px; }
+.res-pkg-ref    { color: var(--adm-subtle); font-size: 11px; font-family: var(--adm-mono); margin-top: 2px; }
 .res-pkg-dates  { color: var(--adm-muted); font-size: 11px; display: flex; align-items: center; gap: 4px; margin-top: 3px; }
 
 .res-client-name  { font-weight: 600; color: var(--adm-text); font-size: 13px; display: flex; align-items: center; gap: 6px; }

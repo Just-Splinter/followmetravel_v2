@@ -72,6 +72,8 @@
   --adm-shadow-lg: 0 20px 50px rgba(24, 24, 27, 0.18);
   --adm-font: "Geist", system-ui, -apple-system, sans-serif;
   --adm-mono: "Geist Mono", ui-monospace, monospace;
+  /* Titres de page : la police de la charte (site, app mobile), seul endroit où la marque s'affiche. */
+  --adm-display: "Fraunces", Georgia, "Times New Roman", serif;
 }
 
 /* ── Thème clair imposé dans l'admin : variables.css bascule en sombre selon
@@ -345,3 +347,11 @@ body.adm .ops-badge, body.adm .res-status {
 /* Cartes génériques */
 body.adm .ops-card { border-radius: var(--adm-radius-lg); box-shadow: none; border: 1px solid var(--adm-line); }
 
+
+/* ── Titres de page en Fraunces (charte Follow Me) ─────────────────────────
+   Tout ce qui se manipule reste en Geist ; seuls les titres de page portent la marque. */
+body.adm :is(.ops-title, .an-title, .cms-title, .mm-title) {
+  font-family: var(--adm-display);
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
