@@ -1,0 +1,88 @@
+# E-23 · Pré-réservation du site → « À étudier » → le gérant envoie l'offre depuis l'app.
+# Rôle : gérant. La pré-réservation « [TEST] Pré-réservation E23 » est envoyée juste avant comme
+# par le site (POST /v1/prereservations sur la RECETTE, scripts/create-prereservation.js, refus de
+# l'API de production) ; son id arrive dans output.reservationId.
+appId: ma.followmetravel.agence
+env:
+  EMAIL: ${ADMIN_EMAIL}
+  PASSWORD: ${ADMIN_PASSWORD}
+---
+- runScript:
+    file: scripts/create-prereservation.js
+    env:
+      API_URL: ${API_URL}
+      PACKAGE_ID: ${TEST_PRERESA_PACKAGE_ID}
+      DATE: ${TEST_PRERESA_DATE}
+- runFlow: flows/fresh-start.yaml
+- runFlow: flows/login.yaml
+# « Aujourd'hui » : la ligne des pré-réservations mène à la file (les plus anciennes en tête).
+- extendedWaitUntil:
+    visible:
+      id: "today.todo.prereservations"
+    timeout: 15000
+- tapOn:
+    id: "today.todo.prereservations"
+- assertVisible:
+    id: "dossiers.filter.prereservation"
+- scrollUntilVisible:
+    element:
+      id: "dossiers.row.${output.reservationId}.step.review"
+    direction: DOWN
+    timeout: 20000
+    centerElement: true
+- tapOn:
+    id: "dossiers.row.${output.reservationId}"
+# Fiche : panneau « Pré-réservation », étape « À étudier », demande du client.
+- extendedWaitUntil:
+    visible:
+      id: "dossier.booking"
+    timeout: 15000
+- assertVisible:
+    id: "dossier.booking.step.review"
+- assertVisible:
+    id: "dossier.booking.request"
+- assertVisible:
+    id: "dossier.booking.age"
+# « Envoyer l'offre » : délais pré-remplis par l'agence (heures d'ouverture), mot au client.
+- tapOn:
+    id: "dossier.booking.action.offer"
+- assertVisible:
+    id: "booking.offer.sheet"
+- assertVisible:
+    id: "booking.offer.acceptHours.value"
+- assertVisible:
+    id: "booking.offer.payHours.value"
+- tapOn:
+    id: "booking.offer.note"
+- inputText: "[TEST] Offre E23"
+- hideKeyboard
+- tapOn:
+    id: "booking.offer.submit"
+# Confirmation avant l'envoi au client (irréversible).
+- assertVisible:
+    id: "booking.offer.confirm"
+- tapOn:
+    id: "booking.offer.confirm.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "app.toast"
+    timeout: 15000
+# Le dossier relu : « Offre envoyée » avec le compte à rebours d'acceptation.
+- extendedWaitUntil:
+    visible:
+      id: "dossier.booking.step.offer"
+    timeout: 15000
+- assertVisible:
+    id: "dossier.booking.countdown"
+- assertNotVisible:
+    id: "dossier.booking.action.offer"
+- runScript:
+    file: scripts/check-prereservation.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${EMAIL}
+      PASSWORD: ${PASSWORD}
+      DOSSIER_ID: ${output.reservationId}
+- assertTrue: ${output.step == "offer"}
+- assertTrue: ${output.offerVersion == 1}
+- assertTrue: ${output.offerNote == "[TEST] Offre E23"}
