@@ -14,6 +14,35 @@ export const DEFAULT_CANCELLATION = [
   { daysBefore: 0, feePercent: 100 },
 ];
 
+/** Lundi–samedi 9 h–19 h, fermé le dimanche (mêmes clés que api/src/booking/opening-hours.ts). */
+export const WEEK_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+export const DEFAULT_OPENING_HOURS = {
+  sun: [],
+  mon: [{ from: "09:00", to: "19:00" }],
+  tue: [{ from: "09:00", to: "19:00" }],
+  wed: [{ from: "09:00", to: "19:00" }],
+  thu: [{ from: "09:00", to: "19:00" }],
+  fri: [{ from: "09:00", to: "19:00" }],
+  sat: [{ from: "09:00", to: "19:00" }],
+};
+
+/** Minutes d'ouverture par semaine (aperçu des réglages). */
+export function weeklyOpenMinutes(hours) {
+  const toMin = (v) => {
+    const m = /^(\d{1,2}):(\d{2})$/.exec(String(v || ""));
+    return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+  };
+  let total = 0;
+  for (const d of WEEK_DAYS) {
+    for (const r of (hours && hours[d]) || []) {
+      const a = toMin(r.from);
+      const b = toMin(r.to);
+      if (a !== null && b !== null && b > a) total += b - a;
+    }
+  }
+  return total;
+}
+
 export const DEFAULT_AGENCY = {
   tradeName: "Follow Me Travel",
   legalName: "",
@@ -35,11 +64,22 @@ export const DEFAULT_AGENCY = {
   // Paiement : acompte à la confirmation, solde avant le départ.
   depositPercent: 30,
   depositDueDays: 3,
-  balanceDaysBeforeDeparture: 30,
+  balanceDaysBeforeDeparture: 15,
   reminderDaysBefore: 7,
   overdueReminderEveryDays: 7,
   maxOverdueReminders: 3,
   cancellationPolicy: DEFAULT_CANCELLATION,
+  // Réservation en ligne (docs/parcours-reservation.md §2, §7) : délais comptés
+  // en heures d'ouverture, horaires par jour (sun … sat), jours fermés (ISO).
+  openingHours: DEFAULT_OPENING_HOURS,
+  closedDays: [],
+  offerAcceptHours: 2,
+  paymentDelayHours: 28,
+  reviewAlertHours: 2,
+  paymentInstructions: "",
+  infantMaxAge: 2,
+  infantPrice: 0,
+  requiredDocumentsDefault: ["passport"],
   // Vide : la page /legal/cgv affiche le texte par défaut du site.
   cgvText: "",
   // Avant le lancement : les visiteurs ne voient que la page « Bientôt en ligne »

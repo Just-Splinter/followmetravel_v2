@@ -6,6 +6,7 @@ import {
   emailSettingsFromPackages,
   emailSettingsDocumentAttrs,
   triggerConfig,
+  hasDefaultTemplate,
 } from "../services/emailSettings";
 
 const AUDIENCE_LABEL = { client: "Client", admin: "Agence" };
@@ -56,7 +57,7 @@ export default function EmailNotificationsManager() {
     setTriggers((prev) => ({ ...prev, [key]: { ...triggerConfig({ triggers: prev }, key), ...patch } }));
 
   const save = async () => {
-    const incomplete = EMAIL_TRIGGERS.filter((t) => triggers[t.key]?.enabled && !triggers[t.key]?.templateId);
+    const incomplete = EMAIL_TRIGGERS.filter((t) => triggers[t.key]?.enabled && !triggers[t.key]?.templateId && !hasDefaultTemplate(t.key));
     if (incomplete.length > 0) {
       setErr(`Choisissez un template pour : ${incomplete.map((t) => t.label).join(", ")}`);
       return;
@@ -169,7 +170,7 @@ export default function EmailNotificationsManager() {
                   disabled={!cfg.enabled || loadingTemplates}
                   onChange={(e) => setTrigger(trig.key, { templateId: e.target.value })}
                 >
-                  <option value="">{loadingTemplates ? "Chargement…" : "Choisir un template"}</option>
+                  <option value="">{loadingTemplates ? "Chargement…" : hasDefaultTemplate(trig.key) ? "Modèle par défaut" : "Choisir un template"}</option>
                   {templates.map((tpl) => (
                     <option key={tpl.$id} value={tpl.$id}>{tpl.name || "Sans nom"}</option>
                   ))}

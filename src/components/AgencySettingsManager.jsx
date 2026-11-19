@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState } from "react";
 import { listUsers } from "../services/operations";
 import { useTravelData } from "../context/TravelDataContext";
-import { DEFAULT_AGENCY, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, whatsappLink } from "../services/agency";
+import { DEFAULT_AGENCY, DEFAULT_OPENING_HOURS, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, weeklyOpenMinutes, whatsappLink } from "../services/agency";
+import RequiredDocsEditor from "./RequiredDocsEditor";
 
 /** Téléphones / badges saisis en texte (virgules, lignes) ou déjà en tableau. */
 const toList = (value, sep) =>
@@ -81,12 +82,70 @@ function FooterPreview({ form }) {
   );
 }
 
+// Lundi d'abord ; clés de l'API (api/src/booking/opening-hours.ts).
+const WEEK = [["mon", "Lundi"], ["tue", "Mardi"], ["wed", "Mercredi"], ["thu", "Jeudi"], ["fri", "Vendredi"], ["sat", "Samedi"], ["sun", "Dimanche"]];
+
+/** Horaires d'ouverture par jour (plusieurs plages possibles) : base des délais du parcours de réservation. */
+function OpeningHoursEditor({ value, onChange }) {
+  const hours = { ...DEFAULT_OPENING_HOURS, ...(value || {}) };
+  const setDay = (d, ranges) => onChange({ ...hours, [d]: ranges });
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      {WEEK.map(([d, label]) => {
+        const ranges = hours[d] || [];
+        return (
+          <div key={d} style={{ display: "flex", flexWrap: "wrap", alignItems: "center", gap: 8 }}>
+            <label htmlFor={`oh-${d}`} style={{ display: "inline-flex", alignItems: "center", gap: 6, minWidth: 120, fontWeight: 600, fontSize: 13.5 }}>
+              <input id={`oh-${d}`} type="checkbox" checked={ranges.length > 0} onChange={(e) => setDay(d, e.target.checked ? [{ from: "09:00", to: "19:00" }] : [])} />
+              {label}
+            </label>
+            {ranges.length === 0 && <span className="cms-help" style={{ margin: 0 }}>Fermé</span>}
+            {ranges.map((r, i) => (
+              <span key={i} style={{ display: "inline-flex", alignItems: "center", gap: 4 }}>
+                <input className="cms-input cms-input-sm" type="time" aria-label={`${label} — ouverture ${i + 1}`} value={r.from} onChange={(e) => setDay(d, ranges.map((x, n) => (n === i ? { ...x, from: e.target.value } : x)))} />
+                <span aria-hidden="true">–</span>
+                <input className="cms-input cms-input-sm" type="time" aria-label={`${label} — fermeture ${i + 1}`} value={r.to} onChange={(e) => setDay(d, ranges.map((x, n) => (n === i ? { ...x, to: e.target.value } : x)))} />
+                {ranges.length > 1 && <button type="button" className="em-btn-secondary cms-btn-sm" aria-label={`Retirer la plage ${i + 1} du ${label.toLowerCase()}`} onClick={() => setDay(d, ranges.filter((_, n) => n !== i))}>Retirer</button>}
+              </span>
+            ))}
+            {ranges.length > 0 && ranges.length < 3 && (
+              <button type="button" className="em-btn-secondary cms-btn-sm" onClick={() => setDay(d, [...ranges, { from: "14:00", to: "18:00" }])}>Ajouter une plage</button>
+            )}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Jours fermés (fêtes) : dates ISO. */
+function ClosedDaysEditor({ value, onChange }) {
+  const days = [...new Set(Array.isArray(value) ? value : [])].sort();
+  const fmt = (iso) => new Date(`${iso}T12:00:00Z`).toLocaleDateString("fr-FR", { weekday: "short", day: "numeric", month: "long", year: "numeric", timeZone: "UTC" });
+  return (
+    <div style={{ display: "grid", gap: 8 }}>
+      <input className="cms-input" type="date" aria-label="Ajouter un jour fermé" value="" onChange={(e) => e.target.value && onChange([...days, e.target.value].sort())} style={{ maxWidth: 220 }} />
+      {days.length > 0 && (
+        <ul style={{ display: "flex", flexWrap: "wrap", gap: 6, listStyle: "none", padding: 0, margin: 0 }}>
+          {days.map((d) => (
+            <li key={d} className="cms-pill" style={{ display: "inline-flex", alignItems: "center", gap: 6 }}>
+              {fmt(d)}
+              <button type="button" aria-label={`Retirer le ${fmt(d)}`} onClick={() => onChange(days.filter((x) => x !== d))} style={{ border: 0, background: "none", cursor: "pointer" }}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 // Onglets de la fiche agence (un bloc affiché à la fois).
 const TABS = [
   { id: "coords", label: "Coordonnées" },
   { id: "launch", label: "Lancement" },
   { id: "legal", label: "Mentions légales" },
   { id: "payment", label: "Paiement & relances" },
+  { id: "booking", label: "Réservation en ligne" },
   { id: "cancel", label: "Annulation" },
   { id: "travelers", label: "Voyageurs" },
   { id: "stats", label: "Chiffres" },
@@ -298,6 +357,43 @@ export default function AgencySettingsManager() {
               <Field label="Nombre max. de relances de retard">{num("maxOverdueReminders")}</Field>
             </div>
           </Card>)}
+
+          {tab === "booking" && (
+          <>
+          <Card
+            title="Délais du parcours de réservation"
+            desc={`Les délais courent seulement pendant les horaires d'ouverture (${Math.round(weeklyOpenMinutes(form.openingHours) / 60)} h par semaine) : rien n'expire la nuit ni un jour fermé. Le client voit toujours une date et une heure précises.`}
+          >
+            <div className="cms-grid">
+              <Field label="Délai d'acceptation de l'offre (h d'ouverture)" help="Défaut 2 h, modifiable à l'envoi de chaque offre.">{num("offerAcceptHours", { min: 1 })}</Field>
+              <Field label="Délai de paiement de l'acompte (h d'ouverture)" help="Défaut 28 h, après acceptation de l'offre.">{num("paymentDelayHours", { min: 1 })}</Field>
+              <Field label="Alerte équipe si non traitée après (h)" help="Notification et e-mail au gérant. Défaut 2 h.">{num("reviewAlertHours", { min: 1 })}</Field>
+              <Field label="Solde exigé avant le départ (jours)" help="Défaut 15. Un voyage peut avoir le sien.">{num("balanceDaysBeforeDeparture")}</Field>
+            </div>
+          </Card>
+          <Card title="Horaires d'ouverture" desc="Plages par jour de semaine. Exemple : une offre de 2 h envoyée à 18 h 30 expire le lendemain à 10 h 30.">
+            <OpeningHoursEditor value={form.openingHours} onChange={(v) => set("openingHours", v)} />
+          </Card>
+          <Card title="Jours fermés" desc="Fêtes et fermetures exceptionnelles : aucun délai ne court ces jours-là.">
+            <ClosedDaysEditor value={form.closedDays} onChange={(v) => set("closedDays", v)} />
+          </Card>
+          <Card title="Modalités de paiement" desc="Envoyées automatiquement quand le client accepte l'offre, et affichées dans son dossier.">
+            <Field label="Texte envoyé au client" wide help="RIB, adresse et horaires de l'agence, Wafacash / Cash Plus…">
+              {area("paymentInstructions", { style: { minHeight: 140 }, placeholder: "Virement : RIB …\nÀ l'agence : adresse, du lundi au samedi de 9 h à 19 h\nWafacash / Cash Plus : au nom de …" })}
+            </Field>
+          </Card>
+          <Card title="Bébés et pièces exigées">
+            <div className="cms-grid">
+              <Field label="Bébé : moins de (ans)" help="Sans lit.">{num("infantMaxAge", { min: 0, max: 5 })}</Field>
+              <Field label="Tarif bébé (DH)" help="0 = gratuit.">{num("infantPrice")}</Field>
+            </div>
+            <div style={{ marginTop: 12 }}>
+              <span className="cms-field-label">Pièces exigées par défaut, pour chaque voyageur</span>
+              <RequiredDocsEditor idPrefix="agency-docs" value={form.requiredDocumentsDefault} onChange={(v) => set("requiredDocumentsDefault", v)} />
+              <span className="cms-help">Chaque voyage peut définir sa propre liste. Omra : passeport, photo, vaccin contre la méningite.</span>
+            </div>
+          </Card>
+          </>)}
 
           {tab === "cancel" && (
           <Card

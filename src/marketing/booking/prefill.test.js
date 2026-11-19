@@ -1,0 +1,24 @@
+import { describe, it, expect } from "vitest";
+import { bookingPrefill, tripBookingPath } from "./prefill";
+
+const departures = [{ date: "2026-12-01", closed: true }, { date: "2026-12-13" }, { date: "2027-01-10" }];
+const hotelCategories = [{ hotels: [{ hotelId: "a" }] }, { hotels: [{ hotelId: "b" }, { hotelId: "c" }] }];
+
+describe("bookingPrefill", () => {
+  it("nouveaux paramètres", () => {
+    const p = bookingPrefill(new URLSearchParams("date=2026-12-13&adults=3&ages=4,,9&h=x"), { departures });
+    expect(p).toMatchObject({ date: "2026-12-13", adults: 3, ages: [4, "", 9], hotelId: "x" });
+  });
+  it("anciens liens : rang du départ, nombre d'enfants, formule + hôtel", () => {
+    const p = bookingPrefill(new URLSearchParams("depart=2&adults=2&children=2&formule=1&hotel=1"), { departures, hotelCategories });
+    expect(p).toMatchObject({ date: "2027-01-10", adults: 2, ages: ["", ""], hotelId: "c" });
+  });
+  it("date souhaitée → départ ouvert le plus proche", () => {
+    expect(bookingPrefill(new URLSearchParams("date=2026-12-02"), { departures }).date).toBe("2026-12-13");
+    expect(bookingPrefill(new URLSearchParams(""), { departures }).date).toBe("");
+  });
+  it("lien depuis la fiche", () => {
+    expect(tripBookingPath("p 1", { date: "2026-12-13", adults: 2, children: 1, hotelId: "h" })).toBe("/reserver/p%201?date=2026-12-13&adults=2&children=1&h=h");
+    expect(tripBookingPath("p1")).toBe("/reserver/p1");
+  });
+});

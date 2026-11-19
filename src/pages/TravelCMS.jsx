@@ -12,7 +12,7 @@ import PushSettingsManager from "../components/PushSettingsManager";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin } from "../services/roles";
 import { parseHeroSlide } from "../services/heroSlides";
-import { emailSettingsFromPackages, EMAIL_TRIGGERS } from "../services/emailSettings";
+import { emailSettingsFromPackages, EMAIL_TRIGGERS, triggerConfig } from "../services/emailSettings";
 import StorageService from "../services/storage";
 import "../styles/Analyticsdashboard.css";
 import "../styles/TravelCMS.css";
@@ -37,7 +37,7 @@ const SCHEMAS = {
     nav: "Notifications", custom: true, dataKey: "packages",
     countOf: (docs) => {
       const settings = emailSettingsFromPackages(docs);
-      return EMAIL_TRIGGERS.filter((t) => settings?.triggers?.[t.key]?.enabled).length;
+      return EMAIL_TRIGGERS.filter((t) => triggerConfig(settings, t.key).enabled).length;
     },
   },
   // Clés des services externes : table dédiée de l'API, jamais la collection products.

@@ -6,6 +6,7 @@ import MarketingPackagePreview from "../marketing/PackagePreview";
 import { withTranslations, translationConfigured } from "../services/translate";
 import { daysInMonth, parseDDMM, formatDDMM } from "../marketing/dates";
 import HotelPicker from "../components/HotelPicker";
+import RequiredDocsEditor from "../components/RequiredDocsEditor";
 import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
 import { normLabel, roomTypesFor } from "../services/roomTypes";
@@ -478,6 +479,10 @@ function SupplimentsCard({ pkg, update }) {
               </div>
               <Field label="Label" value={s.label} onChange={v => updateSup(s.id, "label", v)} />
               <Field label="Prix par pax (DH)" type="number" value={s.pricePerPax} onChange={v => updateSup(s.id, "pricePerPax", Number(v))} />
+              <label className="ed-field" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                <input type="checkbox" checked={!!s.mandatory} onChange={(e) => updateSup(s.id, "mandatory", e.target.checked)} />
+                <span>Obligatoire (s'applique à tous les voyageurs)</span>
+              </label>
             </div>
           )}
         </div>
@@ -1321,6 +1326,45 @@ function CancellationEditor({ pkg, update }) {
   );
 }
 
+/**
+ * Réservation en ligne, propre au voyage (docs/parcours-reservation.md §5, §7) :
+ * solde J-x (recopié dans le dossier à la réservation) et pièces exigées par
+ * voyageur. Vide = réglages de l'agence.
+ */
+function BookingRulesEditor({ pkg, update }) {
+  const custom = Array.isArray(pkg.requiredDocuments);
+  return (
+    <Accordion title="Réservation en ligne" icon={<Calendar size={14} />}>
+      <div className="ed-gallery-hint">
+        Par défaut, ce voyage suit la fiche agence (Paramètres → Agence → Réservation en ligne).
+      </div>
+      <div className="ed-field">
+        <label className="ed-field-label" htmlFor="ed-balance-days">Solde exigé avant le départ (jours)</label>
+        <input
+          id="ed-balance-days"
+          className="ed-input"
+          type="number"
+          min="0"
+          placeholder="Réglage de l'agence (15)"
+          value={pkg.balanceDaysBeforeDeparture ?? ""}
+          onChange={(e) => update("balanceDaysBeforeDeparture", e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0))}
+        />
+      </div>
+      <div className="ed-field">
+        <span className="ed-field-label">Pièces exigées pour chaque voyageur</span>
+        {custom ? (
+          <>
+            <RequiredDocsEditor idPrefix="ed-docs" inputClass="ed-input" value={pkg.requiredDocuments} onChange={(v) => update("requiredDocuments", v)} />
+            <AddBtn label="Revenir aux pièces de l'agence" onClick={() => update("requiredDocuments", undefined)} />
+          </>
+        ) : (
+          <AddBtn label="Définir les pièces de ce voyage" onClick={() => update("requiredDocuments", ["passport"])} />
+        )}
+      </div>
+    </Accordion>
+  );
+}
+
 function TabsEditor({ pkg, update }) {
   const updateTab = (id, field, val) =>
     update("tabs", pkg.tabs.map(t => t.id === id ? { ...t, [field]: val } : t));
@@ -1367,6 +1411,7 @@ const RUBRIQUES = [
     },
   },
   { id: "Conditions d'annulation", state: (d) => (Array.isArray(d.cancellationPolicy) && d.cancellationPolicy.length ? "ok" : "empty") },
+  { id: "Réservation en ligne", state: (d) => (Array.isArray(d.requiredDocuments) || d.balanceDaysBeforeDeparture !== undefined ? "ok" : "empty") },
   { id: "Onglets & Footer", state: (d) => (d.tabs?.length ? "ok" : "empty") },
 ];
 const STATE_LABEL = { ok: "Renseigné", warn: "À compléter", empty: "Vide (facultatif)" };
@@ -1643,6 +1688,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
                 <SupplimentsCard pkg={selected} update={update} />
                 <DatesEditor pkg={selected} update={update} />
                 <CancellationEditor pkg={selected} update={update} />
+                <BookingRulesEditor pkg={selected} update={update} />
                 <TabsEditor pkg={selected} update={update} />
               </RubriqueContext.Provider>
             )}

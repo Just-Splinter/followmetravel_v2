@@ -9,9 +9,9 @@ import {
 import db, { Collections, ID, Query } from "../services/database";
 
 // Access rules live in the API (api/src/collections/policies.ts): readable
-// by anyone (public catalog), created/deleted by admins, and a logged-in
-// customer may update `bookedSnapshot` only (BookingFlow bumps it right
-// after a booking — see submit() there).
+// by anyone (public catalog), created/deleted by admins. The public booking
+// flow no longer writes `bookedSnapshot`: room stock is checked by the API,
+// under lock, when a pre-booking is created (docs/parcours-reservation.md §4).
 
 const HotelsContext = createContext(null);
 
@@ -179,8 +179,7 @@ export function HotelsProvider({ children }) {
   // otherwise mean exposing every customer's booking to any logged-in
   // visitor just to compute a room count. The trade-off: the public
   // snapshot is only as fresh as the last time an admin opened a page that
-  // calls this (BookingFlow also bumps it optimistically right after a
-  // booking — see its submit()).
+  // calls this.
   const refreshAvailability = useCallback(async () => {
     setAvailabilityLoading(true);
     try {

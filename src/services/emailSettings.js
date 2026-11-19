@@ -13,6 +13,100 @@ export const EMAIL_SETTINGS_KIND = "email-settings";
  * (adminEmails) instead of anything caller-supplied.
  */
 export const EMAIL_TRIGGERS = [
+  // ── Parcours de réservation (docs/parcours-reservation.md §8) : modèle par
+  // défaut actif d'office (`defaultOn`), remplaçable par un template ; copie
+  // WhatsApp si le client l'a accepté et qu'un modèle Meta est approuvé.
+  {
+    key: "prereservation_received",
+    label: "Demande reçue (client)",
+    audience: "client",
+    defaultOn: true,
+    hint: "Dès l'envoi de la pré-réservation : « Notre équipe étudie votre dossier et vérifie les disponibilités ». Lien du dossier.",
+  },
+  {
+    key: "prereservation_admin",
+    label: "Nouvelle pré-réservation — alerte équipe",
+    audience: "admin",
+    defaultOn: true,
+    hint: "À l'équipe, dès qu'une pré-réservation arrive dans la file « À étudier ».",
+  },
+  {
+    key: "review_overdue",
+    label: "Pré-réservation non traitée — alerte gérant",
+    audience: "admin",
+    defaultOn: true,
+    hint: "Au gérant (e-mail et notification de l'app) quand une demande attend au-delà du délai d'alerte (Paramètres → Agence).",
+  },
+  {
+    key: "offer_sent",
+    label: "Offre envoyée",
+    audience: "client",
+    defaultOn: true,
+    hint: "« Valider et envoyer l'offre » ou « Proposer une alternative » : fiche de réservation, conditions (PDF), échéance et bouton « Accepter ».",
+  },
+  {
+    key: "offer_reminder",
+    label: "Rappel — offre à accepter",
+    audience: "client",
+    defaultOn: true,
+    hint: "À mi-délai puis 30 min avant l'échéance d'acceptation (heures d'ouverture).",
+  },
+  {
+    key: "offer_accepted",
+    label: "Offre acceptée — modalités de paiement",
+    audience: "client",
+    defaultOn: true,
+    hint: "Automatique à l'acceptation : modalités de paiement, montant de l'acompte, date et heure limite.",
+  },
+  {
+    key: "payment_reminder_deadline",
+    label: "Rappel — acompte à régler",
+    audience: "client",
+    defaultOn: true,
+    hint: "À mi-délai puis 30 min avant l'échéance de paiement, tant qu'aucun reçu n'est déposé.",
+  },
+  {
+    key: "payment_proof_received",
+    label: "Reçu de paiement reçu",
+    audience: "client",
+    defaultOn: true,
+    hint: "Le client a déposé son reçu : paiement à vérifier, le délai est suspendu. L'équipe est alertée.",
+  },
+  {
+    key: "payment_proof_rejected",
+    label: "Reçu de paiement refusé",
+    audience: "client",
+    defaultOn: true,
+    hint: "« Refuser le reçu » : motif et nouvelle échéance de paiement.",
+  },
+  {
+    key: "prereservation_expired",
+    label: "Pré-réservation expirée",
+    audience: "client",
+    defaultOn: true,
+    hint: "Offre non acceptée ou acompte non reçu à temps : dossier annulé, chambres libérées, délai expiré précisé.",
+  },
+  {
+    key: "prereservation_declined",
+    label: "Pré-réservation refusée",
+    audience: "client",
+    defaultOn: true,
+    hint: "« Refuser » : rien de disponible à proposer, avec le motif.",
+  },
+  {
+    key: "documents_request",
+    label: "Pièces à fournir",
+    audience: "client",
+    defaultOn: true,
+    hint: "Avec la confirmation finale : liste des pièces exigées pour chaque voyageur.",
+  },
+  {
+    key: "documents_reminder",
+    label: "Rappel — pièces manquantes",
+    audience: "client",
+    defaultOn: true,
+    hint: "Une fois par semaine jusqu'au solde, tant qu'une pièce manque.",
+  },
   {
     key: "reservation_created_client",
     label: "Nouvelle réservation reçue",
@@ -29,7 +123,7 @@ export const EMAIL_TRIGGERS = [
     key: "reservation_confirmed",
     label: "Réservation confirmée",
     audience: "client",
-    hint: 'Envoyé au client quand le statut passe à "Confirmée".',
+    hint: "Envoyé au client quand le statut passe à « Confirmée » ; pour une pré-réservation, automatiquement dès que l'acompte est atteint (confirmation finale).",
   },
   {
     key: "reservation_paid",
@@ -93,10 +187,17 @@ export function emailSettingsDocumentAttrs(info) {
   };
 }
 
-/** {enabled, templateId} for one trigger — safe default when unconfigured. */
+/**
+ * {enabled, templateId} for one trigger — safe default when unconfigured:
+ * off, except the booking-flow triggers whose default template is on.
+ */
 export function triggerConfig(settings, key) {
-  return settings?.triggers?.[key] || { enabled: false, templateId: "" };
+  const fallback = { enabled: !!EMAIL_TRIGGERS.find((t) => t.key === key)?.defaultOn, templateId: "" };
+  return settings?.triggers?.[key] || fallback;
 }
+
+/** Un déclencheur activé peut-il partir sans template choisi ? (modèle par défaut) */
+export const hasDefaultTemplate = (key) => !!EMAIL_TRIGGERS.find((t) => t.key === key)?.defaultOn;
 
 export function splitEmails(str) {
   if (!str) return [];

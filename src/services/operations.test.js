@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { passportIssue, travelersStatus } from "./travelers";
 import { manifestRows, roomingRows, toCsv } from "./exports";
-import { cancellationLines, whatsappLink, whatsappNumber } from "./agency";
+import { DEFAULT_AGENCY, DEFAULT_OPENING_HOURS, cancellationLines, weeklyOpenMinutes, whatsappLink, whatsappNumber } from "./agency";
 import { isPubliclyVisible, isSiteDoc } from "./siteDocs";
 
 describe("passportIssue", () => {
@@ -90,5 +90,16 @@ describe("visibilité sur le site", () => {
     expect(isSiteDoc({ data: JSON.stringify({ kind: "agency" }) })).toBe(true);
     expect(isSiteDoc({ data: JSON.stringify({ destination: "BALI" }) })).toBe(false);
     expect(isSiteDoc({ data: "pas du json" })).toBe(false);
+  });
+});
+
+describe("réglages du parcours de réservation", () => {
+  it("horaires par défaut : lundi–samedi 9 h–19 h, 60 h par semaine", () => {
+    expect(DEFAULT_OPENING_HOURS.sun).toEqual([]);
+    expect(weeklyOpenMinutes(DEFAULT_OPENING_HOURS)).toBe(60 * 60);
+    expect(weeklyOpenMinutes({ mon: [{ from: "09:00", to: "12:30" }, { from: "14:00", to: "13:00" }] })).toBe(210);
+  });
+  it("défauts : 2 h / 28 h / alerte 2 h / solde J-15 / bébé < 2 ans gratuit", () => {
+    expect(DEFAULT_AGENCY).toMatchObject({ offerAcceptHours: 2, paymentDelayHours: 28, reviewAlertHours: 2, balanceDaysBeforeDeparture: 15, infantMaxAge: 2, infantPrice: 0 });
   });
 });
