@@ -13,4 +13,4 @@ resources:
 images:
   - name: followmetravel/api
     newName: hamzashoul/followmetravel-api
-    newTag: "0.16.0-rc.8"
+    newTag: "0.16.1"
