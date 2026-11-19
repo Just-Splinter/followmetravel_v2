@@ -697,6 +697,24 @@ export class ChatStore {
     );
   }
 
+  /** Notifications automatiques parties par WhatsApp Web depuis `since` (plafonds anti-blocage, tous pods). */
+  async wwebSentSince(since: Date): Promise<number> {
+    const { rows } = await this.db.query<{ n: string }>(
+      `SELECT count(*) AS n FROM chat_messages
+       WHERE wamid LIKE 'wweb:%' AND direction = 'out' AND origin IN ('system', 'campaign') AND sent_at >= $1`,
+      [since],
+    );
+    return Number(rows[0]?.n ?? 0);
+  }
+
+  /** Dernière notification automatique partie par WhatsApp Web (délai minimal entre deux envois). */
+  async wwebLastSentAt(): Promise<Date | null> {
+    const { rows } = await this.db.query<{ at: Date | null }>(
+      "SELECT max(sent_at) AS at FROM chat_messages WHERE wamid LIKE 'wweb:%' AND direction = 'out' AND origin IN ('system', 'campaign') AND sent_at > now() - interval '1 day'",
+    );
+    return rows[0]?.at ?? null;
+  }
+
   async outbox(o: { status?: string; limit?: number }) {
     const params: unknown[] = [];
     let where = "";

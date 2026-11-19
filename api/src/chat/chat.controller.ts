@@ -8,6 +8,7 @@ import { badRequest, forbidden, notFound, unauthorized } from "../common/errors"
 import { DbService } from "../db/db.service";
 import { WA_TRIGGERS, WA_VARIABLES, parseTriggers, templateBody, templateSlots } from "../whatsapp/whatsapp.core";
 import { WhatsappSender, parseConnection } from "../whatsapp/whatsapp.sender";
+import { DEFAULT_GUARDRAILS, DEFAULT_WWEB_TEXTS, GUARDRAIL_BOUNDS, parseWwebSettings } from "../whatsapp/wweb.core";
 import { WhatsappService } from "../whatsapp/whatsapp.service";
 import {
   INTENTS, INTENT_LABELS, TOOL_NAMES, cleanText, parseAgentSettings, parseQuietHours, parseRouting, parseWebchat,
@@ -25,7 +26,7 @@ import { ChatStore } from "./chat.store";
  * Écritures : en-tête X-Fmt-Client (requireClientHeader, main.ts).
  */
 
-const SETTING_KEYS = ["connection", "triggers", "agent", "routing", "quiet_hours", "webchat"] as const;
+const SETTING_KEYS = ["connection", "triggers", "agent", "routing", "quiet_hours", "webchat", "wweb"] as const;
 type SettingKey = (typeof SETTING_KEYS)[number];
 const DAY = 86_400_000;
 
@@ -57,6 +58,7 @@ export function parseSetting(key: SettingKey, value: unknown): unknown {
     case "routing": return parseRouting(value);
     case "quiet_hours": return parseQuietHours(value);
     case "webchat": return parseWebchat(value);
+    case "wweb": return parseWwebSettings(value);
   }
 }
 
@@ -148,6 +150,7 @@ export class ChatController {
         routing: parseRouting(raw.routing),
         quiet_hours: parseQuietHours(raw.quiet_hours),
         webchat: parseWebchat(raw.webchat),
+        wweb: parseWwebSettings(raw.wweb),
       },
       connection: c.isAdmin ? await this.wa.connectionView() : null,
       catalog: {
@@ -155,6 +158,7 @@ export class ChatController {
         variables: WA_VARIABLES,
         intents: INTENTS.map((k) => ({ key: k, label: INTENT_LABELS[k] })),
         tools: TOOL_NAMES,
+        wweb: { defaultTexts: DEFAULT_WWEB_TEXTS, defaultGuardrails: DEFAULT_GUARDRAILS, bounds: GUARDRAIL_BOUNDS },
       },
       templates: templates.map((t) => ({
         name: t.name, language: t.language, category: t.category, status: t.status, quality: t.quality, rejectedReason: t.rejected_reason,
@@ -170,8 +174,12 @@ export class ChatController {
     const c = admin(req);
     if (!SETTING_KEYS.includes(key as SettingKey)) throw notFound("setting_not_found", "Réglage inconnu.");
     const value = parseSetting(key as SettingKey, body?.value);
+    // Fournisseur WhatsApp Web : seulement si le worker est configuré côté serveur.
+    if (key === "connection" && (value as { provider?: string }).provider === "wweb" && !this.sender.wweb?.configured()) {
+      throw badRequest("WhatsApp Web non configuré sur le serveur (WWEB_URL et WWEB_SHARED_SECRET).", "wweb_not_configured");
+    }
     await this.store.setSetting(key, value, c.name || c.id);
-    const labels: Record<string, string> = { connection: "Connexion WhatsApp", triggers: "Automatisations WhatsApp", agent: "Agent conversationnel", routing: "Routage des conversations", quiet_hours: "Heures calmes WhatsApp", webchat: "Chat du site" };
+    const labels: Record<string, string> = { connection: "Connexion WhatsApp", triggers: "Automatisations WhatsApp", agent: "Agent conversationnel", routing: "Routage des conversations", quiet_hours: "Heures calmes WhatsApp", webchat: "Chat du site", wweb: "WhatsApp Web (textes et garde-fous)" };
     await this.audit.record({ caller: c, collection: "chat_settings", documentId: key, action: "update", message: `${labels[key]} : réglages modifiés` });
     return { key, value };
   }

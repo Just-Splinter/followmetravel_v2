@@ -92,6 +92,12 @@ export interface Config {
    */
   kapso: { apiKey: string; webhookSecret: string };
   /**
+   * Worker WhatsApp Web (wweb/, Service interne) : adresse et secret partagé
+   * des requêtes signées (HMAC, dans les deux sens). Obligatoires pour choisir
+   * le fournisseur « WhatsApp Web » ; jamais transmis au navigateur.
+   */
+  wweb: { url: string; sharedSecret: string };
+  /**
    * Notifications natives de l'app mobile (API Expo Push). Jeton d'accès
    * facultatif (« Enhanced Security for Push Notifications » côté Expo).
    */
@@ -176,6 +182,7 @@ export function loadConfig(): Config {
       apiKey: optional("KAPSO_API_KEY").trim(),
       webhookSecret: optional("KAPSO_WEBHOOK_SECRET").trim(),
     },
+    wweb: { url: optional("WWEB_URL").trim().replace(/\/$/, ""), sharedSecret: optional("WWEB_SHARED_SECRET").trim() },
     expo: { accessToken: optional("EXPO_ACCESS_TOKEN").trim() },
     dossierLinkSecret: dossierLinkSecret(),
   };
