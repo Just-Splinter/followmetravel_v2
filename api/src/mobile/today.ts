@@ -116,6 +116,21 @@ export function buildToday(i: TodayInput) {
     const parts = [newRes && plural(newRes, "réservation", "réservations"), newProspects && plural(newProspects, "prospect", "prospects")].filter(Boolean);
     todo.push({ kind: "new_reservations", count: newRes + newProspects, reservations: newRes, prospects: newProspects, label: parts.join(" et "), target: { screen: "dossiers", params: { filter: "new" } } });
   }
+  // Pré-réservations du site : à étudier (délai d'alerte en heures d'ouverture) et reçus à vérifier.
+  // Le conseiller voit les siennes et celles que personne n'a encore prises.
+  const booking = reservations.filter((x) => x.summary.booking?.step && (!mineScope || mine(x) || !x.summary.assignedTo));
+  const toReview = booking.filter((x) => x.summary.booking!.step === "review");
+  const proofs = booking.filter((x) => x.summary.booking!.step === "payment_review").length;
+  const lateReviews = toReview.filter((x) => x.summary.booking!.reviewOverdue).length;
+  const reviewable = role === "accounting" ? 0 : toReview.length;
+  if (reviewable + proofs > 0) {
+    const parts = [reviewable && plural(reviewable, "pré-réservation à étudier", "pré-réservations à étudier"), proofs && plural(proofs, "reçu à vérifier", "reçus à vérifier")].filter(Boolean);
+    todo.push({
+      kind: "prereservations", count: reviewable + proofs, review: reviewable, overdue: role === "accounting" ? 0 : lateReviews, proofs,
+      oldestAt: toReview.map((x) => x.createdAt).sort()[0] ?? null,
+      label: parts.join(" et "), target: { screen: "dossiers", params: { filter: "prereservation" } },
+    });
+  }
   if (overdue.length) {
     todo.push({ kind: "overdue_payments", count: overdue.length, amount: sum(overdue.map((x) => ({ amount: x.overdueAmount }))), label: `${plural(overdue.length, "paiement en retard", "paiements en retard")}`, target: { screen: "dossiers", params: { filter: "overdue" } } });
   }
@@ -140,7 +155,11 @@ export function buildToday(i: TodayInput) {
   return {
     generatedAt: i.generatedAt,
     scope,
-    settings: { transferReceiptRequiredAbove: agency.transferReceiptRequiredAbove, discountCeilingPercent: ceiling, monthlyTarget: target },
+    settings: {
+      transferReceiptRequiredAbove: agency.transferReceiptRequiredAbove, discountCeilingPercent: ceiling, monthlyTarget: target,
+      // Délais du parcours de réservation (heures d'ouverture) : valeurs proposées dans l'offre.
+      offerAcceptHours: agency.offerAcceptHours, paymentDelayHours: agency.paymentDelayHours, reviewAlertHours: agency.reviewAlertHours,
+    },
     kpis: {
       collectedMonth: money ? collectedMonth : null,
       collectedToday: money ? sum(payments.filter((p) => p.date === today)) : null,

@@ -16,13 +16,15 @@ import { isStaleShown } from '@/lib/viewState';
 import { font, gutter, useTheme } from '@/theme';
 import { DossierRow } from './DossierRow';
 
-const FILTERS: DossierFilter[] = ['mine', 'new', 'overdue'];
-const FILTER_LABEL = { mine: 'dossiers.filterMine', new: 'dossiers.filterNew', overdue: 'dossiers.filterOverdue' } as const;
+const FILTERS: DossierFilter[] = ['prereservation', 'mine', 'new', 'overdue'];
+const FILTER_LABEL = { prereservation: 'dossiers.filterPrereservation', mine: 'dossiers.filterMine', new: 'dossiers.filterNew', overdue: 'dossiers.filterOverdue' } as const;
 
 /**
  * Dossiers (spec M3, mockup Dossiers): the pipeline from prospect to completed trip. Counts per
  * stage, filters "à moi / nouveaux / retards" (agents start on "à moi"), cursor pages of 30,
- * newest unopened first. The search button opens the global search.
+ * newest unopened first. The search button opens the global search. « Pré-réservations »: the
+ * site's requests in progress, to review first (oldest at the top, late ones in red), then the
+ * receipts to check, then offers and deposits by deadline (order of the API).
  */
 export function DossiersScreen() {
   const locale = useLocale();
@@ -88,7 +90,7 @@ export function DossiersScreen() {
       {isStaleShown(list, offline) ? <StaleLine time={formatTime(new Date(list.dataUpdatedAt || Date.now()))} testID="dossiers.stale" /> : null}
       <SectionLabel
         testID="dossiers.section"
-        label={q ? t('dossiers.query', { q }) : stage ? t('dossiers.allStage', { stage: t(stagePluralKey(stage)), count: counts.data?.[stage] ?? items.length }) : t('dossiers.all')}
+        label={q ? t('dossiers.query', { q }) : filter === 'prereservation' && !stage ? t('dossiers.prereservations') : stage ? t('dossiers.allStage', { stage: t(stagePluralKey(stage)), count: counts.data?.[stage] ?? items.length }) : t('dossiers.all')}
         action={q ? { title: t('dossiers.clearQuery'), testID: 'dossiers.query.clear', onPress: () => setQ(null) } : undefined}
       />
     </View>

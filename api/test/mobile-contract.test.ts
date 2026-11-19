@@ -25,8 +25,9 @@ describe("« Aujourd'hui » : réglages pour l'app", () => {
   it("seuil du reçu de virement, plafond de remise du rôle, objectif du membre", async () => {
     const env = setup({ monthlyTargets: { agency: 500000, users: { agent1: 150000 } }, transferReceiptRequiredAbove: 3000 });
     const t = async (c: typeof ADMIN) => ((await env.today.today(c, undefined)) as ReturnType<typeof buildToday>).settings;
-    expect(await t(AGENT)).toEqual({ transferReceiptRequiredAbove: 3000, discountCeilingPercent: 5, monthlyTarget: 150000 });
-    expect(await t(COMPTA)).toEqual({ transferReceiptRequiredAbove: 3000, discountCeilingPercent: 0, monthlyTarget: null });
+    const delays = { offerAcceptHours: 2, paymentDelayHours: 28, reviewAlertHours: 2 };
+    expect(await t(AGENT)).toEqual({ transferReceiptRequiredAbove: 3000, discountCeilingPercent: 5, monthlyTarget: 150000, ...delays });
+    expect(await t(COMPTA)).toEqual({ transferReceiptRequiredAbove: 3000, discountCeilingPercent: 0, monthlyTarget: null, ...delays });
     expect((await t(ADMIN)).discountCeilingPercent).toBeNull();
   });
 

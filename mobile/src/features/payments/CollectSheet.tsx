@@ -15,7 +15,7 @@ import type { SendError } from '@/lib/queue';
 import { searchQuery } from '@/lib/phone';
 import { useSession } from '@/lib/session';
 import { font, fontFamily, radius, useTheme } from '@/theme';
-import { closeCollect, useCollect } from './collectStore';
+import { closeCollect, useCollect, type CollectPreset } from './collectStore';
 import { openRoute } from '@/lib/nav';
 import { can } from '@/lib/permissions';
 
@@ -36,14 +36,14 @@ const QUICK: { key: 'collect' | 'prospect' | 'quote' | 'passport'; icon: IconNam
  * and leaves alone when the network returns (E-08).
  */
 export function CollectSheet() {
-  const { open, dossierId } = useCollect();
+  const { open, dossierId, preset } = useCollect();
   const [chosen, setChosen] = useState<string | null>(dossierId);
   useEffect(() => setChosen(dossierId), [dossierId, open]);
   if (!open) return null;
   return (
     <Sheet open onClose={closeCollect} testID="collect.sheet" label={t('collect.title')}>
       <QuickActions />
-      {chosen ? <CollectForm dossierId={chosen} onChange={dossierId ? undefined : () => setChosen(null)} /> : <DossierPicker onPick={(d) => setChosen(d.id)} />}
+      {chosen ? <CollectForm dossierId={chosen} preset={chosen === dossierId ? preset : null} onChange={dossierId ? undefined : () => setChosen(null)} /> : <DossierPicker onPick={(d) => setChosen(d.id)} />}
     </Sheet>
   );
 }
@@ -147,7 +147,11 @@ function DossierPicker({ onPick }: { onPick: (d: DossierSummary) => void }) {
   );
 }
 
-function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: () => void }) {
+/**
+ * `preset`: « Valider le reçu » of a pre-reservation — the amount the client declared, the
+ * channel, and the client's receipt already on the server (no photo to take).
+ */
+function CollectForm({ dossierId, onChange, preset }: { dossierId: string; onChange?: () => void; preset?: CollectPreset | null }) {
   const th = useTheme();
   const locale = useLocale();
   const session = useSession();
@@ -157,7 +161,7 @@ function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: ()
   const summary = q.summary;
   const [text, setText] = useState('');
   const [touched, setTouched] = useState(false);
-  const [method, setMethod] = useState<PaymentMethod>('cash');
+  const [method, setMethod] = useState<PaymentMethod>(preset?.method ?? 'cash');
   const [receipt, setReceipt] = useState<string | null>(null);
   const [camera, setCamera] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -166,11 +170,12 @@ function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: ()
 
   // The form starts at the next amount due, as soon as it is known.
   useEffect(() => {
-    if (!touched && finance) {
+    if (!touched && preset?.amount) setText(formatNumber(preset.amount));
+    else if (!touched && finance) {
       const s = suggestedAmount(finance);
       if (s) setText(formatNumber(s));
     }
-  }, [finance, touched]);
+  }, [finance, touched, preset?.amount]);
 
   const amount = parseAmount(text);
   const remaining = finance?.remaining ?? null;
@@ -182,17 +187,17 @@ function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: ()
     setError(null);
     if (check === 'invalid') return setError(t('collect.invalidAmount'));
     if (check === 'overpay' && !confirmOverpay) return setOverpay({ remaining: remaining ?? 0 });
-    if (needsReceipt && !receipt) return setError(t('collect.receiptRequired', { amount: formatMoney(threshold, locale) }));
+    if (needsReceipt && !receipt && !preset) return setError(t('collect.receiptRequired', { amount: formatMoney(threshold, locale) }));
     if (!session) return;
     setBusy(true);
     try {
-      const file = receipt ? await keepReceipt(receipt) : null;
+      const file = receipt && !preset ? await keepReceipt(receipt) : null;
       const out = await queue.submitPayment({
         id: newClientRef(),
         userId: session.user.id,
         reservationId: dossierId,
         body: { amount, method, date: isoDay(), note: '', confirmOverpay },
-        receipt: file ? { file, fileId: null } : null,
+        receipt: preset ? { file: null, fileId: preset.receiptFileId } : file ? { file, fileId: null } : null,
         label: { client: summary?.clientName ?? '', title: summary?.title ?? '' },
       });
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
@@ -201,7 +206,7 @@ function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: ()
     } catch (e) {
       const err = e as SendError;
       if (err.code === 'overpay') setOverpay({ remaining: err.remaining ?? remaining ?? 0 });
-      else if (err.kind === 'validation' && method === 'transfer' && !receipt) setError(t('collect.receiptRequired', { amount: formatMoney(threshold ?? 0, locale) }));
+      else if (err.kind === 'validation' && method === 'transfer' && !receipt && !preset) setError(t('collect.receiptRequired', { amount: formatMoney(threshold ?? 0, locale) }));
       else setError(errorMessage(err) ?? (err.message || t('error.generic')));
       void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Error);
     } finally {
@@ -263,7 +268,15 @@ function CollectForm({ dossierId, onChange }: { dossierId: string; onChange?: ()
         <Segmented options={METHODS.map((m) => ({ key: m, label: t(`collect.method.${m}` as MessageKey) }))} value={method} onChange={setMethod} testID="collect.method" label={t('collect.method')} />
       </View>
 
-      {receipt ? (
+      {preset ? (
+        <View testID="collect.receipt.client" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: th.greenSoft, borderRadius: 14, padding: 12, marginBottom: 18 }}>
+          <Icon name="receipt" size={22} color={th.green} />
+          <View style={{ flex: 1 }}>
+            <Text style={[font.bodyMedium, { color: th.text }]}>{t('collect.receipt.client')}</Text>
+            <Text style={[font.caption, { color: th.muted }]}>{t('booking.validateHint')}</Text>
+          </View>
+        </View>
+      ) : receipt ? (
         <View testID="collect.receipt.taken" style={{ flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: th.greenSoft, borderRadius: 14, padding: 10, marginBottom: 18 }}>
           <Image source={{ uri: receipt }} style={{ width: 44, height: 44, borderRadius: 8 }} cachePolicy="none" />
           <Text style={[font.bodyMedium, { color: th.text, flex: 1 }]}>{t('collect.receiptTaken')}</Text>

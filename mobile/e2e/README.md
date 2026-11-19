@@ -28,6 +28,7 @@ production : `run.sh` et les scripts refusent `api-followmetravel.oneiro-lego.co
 | `E-14-visa-refuse.yaml` | Visa Omra refusé → alerte « Visa Omra refusé » du gérant liée au dossier → retour à « à faire » | conseiller (+ boîte du gérant) |
 | `E-15-incident-message-groupe.yaml` | Groupe en voyage : incident → message groupé (aperçu, envoi) → incident au journal (API) | gérant |
 | `E-18-depublier-voyage.yaml` | Dépublier depuis le catalogue léger → absent du site public (lecture anonyme) → republier | gérant |
+| `E-23-preresa-offre.yaml` | Pré-réservation envoyée comme le site (POST /v1/prereservations, recette) → « À étudier » → envoyer l'offre depuis l'app → « Offre envoyée » avec compte à rebours (API) | gérant |
 
 Sous-flux : `flows/fresh-start.yaml` (état propre), `flows/login.yaml` (connexion).
 Scripts Maestro (JavaScript, `http.*`) : `scripts/*.js`.

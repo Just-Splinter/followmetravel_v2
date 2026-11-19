@@ -3,6 +3,7 @@ import type { Row } from "../collections/documents.service";
 import { financeOf } from "../finance/schedule";
 import { parseJSON } from "../reservations/pricing";
 import { phoneKey, toE164 } from "./rules";
+import { bookingSortKey, summaryBooking, type SummaryBooking } from "./booking.core";
 import { STAGES, isStage, stageOf, type Stage } from "./stage";
 
 /**
@@ -32,6 +33,8 @@ export interface DossierSummary {
   assignedTo: string | null;
   source: DossierSource;
   updatedAt: string;
+  /** Pré-réservation du parcours en ligne (docs/parcours-reservation.md) ; absent pour les autres dossiers. */
+  booking?: SummaryBooking;
 }
 
 /** Résumé + éléments internes utiles aux écrans (jamais renvoyés tels quels). */
@@ -82,7 +85,7 @@ export function prospectSource(data: Record<string, unknown>): DossierSource {
   return "manual";
 }
 
-export function reservationItem(row: Pick<Row, "id" | "data" | "created_at" | "updated_at">, agency: Agency, today: string): DossierItem {
+export function reservationItem(row: Pick<Row, "id" | "data" | "created_at" | "updated_at">, agency: Agency, today: string, now = Date.now()): DossierItem {
   const d = row.data;
   const f = financeOf(d, row.created_at, agency, today);
   const people = participantsOf(d);
@@ -108,6 +111,8 @@ export function reservationItem(row: Pick<Row, "id" | "data" | "created_at" | "u
     source: reservationSource(d),
     updatedAt: row.updated_at.toISOString(),
   };
+  const booking = summaryBooking(d, row.created_at, now);
+  if (booking) summary.booking = booking;
   return {
     summary,
     email: str(d.userEmail) ?? str(lead.email),
@@ -246,6 +251,8 @@ export function filterDossiers(items: DossierItem[], o: DossierQuery): DossierIt
     if (filter === "new" && !i.summary.isNew) return false;
     if (filter === "overdue" && !i.summary.overdue) return false;
     if (filter === "mine" && i.summary.assignedTo !== o.userId) return false;
+    // File des pré-réservations en cours (étude, offre, acompte, reçu à vérifier).
+    if (filter === "prereservation" && !i.summary.booking?.step) return false;
     if (o.q && !matchesQuery(i, o.q)) return false;
     return true;
   });
@@ -282,6 +289,49 @@ export function pageOf(items: DossierSummary[], cursor: unknown, limit: number):
   const start = after ? sorted.filter((s) => compareDossiers(s as DossierSummary, after as DossierSummary) > 0) : sorted;
   const page = start.slice(0, limit);
   return { items: page, nextCursor: start.length > limit ? encodeCursor(page[page.length - 1]) : null };
+}
+
+/**
+ * File des pré-réservations (`filter=prereservation`) : à étudier d'abord, les plus anciennes en
+ * tête (délai d'alerte), puis les reçus à vérifier, puis offres et acomptes par échéance.
+ */
+export function compareBooking(a: Pick<DossierSummary, "id" | "booking">, b: Pick<DossierSummary, "id" | "booking">): number {
+  const [ra, ka] = a.booking ? bookingSortKey(a.booking) : [9, ""];
+  const [rb, kb] = b.booking ? bookingSortKey(b.booking) : [9, ""];
+  if (ra !== rb) return ra - rb;
+  if (ka !== kb) return ka < kb ? -1 : 1;
+  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+}
+
+type BookingCursor = { rank: number; key: string; id: string };
+const bookingCursorOf = (s: Pick<DossierSummary, "id" | "booking">): BookingCursor => {
+  const [rank, key] = s.booking ? bookingSortKey(s.booking) : [9, ""];
+  return { rank, key, id: s.id };
+};
+const compareToCursor = (s: DossierSummary, c: BookingCursor) => {
+  const k = bookingCursorOf(s);
+  if (k.rank !== c.rank) return k.rank - c.rank;
+  if (k.key !== c.key) return k.key < c.key ? -1 : 1;
+  return k.id < c.id ? -1 : k.id > c.id ? 1 : 0;
+};
+
+/** Page de la file des pré-réservations, curseur propre à ce tri (`["b", rang, clé, id]`). */
+export function bookingPageOf(items: DossierSummary[], cursor: unknown, limit: number): { items: DossierSummary[]; nextCursor: string | null } {
+  const sorted = [...items].sort(compareBooking);
+  let after: BookingCursor | null = null;
+  if (typeof cursor === "string" && cursor && cursor.length <= 300) {
+    try {
+      const [tag, rank, key, id] = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+      if (tag === "b" && typeof rank === "number" && typeof key === "string" && typeof id === "string") after = { rank, key, id };
+    } catch {
+      after = null;
+    }
+  }
+  const start = after ? sorted.filter((s) => compareToCursor(s, after!) > 0) : sorted;
+  const page = start.slice(0, limit);
+  const last = page[page.length - 1];
+  const encode = (c: BookingCursor) => Buffer.from(JSON.stringify(["b", c.rank, c.key, c.id])).toString("base64url");
+  return { items: page, nextCursor: start.length > limit && last ? encode(bookingCursorOf(last)) : null };
 }
 
 export function pipelineCounts(items: DossierItem[]): Record<Stage, number> {

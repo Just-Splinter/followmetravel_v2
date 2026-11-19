@@ -17,8 +17,11 @@ export interface QueuedPayment {
   userId: string;
   reservationId: string;
   body: Omit<PaymentInput, 'receiptFileId'>;
-  /** A receipt photo kept on the phone (file name), uploaded before the payment. */
-  receipt: { file: string; fileId: string | null } | null;
+  /**
+   * A receipt photo kept on the phone (file name), uploaded before the payment; or a file already
+   * on the server (`file: null`, the client's receipt of a pre-reservation).
+   */
+  receipt: { file: string | null; fileId: string | null } | null;
   /** What the person sees in the pending list. */
   label: { client: string; title: string };
   createdAt: number;

@@ -44,6 +44,47 @@ export const offerOf = (d: Record<string, unknown>): Offer | null => (d.offer &&
 export const requestOf = (d: Record<string, unknown>): RequestSnapshot | null => (d.request && typeof d.request === "object" ? (d.request as RequestSnapshot) : null);
 export const requiredDocumentsOf = (d: Record<string, unknown>): RequiredDocument[] => parseRequiredDocuments(d.requiredDocuments) ?? [];
 
+/** Messages renvoyables par l'équipe (« Renvoyer le message »), selon l'état du dossier. */
+export const RESENDABLE: Record<string, (d: Record<string, unknown>) => boolean> = {
+  prereservation_received: () => true,
+  offer_sent: (d) => !!offerOf(d),
+  offer_accepted: (d) => !!d.acceptedAt,
+  payment_proof_received: (d) => proofsOf(d).length > 0,
+  payment_proof_rejected: (d) => proofsOf(d).some((p) => p.status === "rejected"),
+  prereservation_expired: (d) => ["offer_expired", "payment_expired"].includes(String((d.cancellation as { reason?: string })?.reason)),
+  prereservation_declined: (d) => (d.cancellation as { reason?: string })?.reason === "declined",
+  reservation_confirmed: (d) => !!d.confirmedAt,
+  documents_request: (d) => !!d.confirmedAt,
+};
+
+/**
+ * Messages que l'équipe peut renvoyer maintenant, le plus utile d'abord : même choix que le
+ * dashboard (src/services/bookingLogic.js › resendTriggers), filtré par RESENDABLE.
+ */
+export function resendTriggers(d: Record<string, unknown>): string[] {
+  const status = String(d.status ?? "pending");
+  const reason = String((d.cancellation as { reason?: string } | undefined)?.reason ?? "");
+  const byStep: Record<string, string[]> = {
+    review: ["prereservation_received"],
+    offer: ["offer_sent"],
+    payment: ["payment_proof_rejected", "offer_accepted"],
+    payment_review: ["payment_proof_received"],
+  };
+  const list =
+    status === "pending"
+      ? (byStep[String(d.bookingStep ?? "")] ?? [])
+      : status === "cancelled"
+        ? reason === "declined"
+          ? ["prereservation_declined"]
+          : reason === "offer_expired" || reason === "payment_expired"
+            ? ["prereservation_expired"]
+            : []
+        : ["confirmed", "paid"].includes(status)
+          ? ["reservation_confirmed", "documents_request"]
+          : [];
+  return list.filter((k) => RESENDABLE[k]?.(d));
+}
+
 const nf = new Intl.NumberFormat("fr-FR");
 const amount = (n: number) => nf.format(Math.round(n)).replace(/ | /g, " ");
 const frDay = (iso?: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");

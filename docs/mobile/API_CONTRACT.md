@@ -288,3 +288,63 @@ caisse et dépenses, export comptable, rentabilité (coûts par départ), équip
 14. **Signature** : préférence `messageSignature` des préférences du compte — `PATCH /v1/account/prefs
     { prefs: { …, messageSignature } }` remplace l'objet entier (fusion côté app), `GET /v1/account/prefs` la relit ;
     fonctionne avec le jeton porteur. L'API ne l'ajoute pas aux messages : c'est l'app qui l'ajoute au texte.
+
+## Pré-réservations du site dans l'app (branche feat/booking-mobile)
+
+Parcours de réservation : `docs/parcours-reservation.md` (§6 étapes, §9 côté équipe, §10 contrat).
+Les dossiers créés avant ce parcours (sans `bookingFlow`) ne changent pas : leurs résumés n'ont
+pas de bloc `booking` et leur fiche porte `booking: null`. L'étape du pipeline reste `reserved`.
+
+- **Résumé** (`DossierSummary`, listes et recherche) : champ facultatif, présent seulement pour une
+  pré-réservation :
+  ```json
+  "booking": { "step": "review|offer|payment|payment_review|null", "receivedAt": "…",
+               "dueAt": "…|null", "reviewOverdue": false, "proofsToCheck": 0,
+               "cancelReason": "offer_expired|payment_expired|declined|client_cancelled|null" }
+  ```
+  `step` = étape en cours (dossier `pending`), `null` une fois confirmé ou annulé. `dueAt` =
+  échéance suivie : `reviewDueAt` (alerte équipe) à l'étude, `offer.acceptBy` en offre,
+  `paymentDueAt` en attente d'acompte, `null` en « paiement à vérifier » (pas d'expiration).
+- **File « Pré-réservations »** : `GET /v1/mobile/dossiers?filter=prereservation` → dossiers dont
+  `booking.step` n'est pas nul, triés : à étudier (les plus anciens d'abord), reçus à vérifier
+  (plus anciens d'abord), puis offres et acomptes (échéance la plus proche d'abord). Curseur
+  propre à ce tri (ne pas le réutiliser sur une autre liste).
+- **Aujourd'hui** : ligne `todo` `{ kind: "prereservations", count, review, overdue, proofs,
+  oldestAt, label, target: { screen: "dossiers", params: { filter: "prereservation" } } }`
+  (`count = review + proofs` ; `overdue` = à étudier au-delà du délai d'alerte). Conseiller : les
+  siennes et celles que personne n'a prises ; comptable : les reçus seulement (`review = 0`).
+  `settings` ajoute `offerAcceptHours`, `paymentDelayHours`, `reviewAlertHours` (heures
+  d'ouverture, réglages de l'agence).
+- **Fiche** (`GET /v1/mobile/dossiers/:id`) : `booking` = le résumé ci-dessus, plus
+  ```json
+  { "status": "pending", "kind": "trip|omra", "reviewDueAt": "…",
+    "request": { "hotelId", "hotelName", "formula", "rooms": [ { "type", "qty" } | { "type", "gender", "count" } ],
+                 "total", "onRequest", "party": { "adults" | "men", "women", "children": [ { "age", "band" } ], "infants", "total" },
+                 "places": [ { "type", "gender", "count" } ] | null, "wholeRoom",
+                 "supplements": [ { "label", "persons", "pricePerPerson", "total" } ], "departureSupplement", "notes" },
+    "offer": { "version", "alternative", "sentAt", "acceptBy", "payHours", "supplierOptionUntil", "note",
+               "hotelName", "rooms", "total", "changes": [], "acceptedVersion", "acceptedAt" } | null,
+    "paymentDueAt": "…|null", "deposit": 6390,
+    "paymentProofs": [ { "id", "at", "amount", "method", "status": "pending|rejected|accepted", "reason",
+                         "fileId", "fileUrl": "/v1/files/<fileId>/url?dossierId=<id>" } ],
+    "cancellation": { "reason", "at", "note" } | null,
+    "resend": [ "offer_sent", … ],
+    "defaults": { "acceptHours": 2, "payHours": 28, "reviewAlertHours": 2 } }
+  ```
+  `request` = ce que le client a demandé (inchangé par une alternative). `fileUrl` : GET équipe →
+  lien signé de 10 minutes, journalisé `file_viewed` (même mécanisme que les passeports et reçus).
+  `resend` : messages renvoyables maintenant, le plus utile d'abord. `cancellation.note` : motif du
+  refus (agence) ou de l'annulation (client).
+- **Actions** (routes existantes, jeton porteur de l'app accepté comme la session du dashboard,
+  `X-Fmt-Client` exigé) :
+  - `POST /v1/reservations/:id/offer` `{ total?, rooms?, hotelId?, acceptHours?, payHours?, supplierOptionUntil?, note? }`
+    (gérant, conseiller ; étape `review`) → `{ offer, step: "offer" }` ;
+  - `POST /v1/reservations/:id/decline` `{ reason }` (gérant, conseiller ; `review` ou `offer`) → `{ status: "cancelled", cancellation }` ;
+  - `POST /v1/reservations/:id/payment-proofs/:proofId/reject` `{ reason, payHours? }` (équipe) → `{ step: "payment", paymentDueAt }` ;
+  - `POST /v1/reservations/:id/resend` `{ trigger }` (gérant, conseiller) → `{ sent, … }` ;
+  - valider un reçu = enregistrer le paiement (`POST /v1/reservations/:id/payments`, `receiptFileId`
+    = `fileId` du reçu) : l'acompte atteint confirme le dossier (tâche de fond, chaque minute).
+  Erreurs 409 : `invalid_step` (le dossier a changé d'étape), `offer_changed`, `offer_expired`,
+  `payment_expired`, `trigger_not_applicable`, `room_unavailable` ; 400 `validation` (motif
+  manquant, délai hors 0–720 h). Après chaque action, l'index des dossiers et « Aujourd'hui »
+  repartent de la base.
