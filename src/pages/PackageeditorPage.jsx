@@ -9,7 +9,8 @@ import HotelPicker from "../components/HotelPicker";
 import RequiredDocsEditor from "../components/RequiredDocsEditor";
 import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
-import { normLabel, roomTypesFor } from "../services/roomTypes";
+import { normLabel, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
+import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
 import { toast } from "react-toastify";
@@ -719,7 +720,11 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
   const hotels = category.hotels || [];
   const catRoomTypes = roomTypesFor(category);
   const totalNights = hotelCategoryNights(category);
-  const { getBooked } = useHotels();
+  const { getBooked, hotels: catalog } = useHotels();
+  // Ligne dont le panneau « Photos de l'hôtel et des chambres » est ouvert.
+  const [mediaFor, setMediaFor] = useState(null);
+  const mediaRow = mediaFor ? hotels.find((h) => h.id === mediaFor) : null;
+  const catalogDoc = (hotel) => (hotel.hotelId ? catalog.find((d) => d.$id === String(hotel.hotelId)) : null);
 
   const updateHeader = (idx, val) => {
     const h = [...headers];
@@ -933,9 +938,31 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
                   Choisissez un hôtel dans le catalogue (pas du texte libre) pour activer le suivi de disponibilité.
                 </div>
               )}
+              {/* Photos : rangées dans la fiche hôtel du catalogue, partagées par tous les voyages. */}
+              <div className="hm-row-media">
+                <HotelMediaSummary doc={catalogDoc(hotel)} linked={!!hotel.hotelId} />
+                <button type="button" className="ed-btn" onClick={() => setMediaFor(hotel.id)}>
+                  <ImageIcon size={14} aria-hidden="true" /> Photos de l'hôtel et des chambres
+                </button>
+              </div>
             </div>
           ))}
           </div>
+          {mediaRow && (
+            <HotelMediaPanel
+              hotelId={mediaRow.hotelId ? String(mediaRow.hotelId) : null}
+              row={mediaRow}
+              pricedTypes={pricedCanonicalTypes(category, mediaRow)}
+              onLink={(doc) =>
+                updateHotelFields(mediaRow.id, {
+                  hotelId: doc.$id,
+                  city: mediaRow.city ? undefined : doc.city,
+                  stars: Number(mediaRow.stars) ? undefined : doc.stars,
+                })
+              }
+              onClose={() => setMediaFor(null)}
+            />
+          )}
           <AddBtn label="Ajouter un hôtel" onClick={addHotel} />
 
           <Field label="Note bas de tableau" value={category.note || ""} onChange={v => onUpdate("note", v)} />
