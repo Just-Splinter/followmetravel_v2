@@ -12,14 +12,15 @@ appId: ma.followmetravel.agence
     timeout: 60000
 - tapOn:
     id: "profile.logout.button"
-# La confirmation remplace le bouton : on lui laisse le temps d'apparaître avant de conclure.
-- extendedWaitUntil:
-    visible:
+# La confirmation remplace le bouton en bas de page ; la liste des appareils se rafraîchit et peut
+# remonter la page : on redescend jusqu'à la confirmation plutôt que de l'attendre sur place.
+- scrollUntilVisible:
+    element:
       id: "profile.logout.confirm"
-    timeout: 5000
+    direction: DOWN
+    timeout: 15000
     optional: true
-# La liste des appareils se rafraîchit et peut décaler la page sous le doigt : si la
-# confirmation n'est toujours pas venue, on redescend jusqu'au bouton et on touche à nouveau.
+# Toucher perdu (page décalée sous le doigt) : le bouton est encore là, on le touche à nouveau.
 - runFlow:
     when:
       notVisible:
@@ -32,10 +33,11 @@ appId: ma.followmetravel.agence
           timeout: 60000
       - tapOn:
           id: "profile.logout.button"
-- extendedWaitUntil:
-    visible:
-      id: "profile.logout.confirm"
-    timeout: 5000
+      - scrollUntilVisible:
+          element:
+            id: "profile.logout.confirm"
+          direction: DOWN
+          timeout: 15000
 - tapOn:
     id: "profile.logout.confirm"
 - extendedWaitUntil:
