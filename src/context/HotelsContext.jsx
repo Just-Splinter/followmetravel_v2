@@ -7,6 +7,7 @@ import {
 } from "react";
 
 import db, { Collections, ID, Query } from "../services/database";
+import { bookedOnDeparture, bookedRoomsByDeparture, computeBookedRooms } from "../services/roomStock";
 
 // Access rules live in the API (api/src/collections/policies.ts): readable
 // by anyone (public catalog), created/deleted by admins. The public booking
@@ -50,53 +51,9 @@ export function parseBookedSnapshot(raw) {
   }
 }
 
-/**
- * Global stock counter, not date-aware, and pooled per package: sums
- * `rooms[].qty` per hotelId → packageId → type across every non-cancelled
- * reservation. Two different packages that both reference the same hotel
- * never compete for the same rooms — each package has its own allotment
- * (set in the package editor) and its own booked count here.
- *
- * A reservation only counts once its hotel row carries a `hotelId` (set by
- * HotelPicker) and the reservation itself carries a `packageId` (set by
- * BookingFlow) — rows saved before either existed just don't match
- * anything, which means they're excluded, not wrongly attributed.
- */
-export function computeBookedRooms(reservationDocs) {
-  const map = {};
-  (reservationDocs || []).forEach((res) => {
-    if (res.status === "cancelled" || !res.packageId) return;
-    let hotelsInRes;
-    try {
-      hotelsInRes = typeof res.hotels === "string" ? JSON.parse(res.hotels) : res.hotels;
-    } catch {
-      hotelsInRes = null;
-    }
-    (hotelsInRes || []).forEach((h) => {
-      if (!h?.hotelId) return;
-      const perPackage = (map[h.hotelId] ||= {});
-      const perType = (perPackage[res.packageId] ||= {});
-      (h.rooms || []).forEach((r) => {
-        if (!r?.type) return;
-        perType[r.type] = (perType[r.type] || 0) + (Number(r.qty) || 0);
-      });
-    });
-  });
-  return map;
-}
-
-/**
- * Would setting this reservation's room qty to `draftQty` push the
- * package's allotment for this hotel/type over capacity? `globalBooked`
- * (from computeBookedRooms, already scoped to this hotel+package) includes
- * this same reservation's current saved qty, so that has to be subtracted
- * back out before adding the draft value, otherwise every reservation would
- * appear to double-count itself.
- */
-export function wouldExceedCapacity({ draftQty, catalogTotal, globalBooked, originalQty }) {
-  const bookedByOthers = (globalBooked || 0) - (originalQty || 0);
-  return bookedByOthers + (draftQty || 0) > (catalogTotal || 0);
-}
+// Comptage des chambres par départ (règles de l'API) : src/services/roomStock.js.
+// computeBookedRooms / wouldExceedCapacity restent exportés ici pour les appelants existants.
+export { computeBookedRooms, wouldExceedCapacity } from "../services/roomStock";
 
 /**
  * Shared hotel catalog for the back-office: the package editor and the
@@ -114,6 +71,7 @@ export function HotelsProvider({ children }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
   const [bookedRooms, setBookedRooms] = useState({});
+  const [bookedByDeparture, setBookedByDeparture] = useState({});
   const [availabilityLoading, setAvailabilityLoading] = useState(false);
 
   const execute = useCallback(async (callback) => {
@@ -184,8 +142,10 @@ export function HotelsProvider({ children }) {
     setAvailabilityLoading(true);
     try {
       const result = await db.listAll(Collections.RESERVATIONS);
-      const map = computeBookedRooms(result.documents ?? result);
+      const docs = result.documents ?? result;
+      const map = computeBookedRooms(docs);
       setBookedRooms(map);
+      setBookedByDeparture(bookedRoomsByDeparture(docs));
 
       await Promise.allSettled(
         Object.entries(map)
@@ -210,9 +170,14 @@ export function HotelsProvider({ children }) {
     }
   }, [hotels]);
 
+  // Chambres tenues. Avec `{ start }` (AAAA-MM-JJ) : sur ce départ, comme
+  // le contrôle de l'API. Sans : le départ le plus rempli (éditeur de voyage).
   const getBooked = useCallback(
-    (hotelId, packageId, type) => bookedRooms[hotelId]?.[packageId]?.[type] || 0,
-    [bookedRooms]
+    (hotelId, packageId, type, opts) =>
+      opts && "start" in opts
+        ? bookedOnDeparture(bookedByDeparture, { packageId, start: opts.start, hotelId, type })
+        : bookedRooms[hotelId]?.[packageId]?.[type] || 0,
+    [bookedRooms, bookedByDeparture]
   );
 
   // Chargement initial : mises à jour dans les callbacks de la promesse, pas dans le corps de l'effet.

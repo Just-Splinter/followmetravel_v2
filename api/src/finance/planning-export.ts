@@ -1,10 +1,12 @@
-import { Injectable } from "@nestjs/common";
+import { Injectable, Optional } from "@nestjs/common";
 import ExcelJS from "exceljs";
 import { existsSync } from "node:fs";
 import { AgencyService } from "../agency/agency";
-import { DocumentsService } from "../collections/documents.service";
+import { DocumentsService, type Row } from "../collections/documents.service";
 import { slugify } from "../common/slug";
 import { DbService } from "../db/db.service";
+import { departureTravelers, unassigned, type Rooming } from "../mobile/ops.core";
+import { OpsRepo } from "../mobile/ops.repo";
 import { LOGO } from "../pdf/layout";
 import { ageAt, categoryLabel, travelerGroups } from "../pdf/fiche";
 import { formuleMode } from "../reservations/formules";
@@ -38,6 +40,121 @@ interface Traveler {
 
 const isoToDate = (iso?: string | null) => (iso && /^\d{4}-\d{2}-\d{2}/.test(iso) ? new Date(`${iso.slice(0, 10)}T12:00:00Z`) : null);
 const fr = (iso?: string | null) => (iso ? iso.slice(0, 10).split("-").reverse().join("/") : "");
+const plusDays = (iso: string, n: number) => new Date(new Date(`${iso}T12:00:00Z`).getTime() + n * 86_400_000).toISOString().slice(0, 10);
+const sameName = (a: unknown, b: unknown) => String(a ?? "").trim().toLowerCase() === String(b ?? "").trim().toLowerCase();
+
+/** Hébergement d'un dossier, tel que la feuille l'affiche. */
+export interface StayLine {
+  name: string;
+  city: string;
+  nights: number;
+  stars: string;
+  /** « 2 × Double, 1 × Single ». */
+  rooms: string;
+  mode: string;
+}
+
+/** Colonne « Chambres » : les chambres de chaque hôtel (identiques partout → une fois). */
+export function roomsText(list: StayLine[]): string {
+  const distinct = [...new Set(list.map((h) => h.rooms).filter(Boolean))];
+  if (distinct.length <= 1) return distinct[0] ?? "";
+  return list.filter((h) => h.rooms).map((h) => `${h.name} : ${h.rooms}`).join(" / ");
+}
+
+/** Arrivée et départ de chaque hôtel : circuit, étapes successives ; séjour, toute la durée du voyage. */
+function stayDates(list: StayLine[], start: string | null, end: string | null) {
+  let cursor = start;
+  return list.map((h) => {
+    const checkIn = h.mode === "circuit" ? cursor : start;
+    const checkOut = h.mode === "circuit" && cursor && h.nights ? plusDays(cursor, h.nights) : end;
+    if (h.mode === "circuit") cursor = checkOut;
+    return { checkIn, checkOut };
+  });
+}
+
+const ROOM_LABEL: Record<string, string> = { quad: "Quadruple", triple: "Triple", double: "Double", single: "Single" };
+
+export interface RoomingDossier {
+  row: Row;
+  ref: string;
+  status: string;
+  stays: StayLine[];
+}
+
+export interface RoomingLine {
+  hotel: string;
+  city: string;
+  stars: string;
+  in: string | null;
+  out: string | null;
+  nights: number | "";
+  /** N° de la chambre dans l'hôtel (liste de l'équipe) ; vide pour la liste déduite des dossiers. */
+  room: number | "";
+  rooms: string;
+  occupants: string;
+  ref: string;
+  status: string;
+}
+
+/**
+ * Lignes de la rooming list d'un départ. Liste des chambres enregistrée
+ * dans l'app de l'équipe (`departure_ops.rooming`) : une ligne par chambre
+ * (hôtel, type, occupants), puis les voyageurs sans chambre. Sinon, comme
+ * avant : une ligne par dossier et par hôtel, d'après les chambres réservées.
+ */
+export function roomingLines(dep: { start: string | null; end: string | null; rooming: Rooming | null; dossiers: RoomingDossier[] }): RoomingLine[] {
+  const label = (status: string) => STATUS[status]?.label ?? status;
+  const out: RoomingLine[] = [];
+  if (dep.rooming?.hotels?.length) {
+    const byId = new Map(dep.dossiers.map((d) => [d.row.id, d]));
+    for (const h of dep.rooming.hotels) {
+      // Ville, étoiles, nuits et dates : l'hôtel du même nom dans un dossier du départ.
+      let info: { stay: StayLine; checkIn: string | null; checkOut: string | null } | null = null;
+      for (const d of dep.dossiers) {
+        const i = d.stays.findIndex((x) => sameName(x.name, h.name));
+        if (i >= 0) {
+          info = { stay: d.stays[i], ...stayDates(d.stays, dep.start, dep.end)[i] };
+          break;
+        }
+      }
+      h.rooms.forEach((room, i) => {
+        const ids = [...new Set(room.travelers.map((t) => t.dossierId))];
+        out.push({
+          hotel: h.name,
+          city: h.city || info?.stay.city || "",
+          stars: info?.stay.stars ?? "",
+          in: info ? info.checkIn : dep.start,
+          out: info ? info.checkOut : dep.end,
+          nights: info?.stay.nights || "",
+          room: i + 1,
+          rooms: ROOM_LABEL[room.type] ?? room.type,
+          occupants: room.travelers.map((t) => t.name).join(", ") || "Chambre libre",
+          ref: ids.map((id) => byId.get(id)?.ref ?? id).join(", "),
+          status: [...new Set(ids.map((id) => byId.get(id)).filter((d): d is RoomingDossier => !!d).map((d) => label(d.status)))].join(", "),
+        });
+      });
+    }
+    const rest = unassigned(dep.rooming, departureTravelers(dep.dossiers.map((d) => d.row)));
+    for (const d of dep.dossiers) {
+      const names = rest.filter((t) => t.dossierId === d.row.id).map((t) => t.name);
+      if (names.length) out.push({ hotel: "Sans chambre", city: "", stars: "", in: null, out: null, nights: "", room: "", rooms: "", occupants: names.join(", "), ref: d.ref, status: label(d.status) });
+    }
+    return out;
+  }
+  for (const d of dep.dossiers) {
+    const r = d.row.data as Record<string, any>;
+    const names = parseJSON<Traveler[]>(r.participants, []).filter((t) => t?.fullName).map((t) => [t.civility, t.fullName].filter(Boolean).join(" ")).join(", ");
+    const dates = stayDates(d.stays, dep.start, dep.end);
+    d.stays.forEach((h, i) => {
+      out.push({ hotel: h.name, city: h.city, stars: h.stars, in: dates[i].checkIn, out: dates[i].checkOut, nights: h.nights || "", room: "", rooms: h.rooms, occupants: names || `${r.totalPax} voyageur(s) — noms à compléter`, ref: d.ref, status: label(d.status) });
+    });
+  }
+  return out;
+}
+
+/** « Accompagnateur : Nom · 06… » (departure_ops.guide). */
+export const guideText = (guide: { name?: string; phone?: string } | null | undefined) =>
+  guide && (guide.name || guide.phone) ? `Accompagnateur : ${[guide.name, guide.phone].filter(Boolean).join(" · ")}` : "Accompagnateur : non renseigné";
 
 @Injectable()
 export class PlanningExportService {
@@ -45,6 +162,7 @@ export class PlanningExportService {
     private readonly docs: DocumentsService,
     private readonly agency: AgencyService,
     private readonly db: DbService,
+    @Optional() private readonly ops?: OpsRepo,
   ) {}
 
   async build(opts: { from: string; to: string; packageId?: string; start?: string }) {
@@ -75,7 +193,7 @@ export class PlanningExportService {
       const dep = (pkgOf(r).blob.departureDates || []).find((d) => d.from === r.dateFrom && (!d.to || d.to === r.dateTo));
       return { capacity: Number(dep?.capacity) > 0 ? Number(dep!.capacity) : null, guaranteed: !!dep?.guaranteed };
     };
-    const stays = (r: Record<string, any>) => {
+    const stays = (r: Record<string, any>): StayLine[] => {
       const cat = (pkgOf(r).blob.hotelCategories || []).find((c) => c.label === r.category);
       return parseJSON<{ name?: string; hotelId?: string; rooms?: { type?: string; qty?: unknown }[] }[]>(r.hotels, []).map((h) => {
         const row = cat?.hotels?.find((x) => (h.hotelId && x.hotelId === h.hotelId) || (!h.hotelId && x.name === h.name));
@@ -207,7 +325,7 @@ export class PlanningExportService {
         voyage: r.packageTitle || "",
         formule: r.category || "Prix par personne",
         hotels: hotelList.map((h) => [h.name, h.city && `(${h.city}${h.nights ? `, ${h.nights} n.` : ""})`].filter(Boolean).join(" ")).join(hotelList[0]?.mode === "circuit" ? " → " : " / "),
-        rooms: hotelList[0]?.rooms ?? "",
+        rooms: roomsText(hotelList),
         ref: r.ref || row.id,
         status: STATUS[String(r.status)]?.label ?? r.status ?? "",
         validated: r.clientValidatedAt ? `Oui (${fr(String(r.clientValidatedAt))})` : "Non",
@@ -278,7 +396,7 @@ export class PlanningExportService {
         created: row.created_at, voyage: r.packageTitle, formule: r.category || "", start: isoToDate(f.travel?.travelStart), end: isoToDate(f.travel?.travelEnd),
         client: r.userName || travelers[0]?.fullName || "", phone: travelers[0]?.phone || "", email: r.userEmail || "",
         pax: Number(r.totalPax) || 0, adults: g.adults, kids: g.kids.length, babies: g.babies.length,
-        hotels: hotelList.map((h) => `${h.name}${h.city ? ` (${h.city})` : ""}`).join(" / "), rooms: hotelList[0]?.rooms ?? "",
+        hotels: hotelList.map((h) => `${h.name}${h.city ? ` (${h.city})` : ""}`).join(" / "), rooms: roomsText(hotelList),
         supplements: normalizeSupplements(pkgOf(r).blob, r.supplements, Number(r.totalPax) || 0).map((s) => `${s.label}${s.qty ? ` ×${s.qty}` : ""}`).join(", "),
         total: f.total, paid: f.paid, remaining: f.remaining, overdue: f.overdue,
         next: f.next ? `${fr(f.next.dueDate)} — ${nf(f.next.remaining)}` : "", agent: users.get(String(r.assignedTo)) ?? "",
@@ -288,26 +406,70 @@ export class PlanningExportService {
     this.headerStyle(ds);
 
     // ── Feuille 3 : rooming list ─────────────────────────────────────
-    const rl = wb.addWorksheet("Rooming list", { views: [{ state: "frozen", ySplit: 1 }] });
+    // Par départ : la liste des chambres de l'app de l'équipe quand elle
+    // existe (departure_ops.rooming), sinon les chambres des dossiers ;
+    // l'accompagnateur du départ (departure_ops.guide) en en-tête.
+    const HEAD = 5;
+    const rlHeaders = ["Hôtel", "Ville", "Catégorie", "Arrivée", "Départ", "Nuits", "Chambre n°", "Type de chambre", "Occupants", "Dossier", "Statut"];
+    const rl = wb.addWorksheet("Rooming list", { views: [{ state: "frozen", ySplit: HEAD }] });
     rl.columns = [
-      { header: "Hôtel", key: "hotel", width: 26 }, { header: "Ville", key: "city", width: 14 }, { header: "Catégorie", key: "stars", width: 10 },
-      { header: "Arrivée", key: "in", width: 11, style: { numFmt: "dd/mm/yyyy" } }, { header: "Départ", key: "out", width: 11, style: { numFmt: "dd/mm/yyyy" } },
-      { header: "Nuits", key: "nights", width: 7 }, { header: "Dossier", key: "ref", width: 19 }, { header: "Chambres", key: "rooms", width: 18 },
-      { header: "Occupants", key: "occupants", width: 44 }, { header: "Statut", key: "status", width: 12 },
+      { key: "hotel", width: 26 }, { key: "city", width: 14 }, { key: "stars", width: 10 },
+      { key: "in", width: 11, style: { numFmt: "dd/mm/yyyy" } }, { key: "out", width: 11, style: { numFmt: "dd/mm/yyyy" } },
+      { key: "nights", width: 7 }, { key: "room", width: 10 }, { key: "rooms", width: 18 },
+      { key: "occupants", width: 44 }, { key: "ref", width: 19 }, { key: "status", width: 12 },
     ];
-    for (const { row, r, f } of rows.filter((x) => x.r.status !== "cancelled")) {
-      const names = parseJSON<Traveler[]>(r.participants, []).filter((t) => t?.fullName).map((t) => [t.civility, t.fullName].filter(Boolean).join(" ")).join(", ");
-      let cursor = f.travel?.travelStart ?? null;
-      const list = stays(r);
-      for (const h of list) {
-        // Circuit : arrivées successives ; séjour : toute la durée du voyage.
-        const checkIn = h.mode === "circuit" ? cursor : f.travel?.travelStart ?? null;
-        const checkOut = h.mode === "circuit" && cursor && h.nights ? new Date(new Date(`${cursor}T12:00:00Z`).getTime() + h.nights * 86_400_000).toISOString().slice(0, 10) : f.travel?.travelEnd ?? null;
-        if (h.mode === "circuit") cursor = checkOut;
-        rl.addRow({ hotel: h.name, city: h.city, stars: h.stars, in: isoToDate(checkIn), out: isoToDate(checkOut), nights: h.nights || "", ref: r.ref || row.id, rooms: h.rooms, occupants: names || `${r.totalPax} voyageur(s) — noms à compléter`, status: STATUS[String(r.status)]?.label });
+    const groups = new Map<string, { packageId: string; start: string; end: string | null; title: string; items: typeof rows }>();
+    for (const x of rows.filter((y) => y.r.status !== "cancelled")) {
+      const start = x.f.travel!.travelStart;
+      const key = `${x.r.packageId}|${start}`;
+      const g = groups.get(key) ?? { packageId: String(x.r.packageId ?? ""), start, end: x.f.travel?.travelEnd ?? null, title: String(x.r.packageTitle || "Voyage"), items: [] };
+      g.items.push(x);
+      groups.set(key, g);
+    }
+    const opsOf = new Map<string, { guide: { name: string; phone: string } | null; rooming: Rooming | null } | null>();
+    for (const [key, g] of groups) {
+      opsOf.set(key, g.packageId && this.ops ? await this.ops.departureOps(g.packageId, g.start).catch(() => null) : null);
+    }
+    const only = groups.size === 1 ? [...groups.entries()][0] : null;
+    const banner = (n: number, value: string, font: Partial<ExcelJS.Font>) => {
+      rl.mergeCells(n, 1, n, rlHeaders.length);
+      rl.getCell(n, 1).value = value;
+      rl.getCell(n, 1).font = font;
+    };
+    banner(1, "ASFARI VOYAGE — ROOMING LIST", { name: "Calibri", size: 16, bold: true, color: { argb: GOLD } });
+    rl.getRow(1).height = 26;
+    banner(2, `${only ? `${only[1].title} · Départ du ${fr(only[1].start)}${only[1].end ? ` au ${fr(only[1].end)}` : ""}` : opts.start ? `Départ du ${fr(opts.start)}` : `Départs du ${fr(opts.from)} au ${fr(opts.to)}`} · Généré le ${fr(today)}`, { size: 10, color: { argb: "FF6B5D49" } });
+    banner(3, only ? guideText(opsOf.get(only[0])?.guide) : groups.size ? "Accompagnateur : indiqué pour chaque départ ci-dessous" : "Aucun dossier sur cette période.", { size: 11, bold: true, color: { argb: INK } });
+    const rlHead = rl.getRow(HEAD);
+    rlHeaders.forEach((h, i) => {
+      const cell = rlHead.getCell(i + 1);
+      cell.value = h;
+      cell.font = { bold: true, color: { argb: "FFFFFFFF" }, size: 10 };
+      cell.fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD } };
+      cell.alignment = { vertical: "middle", wrapText: true };
+    });
+    rlHead.height = 22;
+    rl.autoFilter = { from: { row: HEAD, column: 1 }, to: { row: HEAD, column: rlHeaders.length } };
+    let rlRow = HEAD;
+    for (const [key, g] of groups) {
+      const depOps = opsOf.get(key);
+      const saved = !!depOps?.rooming?.hotels?.length;
+      rlRow++;
+      banner(rlRow, `${fr(g.start)} → ${fr(g.end)}   ·   ${g.title}   ·   ${guideText(depOps?.guide)}   ·   ${saved ? "Liste des chambres de l'équipe" : "Chambres des dossiers (liste de l'équipe non enregistrée)"}`, { bold: true, size: 11, color: { argb: GOLD } });
+      rl.getCell(rlRow, 1).fill = { type: "pattern", pattern: "solid", fgColor: { argb: GOLD_SOFT } };
+      const lines = roomingLines({
+        start: g.start,
+        end: g.end,
+        rooming: depOps?.rooming ?? null,
+        dossiers: g.items.map(({ row, r }) => ({ row, ref: String(r.ref || row.id), status: String(r.status ?? "pending"), stays: stays(r) })),
+      });
+      for (const l of lines) {
+        rlRow++;
+        const line = rl.getRow(rlRow);
+        line.values = { ...l, in: isoToDate(l.in), out: isoToDate(l.out) };
+        line.eachCell((cell) => (cell.alignment = { vertical: "top", wrapText: true }));
       }
     }
-    this.headerStyle(rl);
 
     // ── Feuille 4 : règlements reçus ─────────────────────────────────
     const ps = wb.addWorksheet("Paiements", { views: [{ state: "frozen", ySplit: 1 }] });

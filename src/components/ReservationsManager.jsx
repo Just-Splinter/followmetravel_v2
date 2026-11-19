@@ -7,7 +7,8 @@ import {
   AssigneeSelect, CostsTab, DocumentsTab, HistoryTab, ScheduleTab, TravelersTab,
 } from "./reservation/ReservationTabs";
 import { useReservation } from "../context/ReservationContext";
-import { useHotels, wouldExceedCapacity } from "../context/HotelsContext";
+import { useHotels } from "../context/HotelsContext";
+import { ownHeldQty, packageHotelEntry, reservationTravelStart, wouldExceedCapacity } from "../services/roomStock";
 import HotelPicker from "./HotelPicker";
 import NewReservationModal from "./NewReservationModal";
 import BookingStepPanel, { StepBadge, StepCountdown } from "./reservation/BookingStepPanel";
@@ -687,15 +688,13 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
     return () => { alive = false; };
   }, [res?.packageId]);
 
+  // Formule du dossier (`res.category`) : la ligne d'hôtel et son contingent
+  // viennent de cette formule, pas de la première qui contient l'hôtel.
   const pkgHotelEntry = (hotelId) => {
     if (!pkgDoc || !hotelId) return null;
     let data;
     try { data = typeof pkgDoc.data === "string" ? JSON.parse(pkgDoc.data) : pkgDoc.data; } catch { return null; }
-    for (const cat of data?.hotelCategories || []) {
-      const hit = (cat.hotels || []).find((h) => h.hotelId === hotelId);
-      if (hit) return { row: hit, cat };
-    }
-    return null;
+    return packageHotelEntry(data, hotelId, res?.category);
   };
   const pkgHotelRow = (hotelId) => pkgHotelEntry(hotelId)?.row ?? null;
 
@@ -708,13 +707,13 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
     return roomTypesFor(entry.cat).find((rt) => rt.label === type) || null;
   };
 
-  // This reservation's own currently-saved qty per hotelId/type — subtracted
-  // out of getBooked() so editing its own rooms doesn't look like it's
-  // double-booking against itself.
-  const originalQty = (hotelId, type) => {
-    const hotel = parseJSON(res.hotels).find(h => h.hotelId === hotelId);
-    return hotel?.rooms?.find(r => r.type === type)?.qty || 0;
-  };
+  // Contingent par départ, comme l'API : chambres tenues sur le départ de
+  // ce dossier (même voyage, même date de départ, dossiers actifs). La
+  // quantité déjà enregistrée du dossier y est comptée : on la retire
+  // (ownHeldQty, 0 si le dossier n'est pas actif) pour ne pas le compter deux fois.
+  const resStart = res ? reservationTravelStart(res) : null;
+  const bookedOnRes = (hotelId, type) => getBooked(hotelId, res.packageId, type, { start: resStart });
+  const originalQty = (hotelId, type) => ownHeldQty(res, hotelId, type);
 
   const [tab, setTab] = useState("details");
   const [payWithForm, setPayWithForm] = useState(false); // « + Nouveau paiement » depuis la synthèse
@@ -1132,7 +1131,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
                 return wouldExceedCapacity({
                   draftQty: Number(r.qty) || 0,
                   catalogTotal: total,
-                  globalBooked: getBooked(h.hotelId, res.packageId, r.type),
+                  globalBooked: bookedOnRes(h.hotelId, r.type),
                   originalQty: originalQty(h.hotelId, r.type),
                 });
               });
@@ -1180,7 +1179,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
                         const rt = pkgRoomType(h.hotelId, r.type);
                         const total = row && rt ? Number(row.allotment?.[rt.colIdx]) || 0 : 0;
                         const tracked = total > 0;
-                        const booked = tracked ? getBooked(h.hotelId, res.packageId, r.type) : null;
+                        const booked = tracked ? bookedOnRes(h.hotelId, r.type) : null;
                         const over = tracked && wouldExceedCapacity({
                           draftQty: Number(r.qty) || 0,
                           catalogTotal: total,
@@ -1200,7 +1199,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
                             </div>
                             {tracked && (
                               <div style={{ fontSize: 11, color: over ? "#dc2626" : "#94a3b8", marginBottom: 6, fontWeight: over ? 700 : 400 }}>
-                                {booked}/{total} chambres "{r.type}" allouées à ce package
+                                {booked}/{total} chambres "{r.type}" tenues sur ce départ{resStart ? ` (${resStart.split("-").reverse().join("/")})` : ""}
                                 {over && (row.blockWhenFull ? " — capacité dépassée, sauvegarde bloquée" : " — capacité dépassée")}
                               </div>
                             )}

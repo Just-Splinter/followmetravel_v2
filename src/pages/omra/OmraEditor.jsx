@@ -223,6 +223,27 @@ function DeparturesTab({ form, set, errors, warnings }) {
                 <input className="oa-input" value={d.label} onChange={(e) => patchDep(i, { label: e.target.value })} />
               </Field>
             </div>
+            {/* Comme une date de départ de l'éditeur de voyage : places vendables, départ garanti, ventes fermées. */}
+            <div className="oa-dep-sales">
+              <Field label="Places" hint="Pèlerins vendables · vide = illimité">
+                <input
+                  className="oa-input oa-num"
+                  type="number"
+                  min={0}
+                  value={d.capacity ?? ""}
+                  placeholder="illimité"
+                  onChange={(e) => patchDep(i, { capacity: e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0) || undefined })}
+                />
+              </Field>
+              <label className="oa-switch-cell">
+                <input type="checkbox" className="oa-switch" checked={!!d.guaranteed} onChange={(e) => patchDep(i, { guaranteed: e.target.checked || undefined })} />
+                <span>Départ garanti</span>
+              </label>
+              <label className="oa-switch-cell">
+                <input type="checkbox" className="oa-switch" checked={!!d.closed} onChange={(e) => patchDep(i, { closed: e.target.checked || undefined })} />
+                <span>Ventes fermées</span>
+              </label>
+            </div>
 
             <div className="oa-sub-head">
               <b>Séjours, dans l'ordre</b>

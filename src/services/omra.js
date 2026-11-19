@@ -97,7 +97,19 @@ function departure(d, year) {
       const st = isoDate(s.to, year);
       return { city: s.city, from: sf, to: st, nights: num(s.nights) || nightsBetween(sf, st) };
     });
-  return { id: str(d?.id) || omraId("d"), from, to, label: str(d?.label), stays, ...(num(d?.capacity) ? { capacity: num(d.capacity) } : {}) };
+  const capacity = Math.floor(num(d?.capacity));
+  // Ventes du départ (lues par l'API, api/src/reservations/omra.ts) : places
+  // (absent = illimité), départ garanti, ventes fermées (absents = non).
+  return {
+    id: str(d?.id) || omraId("d"),
+    from,
+    to,
+    label: str(d?.label),
+    stays,
+    ...(capacity ? { capacity } : {}),
+    ...(d?.guaranteed === true ? { guaranteed: true } : {}),
+    ...(d?.closed === true ? { closed: true } : {}),
+  };
 }
 
 /** v1 (un hôtel par ville, pricing[], dates JJ/MM, titleAr) → v2. */

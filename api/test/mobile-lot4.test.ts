@@ -196,8 +196,10 @@ describe("rentabilité", () => {
     const line = planning.departures.find((d) => d.packageId === "pkg1")!;
     const dep = p.departures.find((d) => d.packageId === "pkg1")!;
     expect([dep.revenue, dep.costs, dep.margin, dep.sold]).toEqual([line.revenue, line.costs, line.margin, line.pax]);
-    expect(dep).toMatchObject({ revenue: 25000, costs: 6000, margin: 19000, marginPct: 76, capacity: 20, daysLeft: 20, breakEvenSeats: 3 });
-    expect(p.totals).toMatchObject({ revenue: 25000, costs: 6000, margin: 19000, marginPct: 76 });
+    // Coûts = dossier (6000) + départ (9000 fixes + 2000 × 5 voyageurs).
+    expect(line).toMatchObject({ dossierCosts: 6000, departureCosts: 19000, supplierFixed: 9000, supplierPerPax: 2000 });
+    expect(dep).toMatchObject({ revenue: 25000, costs: 25000, margin: 0, marginPct: 0, capacity: 20, daysLeft: 20, breakEvenSeats: 3 });
+    expect(p.totals).toMatchObject({ revenue: 25000, costs: 25000, margin: 0, marginPct: 0 });
     expect(p.cashflow30d.toPay).toBe(9000 + 2000 * 5);
     expect(p.cashflow30d.toCollect).toBeGreaterThan(0);
   });

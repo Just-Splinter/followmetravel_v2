@@ -13,7 +13,7 @@ const PERIODS = [
   { key: "6m", label: "6 mois", days: 183 },
   { key: "12m", label: "12 mois", days: 366 },
 ];
-const COLS = 9;
+const COLS = 10;
 
 /** Réservations d'un départ (ids fournis par le planning). */
 async function loadReservations(ids) {
@@ -134,9 +134,10 @@ export default function PlanningPage() {
   const totals = rows.reduce(
     (t, d) => ({
       pax: t.pax + d.pax, revenue: t.revenue + d.revenue, remaining: t.remaining + d.remaining, overdue: t.overdue + d.overdue, margin: t.margin + d.margin,
+      costs: t.costs + (d.costs || 0), dossierCosts: t.dossierCosts + (d.dossierCosts || 0), departureCosts: t.departureCosts + (d.departureCosts || 0),
       capacity: t.capacity + (d.capacity || 0), unlimited: t.unlimited + (d.capacity ? 0 : 1),
     }),
-    { pax: 0, revenue: 0, remaining: 0, overdue: 0, margin: 0, capacity: 0, unlimited: 0 },
+    { pax: 0, revenue: 0, remaining: 0, overdue: 0, margin: 0, costs: 0, dossierCosts: 0, departureCosts: 0, capacity: 0, unlimited: 0 },
   );
   const periodLabel = PERIODS.find((p) => p.key === period).label;
   const marginPct = totals.revenue ? (totals.margin / totals.revenue) * 100 : null;
@@ -170,6 +171,7 @@ export default function PlanningPage() {
           },
           { label: "Chiffre d'affaires", value: money(totals.revenue), hint: "hors annulées" },
           { label: "Reste à encaisser", value: money(totals.remaining), hint: totals.overdue ? `dont ${money(totals.overdue)} en retard` : "rien en retard", hintTone: totals.overdue ? "danger" : "" },
+          { label: "Coûts", value: money(totals.costs), hint: `dossiers ${money(totals.dossierCosts)} · départs ${money(totals.departureCosts)}` },
           { label: "Marge", value: money(totals.margin), hint: marginPct === null ? "" : `${marginPct.toLocaleString("fr-FR", { maximumFractionDigits: 1 })} % du CA`, hintTone: totals.margin < 0 ? "danger" : "ok" },
         ]}
       />
@@ -180,12 +182,12 @@ export default function PlanningPage() {
           <Empty icon={CalendarDays} title="Aucun départ sur la période">Ajoutez des dates de départ dans l'éditeur de package.</Empty>
         ) : (
           <div className="ops-scroll">
-            <table className="ops-table" style={{ minWidth: 1000 }}>
+            <table className="ops-table" style={{ minWidth: 1100 }}>
               <thead>
                 <tr>
                   <th style={{ width: 24 }} aria-label="Déplier" />
                   <th>Départ</th><th>Voyage</th><th style={{ width: 200 }}>Remplissage</th>
-                  <th className="num">Dossiers</th><th className="num">CA</th><th className="num">Encaissé</th><th className="num">Reste</th><th className="num">Marge</th>
+                  <th className="num">Dossiers</th><th className="num">CA</th><th className="num">Encaissé</th><th className="num">Reste</th><th className="num" title="Coûts des dossiers (onglet Coûts) + coûts fournisseurs du départ (fixes + par voyageur × voyageurs vendus)">Coûts</th><th className="num">Marge</th>
                 </tr>
               </thead>
               <tbody>
@@ -236,6 +238,16 @@ export default function PlanningPage() {
                         <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
                           <span>{money(d.remaining)}</span>
                           {d.overdue > 0 && <Badge cls="danger">{money(d.overdue)} en retard</Badge>}
+                        </div>
+                      </td>
+                      <td className="num">
+                        <div style={{ display: "flex", flexDirection: "column", alignItems: "flex-end", gap: 2 }}>
+                          <span>{money(d.costs)}</span>
+                          {(d.dossierCosts > 0 || d.departureCosts > 0) && (
+                            <span className="ops-muted" style={{ fontSize: 11, whiteSpace: "nowrap" }} title={d.departureCosts > 0 ? `Départ : ${money(d.supplierFixed)} fixes + ${money(d.supplierPerPax)} × ${d.pax} voyageur(s)` : undefined}>
+                              dossiers {money(d.dossierCosts)} · départ {money(d.departureCosts)}
+                            </span>
+                          )}
                         </div>
                       </td>
                       <td className="num" style={{ fontWeight: 500, color: d.margin < 0 ? "var(--adm-danger-fg)" : "var(--adm-success-fg)" }}>{money(d.margin)}</td>
