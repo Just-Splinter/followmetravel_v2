@@ -42,5 +42,7 @@ export function loadConfig(env = process.env) {
     // Version de WhatsApp Web imposée (dépannage) ; vide : la version servie par WhatsApp.
     webVersion: String(env.WWEB_WEB_VERSION ?? "").trim(),
     qrMaxRetries: Number(env.WWEB_QR_MAX_RETRIES || 8),
+    // Chargement de WhatsApp Web (page puis connexion) : 30 s par défaut dans whatsapp-web.js, trop court sur un nœud chargé.
+    authTimeoutMs: Math.max(30_000, Number(env.WWEB_AUTH_TIMEOUT_MS || 120_000)),
   };
 }

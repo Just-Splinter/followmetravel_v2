@@ -120,6 +120,7 @@ describe("configuration", () => {
   it("secret partagé et URL de l'API obligatoires", () => {
     expect(() => loadConfig({ WWEB_SHARED_SECRET: "court", API_INBOUND_URL: "http://api" })).toThrow(/WWEB_SHARED_SECRET/);
     expect(() => loadConfig({ WWEB_SHARED_SECRET: SECRET })).toThrow(/API_INBOUND_URL/);
-    expect(loadConfig({ WWEB_SHARED_SECRET: SECRET, API_INBOUND_URL: "http://api:3000/v1/whatsapp/wweb/inbound" })).toMatchObject({ port: 3100, sessionDir: "/data/session", clientId: "agence" });
+    expect(loadConfig({ WWEB_SHARED_SECRET: SECRET, API_INBOUND_URL: "http://api:3000/v1/whatsapp/wweb/inbound" })).toMatchObject({ port: 3100, sessionDir: "/data/session", clientId: "agence", authTimeoutMs: 120_000 });
+    expect(loadConfig({ WWEB_SHARED_SECRET: SECRET, API_INBOUND_URL: "http://api", WWEB_AUTH_TIMEOUT_MS: "5000" }).authTimeoutMs).toBe(30_000);
   });
 });

@@ -28,6 +28,7 @@ const createClient = () =>
     ...(cfg.webVersion ? { webVersion: cfg.webVersion } : {}),
     // QR code renouvelé quelques fois puis abandonné (navigateur fermé) : bouton « Redémarrer » du dashboard.
     qrMaxRetries: cfg.qrMaxRetries,
+    authTimeoutMs: cfg.authTimeoutMs,
     takeoverOnConflict: false,
     deviceName: "Follow Me Travel",
     browserName: "Chrome",

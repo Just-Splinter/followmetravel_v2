@@ -17,4 +17,4 @@ images:
     newTag: "0.18.0-rc.1"
   - name: followmetravel/wweb
     newName: hamzashoul/followmetravel-wweb
-    newTag: "0.1.2"
+    newTag: "0.1.3"
