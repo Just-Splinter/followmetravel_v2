@@ -223,6 +223,18 @@ export const WA_TRIGGERS: TriggerDef[] = [
   { key: "reservation_cancelled", label: "Réservation annulée", description: "Le dossier passe en « Annulée ».", category: "UTILITY", email: "reservation_cancelled" },
   { key: "reservation_completed", label: "Voyage terminé", description: "Le dossier passe en « Terminée » (remerciement).", category: "UTILITY", email: "reservation_completed" },
   { key: "booking_abandoned", label: "Réservation abandonnée", description: "Relance manuelle depuis Suivi → Relances (modèle MARKETING : opt-in offres obligatoire).", category: "MARKETING", manual: true },
+  // Parcours de réservation (docs/parcours-reservation.md §8) : copie WhatsApp de chaque e-mail au client.
+  { key: "prereservation_received", label: "Pré-réservation reçue", description: "Le client envoie sa pré-réservation (équipe à l'étude).", category: "UTILITY", email: "prereservation_received" },
+  { key: "offer_sent", label: "Offre envoyée", description: "L'équipe envoie l'offre : lien du dossier et échéance d'acceptation.", category: "UTILITY", email: "offer_sent" },
+  { key: "offer_reminder", label: "Rappel : offre à accepter", description: "À mi-délai puis 30 min avant l'échéance (heures d'ouverture).", category: "UTILITY", email: "offer_reminder" },
+  { key: "offer_accepted", label: "Offre acceptée — paiement", description: "Le client accepte l'offre : acompte et échéance de paiement.", category: "UTILITY", email: "offer_accepted" },
+  { key: "payment_reminder_deadline", label: "Rappel : acompte à régler", description: "À mi-délai puis 30 min avant l'échéance de paiement.", category: "UTILITY", email: "payment_reminder_deadline" },
+  { key: "payment_proof_received", label: "Reçu de paiement reçu", description: "Le client dépose son reçu : paiement à vérifier.", category: "UTILITY", email: "payment_proof_received" },
+  { key: "payment_proof_rejected", label: "Reçu refusé", description: "Le reçu n'a pas pu être validé : nouvelle échéance.", category: "UTILITY", email: "payment_proof_rejected" },
+  { key: "prereservation_expired", label: "Pré-réservation expirée", description: "Délai d'acceptation ou de paiement dépassé : dossier annulé.", category: "UTILITY", email: "prereservation_expired" },
+  { key: "prereservation_declined", label: "Pré-réservation refusée", description: "Aucune disponibilité : dossier annulé par l'équipe.", category: "UTILITY", email: "prereservation_declined" },
+  { key: "documents_request", label: "Pièces des voyageurs", description: "Dossier confirmé : pièces à déposer pour chaque voyageur.", category: "UTILITY", email: "documents_request" },
+  { key: "documents_reminder", label: "Rappel : pièces manquantes", description: "Une fois par semaine tant qu'une pièce manque, jusqu'au solde.", category: "UTILITY", email: "documents_reminder" },
 ];
 
 export const triggerDef = (key: string) => WA_TRIGGERS.find((t) => t.key === key) ?? null;
@@ -266,6 +278,9 @@ export const WA_VARIABLES: { key: string; label: string; example: string }[] = [
   { key: "package_url", label: "Lien du voyage", example: "https://www.followmetravel.ma/voyages/…" },
   { key: "agency_name", label: "Nom de l'agence", example: "Follow Me Travel" },
   { key: "agency_phone", label: "Téléphone de l'agence", example: "+212 664 586 425" },
+  { key: "dossier_url", label: "Lien du dossier en ligne", example: "https://www.followmetravel.ma/dossier/…" },
+  { key: "deadline_at", label: "Échéance en cours (date et heure)", example: "mardi 17 novembre 2026 à 10 h 30" },
+  { key: "deposit_amount", label: "Acompte demandé (DH)", example: "7 350" },
 ];
 export const isVariable = (k: unknown) => WA_VARIABLES.some((v) => v.key === k);
 

@@ -88,6 +88,9 @@ import { KapsoClient } from "./whatsapp/kapso.client";
 import { WhatsappController } from "./whatsapp/whatsapp.controller";
 import { WhatsappSender } from "./whatsapp/whatsapp.sender";
 import { WhatsappService } from "./whatsapp/whatsapp.service";
+import { BookingController } from "./booking/booking.controller";
+import { BookingRepo } from "./booking/booking.repo";
+import { BookingService } from "./booking/booking.service";
 
 @Controller("health")
 class HealthController {
@@ -115,6 +118,7 @@ class HealthController {
     StorageController,
     PrivateFilesController,
     ReservationsController,
+    BookingController,
     EmailsController,
     UsersController,
     AuditController,
@@ -179,6 +183,8 @@ class HealthController {
     EmailsService,
     InboxService,
     ReservationsService,
+    BookingRepo,
+    BookingService,
     AuditService,
     AgencyService,
     PdfService,
