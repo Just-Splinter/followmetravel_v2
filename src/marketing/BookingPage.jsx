@@ -77,7 +77,7 @@ export default function BookingPage() {
       <StayBooking
         key={id}
         kind="trip"
-        pkg={{ id: pkg.$id, title, subtitle: [pkg.country, pkg.durationLabel].filter(Boolean).join(" · "), image: pkg.heroBg }}
+        pkg={{ id: pkg.$id, title, subtitle: [pkg.country, pkg.durationLabel].filter(Boolean).join(" · "), image: pkg.heroBg, images: [...new Set([pkg.heroBg, ...(pkg.gallery || []).map((g) => g.url)].filter(Boolean))] }}
         departures={departures}
         prefill={bookingPrefill(searchParams, { departures, hotelCategories: pkg.hotelCategories })}
         infantMaxAge={Number(agency.infantMaxAge) || 2}

@@ -272,6 +272,7 @@ export default function Starter() {
                 </ProtectedRoute>
               }
             >
+              <Route index element={<Navigate to="/dashboard/home" replace />} />
               <Route path="home" element={<AnalyticsDashboard />} />
               <Route path="hotel" element={<RoleRoute roles={["admin", "agent"]}><HotelManager /></RoleRoute>} />
               <Route path="ads" element={<RoleRoute roles={["admin"]}><MetaAds /></RoleRoute>} />

@@ -52,7 +52,9 @@
 .bk2-date small { font-size: 11.5px; color: var(--accent-deep); font-weight: 600; }
 .bk2-date.is-sure small { color: #2f7d4f; }
 .bk2-date:hover:not(:disabled) { border-color: var(--ink); }
-.bk2-date.is-on { border-color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink); }
+/* Départ choisi : fond orange, texte blanc — lisible d'un coup d'œil comme le choix fait. */
+.bk2-date.is-on { border-color: var(--accent); background: var(--accent); color: #fff; box-shadow: 0 6px 16px -8px rgba(232, 99, 10, 0.55); }
+.bk2-date.is-on b, .bk2-date.is-on span, .bk2-date.is-on small, .bk2-date.is-on.is-sure small { color: #fff; }
 .bk2-date:disabled { opacity: 0.45; cursor: not-allowed; }
 .bk2-date:disabled small { color: var(--ink-2); }
 
@@ -166,7 +168,7 @@
 .bk2-total { display: flex; justify-content: space-between; align-items: baseline; border-top: 1px solid var(--line); margin-top: 14px; padding-top: 12px; }
 .bk2-total b { font-family: var(--serif); font-size: 26px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .bk2-deposit { font-size: 13px; color: var(--ink-2); margin: 6px 0 0; display: flex; justify-content: space-between; gap: 10px; }
-.bk2-deposit b { color: var(--ink); }
+.bk2-deposit b { color: var(--ink); white-space: nowrap; flex: none; }
 .bk2-nopay { font-size: 12.5px; color: var(--ink-2); margin: 12px 0 16px; line-height: 1.5; }
 .bk2-nopay b { color: #2f7d4f; }
 .bk2-next { width: 100%; }

@@ -625,13 +625,6 @@ export default function PackagePage({ previewDoc = null }) {
                                   <b>{nf.format(h.from)} DH</b>
                                   <small>{t("sr_per_person")}</small>
                                 </div>
-                                <button
-                                  type="button"
-                                  className="mk-pk-hcard-cta"
-                                  onClick={() => openBooking(dateValue, { adults: selPax, children: selKids, hotelId: formula.mode === "circuit" ? null : h.hotelId })}
-                                >
-                                  {t("pk_hotel_book")} <Arrow size={13} />
-                                </button>
                               </div>
                             </div>
                           </article>
