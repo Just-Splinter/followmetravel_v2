@@ -9,7 +9,7 @@ import { agencyDay, openingMinutesBetween, type Schedule } from "./opening-hours
 export const BOOKING_FLOW = "prereservation";
 export const STEPS = ["review", "offer", "payment", "payment_review"] as const;
 export type BookingStep = (typeof STEPS)[number];
-export type CancelReason = "offer_expired" | "payment_expired" | "declined";
+export type CancelReason = "offer_expired" | "payment_expired" | "declined" | "client_cancelled";
 
 /** Rappels avant échéance : à mi-délai, puis 30 minutes d'ouverture avant. */
 export const LAST_REMINDER_MINUTES = 30;

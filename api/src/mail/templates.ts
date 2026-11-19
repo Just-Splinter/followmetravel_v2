@@ -59,14 +59,24 @@ export function emailSettingsFromProducts(products: Record<string, unknown>[]): 
 }
 
 /**
+ * Déclencheurs qui existaient avant le parcours de pré-réservation : leur modèle par défaut ne
+ * vaut que pour les dossiers de ce parcours. Un ancien dossier garde le comportement d'avant
+ * (rien n'est envoyé tant que le dashboard n'a pas réglé le déclencheur) : la mise en production
+ * ne fait pas partir de confirmations ni de relances inattendues vers d'anciens clients.
+ */
+const LEGACY_TRIGGERS = new Set(["reservation_confirmed", "payment_reminder"]);
+
+/**
  * Réglage d'un déclencheur. Ceux qui ont un modèle par défaut
  * (default-templates.ts) sont actifs d'office tant que le dashboard ne les a
- * pas réglés ; les autres restent désactivés.
+ * pas réglés — pour les anciens déclencheurs, seulement sur un dossier du nouveau parcours ;
+ * les autres restent désactivés.
  */
-export function triggerConfig(settings: EmailSettings | null, key: string) {
+export function triggerConfig(settings: EmailSettings | null, key: string, reservation?: Record<string, unknown> | null) {
   const own = settings?.triggers?.[key];
   if (own) return own;
-  return DEFAULT_TEMPLATES[key] ? { enabled: true, templateId: defaultTemplateId(key) } : { enabled: false, templateId: "" };
+  const byDefault = DEFAULT_TEMPLATES[key] && (!LEGACY_TRIGGERS.has(key) || reservation?.bookingFlow === "prereservation");
+  return byDefault ? { enabled: true, templateId: defaultTemplateId(key) } : { enabled: false, templateId: "" };
 }
 
 export function splitEmails(str: unknown): string[] {

@@ -336,6 +336,34 @@ describe("tâche de fond (idempotente)", () => {
   });
 });
 
+describe("attribution de la pré-réservation", () => {
+  it("conversation WhatsApp d'origine et devis de l'app gardés ; identifiants inconnus ou mal formés ignorés", async () => {
+    const { repo, id, chat } = await created({}, { conversationId: "conv12345678", quoteId: "quote1234567" });
+    expect(repo.get(id)).toMatchObject({ source: "whatsapp", conversationId: "conv12345678", quoteId: "quote1234567" });
+    expect(chat.updateConversation).toHaveBeenCalledWith("conv12345678", { reservation_id: id });
+    const other = await created({}, { conversationId: "inconnue12345", quoteId: "x; DROP" });
+    expect(other.repo.get(other.id).source).toBeUndefined();
+    expect(other.repo.get(other.id).quoteId).toBeUndefined();
+  });
+});
+
+describe("annulation par le client", () => {
+  it("tant que rien n'est payé : chambres libérées, journal, équipe prévenue ; pas après un reçu", async () => {
+    const { svc, repo, id, audit } = await created();
+    const view = await svc.cancelByClient(id, token(id), null, { reason: "Changement de dates" });
+    expect(view.cancellation).toMatchObject({ reason: "client_cancelled" });
+    expect(repo.get(id)).toMatchObject({ status: "cancelled", bookingStep: null });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ documentId: id, message: expect.stringContaining("annulée par le client") }));
+    // Rejouée : sans effet ni erreur.
+    await expect(svc.cancelByClient(id, token(id), null, {})).resolves.toMatchObject({ cancellation: { reason: "client_cancelled" } });
+
+    const other = await created();
+    Object.assign(other.repo.get(other.id), { bookingStep: "payment_review" });
+    await expect(other.svc.cancelByClient(other.id, token(other.id), null, {})).rejects.toMatchObject({ status: 409 });
+    await expect(other.svc.cancelByClient(other.id, "jeton-faux", null, {})).rejects.toMatchObject({ status: 404 });
+  });
+});
+
 describe("voyageurs et pièces après confirmation", () => {
   async function confirmed() {
     const env = await created();
@@ -363,6 +391,14 @@ describe("voyageurs et pièces après confirmation", () => {
     await expect(svc.uploadDocument(id, "t1", token(id), null, file(), "vaccine")).rejects.toMatchObject({ status: 400 });
     // App mobile : la liste des documents suit les pièces exigées du dossier.
     expect(documentList(repo.get(id)).filter((x) => x.family === "client").map((x) => [x.key, x.status])).toEqual([["passport:t1", "received"], ["passport:t2", "expected"]]);
+  });
+  it("deux pièces déposées en même temps (deux voyageurs) : les deux sont gardées", async () => {
+    const { svc, repo, id } = await confirmed();
+    await Promise.all([
+      svc.uploadDocument(id, "t1", token(id), null, file("application/pdf"), "passport"),
+      svc.uploadDocument(id, "t2", token(id), null, file("application/pdf"), "passport"),
+    ]);
+    expect((repo.get(id).attachments as { key: string }[]).map((a) => a.key).sort()).toEqual(["passport:t1", "passport:t2"]);
   });
 });
 

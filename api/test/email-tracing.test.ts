@@ -63,13 +63,25 @@ describe("traçabilité des emails au client", () => {
 });
 
 describe("modèles par défaut du parcours", () => {
-  it("chaque déclencheur du §8 a un modèle par défaut actif d'office", () => {
+  it("chaque déclencheur du §8 a un modèle par défaut actif d'office sur un dossier du parcours", () => {
     const keys = ["prereservation_received", "prereservation_admin", "offer_sent", "offer_reminder", "offer_accepted", "payment_reminder_deadline", "payment_proof_received", "payment_proof_rejected", "prereservation_expired", "prereservation_declined", "reservation_confirmed", "documents_request", "documents_reminder", "review_overdue", "payment_reminder"];
+    const dossier = { bookingFlow: "prereservation" };
     for (const k of keys) {
       expect(EMAIL_TRIGGERS[k], k).toBeDefined();
       expect(DEFAULT_TEMPLATES[k], k).toBeDefined();
-      expect(triggerConfig(null, k)).toEqual({ enabled: true, templateId: defaultTemplateId(k) });
+      expect(triggerConfig(null, k, dossier)).toEqual({ enabled: true, templateId: defaultTemplateId(k) });
     }
+  });
+  it("confirmation et relance de solde : rien par défaut pour un ancien dossier (pas d'envoi surprise à la mise en production)", () => {
+    const legacy = { status: "confirmed" };
+    expect(triggerConfig(null, "reservation_confirmed", legacy)).toEqual({ enabled: false, templateId: "" });
+    expect(triggerConfig(null, "payment_reminder", legacy)).toEqual({ enabled: false, templateId: "" });
+    expect(triggerConfig(null, "payment_reminder", null)).toEqual({ enabled: false, templateId: "" });
+    // Les nouveaux déclencheurs n'existent que pour le parcours : actifs quel que soit le dossier.
+    expect(triggerConfig(null, "offer_sent", legacy)).toEqual({ enabled: true, templateId: defaultTemplateId("offer_sent") });
+    // Réglé dans le dashboard : le réglage l'emporte.
+    const settings = { triggers: { payment_reminder: { enabled: true, templateId: "tpl-x" } } } as never;
+    expect(triggerConfig(settings, "payment_reminder", legacy)).toEqual({ enabled: true, templateId: "tpl-x" });
   });
   it("les anciens déclencheurs sans modèle par défaut restent désactivés tant qu'ils ne sont pas réglés", () => {
     expect(triggerConfig(null, "reservation_created_client")).toEqual({ enabled: false, templateId: "" });

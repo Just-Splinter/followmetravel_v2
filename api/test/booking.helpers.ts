@@ -42,6 +42,14 @@ export class MemBookingRepo {
     });
   }
 
+  /** Même contrat que BookingRepo.withDossierRow : lecture fraîche puis transition (sérialisées ici). */
+  private dossierQueue: Promise<unknown> = Promise.resolve();
+  async withDossierRow<T>(id: string, fn: (row: Row | null, transition: (expect: Expect, patch: Record<string, unknown>) => Promise<Row | null>) => Promise<T>): Promise<T> {
+    const run = this.dossierQueue.then(async () => fn(await this.findRow("reservations", id), (e, p) => this.transition(id, e, p)));
+    this.dossierQueue = run.catch(() => undefined);
+    return run;
+  }
+
   async transition(id: string, expect: Expect, patch: Record<string, unknown>): Promise<Row | null> {
     const r = this.rows.get(`reservations|${id}`);
     if (!r) return null;
@@ -107,7 +115,11 @@ export function setup(o: { agency?: Partial<Agency>; now?: string } = {}) {
   const storage = { putPrivate: vi.fn(async () => undefined) };
   const pdf = { render: vi.fn(async (type: string) => ({ filename: `${type}.pdf`, buffer: Buffer.from("pdf") })) };
   const push = { notifyStaff: vi.fn() };
-  const chat = { recordConsent: vi.fn(async () => ({ id: "c1" })) };
+  const chat = {
+    recordConsent: vi.fn(async () => ({ id: "c1" })),
+    conversation: vi.fn(async (id: string) => (id === "conv12345678" ? { id, channel: "whatsapp" } : null)),
+    updateConversation: vi.fn(async () => null),
+  };
   const svc = new BookingService(repo as never, agency as never, emails as never, audit as never, CONFIG, storage as never, pdf as never, push as never, chat as never);
   let clock = new Date(o.now ?? "2026-11-19T10:00:00Z").getTime();
   svc.now = () => new Date(clock);

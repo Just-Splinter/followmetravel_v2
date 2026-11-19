@@ -76,6 +76,18 @@ export class BookingRepo {
     return rows;
   }
 
+  /**
+   * Dossier relu sous verrou de ligne (SELECT … FOR UPDATE) le temps d'une mise à jour qui
+   * complète une liste (pièces jointes, reçus) : deux dépôts simultanés du client ne
+   * s'écrasent plus, le second voit le premier.
+   */
+  withDossierRow<T>(id: string, fn: (row: Row | null, transition: (expect: Expect, patch: Record<string, unknown>) => Promise<Row | null>) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (client) => {
+      const { rows } = await client.query<Row>(`SELECT ${COLUMNS} FROM documents WHERE collection = 'reservations' AND id = $1 FOR UPDATE`, [id]);
+      return fn(rows[0] ?? null, (expect, patch) => transitionWith(client, id, expect, patch));
+    });
+  }
+
   /** Verrou voyage + départ, même clé que POST /v1/reservations : stock et places contrôlés ensemble. */
   withDepartureLock<T>(packageId: string, travelStart: string, fn: (tx: LockedTx) => Promise<T>): Promise<T> {
     return this.db.transaction(async (client) => {

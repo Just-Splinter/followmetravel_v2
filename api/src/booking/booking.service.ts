@@ -287,6 +287,10 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     if (isOmra && !places) throw invalid("Places : type (quad, triple, double, single), sexe (m, f) et nombre.");
     const id = uniqueId();
     const consent = body.whatsappConsent === true;
+    // Attribution, comme POST /v1/reservations : lien envoyé depuis une conversation (chat du site,
+    // WhatsApp) ou un devis de l'app mobile.
+    const origin = await this.conversationSource(body.conversationId);
+    const quoteId = typeof body.quoteId === "string" && /^[a-zA-Z0-9]{8,40}$/.test(body.quoteId) ? body.quoteId : null;
 
     const row = await this.repo.withDepartureLock(packageId, dep.date, async (tx) => {
       const rows = await tx.activeRows();
@@ -330,6 +334,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         userName: name,
         contactPhone: phone,
         notes,
+        ...(quoteId ? { quoteId } : {}),
+        ...(origin ? { source: origin.channel, conversationId: origin.conversationId } : {}),
         ...(consent ? { whatsappConsent: { utility: true, marketing: false, at: now.toISOString() } } : {}),
         balanceDaysBeforeDeparture: this.balanceDays(pkg, agency),
         requiredDocuments: this.requiredDocuments(pkg, agency, isOmra),
@@ -339,6 +345,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     });
 
     await this.record(row, null, "create", `Pré-réservation en ligne de ${name} (sans compte)${row.data.onRequest ? " — disponibilité à confirmer" : ""}`);
+    if (origin && this.chat) await this.chat.updateConversation(origin.conversationId, { reservation_id: row.id }).catch(() => null);
     if (consent && this.chat) {
       await this.chat
         .recordConsent(phone, { utility: true }, "prereservation_form", { utility: CONSENT_TEXT }, { name, email, userId: (row.data.userId as string) ?? null })
@@ -416,6 +423,29 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     return this.viewOf(updated);
   }
 
+  /**
+   * Le client annule sa demande tant qu'il n'a rien payé : à l'étude, en offre ou en attente de
+   * paiement. Les chambres sont libérées. Après un reçu déposé, l'annulation passe par l'agence
+   * (un paiement est peut-être en cours).
+   */
+  async cancelByClient(id: string, token: unknown, user: UserRow | null | undefined, body: Record<string, unknown>) {
+    const row = await this.dossierFor(id, token, user);
+    const reason = String(body.reason ?? "").trim().slice(0, 500);
+    if (row.data.status === "cancelled") return this.viewOf(row);
+    const updated = await this.cancel(row, ["review", "offer", "payment"], "client_cancelled", null, reason || undefined);
+    if (!updated) throw conflict("invalid_step", "Après le dépôt d'un reçu ou la confirmation, l'annulation se fait avec l'agence.");
+    await this.record(updated, null, "update", `Pré-réservation annulée par le client (lien du dossier)${reason ? ` : ${reason}` : ""}`);
+    void this.push?.notifyStaff("reservation_cancelled", { ...reservationPayload(id, updated.data), dedupeKey: `client-cancel:${id}` });
+    return this.viewOf(updated);
+  }
+
+  /** Conversation d'origine (lien de réservation envoyé par l'assistant ou un conseiller). */
+  private async conversationSource(id: unknown): Promise<{ conversationId: string; channel: string } | null> {
+    if (!this.chat || typeof id !== "string" || !/^[a-zA-Z0-9]{8,40}$/.test(id)) return null;
+    const conv = await this.chat.conversation(id).catch(() => null);
+    return conv ? { conversationId: conv.id, channel: conv.channel === "web" ? "chat" : "whatsapp" } : null;
+  }
+
   private async storePrivate(file: Express.Multer.File | undefined) {
     if (!file) throw invalid("Fichier manquant (champ `file`).");
     if (!UPLOAD_MIME.test(file.mimetype) || file.size > MAX_UPLOAD_BYTES) throw invalid("Fichier JPEG, PNG, WebP ou PDF de 10 Mo au plus.");
@@ -435,7 +465,10 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     if (method !== null && !PROOF_METHODS.includes(method)) throw invalid(`Mode de paiement : ${PROOF_METHODS.join(", ")}.`);
     const fileId = await this.storePrivate(file);
     const proof: PaymentProof = { id: uniqueId(), fileId, at: this.now().toISOString(), amount, method, status: "pending" };
-    const updated = await this.repo.transition(id, { status: "pending", steps: ["payment"] }, { bookingStep: "payment_review", paymentProofs: [...proofsOf(row.data), proof] });
+    // Liste relue sous verrou : deux reçus déposés en même temps sont gardés tous les deux.
+    const updated = await this.repo.withDossierRow(id, (fresh, transition) =>
+      fresh ? transition({ status: "pending", steps: ["payment"] }, { bookingStep: "payment_review", paymentProofs: [...proofsOf(fresh.data), proof] }) : Promise.resolve(null),
+    );
     if (!updated) throw conflict("invalid_step", "Ce dossier n'attend plus de paiement.");
     await this.record(updated, null, "document", `Reçu de paiement déposé par le client (lien du dossier)${amount ? ` : ${amount} DH` : ""} — fichier privé ${fileId}`);
     await this.notify("payment_proof_received", updated);
@@ -479,7 +512,11 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     if (!isUploadKind(kind) || !requiredDocumentsOf(row.data).some((d) => uploadKindsFor(d).includes(kind))) throw invalid("Type de pièce non demandé pour ce voyage.");
     const fileId = await this.storePrivate(file);
     const key = `${kind}:${travelerId}`;
-    const updated = await this.repo.transition(id, { status: String(row.data.status) }, { attachments: [...attachmentsOf(row.data), { key, fileId, at: this.now().toISOString(), by: "client" }].slice(-200) });
+    // Pièces jointes relues sous verrou : deux pièces déposées en même temps sont gardées toutes les deux.
+    const attachment = { key, fileId, at: this.now().toISOString(), by: "client" };
+    const updated = await this.repo.withDossierRow(id, (fresh, transition) =>
+      fresh ? transition({ status: String(row.data.status) }, { attachments: [...attachmentsOf(fresh.data), attachment].slice(-200) }) : Promise.resolve(null),
+    );
     if (!updated) throw conflict("not_confirmed", "Ce dossier n'est plus modifiable.");
     await this.record(updated, null, "document", `Pièce ${key} déposée par le client pour ${list[index].fullName || `le voyageur ${index + 1}`} — fichier privé ${fileId}`);
     return (await this.viewOf(updated)).travelers[index];

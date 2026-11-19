@@ -50,6 +50,12 @@ export class BookingController {
     return this.booking.accept(id, t, req.user, body ?? {});
   }
 
+  @Post("dossiers/:id/cancel")
+  @Throttle({ default: { limit: 5, ttl: 60_000 } })
+  cancel(@Param("id") id: string, @Query("t") t: string | undefined, @Body() body: Record<string, unknown>, @Req() req: Request) {
+    return this.booking.cancelByClient(id, t, req.user, body ?? {});
+  }
+
   @Post("dossiers/:id/payment-proofs")
   @Throttle({ default: { limit: 10, ttl: 60_000 } })
   @UseInterceptors(upload)

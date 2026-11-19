@@ -196,7 +196,7 @@ export class EmailsService {
     // Les relances de paiement (payment_reminder) sont prévenues par FinanceService avec leur clé d'échéance.
     if (triggerKey !== "payment_reminder") void this.fireTriggerHooks(triggerKey, reservation, extraParams);
     const settings = await this.settings();
-    const cfg = triggerConfig(settings, triggerKey);
+    const cfg = triggerConfig(settings, triggerKey, reservation);
     if (!cfg.enabled || !cfg.templateId) return { sent: false, reason: "trigger_disabled" };
 
     const agency = await this.agency.get();
