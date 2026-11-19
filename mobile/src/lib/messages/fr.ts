@@ -375,6 +375,7 @@ export const fr = {
   'event.wa_sla_breach': 'Client sans réponse',
   'event.wa_template_rejected': 'Modèle WhatsApp refusé',
   'event.wa_quality_drop': 'Qualité WhatsApp en baisse',
+  'event.wa_link_down': 'WhatsApp Web suspendu',
   'event.social_drafts_ready': 'Posts proposés à valider',
 
   // ---------------------------------------------------------------- profile

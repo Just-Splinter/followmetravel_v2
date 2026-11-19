@@ -360,6 +360,7 @@ export const ar: Record<MessageKey, Message> = {
   'event.wa_sla_breach': 'زبون دون رد',
   'event.wa_template_rejected': 'نموذج واتساب مرفوض',
   'event.wa_quality_drop': 'تراجع جودة واتساب',
+  'event.wa_link_down': 'توقف واتساب ويب',
   'event.social_drafts_ready': 'منشورات مقترحة للموافقة',
 
   'profile.role.admin': 'مسؤول · مسيّر',
