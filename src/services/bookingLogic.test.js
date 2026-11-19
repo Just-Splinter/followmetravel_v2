@@ -68,6 +68,7 @@ describe("normalizeStayOptions", () => {
   });
   it("libellé de combinaison", () => {
     expect(optionLabel({ rooms: [{ type: "Double", qty: 1 }, { type: "Single", qty: 1 }] })).toBe("1 Double + 1 Single");
+    expect(optionLabel({ rooms: [{ type: "DBL / pers.", label: "Double", qty: 1 }] })).toBe("1 Double");
   });
   it("query : âges valides seulement", () => {
     expect(stayQuery({ kind: "trip", date: "2026-12-13", adults: 2, ages: [4, "", 30] })).toEqual({ date: "2026-12-13", children: "4,17", adults: "2" });

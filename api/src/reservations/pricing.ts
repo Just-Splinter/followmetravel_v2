@@ -28,6 +28,38 @@ export const normLabel = (s: unknown) =>
 /** Lits d'une chambre selon son libellé (types classiques, et Twin / Quadruple saisis dans l'éditeur). */
 const BEDS: Record<string, number> = { triple: 3, double: 2, single: 1, twin: 2, quadruple: 4, quad: 4 };
 
+/**
+ * Lits d'une chambre d'après le libellé de colonne, abréviations des agences comprises :
+ * « DBL / pers. », « TRPL / pers. », « SGL », « single », « Quad »… null si le libellé ne nomme
+ * pas une chambre (« Cat. », « Nouveau », colonne enfant). Sert à composer les chambres du
+ * parcours de réservation ; le PRIX garde l'unité de la colonne (paxPerRoom), inchangée.
+ */
+export function roomCapacity(label: unknown): number | null {
+  const exact = BEDS[normLabel(label)];
+  if (exact) return exact;
+  const words = normLabel(label)
+    .replace(/\/\s*pers\.?|par\s+pers(onne)?\.?|prix|chambres?|ch\./g, " ")
+    .replace(/[^a-zà-ÿ]+/g, " ")
+    .trim()
+    .split(" ");
+  const has = (...w: string[]) => words.some((x) => w.includes(x));
+  if (has("quadruple", "quad", "qdpl", "qdl")) return 4;
+  if (has("triple", "tpl", "trpl", "tripl", "trp")) return 3;
+  if (has("double", "dbl", "dble", "twin", "twn")) return 2;
+  if (has("single", "sgl", "individuelle", "indiv", "simple")) return 1;
+  return null;
+}
+
+/** Nom affiché d'une chambre : « DBL / pers. » → « Double », « TRPL » → « Triple »… sinon le libellé. */
+export function roomDisplayName(label: string): string {
+  const n = normLabel(label);
+  if (BEDS[n]) return label;
+  if (/\btwi?n\b|\btwn\b/.test(n)) return "Twin";
+  const names: Record<number, string> = { 1: "Single", 2: "Double", 3: "Triple", 4: "Quadruple" };
+  const cap = roomCapacity(label);
+  return cap ? names[cap] : label;
+}
+
 /** Tranche d'âge d'une colonne enfant (« 2–5 ans », « Enfant 6-11 ans ») ; null sinon. */
 export function childBand(label: unknown): { min: number; max: number } | null {
   const m = /(\d{1,2})\s*(?:-|à|a)\s*(\d{1,2})\s*ans/i.exec(normLabel(label));
@@ -42,9 +74,11 @@ export interface CategoryRoomType {
   colIdx: number;
   /** Voyageurs comptés par unité (prix × qté × paxPerRoom). */
   paxPerRoom: number;
-  /** Lits d'une chambre ; null pour une colonne enfant (partage la chambre) ou inconnue. */
+  /** Lits d'une chambre (abréviations comprises) ; null pour une colonne enfant (partage la chambre) ou inconnue. */
   beds: number | null;
   band: { min: number; max: number } | null;
+  /** Nom affiché au client (« Double » pour « DBL / pers. »). */
+  display: string;
 }
 
 /**
@@ -64,8 +98,12 @@ export function categoryRoomTypes(category: { tableHeaders?: unknown[]; hotels?:
     const label = String(priceHeaders[i] ?? "").trim() || ROOM_TYPES[i]?.label || `Chambre ${i + 1}`;
     const classic = ROOM_TYPES.find((rt) => normLabel(rt.label) === normLabel(label));
     const band = childBand(label);
-    const beds = band ? null : (BEDS[normLabel(label)] ?? null);
-    return { label: classic?.label ?? label, colIdx: classic?.colIdx ?? i, paxPerRoom: classic?.paxPerRoom ?? beds ?? 1, beds, band };
+    const beds = band ? null : roomCapacity(label);
+    // Unité du prix inchangée : types classiques et libellés exacts (Twin, Quadruple) par chambre ;
+    // colonnes « DBL / pers. »… par personne (1), comme les anciens dossiers et le site.
+    const paxPerRoom = classic?.paxPerRoom ?? BEDS[normLabel(label)] ?? 1;
+    const finalLabel = classic?.label ?? label;
+    return { label: finalLabel, colIdx: classic?.colIdx ?? i, paxPerRoom, beds, band, display: band ? finalLabel : roomDisplayName(finalLabel) };
   });
 }
 

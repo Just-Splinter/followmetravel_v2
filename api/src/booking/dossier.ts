@@ -95,6 +95,16 @@ const mask = (v: unknown) => {
 
 /** « Hôtel A : 1 × Double, 1 × 2–5 ans » (étapes d'un circuit séparées par →). */
 export function roomsText(d: Record<string, unknown>): string {
+  // Dossier du parcours : les chambres telles que choisies (« 1 × Double »), et non les lignes
+  // de prix dans l'unité de la colonne (« 2 × DBL / pers. » = deux personnes en double).
+  const asked = d.request as { hotelName?: string; rooms?: { type?: string; qty?: unknown; label?: string }[] } | undefined;
+  const offered = d.offer as { hotelName?: string; rooms?: { type?: string; qty?: unknown; label?: string }[] } | undefined;
+  const chosen = offered?.rooms?.length ? offered : asked;
+  if (chosen?.rooms?.length && chosen.rooms.every((r) => r.label)) {
+    const text = chosen.rooms.map((r) => `${Number(r.qty) || 0} × ${r.label}`).join(", ");
+    const name = chosen.hotelName || parseJSON<{ name?: string }[]>(d.hotels, [])[0]?.name || "";
+    return name ? `${name} : ${text}` : text;
+  }
   const hotels = parseJSON<{ name?: string; rooms?: { type?: string; qty?: unknown }[] }[]>(d.hotels, []);
   const list = Array.isArray(hotels) ? hotels : [];
   if (!list.length) return "";

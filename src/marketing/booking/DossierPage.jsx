@@ -446,9 +446,13 @@ export default function DossierPage() {
           <section className="ds-panel" aria-labelledby="ds-stay-t">
             <h3 id="ds-stay-t">{t("ds_stay")}</h3>
             <dl className="ds-rows">
-              {d.hotels.map((h, i) => (
-                <div key={i}><dt>{h.name}</dt><dd>{h.rooms.map((r) => `${r.qty} × ${r.type}`).join(" · ")}</dd></div>
-              ))}
+              {d.roomsText ? (
+                <div><dt>{d.roomsText.includes(" : ") ? d.roomsText.split(" : ")[0] : t("ds_stay")}</dt><dd>{d.roomsText.includes(" : ") ? d.roomsText.split(" : ").slice(1).join(" : ") : d.roomsText}</dd></div>
+              ) : (
+                d.hotels.map((h, i) => (
+                  <div key={i}><dt>{h.name}</dt><dd>{h.rooms.map((r) => `${r.qty} × ${r.type}`).join(" · ")}</dd></div>
+                ))
+              )}
               {d.supplements.map((s, i) => (
                 <div key={`s${i}`}><dt>{s.label}</dt><dd>× {s.persons}</dd></div>
               ))}

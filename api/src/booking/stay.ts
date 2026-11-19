@@ -199,9 +199,12 @@ export function selectOptions<T extends { combination: Combination; total: numbe
 /* ── Voyage : cartes d'hôtel ─────────────────────────────────────────── */
 
 export interface RoomLine {
+  /** Libellé de la colonne de prix (clé de la combinaison et du stock). */
   type: string;
   qty: number;
   capacity: number;
+  /** Nom affiché au client (« Double » pour la colonne « DBL / pers. »). */
+  label: string;
 }
 
 export interface StayOption {
@@ -261,6 +264,13 @@ function cardIds(pkg: Pkg): Map<string, string> {
   return ids;
 }
 
+/**
+ * Unités de prix d'une chambre : 1 pour une colonne au prix de la chambre (Double, Twin…), sa
+ * capacité pour une colonne au prix par personne (« DBL / pers. » : 2). Les lignes enregistrées,
+ * le stock et les contingents restent dans l'unité de la colonne, comme les anciens dossiers.
+ */
+const unitsPerRoom = (t: CategoryRoomType | undefined) => (t && t.beds ? t.beds / (t.paxPerRoom || 1) : 1);
+
 /** Contingent par départ : chambres demandées au-delà du disponible → bloqué (contingent bloquant) ou sur demande. */
 function stockOf(c: Combination, stages: Hotel[], types: CategoryRoomType[], held: Map<string, number>) {
   let blocked = false;
@@ -270,7 +280,7 @@ function stockOf(c: Combination, stages: Hotel[], types: CategoryRoomType[], hel
       const t = types.find((x) => x.label === type);
       const quota = t ? Number(stage.allotment?.[t.colIdx]) || 0 : 0;
       if (quota <= 0) continue;
-      if ((held.get(holdKey(stage, type)) ?? 0) + qty > quota) {
+      if ((held.get(holdKey(stage, type)) ?? 0) + qty * unitsPerRoom(t) > quota) {
         if (stage.blockWhenFull) blocked = true;
         else onRequest = true;
       }
@@ -307,7 +317,8 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   const out: StayOption[] = [];
   for (const c of exactCombinations(occupants, bedTypes)) {
     if (roomsCount(c) * MAX_SHARING_PER_ROOM < sharing) continue;
-    const lines = [...[...c.entries()].map(([type, qty]) => ({ type, qty })), ...[...banded.entries()].map(([type, qty]) => ({ type, qty }))];
+    // Lignes dans l'unité de la colonne (prix, stock, dossier) : 1 chambre « DBL / pers. » = 2 unités.
+    const lines = [...[...c.entries()].map(([type, qty]) => ({ type, qty: qty * unitsPerRoom(types.find((x) => x.label === type)) })), ...[...banded.entries()].map(([type, qty]) => ({ type, qty }))];
     const body = { hotels: stages.map((h) => ({ hotelId: h.hotelId, name: h.name, rooms: lines })), category: category.label, totalPax: paying, dateFrom: ctx.departure.from, dateTo: ctx.departure.toRaw, supplements: [] };
     const price = computeServerPrice(ctx.pkg, body);
     if (!price.verified || price.total === null) continue;
@@ -315,7 +326,7 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     const stock = stockOf(c, stages, types, ctx.held);
     out.push({
       key: optionKey(c, bedTypes),
-      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity })),
+      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity, label: types.find((x) => x.label === type)?.display ?? type })),
       onRequest: stock.onRequest,
       blocked: stock.blocked,
       perPerson: paying ? Math.round(total / paying) : total,

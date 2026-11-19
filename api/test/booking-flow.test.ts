@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
 import { expectSql } from "../src/booking/booking.repo";
-import { clientDocumentTypes } from "../src/booking/dossier";
+import { clientDocumentTypes, roomsText } from "../src/booking/dossier";
 import { dossierToken, dossierUrl, validDossierToken } from "../src/booking/dossier-link";
 import { depositAmount, nextAction, reminderDue } from "../src/booking/lifecycle";
 import { openingSchedule } from "../src/booking/opening-hours";
@@ -452,6 +452,12 @@ describe("règles pures", () => {
     const accepted = financeOf({ ...flow, bookingStep: "payment", paymentDueAt: "2026-11-21T09:00:00Z" }, new Date("2026-11-19T10:00:00Z"), DEFAULT_AGENCY, "2026-11-29");
     expect(accepted.installments[0]).toMatchObject({ dueDate: "2026-11-21", status: "overdue" });
     expect(accepted.installments[0].awaitingAcceptance).toBeUndefined();
+  });
+  it("chambres affichées au client : choisies (« 1 × Double »), pas les lignes de prix par personne", () => {
+    const d = { hotels: [{ name: "The Marmaray", rooms: [{ type: "DBL / pers.", qty: 2 }] }], request: { hotelName: "The Marmaray", rooms: [{ type: "DBL / pers.", qty: 1, capacity: 2, label: "Double" }] } };
+    expect(roomsText(d)).toBe("The Marmaray : 1 × Double");
+    // Ancien dossier : lignes telles quelles.
+    expect(roomsText({ hotels: d.hotels })).toBe("The Marmaray : 2 × DBL / pers.");
   });
   it("documents du dossier selon l'étape (pas de facture avant l'acceptation)", () => {
     const at = (status: string, bookingStep: string | null, extra = {}) => clientDocumentTypes({ status, bookingStep, ...extra });

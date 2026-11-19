@@ -130,7 +130,8 @@ export function normalizeStayOptions(raw) {
       options: arr(h.options)
         .map((o) => ({
           key: str(o.key),
-          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity) })),
+          // label : nom affiché (« Double » pour la colonne « DBL / pers. ») ; type : clé de la colonne.
+          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity), label: str(rm.label) || str(rm.type) })),
           onRequest: !!o.onRequest,
           perPerson: num(o.perPerson),
           total: num(o.total),
@@ -174,7 +175,7 @@ export function normalizeStayOptions(raw) {
 /** Libellé d'une combinaison : « 1 Double + 1 Single ». */
 export const optionLabel = (option) =>
   arr(option?.rooms)
-    .map((r) => `${r.qty} ${r.type}`)
+    .map((r) => `${r.qty} ${r.label || r.type}`)
     .join(" + ");
 
 /** Le moins cher par personne d'un hôtel (en-tête de la carte). */
@@ -531,6 +532,8 @@ export function normalizeDossier(raw) {
       name: str(pick(h.name, h.hotelName)),
       rooms: arr(h.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty) })),
     })),
+    // « Hôtel : 1 × Double » rédigé par l'API (chambres choisies, pas les lignes de prix).
+    roomsText: str(r.stay?.rooms),
     supplements: arr(jsonList(r.supplements)).map((s) => ({ label: str(pick(s.label, s.id, s.key)), persons: num(pick(s.persons, s.qty)) })),
     travelers: arr(pick(r.travelers, jsonList(r.participants))).map((t, i) => normalizeTraveler(t, i, attachments)),
     requiredDocuments: normalizeRequiredDocs(r.requiredDocuments),

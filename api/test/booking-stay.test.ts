@@ -126,6 +126,49 @@ describe("prix : mêmes règles que pricing.ts", () => {
   });
 });
 
+describe("colonnes abrégées des agences (« DBL / pers. », « TRPL », « single »)", () => {
+  // Structure réelle d'un voyage en prod (Istanbul) : prix par personne, libellés abrégés, une
+  // colonne d'information « Cat. » sans chambre.
+  const REAL: Pkg = {
+    title: "Séjour à Istanbul",
+    hotelCategories: [
+      { label: "Confort", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "DBL / pers.", "TRPL / pers.", "single"], hotels: [{ hotelId: "m1", name: "The Marmaray", cols: ["7750", "7600", "9800"], allotment: [], blockWhenFull: false }] },
+      { label: "Premium", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "DBL / pers.", "TRPL / pers.", "SGL / pers."], hotels: [{ hotelId: "p1", name: "Golden Age", cols: ["9250", "8900", "12350"], allotment: [4, 0, 0], blockWhenFull: true }] },
+    ],
+    departureDates: [{ id: "d1", from: "13/12", to: "20/12", capacity: 10 }],
+  };
+  const real = (o: Partial<TripContext> = {}) => tripCards({ ...ctx(o), pkg: REAL, departure: departureOn(REAL, "2026-12-13", TODAY)! });
+
+  it("capacité reconnue, nom affiché propre, unité du prix inchangée (par personne)", () => {
+    const types = categoryRoomTypes(REAL.hotelCategories![1]);
+    expect(types.map((t) => [t.label, t.beds, t.paxPerRoom, t.display])).toEqual([
+      ["DBL / pers.", 2, 1, "Double"], ["TRPL / pers.", 3, 1, "Triple"], ["SGL / pers.", 1, 1, "Single"],
+    ]);
+  });
+  it("2 adultes : une chambre double au prix par personne × 2, dans chaque formule", () => {
+    const cards = real();
+    expect(cards.map((c) => c.formula)).toEqual(["Confort", "Premium"]);
+    const marmaray = cards[0].options.find((o) => o.key === "DBL / pers.:1")!;
+    expect(marmaray).toMatchObject({ total: 2 * 7750, perPerson: 7750, rooms: [{ type: "DBL / pers.", qty: 1, capacity: 2, label: "Double" }] });
+    // Enregistré dans l'unité de la colonne (2 personnes au tarif DBL) : le recalcul donne le même prix.
+    expect(marmaray.hotels[0].rooms).toEqual([{ type: "DBL / pers.", qty: 2 }]);
+    expect(computeServerPrice(REAL, { hotels: [{ hotelId: "m1", rooms: marmaray.hotels[0].rooms }], category: "Confort", dateFrom: "13/12", dateTo: "20/12" }).total).toBe(marmaray.total);
+  });
+  it("2 adultes + 1 enfant sans tarif enfant : triple, ou double + single — plus jamais 3 singles", () => {
+    const opts = real({ ages: [4] })[0].options.map((o) => [o.key, o.total]);
+    expect(opts).toEqual([["TRPL / pers.:1", 3 * 7600], ["DBL / pers.:1|Single:1", 2 * 7750 + 9800]]);
+  });
+  it("ancien dossier « 1× TRPL / pers. » (1 personne) : prix inchangé", () => {
+    expect(computeServerPrice(REAL, { hotels: [{ hotelId: "m1", rooms: [{ type: "TRPL / pers.", qty: 1 }] }], category: "Confort", dateFrom: "13/12", dateTo: "20/12" }).total).toBe(7600);
+  });
+  it("contingent par personne : 4 places DBL = 2 chambres doubles", () => {
+    const held = heldRooms([row("x", { travelStart: "2026-12-13", hotels: [{ hotelId: "p1", name: "Golden Age", rooms: [{ type: "DBL / pers.", qty: 2 }] }] })], "2026-12-13");
+    expect(real({ held }).find((c) => c.hotelId === "p1")!.options.map((o) => o.key)).toContain("DBL / pers.:1");
+    const full = heldRooms([row("x", { travelStart: "2026-12-13", hotels: [{ hotelId: "p1", name: "Golden Age", rooms: [{ type: "DBL / pers.", qty: 4 }] }] })], "2026-12-13");
+    expect(real({ held: full }).find((c) => c.hotelId === "p1")?.options.map((o) => o.key) ?? []).not.toContain("DBL / pers.:1");
+  });
+});
+
 describe("stock par départ", () => {
   const rows = [
     row("r1", { dateFrom: "13/12", dateTo: "20/12", travelStart: "2026-12-13", totalPax: 2, hotels: JSON.stringify([{ hotelId: "h1", rooms: [{ type: "Double", qty: 1 }] }]) }),
