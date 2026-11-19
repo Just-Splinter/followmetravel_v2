@@ -3445,7 +3445,7 @@ body:has(.mk) .grecaptcha-badge {
   height: 100%;
   object-fit: cover;
 }
-.mk-pk-hcard-img span {
+.mk-pk-hcard-img > span {
   font-family: var(--serif);
   font-size: 40px;
   color: var(--ink-2);

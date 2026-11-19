@@ -120,7 +120,7 @@
 .bk2-hotel-img { background: var(--paper-2); aspect-ratio: 16 / 9; }
 @media (min-width: 640px) { .bk2-hotel-img { aspect-ratio: auto; min-height: 100%; } }
 .bk2-hotel-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.bk2-hotel-img span { display: grid; place-items: center; height: 100%; font-family: var(--serif); font-size: 40px; color: var(--ink-2); }
+.bk2-hotel-img > span { display: grid; place-items: center; height: 100%; font-family: var(--serif); font-size: 40px; color: var(--ink-2); }
 .bk2-hotel-body { padding: 16px; display: grid; gap: 6px; min-width: 0; }
 .bk2-stars { color: var(--accent); font-size: 12px; letter-spacing: 1px; }
 .bk2-hotel-body h4 { font-family: var(--serif); font-weight: 500; font-size: 19px; margin: 0; }
