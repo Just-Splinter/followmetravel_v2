@@ -34,6 +34,7 @@ import {
   LegalPage,
   NotFoundPage,
   PushManagePage,
+  DossierPage,
 } from "./publicPages";
 import ComingSoonGate from "../marketing/ComingSoonGate.jsx";
 import { reloadIfOutdated } from "../services/appVersion";
@@ -249,6 +250,8 @@ export default function Starter() {
               {/* Page destination (SEO) : voyages organisés d'une destination du CMS. */}
               <Route path="/voyages-organises/:slug" element={<DestinationPage />} />
               <Route path="/profil" element={<ProfilePage />} />
+              {/* Dossier client (lien sécurisé des e-mails, ou session du client) : offre, paiement, pièces. */}
+              <Route path="/dossier/:id" element={<DossierPage />} />
               <Route path="/legal/:slug" element={<LegalPage />} />
               {/* Notifications push de ce navigateur (lien « Se désabonner » des notifications d'offres). */}
               <Route path="/notifications" element={<PushManagePage />} />

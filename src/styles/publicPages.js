@@ -19,6 +19,7 @@ export const ProfilePage = lazyPage(() => import("../marketing/ProfilePage.jsx")
 export const LegalPage = lazyPage(() => import("../marketing/LegalPage.jsx"));
 export const NotFoundPage = lazyPage(() => import("../marketing/NotFoundPage.jsx"));
 export const PushManagePage = lazyPage(() => import("../marketing/PushManagePage.jsx"));
+export const DossierPage = lazyPage(() => import("../marketing/booking/DossierPage.jsx"));
 
 /** Page publique de `pathname` (mêmes chemins que les routes de Starter.jsx), ou null. */
 export function publicPageFor(pathname) {
@@ -34,6 +35,7 @@ export function publicPageFor(pathname) {
   if (p === "/profil") return ProfilePage;
   if (/^\/legal\/[^/]+$/.test(p)) return LegalPage;
   if (p === "/notifications") return PushManagePage;
+  if (/^\/dossier\/[^/]+$/.test(p)) return DossierPage;
   return NotFoundPage;
 }
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { VARIANT_WIDTHS, markVariantMissing, mediaId, mediaSrcSet, mediaVariant, pickWidth } from "./mediaVariants";
-import { publicPageFor, PackagePage, SearchPage, LegalPage, NotFoundPage, BookingPage, OmraBookingPage, DestinationPage } from "../styles/publicPages";
+import { publicPageFor, PackagePage, SearchPage, LegalPage, NotFoundPage, BookingPage, OmraBookingPage, DestinationPage, DossierPage } from "../styles/publicPages";
 
 const BASE = "https://s3.test/followmetravel";
 
@@ -48,6 +48,7 @@ describe("pages publiques chargées à la demande", () => {
     expect(publicPageFor("/voyages-organises/turquie")).toBe(DestinationPage);
     expect(publicPageFor("/reserver/abc")).toBe(BookingPage);
     expect(publicPageFor("/omra/reserver/abc")).toBe(OmraBookingPage);
+    expect(publicPageFor("/dossier/abc")).toBe(DossierPage);
     expect(publicPageFor("/search/")).toBe(SearchPage);
     expect(publicPageFor("/legal/cgv")).toBe(LegalPage);
     expect(publicPageFor("/nimporte-quoi")).toBe(NotFoundPage);

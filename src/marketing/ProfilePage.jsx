@@ -19,6 +19,8 @@ import { pushT } from "./pushI18n";
 import { getInbox } from "../services/operations";
 import { packagePath } from "./seo";
 import { usePageMeta } from "./usePageMeta";
+import { isPrereservationFlow } from "../services/bookingLogic";
+import { dossierPath } from "../services/booking";
 import "./marketing.css";
 
 const jparse = (v, fb) => { try { return JSON.parse(v) ?? fb; } catch { return fb; } };
@@ -36,8 +38,14 @@ const STATUS = {
 // l'agence.
 const CANCELLABLE_STATUSES = ["pending", "confirmed"];
 
+// Sous-étape d'une pré-réservation en attente (libellés de la frise du dossier).
+const FLOW_STEP = { review: "ds_step_request", offer: "ds_step_offer", payment: "ds_step_payment", payment_review: "ds_payrev_t" };
+
 function ReservationCard({ r, t, nf, dateFmt, onCancel, onUpdated }) {
+  const navigate = useNavigate();
   const [open, setOpen] = useState(false);
+  // Parcours de pré-réservation : tout se suit dans le dossier en ligne (offre, paiement, pièces).
+  const flow = isPrereservationFlow(r);
   const [cancelling, setCancelling] = useState(false);
   const hotels = jparse(r.hotels, []);
   const participants = jparse(r.participants, []).filter((p) => p?.fullName);
@@ -74,7 +82,7 @@ function ReservationCard({ r, t, nf, dateFmt, onCancel, onUpdated }) {
         </div>
         <div className="mk-pf-card-side">
           <b className="mk-pf-total">{nf.format(r.totalEstimate || 0)} DH</b>
-          <span className={`mk-pf-badge ${st.cls}`}>{t(st.key)}</span>
+          <span className={`mk-pf-badge ${st.cls}`}>{flow && r.status === "pending" && FLOW_STEP[r.bookingStep] ? t(FLOW_STEP[r.bookingStep]) : t(st.key)}</span>
         </div>
         <svg className="mk-pf-chev" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><polyline points="6 9 12 15 18 9" /></svg>
       </button>
@@ -117,11 +125,17 @@ function ReservationCard({ r, t, nf, dateFmt, onCancel, onUpdated }) {
               </div>
             </div>
           )}
-          <ReservationExtras r={r} onUpdated={onUpdated} />
+          {flow ? (
+            <div className="mk-pf-block">
+              <button type="button" className="mk-btn mk-btn--sm" onClick={() => navigate(dossierPath(r.$id))}>{t("ds_open")}</button>
+            </div>
+          ) : (
+            <ReservationExtras r={r} onUpdated={onUpdated} />
+          )}
           {r.status === "paid" && (
             <p className="mk-bk-muted">Pour annuler ou modifier un voyage déjà réglé, contactez votre conseiller (frais selon les conditions d'annulation).</p>
           )}
-          {canCancel && (
+          {canCancel && !flow && (
             <button
               type="button"
               className="mk-pf-cancel-btn"
