@@ -16,6 +16,13 @@ export interface InboxMessage {
   reservationId?: string | null;
   /** Documents PDF joints à l'email (types de PdfService), re-téléchargeables depuis l'espace client. */
   attachments?: string[];
+  /**
+   * Résultat de l'envoi, enregistré après la tentative : envoyé, échec, ou
+   * espace client seulement (pas d'email configuré). Absent sur les anciens messages.
+   */
+  status?: "sent" | "failed" | "not_sent";
+  error?: string | null;
+  messageId?: string | null;
 }
 
 const MAX_HTML = 200_000;
@@ -47,6 +54,8 @@ export class InboxService {
         kind: m.kind,
         reservationId: m.reservationId || null,
         attachments: m.attachments ?? [],
+        channel: "email",
+        ...(m.status ? { status: m.status, error: m.error ? String(m.error).slice(0, 500) : null, messageId: m.messageId ?? null } : {}),
         readAt: null,
       });
     } catch (err) {

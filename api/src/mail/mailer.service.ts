@@ -48,7 +48,8 @@ export class MailerService {
     return addressOf(this.config.smtp.from);
   }
 
-  async send({ fromName, ...message }: OutgoingMail) {
+  /** Envoie l'email ; `messageId` : identifiant SMTP du message (traçabilité du dossier). */
+  async send({ fromName, ...message }: OutgoingMail): Promise<{ messageId: string | null }> {
     if (!this.transport) {
       throw new ApiError(503, "general_smtp_disabled", "Envoi d'emails non configuré sur le serveur (SMTP_URL).");
     }
@@ -64,13 +65,14 @@ export class MailerService {
     const redirect = validEmails(this.config.smtp.redirectTo)[0];
     if (redirect) {
       const original = [...to, ...cc.map((c) => `cc:${c}`), ...bcc.map((b) => `cci:${b}`)].join(", ");
-      await this.transport.sendMail({ ...message, from, to: [redirect], cc: [], bcc: [], subject: `[TEST → ${original}] ${message.subject}` });
-      return;
+      const info = await this.transport.sendMail({ ...message, from, to: [redirect], cc: [], bcc: [], subject: `[TEST → ${original}] ${message.subject}` });
+      return { messageId: info?.messageId ?? null };
     }
     if (this.logOnly) {
       const masked = [...to, ...cc, ...bcc].map((a) => a.replace(/^(.).*(@.*)$/, "$1…$2"));
       this.logger.log(`email non envoyé (SMTP_URL=log:) : « ${message.subject} » → ${masked.join(", ")}${message.attachments?.length ? ` · ${message.attachments.length} pièce(s) jointe(s)` : ""}`);
     }
-    await this.transport.sendMail({ ...message, from, to, cc, bcc });
+    const info = await this.transport.sendMail({ ...message, from, to, cc, bcc });
+    return { messageId: info?.messageId ?? null };
   }
 }

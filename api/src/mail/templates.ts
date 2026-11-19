@@ -5,6 +5,8 @@
 // src/services/emailVariables.js. buildReservationParams n'existe plus que
 // côté serveur.
 
+import { DEFAULT_TEMPLATES, defaultTemplateId } from "./default-templates";
+
 export const EMAIL_SETTINGS_KIND = "email-settings";
 
 export const EMAIL_TRIGGERS: Record<string, { audience: "client" | "admin" }> = {
@@ -16,6 +18,20 @@ export const EMAIL_TRIGGERS: Record<string, { audience: "client" | "admin" }> = 
   reservation_completed: { audience: "client" },
   payment_reminder: { audience: "client" },
   booking_abandoned: { audience: "client" },
+  // Parcours de réservation (docs/parcours-reservation.md §8).
+  prereservation_received: { audience: "client" },
+  prereservation_admin: { audience: "admin" },
+  offer_sent: { audience: "client" },
+  offer_reminder: { audience: "client" },
+  offer_accepted: { audience: "client" },
+  payment_reminder_deadline: { audience: "client" },
+  payment_proof_received: { audience: "client" },
+  payment_proof_rejected: { audience: "client" },
+  prereservation_expired: { audience: "client" },
+  prereservation_declined: { audience: "client" },
+  documents_request: { audience: "client" },
+  documents_reminder: { audience: "client" },
+  review_overdue: { audience: "admin" },
 };
 
 export interface EmailSettings {
@@ -42,8 +58,15 @@ export function emailSettingsFromProducts(products: Record<string, unknown>[]): 
   return null;
 }
 
+/**
+ * Réglage d'un déclencheur. Ceux qui ont un modèle par défaut
+ * (default-templates.ts) sont actifs d'office tant que le dashboard ne les a
+ * pas réglés ; les autres restent désactivés.
+ */
 export function triggerConfig(settings: EmailSettings | null, key: string) {
-  return settings?.triggers?.[key] || { enabled: false, templateId: "" };
+  const own = settings?.triggers?.[key];
+  if (own) return own;
+  return DEFAULT_TEMPLATES[key] ? { enabled: true, templateId: defaultTemplateId(key) } : { enabled: false, templateId: "" };
 }
 
 export function splitEmails(str: unknown): string[] {
