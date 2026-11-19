@@ -60,6 +60,21 @@ export function roomDisplayName(label: string): string {
   return cap ? names[cap] : label;
 }
 
+export type CanonicalRoom = "single" | "double" | "twin" | "triple" | "quad";
+const BY_BEDS: Record<number, CanonicalRoom> = { 1: "single", 2: "double", 3: "triple", 4: "quad" };
+
+/**
+ * Type canonique d'une colonne de prix, clé des photos et descriptions de chambre de la fiche
+ * hôtel (`roomMedia`) : « DBL / pers. » → double, « TRPL » → triple, « Twin » → twin… null pour
+ * une colonne enfant ou un libellé qui ne nomme pas une chambre. Miroir de canonicalRoomType()
+ * de src/services/roomTypes.js (même table de cas : src/services/roomTypes.cases.js).
+ */
+export function canonicalRoomType(label: unknown): CanonicalRoom | null {
+  if (childBand(label)) return null;
+  if (/\btwi?n\b/.test(normLabel(label))) return "twin";
+  return BY_BEDS[roomCapacity(label) ?? 0] ?? null;
+}
+
 /** Tranche d'âge d'une colonne enfant (« 2–5 ans », « Enfant 6-11 ans ») ; null sinon. */
 export function childBand(label: unknown): { min: number; max: number } | null {
   const m = /(\d{1,2})\s*(?:-|à|a)\s*(\d{1,2})\s*ans/i.exec(normLabel(label));

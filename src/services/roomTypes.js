@@ -96,3 +96,66 @@ export function pricedRoomTypes(category, hotel, parse = parsePriceCell) {
 export function parsePriceCell(str) {
   return parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
 }
+
+/* ─── Types de chambre canoniques (photos et descriptions des hôtels) ───
+ * Miroir de roomCapacity() / roomDisplayName() / childBand() de
+ * api/src/reservations/pricing.ts : une colonne de prix (« DBL / pers. »,
+ * « TRPL », « SGL », « single », « Twin », « Quad »…) est rangée dans l'un des
+ * cinq types canoniques sous lesquels la fiche hôtel du catalogue garde ses
+ * photos de chambre (`roomMedia`). Les deux implémentations sont vérifiées
+ * contre la même table (roomTypes.cases.js), côté site et côté API. */
+
+/** Types canoniques, dans l'ordre d'affichage du panneau photos. */
+export const CANONICAL_ROOM_TYPES = [
+  { key: "single", label: "Single", beds: 1 },
+  { key: "double", label: "Double", beds: 2 },
+  { key: "twin", label: "Twin", beds: 2 },
+  { key: "triple", label: "Triple", beds: 3 },
+  { key: "quad", label: "Quadruple", beds: 4 },
+];
+export const CANONICAL_KEYS = CANONICAL_ROOM_TYPES.map((t) => t.key);
+
+const BEDS = { triple: 3, double: 2, single: 1, twin: 2, quadruple: 4, quad: 4 };
+
+/** Tranche d'âge d'une colonne enfant (« 2–5 ans », « Enfant 6-11 ans ») ; null sinon. */
+export function childBand(label) {
+  const m = /(\d{1,2})\s*(?:-|à|a)\s*(\d{1,2})\s*ans/i.exec(normLabel(label));
+  if (!m) return null;
+  const [min, max] = [Number(m[1]), Number(m[2])];
+  return max >= min ? { min, max } : null;
+}
+
+/** Lits d'une chambre d'après le libellé de colonne (abréviations comprises) ; null sinon. */
+export function roomCapacity(label) {
+  const exact = BEDS[normLabel(label)];
+  if (exact) return exact;
+  const words = normLabel(label)
+    .replace(/\/\s*pers\.?|par\s+pers(onne)?\.?|prix|chambres?|ch\./g, " ")
+    .replace(/[^a-zà-ÿ]+/g, " ")
+    .trim()
+    .split(" ");
+  const has = (...w) => words.some((x) => w.includes(x));
+  if (has("quadruple", "quad", "qdpl", "qdl")) return 4;
+  if (has("triple", "tpl", "trpl", "tripl", "trp")) return 3;
+  if (has("double", "dbl", "dble", "twin", "twn")) return 2;
+  if (has("single", "sgl", "individuelle", "indiv", "simple")) return 1;
+  return null;
+}
+
+const BY_BEDS = { 1: "single", 2: "double", 3: "triple", 4: "quad" };
+
+/**
+ * Type canonique d'une colonne de prix : "single" | "double" | "twin" |
+ * "triple" | "quad", ou null (colonne enfant, libellé qui ne nomme pas une chambre).
+ */
+export function canonicalRoomType(label) {
+  if (childBand(label)) return null;
+  if (/\btwi?n\b/.test(normLabel(label))) return "twin";
+  return BY_BEDS[roomCapacity(label)] ?? null;
+}
+
+/** Types canoniques que la ligne d'hôtel tarifie réellement (ordre canonique, sans doublon). */
+export function pricedCanonicalTypes(category, hotel) {
+  const keys = new Set(pricedRoomTypes(category, hotel).map((rt) => canonicalRoomType(rt.label)).filter(Boolean));
+  return CANONICAL_KEYS.filter((k) => keys.has(k));
+}

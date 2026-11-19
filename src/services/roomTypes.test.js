@@ -6,7 +6,8 @@
 // vitest sets VITEST=true. That keeps this file green under both `node --test`
 // and `npm test`, with one copy of the cases.
 import assert from "node:assert/strict";
-import { ROOM_TYPES, roomTypesFor, pricedRoomTypes } from "./roomTypes.js";
+import { ROOM_TYPES, roomTypesFor, pricedRoomTypes, canonicalRoomType, roomCapacity, pricedCanonicalTypes } from "./roomTypes.js";
+import { ROOM_LABEL_CASES } from "./roomTypes.cases.js";
 
 // via globalThis: eslint's browser env has no `process` global.
 const { describe, it } = globalThis.process?.env?.VITEST
@@ -101,5 +102,24 @@ describe("pricedRoomTypes", () => {
       pricedRoomTypes(category, category.hotels[0]).map((r) => r.label),
       ["Triple", "2–5 ans", "Baby 1-2"]
     );
+  });
+});
+
+describe("canonicalRoomType (table partagée avec l'API)", () => {
+  for (const [label, key, beds] of ROOM_LABEL_CASES) {
+    it(`« ${label} » → ${key}`, () => {
+      assert.equal(canonicalRoomType(label), key);
+      if (key) assert.equal(roomCapacity(label), beds);
+    });
+  }
+});
+
+describe("pricedCanonicalTypes", () => {
+  it("types canoniques que la ligne tarifie, abréviations comprises, sans doublon", () => {
+    const category = cat(
+      ["Hôtel", "Ville", "Nuits", "★", "DBL / pers.", "TRPL / pers.", "SGL", "Double", "2–5 ans"],
+      [["7750", "7600", "0", "8000", "1500"]]
+    );
+    assert.deepEqual(pricedCanonicalTypes(category, category.hotels[0]), ["double", "triple"]);
   });
 });
