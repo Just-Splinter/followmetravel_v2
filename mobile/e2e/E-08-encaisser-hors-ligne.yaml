@@ -5,7 +5,8 @@ appId: ma.followmetravel.agence
 env:
   EMAIL: ${AGENT_EMAIL}
   PASSWORD: ${AGENT_PASSWORD}
-  AMOUNT: "100"
+  # E-22 rejoue ce flux sur le même dossier le même jour : il passe son propre montant (E08_AMOUNT).
+  AMOUNT: '${typeof E08_AMOUNT === "undefined" ? "100" : E08_AMOUNT}'
 ---
 - runFlow: flows/session.yaml
 # La fiche est ouverte une fois en ligne (elle reste dans le cache persisté).
