@@ -20,9 +20,9 @@ watchAppVersion()
 
 // GoogleReCaptchaProvider used to wrap this whole tree, loading Google's
 // script (and its framed iframe) on every single page — the admin login,
-// every marketing page, all of it — even though only the two booking flows
-// (BookingFlow.jsx, OmraBooking.jsx) ever call useGoogleReCaptcha(). It's
-// scoped locally around each of those now instead.
+// every marketing page, all of it — even though only the booking flow
+// (marketing/booking/StayBooking.jsx) ever calls useGoogleReCaptcha(). It's
+// scoped locally around its two pages now instead.
 
 /**
  * La feuille de styles principale ne bloque plus l'affichage (index.html la

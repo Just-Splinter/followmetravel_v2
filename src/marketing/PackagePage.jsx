@@ -682,7 +682,7 @@ export default function PackagePage({ previewDoc = null }) {
                   {cancellation.map((l) => <li key={l}>{l}</li>)}
                 </ul>
                 <p className="mk-pk-terms-note">
-                  Paiement : acompte de {agency.depositPercent} % à la confirmation, solde {agency.balanceDaysBeforeDeparture} jours avant le départ.{" "}
+                  Paiement : acompte de {agency.depositPercent} % à la confirmation, solde {pkg.balanceDaysBeforeDeparture ?? agency.balanceDaysBeforeDeparture} jours avant le départ.{" "}
                   <a href="/legal/cgv" target="_blank" rel="noreferrer">Conditions générales de vente</a>
                 </p>
               </section>
