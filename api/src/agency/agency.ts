@@ -1,4 +1,6 @@
 import { Injectable } from "@nestjs/common";
+import { DEFAULT_OPENING_HOURS, parseClosedDays, parseWeeklyHours, type WeeklyHours } from "../booking/opening-hours";
+import { DEFAULT_REQUIRED_DOCUMENTS, parseRequiredDocuments, type RequiredDocument } from "../booking/required-documents";
 import { DbService } from "../db/db.service";
 
 // Fiche agence (singleton `products`, data.kind = "agency") — miroir de
@@ -53,6 +55,23 @@ export interface Agency {
   transferReceiptRequiredAbove: number;
   /** Objectifs d'encaissement du mois (DH) : agence et par membre (id du compte). */
   monthlyTargets: { agency: number | null; users: Record<string, number> };
+  /**
+   * Parcours de réservation (docs/parcours-reservation.md §7) : horaires
+   * d'ouverture et jours fermés (les délais ne courent que pendant ces horaires).
+   */
+  openingHours: WeeklyHours;
+  closedDays: string[];
+  /** Délais par défaut, en heures d'ouverture : acceptation de l'offre, paiement de l'acompte, alerte équipe. */
+  offerAcceptHours: number;
+  paymentDelayHours: number;
+  reviewAlertHours: number;
+  /** Modalités de paiement envoyées à l'acceptation (vide : texte construit depuis le RIB et l'adresse). */
+  paymentInstructions: string;
+  /** Bébés : moins de `infantMaxAge` ans, sans lit, au tarif `infantPrice` (DH). */
+  infantMaxAge: number;
+  infantPrice: number;
+  /** Pièces exigées par voyageur quand le voyage n'en fixe pas. */
+  requiredDocumentsDefault: RequiredDocument[];
 }
 
 /** Réglages internes de la fiche agence : retirés de la lecture publique du singleton. */
@@ -85,7 +104,7 @@ export const DEFAULT_AGENCY: Agency = {
   invoiceMention: "",
   depositPercent: 30,
   depositDueDays: 3,
-  balanceDaysBeforeDeparture: 30,
+  balanceDaysBeforeDeparture: 15,
   reminderDaysBefore: 7,
   overdueReminderEveryDays: 7,
   maxOverdueReminders: 3,
@@ -99,6 +118,15 @@ export const DEFAULT_AGENCY: Agency = {
   cancellationRequiresAdmin: true,
   transferReceiptRequiredAbove: 5000,
   monthlyTargets: { agency: null, users: {} },
+  openingHours: DEFAULT_OPENING_HOURS,
+  closedDays: [],
+  offerAcceptHours: 2,
+  paymentDelayHours: 28,
+  reviewAlertHours: 2,
+  paymentInstructions: "",
+  infantMaxAge: 2,
+  infantPrice: 0,
+  requiredDocumentsDefault: DEFAULT_REQUIRED_DOCUMENTS,
 };
 
 const percent = (v: unknown, fallback: number) => {
@@ -137,7 +165,10 @@ export function mobileSettings(data: Record<string, unknown>) {
 const NUMERIC: (keyof Agency)[] = [
   "depositPercent", "depositDueDays", "balanceDaysBeforeDeparture",
   "reminderDaysBefore", "overdueReminderEveryDays", "maxOverdueReminders", "passportValidityMonths",
+  "infantMaxAge", "infantPrice",
 ];
+/** Délais en heures : strictement positifs (0 ferait expirer l'offre dès l'envoi), 30 jours au plus. */
+const HOURS: (keyof Agency)[] = ["offerAcceptHours", "paymentDelayHours", "reviewAlertHours"];
 
 export function parseAgencyData(raw: unknown): Agency | null {
   let data: Record<string, unknown> | null = null;
@@ -152,7 +183,15 @@ export function parseAgencyData(raw: unknown): Agency | null {
     const n = Number(agency[k]);
     (agency as Record<string, unknown>)[k] = Number.isFinite(n) && n >= 0 ? n : DEFAULT_AGENCY[k];
   }
+  for (const k of HOURS) {
+    const n = Number(agency[k]);
+    (agency as Record<string, unknown>)[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 24 * 30) : DEFAULT_AGENCY[k];
+  }
   agency.depositPercent = Math.min(agency.depositPercent, 100);
+  agency.openingHours = parseWeeklyHours(data.openingHours);
+  agency.closedDays = parseClosedDays(data.closedDays);
+  agency.paymentInstructions = typeof data.paymentInstructions === "string" ? data.paymentInstructions.slice(0, 3000) : "";
+  agency.requiredDocumentsDefault = parseRequiredDocuments(data.requiredDocumentsDefault) ?? DEFAULT_REQUIRED_DOCUMENTS;
   if (!Array.isArray(agency.phones)) agency.phones = DEFAULT_AGENCY.phones;
   if (!Array.isArray(agency.cancellationPolicy) || !agency.cancellationPolicy.length) {
     agency.cancellationPolicy = DEFAULT_CANCELLATION;
@@ -181,6 +220,17 @@ export function cancellationLines(policy: unknown): string[] {
           : `De ${prev.daysBefore} à ${t.daysBefore} jours avant le départ`;
     return `${range} : ${t.feePercent === 100 ? "100 % du prix (aucun remboursement)" : `${t.feePercent} % du prix`}`;
   });
+}
+
+/** Modalités de paiement : le texte de la fiche agence, sinon RIB, adresse et téléphones. */
+export function paymentInstructionsOf(a: Agency): string {
+  if (a.paymentInstructions.trim()) return a.paymentInstructions.trim();
+  const lines = [
+    a.rib && `Virement ou versement bancaire${a.bankName ? ` (${a.bankName})` : ""} : RIB ${a.rib}`,
+    (a.address || a.city) && `Règlement à l'agence : ${[a.address, a.city].filter(Boolean).join(", ")}`,
+    a.phones?.length && `Renseignements : ${a.phones.join(" · ")}`,
+  ].filter(Boolean);
+  return [...lines, "Merci d'indiquer la référence de votre dossier avec votre règlement."].join("\n");
 }
 
 @Injectable()
