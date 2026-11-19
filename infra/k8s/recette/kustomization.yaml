@@ -11,6 +11,7 @@ resources:
   - api.yaml
   - minio-init.yaml
   - wweb.yaml
+  - web.yaml
 images:
   - name: followmetravel/api
     newName: hamzashoul/followmetravel-api
@@ -18,3 +19,6 @@ images:
   - name: followmetravel/wweb
     newName: hamzashoul/followmetravel-wweb
     newTag: "0.1.3"
+  - name: followmetravel/web-recette
+    newName: hamzashoul/followmetravel-web-recette
+    newTag: "3d2f878"

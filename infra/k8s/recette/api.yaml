@@ -9,7 +9,8 @@ metadata:
   name: api-config-recette
 data:
   PORT: "3000"
-  FRONT_ORIGINS: "http://localhost:5173"
+  # Site et dashboard de recette (web.yaml) ; 5191 : dashboard local branché sur la recette.
+  FRONT_ORIGINS: "https://recette-followmetravel.oneiro-lego.com,http://localhost:5173,http://localhost:5191"
   API_PUBLIC_URL: "https://api-recette-followmetravel.oneiro-lego.com"
   COOKIE_SECURE: "true"
   COOKIE_SAMESITE: "none"

@@ -37,3 +37,6 @@ id_rsa.pub
 id_ed25519*
 *.pem
 ssh.md
+
+# Build du site de recette (infra/web-recette)
+dist-recette

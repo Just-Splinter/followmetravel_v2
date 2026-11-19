@@ -1,0 +1,4 @@
+# Contexte de l’image de recette : seulement le build et la config nginx.
+*
+!dist-recette/
+!infra/web-recette/nginx.conf

@@ -1,0 +1,72 @@
+# Site et dashboard de recette (build Vite servi par nginx, branché sur api-recette).
+# https://recette-followmetravel.oneiro-lego.com — jamais indexé. Construction : infra/web-recette.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-recette
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: web-recette
+  template:
+    metadata:
+      labels:
+        app: web-recette
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: web
+          image: followmetravel/web-recette
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-recette
+spec:
+  selector:
+    app: web-recette
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-recette
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["recette-followmetravel.oneiro-lego.com"]
+      secretName: web-recette-tls
+  rules:
+    - host: recette-followmetravel.oneiro-lego.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-recette
+                port:
+                  name: http
