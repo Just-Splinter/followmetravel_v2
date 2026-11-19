@@ -10,6 +10,9 @@ import { useReservation } from "../context/ReservationContext";
 import { useHotels, wouldExceedCapacity } from "../context/HotelsContext";
 import HotelPicker from "./HotelPicker";
 import NewReservationModal from "./NewReservationModal";
+import BookingStepPanel, { StepBadge, StepCountdown } from "./reservation/BookingStepPanel";
+import { reviewQueue, stepDeadline } from "../services/bookingLogic";
+import { useAgency } from "../services/useAgency";
 import db, { Collections } from "../services/database";
 import { roomTypesFor } from "../services/roomTypes";
 import { sendTriggerEmail } from "../services/emailSender";
@@ -845,6 +848,15 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
 
       {/* ── TAB: Détails ── */}
       {tab === "details" && (
+        <BookingStepPanel
+          res={res}
+          pkgDoc={pkgDoc}
+          onUpdated={(doc) => onLocalUpdate?.(doc)}
+          onRecordPayment={() => { setPayWithForm(true); setTab("payments"); }}
+          notify={notify}
+        />
+      )}
+      {tab === "details" && (
         <div className="res-details">
          <div className="res-details-main">
 
@@ -1157,6 +1169,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
               <div className="res-dossier-titlerow">
                 <h1 className="res-dossier-title">{res.packageTitle || "Réservation"}</h1>
                 <StatusBadge status={res.status} />
+                <StepBadge res={res} />
               </div>
               {metaLine}
             </div>
@@ -1176,7 +1189,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
       open={open}
       onClose={onClose}
       label={res.packageTitle || "Réservation"}
-      title={<>{res.packageTitle || "Réservation"} <StatusBadge status={res.status} /></>}
+      title={<>{res.packageTitle || "Réservation"} <StatusBadge status={res.status} /> <StepBadge res={res} /></>}
       width={960}
     >
       <div className="res-dossier-bar">
@@ -1275,6 +1288,8 @@ export default function ReservationsManager() {
 
   const [viewTarget, setViewTarget] = useState(null);
   const [mineOnly, setMineOnly]     = useState(false);
+  const agency = useAgency();
+  const alertHours = Number(agency.reviewAlertHours) > 0 ? Number(agency.reviewAlertHours) : 2;
   const { user } = useAuth();
   const team = useTeam();
   const isWide = useMediaQuery(WIDE_QUERY);
@@ -1302,7 +1317,7 @@ export default function ReservationsManager() {
     if (q === null && st === null && !wantsNew) return;
     /* eslint-disable react-hooks/set-state-in-effect -- état dérivé d'un lien entrant, appliqué une fois */
     if (q !== null) setSearch(q);
-    if (st !== null) setStatus(STATUS_MAP[st] ? st : "all");
+    if (st !== null) setStatus(STATUS_MAP[st] || st === "review" ? st : "all");
     if (q !== null || st !== null) setPage(1);
     if (wantsNew) setNewOpen(true);
     /* eslint-enable react-hooks/set-state-in-effect */
@@ -1345,12 +1360,15 @@ export default function ReservationsManager() {
         (r.userName || "").toLowerCase().includes(q) ||
         (r.ref || "").toLowerCase().includes(q) ||
         (r.userEmail || "").toLowerCase().includes(q))
-      && (filterStatus === "all" || r.status === filterStatus)
+      && (filterStatus === "all" || (filterStatus === "review" ? r.status === "pending" && r.bookingStep === "review" : r.status === filterStatus))
       && (!mineOnly || r.assignedTo === user?.$id)
     );
   });
 
-  const sorted = [...filtered].sort((a, b) => {
+  // File « À étudier » : les plus anciennes d'abord (une demande qui attend est un client perdu).
+  const queue = reviewQueue(reservations, alertHours);
+  const queueAge = new Map(queue.map((q) => [q.r.$id, q]));
+  const sorted = filterStatus === "review" ? queue.map((q) => q.r).filter((r) => filtered.includes(r)) : [...filtered].sort((a, b) => {
     let av, bv;
     if (sortField === "packageTitle")  { av = a.packageTitle;  bv = b.packageTitle; }
     else if (sortField === "userName") { av = a.userName;      bv = b.userName; }
@@ -1508,6 +1526,9 @@ export default function ReservationsManager() {
           {searchBox("Chercher package, client, référence…")}
           <div className="res-filters" role="group" aria-label="Filtrer par statut">
             <Pill active={filterStatus === "all"} onClick={() => { setStatus("all"); setPage(1); }} count={statusCounts.all}>Tous</Pill>
+            <Pill active={filterStatus === "review"} onClick={() => { setStatus("review"); setPage(1); }} count={queue.length}>
+              Pré-réservations à étudier{queue.some((q) => q.overdue) ? " · en retard" : ""}
+            </Pill>
             {Object.entries(STATUS_MAP).map(([v, s]) => (
               <Pill key={v} active={filterStatus === v} onClick={() => { setStatus(v); setPage(1); }} count={statusCounts[v]}>
                 {s.label}
@@ -1600,7 +1621,16 @@ export default function ReservationsManager() {
                       {pax > 0 && <div className="res-total-sub">{fmt(Math.round(res.totalEstimate / pax))} / pers.</div>}
                     </td>
 
-                    <td><StatusBadge status={res.status} /></td>
+                    <td>
+                      <StatusBadge status={res.status} />
+                      <StepBadge res={res} />
+                      {stepDeadline(res) && <div><StepCountdown iso={stepDeadline(res)} compact /></div>}
+                      {queueAge.has(res.$id) && (
+                        <span className={`res-queue-age${queueAge.get(res.$id).overdue ? " is-late" : ""}`}>
+                          reçue il y a {queueAge.get(res.$id).ageMin < 60 ? `${queueAge.get(res.$id).ageMin} min` : `${Math.floor(queueAge.get(res.$id).ageMin / 60)} h`}
+                        </span>
+                      )}
+                    </td>
 
                     {showAdvisor && (
                       <td>

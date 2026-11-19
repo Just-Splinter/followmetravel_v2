@@ -504,6 +504,23 @@ body.adm .res-details-main .res-tab-header { border-bottom: 0; padding-bottom: 0
   .res-dl { grid-template-columns: 1fr 1fr; }
 }
 
+/* Pré-réservations (parcours de réservation) */
+.res-booking-step { border: 1px solid #fde68a; background: #fffdf5; border-radius: 12px; padding: 14px 16px; margin-bottom: 16px; }
+.res-booking-step .res-h3 { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.res-booking-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.res-resend { display: inline-flex; gap: 6px; align-items: center; margin-inline-start: auto; }
+.res-step-badge { display: inline-flex; align-items: center; height: 22px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; font-weight: 600; background: #fef3c7; color: #92400e; white-space: nowrap; }
+.res-step-badge.is-review { background: #fde68a; color: #78350f; }
+.res-step-badge.is-offer { background: #e0e7ff; color: #3730a3; }
+.res-step-badge.is-payment { background: #dbeafe; color: #1d4ed8; }
+.res-step-badge.is-payment_review { background: #ede9fe; color: #6d28d9; }
+.res-step-badge.is-bad { background: #fee2e2; color: #b91c1c; }
+.res-proof { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #f5f3ff; font-size: 13px; }
+.res-help { display: block; font-size: 12px; color: #64748b; margin-top: 4px; }
+.res-error { color: #b91c1c; font-size: 13px; font-weight: 600; margin: 8px 0; }
+.res-queue-age { display: block; font-size: 11.5px; color: #64748b; }
+.res-queue-age.is-late { color: #b91c1c; font-weight: 600; }
+
 @media (prefers-reduced-motion: reduce) {
   .res-kpi-card,.res-pill,.res-btn,.res-icon-btn,.res-page-btn,.res-row,.res-hotel-block,.res-modal,.res-toast { animation: none !important; transition: none !important; }
   .res-kpi-card::before,.res-skeleton { animation: none !important; }
