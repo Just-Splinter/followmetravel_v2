@@ -9,7 +9,8 @@ import {
   verifySignature,
 } from "../src/whatsapp/whatsapp.core";
 import { WhatsappSender } from "../src/whatsapp/whatsapp.sender";
-import { WhatsappService } from "../src/whatsapp/whatsapp.service";
+import { WhatsappService, templatesSyncError } from "../src/whatsapp/whatsapp.service";
+import { KapsoHttpError } from "../src/whatsapp/kapso.client";
 import { ADMIN, AGENT, MemStore, fakeAi, fakeKapso, reply } from "./chat.helpers";
 
 const SECRET = "whsec_test_0123456789abcdef";
@@ -488,5 +489,19 @@ describe("agent (phase 2) : boucle d'outils, validateur, suggestion, transfert",
     expect((await tools.run("get_balance", JSON.stringify({ ref: "FMT-20261101-AB12" }), other)).data).toMatchObject({ error: expect.any(String) });
     // Arguments invalides : erreur renvoyée au modèle, pas d'exception.
     expect((await tools.run("quote_price", "{pas du json", own)).data).toEqual({ error: "arguments JSON invalides" });
+  });
+});
+
+describe("synchronisation des modèles refusée par Kapso", () => {
+  it("numéro sandbox (constaté en prod) : message clair (400), pas d'erreur 500 ; la tâche automatique ne plante pas", async () => {
+    const { wa, api } = setup();
+    (api.listTemplates as ReturnType<typeof vi.fn>).mockRejectedValue(new KapsoHttpError("Sandbox WhatsApp configurations only support messaging endpoints", 400, "sandbox"));
+    await expect(wa.syncTemplates(ADMIN)).rejects.toMatchObject({ status: 400, response: { type: "whatsapp_templates_unavailable", message: expect.stringContaining("Numéro sandbox Kapso") } });
+    await expect(wa.syncTemplates(null)).resolves.toEqual({ synced: 0, rejected: [] });
+  });
+  it("messages selon la cause", () => {
+    expect(templatesSyncError("Unauthorized", 401)).toContain("clé Kapso");
+    expect(templatesSyncError("Not found", 404)).toContain("WABA ID");
+    expect(templatesSyncError("boom", 502)).toContain("erreur 502");
   });
 });

@@ -275,7 +275,17 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     let synced = 0;
     const rejected: string[] = [];
     for (let page = 0; page < 20; page++) {
-      const res = await this.sender.kapso.listTemplates(cfg, after);
+      let res: Awaited<ReturnType<typeof this.sender.kapso.listTemplates>>;
+      try {
+        res = await this.sender.kapso.listTemplates(cfg, after);
+      } catch (e) {
+        // Refus de Kapso (numéro sandbox, clé ou WABA invalide) : message clair au lieu d'une erreur 500.
+        const err = e as Error & { status?: number };
+        const why = templatesSyncError(err.message, err.status);
+        this.logger.warn(`synchronisation des modèles refusée par Kapso : ${err.message}`);
+        if (caller) throw badRequest(why, "whatsapp_templates_unavailable");
+        return { synced, rejected };
+      }
       for (const raw of res.data) {
         const t = normalizeTemplate(raw);
         if (!t) continue;
@@ -560,4 +570,14 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     const last = await this.store.query<{ received_at: Date }>("SELECT received_at FROM wa_webhook_events ORDER BY received_at DESC LIMIT 1");
     return { ...conn, apiKeyConfigured: key.configured, webhookSecretConfigured: secret.configured, lastWebhookAt: last.rows[0]?.received_at?.toISOString?.() ?? null };
   }
+}
+
+/** Message affiché au dashboard quand Kapso refuse la lecture des modèles. */
+export function templatesSyncError(message: string, status?: number): string {
+  if (/sandbox/i.test(message)) {
+    return "Numéro sandbox Kapso : les modèles de message ne sont pas disponibles. Connectez le numéro de l'agence (Kapso › WhatsApp › Phone numbers), puis renseignez son identifiant et le WABA ID dans la connexion WhatsApp.";
+  }
+  if (status === 401 || status === 403) return "Kapso refuse l'accès aux modèles : vérifiez la clé Kapso et le WABA ID de la connexion WhatsApp.";
+  if (status === 404) return "Compte WhatsApp Business introuvable chez Kapso : vérifiez le WABA ID de la connexion WhatsApp.";
+  return `Kapso n'a pas pu lister les modèles${status ? ` (erreur ${status})` : ""} : réessayez dans quelques minutes.`;
 }
