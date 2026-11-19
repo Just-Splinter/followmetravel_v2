@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { KeyRound, ShieldAlert } from "lucide-react";
 import { request } from "../services/api";
 import AiModelsManager from "./AiModelsManager";
+import { AdminFormSkeleton } from "./skeleton/AdminSkeletons";
 
 /**
  * Paramètres → Intégrations (admin) : clés DeepSeek, OpenRouter et Google
@@ -330,7 +331,7 @@ export default function IntegrationsManager() {
         </p>
       </div>
 
-      {state.status === "loading" && <div className="cms-card cms-card-empty">Chargement des intégrations…</div>}
+      {state.status === "loading" && <AdminFormSkeleton label="Chargement des intégrations…" sections={3} fields={2} />}
 
       {state.status === "error" && (
         <div className="cms-card cms-card-empty">

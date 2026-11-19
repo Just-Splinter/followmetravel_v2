@@ -107,7 +107,7 @@ export default function ReceivablesPage() {
           <Check bare checked={mine} onChange={setMine}>Mes dossiers</Check>
         </div>
         {!data ? (
-          <Loading />
+          <Loading rows={6} cols={7} />
         ) : items.length === 0 ? (
           <Empty icon={Wallet} title="Rien à encaisser avec ces filtres" />
         ) : (

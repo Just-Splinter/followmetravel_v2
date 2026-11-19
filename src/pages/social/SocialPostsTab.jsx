@@ -210,7 +210,7 @@ export default function SocialPostsTab({ data, isAdmin, userId, onOpenPost }) {
   const dated = useMemo(() => shown.filter((p) => calendarDate(p)), [shown]);
   const byDay = useMemo(() => groupByDay(dated.map((p) => ({ ...p, scheduledAt: calendarDate(p) }))), [dated]);
 
-  if (data.status === "loading") return <Card><Loading label="Chargement des posts…" /></Card>;
+  if (data.status === "loading") return <Card><Loading variant="list" rows={6} label="Chargement des posts…" /></Card>;
   if (data.status === "unavailable") {
     return (
       <>

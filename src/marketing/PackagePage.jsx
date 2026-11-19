@@ -26,6 +26,7 @@ import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
 import db, { Collections } from "../services/database";
 import { catalogHotelIds, hotelCards } from "./packageHotels";
+import { SiteTripSkeleton } from "../components/skeleton/SiteSkeletons";
 import "./marketing.css";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -368,7 +369,7 @@ export default function PackagePage({ previewDoc = null }) {
     return (
       <div className="mk">
         <Header />
-        <main style={{ minHeight: "70vh" }} />
+        <main><SiteTripSkeleton label={t("loading")} /></main>
       </div>
     );
   }

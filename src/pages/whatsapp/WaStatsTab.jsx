@@ -44,7 +44,7 @@ export default function WaStatsTab() {
   }, [days]);
 
   if (error) return <ErrorNote error={error} />;
-  if (!data) return <Loading />;
+  if (!data) return <Loading variant="kpis" />;
   const t = data.totals;
   const maxDay = Math.max(1, ...data.daily.map((d) => d.web + d.whatsapp));
   const byOrigin = Object.values(

@@ -3,6 +3,7 @@ import {
   Bookmark, Check as CheckIcon, Copy, Download, ExternalLink, Film, Globe, Heart, Images, MessageCircle, Repeat2, Send, Sparkles, ThumbsUp, Trash2, Upload, X,
 } from "lucide-react";
 import { Badge, ErrorNote } from "../../components/ops/OpsUI";
+import { AdminThumbsSkeleton } from "../../components/skeleton/AdminSkeletons";
 import { useTravelDataOptional } from "../../context/TravelDataContext";
 import { SITE_URL, packagePath, packageSeo } from "../../marketing/seo";
 import { destinationPath, isOmraDestination, isPublicPackage } from "../../marketing/destinations";
@@ -725,7 +726,7 @@ export default function SocialPostEditor({ post, duplicate, preset, openVideo, o
               )}
               {picker && editable && (
                 <div className="soc-picker">
-                  {links.loading ? <p className="ops-muted">Chargement du catalogue…</p> : links.images.length ? (
+                  {links.loading ? <AdminThumbsSkeleton label="Chargement du catalogue…" count={12} /> : links.images.length ? (
                     <ul>
                       {links.images.slice(0, 60).map((img) => (
                         <li key={img.url}>

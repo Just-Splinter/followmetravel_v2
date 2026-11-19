@@ -111,7 +111,7 @@ export default function NotificationsPage() {
       title="Mes notifications"
       subtitle="Recevez sur votre téléphone ou votre ordinateur les nouvelles réservations, demandes de devis et paiements, même quand le dashboard est fermé."
     >
-      {state.status === "loading" && <Card><Loading /></Card>}
+      {state.status === "loading" && <Card><Loading variant="form" /></Card>}
 
       {state.status === "unavailable" && (
         <Card label="Notifications indisponibles">

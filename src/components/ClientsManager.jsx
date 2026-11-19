@@ -7,6 +7,8 @@ import { DetailDrawer } from "./ReservationsManager";
 import { useInjectStyles as useInjectReservationStyles, useMediaQuery, WIDE_QUERY, STATUS_TRIGGER } from "../services/reservationShared";
 import { sendTriggerEmail } from "../services/emailSender";
 import AddClientModal from "./AddClientModal";
+import { Skeleton } from "./skeleton/Skeleton";
+import { AdminTableSkeleton } from "./skeleton/AdminSkeletons";
 import { Search, X, ArrowRight } from "lucide-react";
 
 const STATUS_MAP = {
@@ -303,17 +305,17 @@ export default function ClientsManager() {
         <section className="cl-kpis" aria-label="Indicateurs">
           <article className="cl-kpi">
             <span className="cl-kpi-label">Clients</span>
-            <b className="cl-kpi-value">{loading ? "—" : kpi.total}</b>
+            <b className="cl-kpi-value">{loading ? <Skeleton width={72} height={22} /> : kpi.total}</b>
             <span className="cl-kpi-hint">dont {kpi.prospects} prospect{kpi.prospects > 1 ? "s" : ""}</span>
           </article>
           <article className="cl-kpi">
             <span className="cl-kpi-label">CA estimé (hors annulées)</span>
-            <b className="cl-kpi-value">{loading ? "—" : fmt(kpi.ca)}</b>
+            <b className="cl-kpi-value">{loading ? <Skeleton width={72} height={22} /> : fmt(kpi.ca)}</b>
             <span className="cl-kpi-hint">toutes réservations</span>
           </article>
           <article className="cl-kpi">
             <span className="cl-kpi-label">Panier moyen / client</span>
-            <b className="cl-kpi-value">{loading ? "—" : fmt(kpi.avg)}</b>
+            <b className="cl-kpi-value">{loading ? <Skeleton width={72} height={22} /> : fmt(kpi.avg)}</b>
             <span className="cl-kpi-hint">clients avec réservation</span>
           </article>
         </section>
@@ -331,7 +333,7 @@ export default function ClientsManager() {
             </div>
 
             {loading ? (
-              <div className="cl-empty">Chargement…</div>
+              <AdminTableSkeleton label="Chargement des clients…" rows={8} cols={5} />
             ) : sorted.length === 0 ? (
               <div className="cl-empty">
                 {search ? (

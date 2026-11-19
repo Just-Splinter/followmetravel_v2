@@ -14,7 +14,6 @@ const RES_CSS = `
 @keyframes resSlideUp   { from { opacity: 0; transform: translateY(20px); } to { opacity: 1; transform: translateY(0); } }
 @keyframes resSlideDown { from { opacity: 0; transform: translateY(-10px);}  to { opacity: 1; transform: translateY(0); } }
 @keyframes resScaleIn   { from { opacity: 0; transform: scale(0.95); }      to { opacity: 1; transform: scale(1); } }
-@keyframes resShimmer   { 0% { background-position: -200% 0; } 100% { background-position: 200% 0; } }
 @keyframes resSpin      { to { transform: rotate(360deg); } }
 @keyframes resToastIn   { from { opacity: 0; transform: translateX(100%); } to { opacity: 1; transform: translateX(0); } }
 @keyframes resRowFadeIn { from { opacity: 0; transform: translateX(-8px); }  to { opacity: 1; transform: translateX(0); } }
@@ -111,8 +110,6 @@ const RES_CSS = `
 .res-empty-title { font-size: 16px; font-weight: 600; color: var(--adm-text-2); margin: 0 0 8px; }
 .res-empty-btn   { background: none; border: none; color: var(--adm-brand); cursor: pointer; font-size: 13px; font-weight: 700; text-decoration: underline; font-family: inherit; }
 
-/* ── Skeleton ── */
-.res-skeleton { height: 12px; border-radius: 6px; background: linear-gradient(90deg, var(--adm-line) 25%, var(--adm-surface-2) 50%, var(--adm-line) 75%); background-size: 200% 100%; animation: resShimmer 1.4s infinite; }
 
 /* ── Pagination ── */
 .res-pagination { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 12px; padding: 14px 20px; border-top: 1px solid var(--adm-line); background: var(--adm-bg); }
@@ -523,7 +520,7 @@ body.adm .res-details-main .res-tab-header { border-bottom: 0; padding-bottom: 0
 
 @media (prefers-reduced-motion: reduce) {
   .res-kpi-card,.res-pill,.res-btn,.res-icon-btn,.res-page-btn,.res-row,.res-hotel-block,.res-modal,.res-toast { animation: none !important; transition: none !important; }
-  .res-kpi-card::before,.res-skeleton { animation: none !important; }
+  .res-kpi-card::before { animation: none !important; }
 }
 `;
 

@@ -2,6 +2,7 @@ import { useAuth } from "../context/AuthContext";
 import { isStaff } from "../services/roles";
 import { useAgencyState } from "../services/useAgency";
 import ComingSoonPage from "./ComingSoonPage";
+import RouteSkeleton from "../components/skeleton/RouteSkeleton";
 
 // Aperçus pendant la période « Bientôt en ligne », mémorisés pour l'onglet :
 //   ?apercu  → le site complet (lien à donner à un testeur, sans compte)
@@ -29,8 +30,8 @@ export default function ComingSoonGate({ children }) {
   const { user, loading } = useAuth();
   const preview = previewMode();
 
-  // Fiche agence pas encore chargée : rien plutôt qu'un aperçu du site à masquer.
-  if (!loaded) return <div className="mk" style={{ minHeight: "100vh" }} />;
+  // Fiche agence pas encore chargée : squelette de la page plutôt qu'un aperçu du site à masquer.
+  if (!loaded) return <RouteSkeleton />;
   // Aperçu demandé (?attente) : visible même avant d'activer le mode, pour relire la page.
   if (preview === "attente") {
     return (
@@ -41,7 +42,7 @@ export default function ComingSoonGate({ children }) {
     );
   }
   if (!agency.comingSoon) return children;
-  if (loading) return <div className="mk" style={{ minHeight: "100vh" }} />;
+  if (loading) return <RouteSkeleton />;
   if (!isStaff(user) && preview !== "site") return <ComingSoonPage agency={agency} />;
 
   return (

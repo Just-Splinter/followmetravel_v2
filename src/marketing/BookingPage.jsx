@@ -15,6 +15,7 @@ import { upcomingDepartures } from "./dates";
 import { packageFromDoc } from "./packageDoc";
 import { packagePath } from "./seo";
 import { usePageMeta } from "./usePageMeta";
+import { SiteBookingSkeleton } from "../components/skeleton/SiteSkeletons";
 import "./marketing.css";
 
 /**
@@ -60,13 +61,18 @@ export default function BookingPage() {
 
   // Le parcours démarre une fois la disponibilité connue (dates ISO de l'API).
   if (!pkg || avail.id !== id) {
+    const notFound = !loading && !pkg;
     return (
       <div className="mk">
         <Header />
-        <main className="mk-wrap mk-page-head" style={{ minHeight: "60vh" }}>
-          {!loading && !pkg && <h1 className="mk-h2">{t("pk_notfound")}</h1>}
-        </main>
-        {!loading && !pkg && <Footer />}
+        {notFound ? (
+          <main className="mk-wrap mk-page-head" style={{ minHeight: "60vh" }}>
+            <h1 className="mk-h2">{t("pk_notfound")}</h1>
+          </main>
+        ) : (
+          <main><SiteBookingSkeleton label={t("loading")} /></main>
+        )}
+        {notFound && <Footer />}
       </div>
     );
   }

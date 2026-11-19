@@ -35,12 +35,3 @@
   overflow-y: auto;
 }
 
-/* Suspense fallback while a lazy back-office chunk downloads. */
-.pending {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-height: 60vh;
-  font-size: 14px;
-  color: var(--color-text-tertiary, #9a9890);
-}

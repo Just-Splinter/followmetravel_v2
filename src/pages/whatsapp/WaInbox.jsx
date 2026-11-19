@@ -8,6 +8,7 @@ import {
   mappingRows, msgTime, regenerateSuggestion, rejectSuggestion, replyConversation, sendTemplate, slotLabel, updateConversation, windowState,
 } from "../../services/whatsapp";
 import { Msg, Switch } from "./WaShared";
+import { AdminListSkeleton, AdminThreadSkeleton } from "../../components/skeleton/AdminSkeletons";
 
 const POLL_MS = 5_000;
 
@@ -331,14 +332,14 @@ export default function WaInbox({ overview, userId }) {
         </div>
         <div className="wa-col-body">
           <ErrorNote error={listError} />
-          {list === null ? <p className="wa-muted" style={{ padding: 12 }}>Chargement…</p> : <ConversationList list={list} current={current} onOpen={open} />}
+          {list === null ? <AdminListSkeleton label="Chargement des conversations…" rows={7} /> : <ConversationList list={list} current={current} onOpen={open} />}
         </div>
       </section>
 
       <section className="wa-col thread" aria-label="Fil de la conversation">
         {!current && <div className="wa-empty-thread">Choisissez une conversation.</div>}
         {current && detailError && <div style={{ padding: 12 }}><ErrorNote error={detailError} /></div>}
-        {current && !detail && !detailError && <div className="wa-empty-thread">Chargement…</div>}
+        {current && !detail && !detailError && <AdminThreadSkeleton label="Chargement de la conversation…" />}
         {detail && conv && (
           <>
             <div className="wa-thread-head">

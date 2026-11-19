@@ -3,6 +3,7 @@ import { Link } from "react-router-dom";
 import { BellRing, ShieldAlert } from "lucide-react";
 import { getPushSettings, regenerateKeys, savePushSubject } from "../services/push";
 import { pushErrorText } from "../services/pushFormat";
+import { AdminFormSkeleton } from "./skeleton/AdminSkeletons";
 import "../pages/notifications/notifications.css";
 
 const formatDate = (iso) => {
@@ -80,7 +81,7 @@ export default function PushSettingsManager() {
         </div>
       </div>
 
-      {state.status === "loading" && <div className="cms-card cms-card-empty">Chargement…</div>}
+      {state.status === "loading" && <AdminFormSkeleton sections={2} fields={2} />}
       {state.status === "error" && (
         <div className="cms-card cms-card-empty">
           <p className="cms-status-bar error" role="alert">{state.error}</p>

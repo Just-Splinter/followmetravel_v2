@@ -8,6 +8,7 @@ import { buildInsights, change, periodFor } from "../../services/analyticsInsigh
 import "./BusinessOverview.css";
 import { useDetailModal } from "../../services/detailModal";
 import { ADM, GRID } from "../../styles/adminTokens";
+import { AdminOverviewSkeleton } from "../../components/skeleton/AdminSkeletons";
 
 const nf = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0));
 const money = (n) => `${nf(n)} DH`;
@@ -119,7 +120,7 @@ export default function BusinessOverview({ days, reloadKey = 0 }) {
   const insights = useMemo(() => buildInsights(data), [data]);
 
   if (error) return <div className="bo-error">Impossible de charger la vue business : {error.message}</div>;
-  if (!data) return <div className="bo-loading"><span className="an-spinner" /> Calcul des indicateurs…</div>;
+  if (!data) return <AdminOverviewSkeleton label="Calcul des indicateurs…" />;
 
   const k = data.kpis;
   const p = data.previous;

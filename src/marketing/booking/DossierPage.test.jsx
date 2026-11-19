@@ -12,13 +12,16 @@ vi.mock("../i18n", () => ({ useLocale: () => ({ t: (k) => BOOKING_TEXT.fr[k] ?? 
 const { default: DossierPage } = await import("./DossierPage");
 
 describe("DossierPage (premier rendu)", () => {
-  it("affiche le chargement du dossier", () => {
+  it("affiche le squelette du dossier pendant le chargement", () => {
     const html = renderToStaticMarkup(
       <MemoryRouter initialEntries={["/dossier/r1?t=abc"]}>
         <Routes><Route path="/dossier/:id" element={<DossierPage />} /></Routes>
       </MemoryRouter>
     );
     expect(html).toContain("Votre dossier");
-    expect(html).toContain("Chargement de votre dossier");
+    // Squelette accessible : zone occupée, libellé annoncé, formes masquées.
+    expect(html).toContain('aria-busy="true"');
+    expect(html).toContain('role="status">Chargement de votre dossier…</span>');
+    expect(html).toContain("sk-site-timeline");
   });
 });

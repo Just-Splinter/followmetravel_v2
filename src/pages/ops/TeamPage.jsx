@@ -221,7 +221,7 @@ export default function TeamPage() {
           )}
         </div>
         {!data ? (
-          <Loading />
+          <Loading rows={5} cols={6} />
         ) : users.length === 0 ? (
           <Empty icon={Users} title="Aucun compte" />
         ) : (

@@ -218,7 +218,7 @@ function AgentSettings({ data, isAdmin }) {
 }
 
 export default function SocialPlanTab(props) {
-  if (props.data.status === "loading") return <Card><Loading /></Card>;
+  if (props.data.status === "loading") return <Card><Loading variant="form" count={2} /></Card>;
   return (
     <>
       <PlanBody key={JSON.stringify(props.data.settings?.plans || null)} {...props} />

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from "react";
 import { Cpu } from "lucide-react";
 import { request } from "../services/api";
+import { AdminFormSkeleton } from "./skeleton/AdminSkeletons";
 
 /**
  * Paramètres → Intégrations → Modèles IA par fonction (admin). Pour chaque
@@ -334,7 +335,7 @@ export default function AiModelsManager({ keysVersion = 0, onGoToKey = () => {} 
         </p>
       </div>
 
-      {state.status === "loading" && <div className="cms-card cms-card-empty">Chargement des modèles IA…</div>}
+      {state.status === "loading" && <AdminFormSkeleton label="Chargement des modèles IA…" sections={2} fields={2} />}
 
       {state.status === "error" && (
         <div className="cms-card cms-card-empty">

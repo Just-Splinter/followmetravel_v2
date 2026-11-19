@@ -16,6 +16,7 @@ import { toast } from "react-toastify";
 import { withTranslations } from "../services/translate";
 import { bulkPrice } from "../services/operations";
 import { packagePath } from "../marketing/seo";
+import { AdminCardsSkeleton, AdminTableSkeleton } from "../components/skeleton/AdminSkeletons";
 import "../styles/Analyticsdashboard.css";
 import "../styles/PackagesPage.css";
 
@@ -626,10 +627,9 @@ export default function PackagesManager() {
 
       {/* ── Grille / liste ── */}
       {loading ? (
-        <div className="pkg-state">
-          <Loader2 size={18} className="pkg-spin" />
-          <span>Chargement des packages…</span>
-        </div>
+        viewMode === "grid"
+          ? <AdminCardsSkeleton label="Chargement des packages…" count={6} min={270} />
+          : <div className="pkg-table"><AdminTableSkeleton label="Chargement des packages…" rows={8} cols={6} /></div>
       ) : filtered.length === 0 ? (
         <div className="pkg-state">
           <SearchX size={22} strokeWidth={1.6} />

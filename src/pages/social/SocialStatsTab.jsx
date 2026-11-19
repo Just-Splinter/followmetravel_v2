@@ -46,7 +46,7 @@ export default function SocialStatsTab({ data }) {
     };
   }, [period, data.status]);
 
-  if (data.status === "loading") return <Card><Loading /></Card>;
+  if (data.status === "loading") return <Loading variant="kpis" />;
   if (data.status === "unavailable" || state.status === "unavailable") {
     return (
       <>
@@ -86,7 +86,7 @@ export default function SocialStatsTab({ data }) {
         </Help>
       </div>
       {state.status === "error" && <ErrorNote error={new Error(socialError(state.error, "Chargement de la mesure impossible."))} />}
-      {loading && <Card><Loading label="Calcul de la mesure…" /></Card>}
+      {loading && <Loading variant="kpis" label="Calcul de la mesure…" />}
 
       {!loading && s && (
         <>

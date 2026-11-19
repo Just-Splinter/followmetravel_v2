@@ -276,7 +276,7 @@ export default function SeoAgentTab() {
     }
   }, []);
 
-  if (status === "loading") return <Card><Loading label="Chargement de l'agent…" /></Card>;
+  if (status === "loading") return <Card><Loading variant="form" label="Chargement de l'agent…" /></Card>;
   if (status === "unavailable") {
     return (
       <Unavailable>
@@ -303,7 +303,7 @@ export default function SeoAgentTab() {
           busyId={busyId}
         />
       ) : (
-        <Card><Loading /></Card>
+        <Card><Loading variant="list" /></Card>
       )
     ) : (
       <Overview

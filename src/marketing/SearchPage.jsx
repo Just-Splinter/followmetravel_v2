@@ -18,6 +18,7 @@ import { faqJsonLd } from "./destinations";
 import FaqSection from "./FaqSection";
 import MediaImg from "./MediaImg";
 import { useEvents } from "../context/EventsContext";
+import { SiteGridSkeleton } from "../components/skeleton/SiteSkeletons";
 import "./marketing.css";
 
 const SEARCH_LD = breadcrumbJsonLd([["Accueil", "/"], ["Voyages", "/search"]]);
@@ -57,7 +58,9 @@ function PriceSlider({ bounds, value, onChange }) {
 
 /* ─── Main page ──────────────────────────────────────────────────────────── */
 export default function SearchPage() {
-  const { packages, destinations, adventures, loading } = useTravelData();
+  const { packages, destinations, adventures, loading: fetching, ready } = useTravelData();
+  // Catalogue pas encore chargé (premier rendu compris) : squelette des résultats, jamais « aucun résultat ».
+  const loading = fetching || !ready;
   const { t, locale } = useLocale();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
@@ -555,7 +558,9 @@ export default function SearchPage() {
             <aside className="mk-sr-aside">{sidebar}</aside>
 
             <div className="mk-sr-results">
-              {slice.length === 0 && !loading ? (
+              {slice.length === 0 && loading ? (
+                <SiteGridSkeleton label={t("loading")} view={view === "grid" ? "grid" : "list"} count={view === "grid" ? 6 : 3} />
+              ) : slice.length === 0 ? (
                 <div className="mk-sr-empty">
                   <p className="mk-quote" style={{ fontSize: 26 }}>{t("flt_empty")}</p>
                   <p style={{ color: "var(--ink-2)", margin: "10px 0 22px" }}>{t("flt_widen")}</p>

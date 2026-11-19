@@ -15,6 +15,7 @@ import { bookingErrorKind, dossierStage, dossierTimeline, isMasked, offerCompari
 import { fill } from "./bookingI18n";
 import { Deadline, Notice } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
+import { SiteDossierSkeleton } from "../../components/skeleton/SiteSkeletons";
 import "../marketing.css";
 import "./booking.css";
 
@@ -356,7 +357,7 @@ export default function DossierPage() {
 
   let main;
   if (!d && !res.error) {
-    main = <p className="ds-muted" role="status">{t("ds_loading")}</p>;
+    main = <SiteDossierSkeleton label={t("ds_loading")} />;
   } else if (!d) {
     main = (
       <section className="ds-panel" role="alert">

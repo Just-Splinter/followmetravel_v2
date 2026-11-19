@@ -5,6 +5,7 @@ import Sidebar from './Sidebar'
 import Topbar from './Topbar'
 import CommandPalette from './CommandPalette'
 import DetailModalProvider from './detail/DetailModalProvider'
+import { AdminPageSkeleton } from './skeleton/AdminSkeletons'
 import { usePendingReservations } from '../context/usePendingReservations'
 import { syncThisDevice } from '../services/push'
 import styles from '../styles/Layout.module.css'
@@ -58,7 +59,7 @@ export default function Layout() {
           {/* Modale de détail commune : réservation, package, hôtel, client
               s'ouvrent depuis n'importe quel tableau, sans quitter la page. */}
           <DetailModalProvider>
-            <Suspense fallback={<div className={styles.pending}>Chargement…</div>}>
+            <Suspense fallback={<AdminPageSkeleton />}>
               <Outlet />
             </Suspense>
           </DetailModalProvider>

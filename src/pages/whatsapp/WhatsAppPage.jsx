@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
-import { Loading, Page, ErrorNote } from "../../components/ops/OpsUI";
+import { Card, Loading, Page, ErrorNote } from "../../components/ops/OpsUI";
 import { useAuth } from "../../context/AuthContext";
 import { isAdmin as isAdminUser } from "../../services/roles";
 import { getAiSettings, getOverview, isUnavailable, whatsappSetup } from "../../services/whatsapp";
@@ -122,7 +122,7 @@ export default function WhatsAppPage() {
       title="WhatsApp et chat"
       subtitle="Conversations WhatsApp et du chat du site au même endroit. L'assistant FollowmeAgent prépare les réponses (prix et dates vérifiés par le système) ; un conseiller valide chaque réponse WhatsApp."
     >
-      {state.status === "loading" && <Loading />}
+      {state.status === "loading" && <Card flush><Loading variant="list" rows={6} /></Card>}
       {state.status === "unavailable" && <Unavailable>Le module WhatsApp sera disponible après le déploiement de l'API (migration 013).</Unavailable>}
       {state.status === "error" && <ErrorNote error={state.error} />}
       {state.status === "ready" && (
