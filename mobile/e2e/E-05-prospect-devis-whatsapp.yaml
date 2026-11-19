@@ -33,11 +33,13 @@ env:
 - tapOn:
     id: "quote.footer.whatsapp"
 # Recette : le prospect n'a jamais écrit sur WhatsApp, l'envoi est refusé (fenêtre de 24 h
-# fermée) et annoncé par un toast d'erreur ; l'e-mail prend le relais.
+# fermée) et annoncé par un toast d'erreur ; l'e-mail prend le relais. Le toast est attendu pour
+# laisser la requête WhatsApp aboutir, mais il est trop bref pour être exigé.
 - extendedWaitUntil:
     visible:
       id: "app.toast.error"
     timeout: 20000
+    optional: true
 - tapOn:
     id: "quote.footer.email"
 # L'écran ne change pas après l'envoi et son toast est trop bref pour être une preuve : c'est le

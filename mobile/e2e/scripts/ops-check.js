@@ -87,11 +87,13 @@ if (CHECK === 'public-product') {
       return found;
     }, function (found) { return found; });
   } else if (CHECK === 'visa-alert') {
-    const page = get('/v1/push/inbox', h).body;
-    const items = (page && page.items) || [];
-    let n = 0;
-    for (let i = 0; i < items.length; i++) if (items[i].type === 'omra_visa_refused' && String(items[i].url || '').indexOf(DOSSIER_ID) >= 0) n++;
-    output.visaAlerts = n;
+    output.visaAlerts = until(function () {
+      const page = get('/v1/push/inbox', h).body;
+      const items = (page && page.items) || [];
+      let n = 0;
+      for (let i = 0; i < items.length; i++) if (items[i].type === 'omra_visa_refused' && String(items[i].url || '').indexOf(DOSSIER_ID) >= 0) n++;
+      return n;
+    }, function (n) { return n >= 1; });
   } else {
     throw new Error('E2E: unknown CHECK ' + CHECK);
   }
