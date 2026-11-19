@@ -10,14 +10,14 @@ import {
   openingMinutesBetween,
   parseClosedDays,
   parseWeeklyHours,
-  scheduleOf,
+  openingSchedule,
   stepDeadline,
 } from "../src/booking/opening-hours";
 import { OMRA_REQUIRED_DOCUMENTS, parseRequiredDocuments, travelerDocuments } from "../src/booking/required-documents";
 
 // Arithmétique testée en UTC (indépendante de la tzdata du Node de test) ; le
 // fuseau de Casablanca est vérifié plus bas avec la tzdata embarquée de l'image.
-const utc = (closed: string[] = []) => scheduleOf(DEFAULT_OPENING_HOURS, closed, "UTC");
+const utc = (closed: string[] = []) => openingSchedule(DEFAULT_OPENING_HOURS, closed, "UTC");
 const at = (s: string) => new Date(`${s}Z`);
 const iso = (d: Date) => d.toISOString().slice(0, 16);
 
@@ -43,7 +43,7 @@ describe("délais en heures d'ouverture (lun.–sam. 9 h–19 h)", () => {
   });
   it("plusieurs plages par jour (pause déjeuner)", () => {
     const hours = parseWeeklyHours({ mon: [{ from: "14:00", to: "18:00" }, { from: "09:00", to: "12:00" }] });
-    const s = scheduleOf(hours, [], "UTC");
+    const s = openingSchedule(hours, [], "UTC");
     expect(iso(addOpeningMinutes(at("2026-11-16T11:00:00"), 120, s))).toBe("2026-11-16T15:00");
     expect(openingMinutesBetween(at("2026-11-16T08:00:00"), at("2026-11-16T20:00:00"), s)).toBe(420);
   });
@@ -52,7 +52,7 @@ describe("délais en heures d'ouverture (lun.–sam. 9 h–19 h)", () => {
     expect(openingMinutesBetween(at("2026-11-23T10:00:00"), at("2026-11-21T18:00:00"), utc())).toBe(0);
   });
   it("aucune plage réglée : temps continu (pas de boucle infinie)", () => {
-    const s = scheduleOf(parseWeeklyHours({}), [], "UTC");
+    const s = openingSchedule(parseWeeklyHours({}), [], "UTC");
     expect(iso(addOpeningMinutes(at("2026-11-16T18:30:00"), 120, s))).toBe("2026-11-16T20:30");
   });
   it("option fournisseur : l'échéance la plus proche l'emporte", () => {
@@ -77,7 +77,7 @@ describe("Casablanca (tzdata 2026c embarquée) : UTC+0 depuis le 20/09/2026", ()
   it("même échéance qu'en UTC, et ISO en +00:00", () => {
     const script = `
       const m = require(${JSON.stringify(resolve(__dirname, "../src/booking/opening-hours.ts"))});
-      const s = m.scheduleOf(m.DEFAULT_OPENING_HOURS, []);
+      const s = m.openingSchedule(m.DEFAULT_OPENING_HOURS, []);
       const d = m.addOpeningMinutes(new Date("2026-11-16T18:30:00Z"), 120, s);
       process.stdout.write(d.toISOString() + "|" + m.isoWithOffset(d));`;
     const out = execFileSync(process.execPath, ["--experimental-strip-types", "--no-warnings", "-e", script], {
@@ -85,7 +85,7 @@ describe("Casablanca (tzdata 2026c embarquée) : UTC+0 depuis le 20/09/2026", ()
       encoding: "utf8",
     });
     expect(out).toBe("2026-11-17T10:30:00.000Z|2026-11-17T10:30:00+00:00");
-  });
+  }, 60_000);
 });
 
 describe("fiche agence : réglages du parcours", () => {

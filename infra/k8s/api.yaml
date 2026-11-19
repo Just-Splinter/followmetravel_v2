@@ -1,5 +1,5 @@
 # API NestJS (api/). Configuration non secrète ici ; secrets dans le Secret
-# `api-env` (DATABASE_URL, SESSION_SECRET, S3_*, SMTP_URL, GOOGLE_*, RECAPTCHA_SECRET),
+# `api-env` (DATABASE_URL, SESSION_SECRET, DOSSIER_LINK_SECRET, S3_*, SMTP_URL, GOOGLE_*, RECAPTCHA_SECRET),
 # créé hors git — voir README.md.
 apiVersion: v1
 kind: ConfigMap

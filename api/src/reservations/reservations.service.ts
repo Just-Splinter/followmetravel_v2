@@ -16,13 +16,14 @@ import type { Caller } from "../collections/policies";
 import { assertPassports } from "./passport";
 import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, type PackageData } from "./pricing";
 import { travelPeriod } from "./travel-dates";
+import { verifyRecaptcha } from "./recaptcha";
 import { isOmraData, omraServerPrice } from "./omra";
 import { ChatStore } from "../chat/chat.store";
 import { agencyDay } from "../booking/opening-hours";
 import { departureOn, type Pkg } from "../booking/stay";
 
 /** Consentement WhatsApp envoyé avec la réservation (deux cases séparées, facultatives). */
-function consentOf(raw: unknown): { utility: boolean; marketing: boolean; textUtility: string; textMarketing: string } | null {
+export function consentOf(raw: unknown): { utility: boolean; marketing: boolean; textUtility: string; textMarketing: string } | null {
   if (!raw || typeof raw !== "object") return null;
   const c = raw as Record<string, unknown>;
   const utility = c.utility === true;
@@ -33,7 +34,7 @@ function consentOf(raw: unknown): { utility: boolean; marketing: boolean; textUt
 
 const REQUIRED_FIELDS = ["packageId", "dateFrom", "dateTo", "totalPax"];
 
-function generateRef() {
+export function generateRef() {
   const date = new Date();
   const y = date.getFullYear();
   const m = String(date.getMonth() + 1).padStart(2, "0");
@@ -69,24 +70,6 @@ export class ReservationsService {
     return conv ? { conversationId: conv.id, channel: conv.channel === "web" ? "chat" : "whatsapp" } : null;
   }
 
-  private async verifyCaptcha(token: unknown) {
-    if (this.config.recaptcha.disabled) return;
-    if (typeof token !== "string" || !token) throw badRequest("Token manquant");
-    if (!this.config.recaptcha.secret) {
-      this.logger.error("RECAPTCHA_SECRET n'est pas configuré");
-      throw new ApiError(500, "general_server_error", "Configuration serveur incomplète");
-    }
-    const res = await fetch("https://www.google.com/recaptcha/api/siteverify", {
-      method: "POST",
-      headers: { "Content-Type": "application/x-www-form-urlencoded" },
-      body: new URLSearchParams({ secret: this.config.recaptcha.secret, response: token }),
-      signal: AbortSignal.timeout(10_000),
-    });
-    const captcha = (await res.json()) as { success?: boolean; score?: number };
-    if (!captcha.success || (captcha.score ?? 0) < this.config.recaptcha.minScore) {
-      throw new ApiError(403, "general_access_forbidden", "Captcha invalide");
-    }
-  }
 
   /**
    * Première ouverture du dossier par l'équipe : jusque-là, la réservation
@@ -114,7 +97,7 @@ export class ReservationsService {
     const pax = Number(body.totalPax);
     if (!Number.isFinite(pax) || pax <= 0) throw badRequest("totalPax invalide");
 
-    await this.verifyCaptcha(body.recaptchaToken);
+    await verifyRecaptcha(this.config, body.recaptchaToken);
 
     const pkgRow = await this.docs.findRow("products", String(body.packageId)).catch(() => null);
     if (!pkgRow) throw notFound("document_not_found", "Package introuvable");

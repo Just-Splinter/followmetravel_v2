@@ -72,7 +72,7 @@ export interface Schedule {
   tz: string;
 }
 
-export function scheduleOf(hours: WeeklyHours, closedDays: string[], tz = AGENCY_TZ): Schedule {
+export function openingSchedule(hours: WeeklyHours, closedDays: string[], tz = AGENCY_TZ): Schedule {
   return { week: WEEK_DAYS.map((d) => dayRanges(hours[d])), closed: new Set(closedDays), tz };
 }
 

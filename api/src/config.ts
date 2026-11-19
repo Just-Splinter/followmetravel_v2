@@ -96,6 +96,20 @@ export interface Config {
    * facultatif (« Enhanced Security for Push Notifications » côté Expo).
    */
   expo?: { accessToken: string };
+  /**
+   * Parcours de réservation : secret HMAC des liens « dossier » envoyés au
+   * client (rien n'est stocké). Obligatoire en production (NODE_ENV=production,
+   * donc aussi en recette) ; valeur de développement ailleurs.
+   */
+  dossierLinkSecret: string;
+}
+
+/** Secret des liens de dossier : DOSSIER_LINK_SECRET, obligatoire en production. */
+export function dossierLinkSecret(env: NodeJS.ProcessEnv = process.env): string {
+  const value = String(env.DOSSIER_LINK_SECRET ?? "").trim();
+  if (value) return value;
+  if (env.NODE_ENV === "production") throw new Error("Variable d'environnement manquante : DOSSIER_LINK_SECRET");
+  return "dev-only-dossier-link-secret";
 }
 
 export function loadConfig(): Config {
@@ -163,6 +177,7 @@ export function loadConfig(): Config {
       webhookSecret: optional("KAPSO_WEBHOOK_SECRET").trim(),
     },
     expo: { accessToken: optional("EXPO_ACCESS_TOKEN").trim() },
+    dossierLinkSecret: dossierLinkSecret(),
   };
 }
 
