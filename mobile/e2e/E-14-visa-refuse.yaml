@@ -3,6 +3,18 @@
 # Rôles : conseiller, gérant (lecture de sa boîte). Lot 3 (spec M9).
 appId: ma.followmetravel.agence
 ---
+# Le gérant n'est alerté que s'il a une session ouverte (le seed les ferme) : la session du lanceur
+# l'ouvre, et compte ses alertes « visa refusé » de ce dossier avant le refus.
+- runScript:
+    file: scripts/ops-check.js
+    env:
+      API_URL: ${API_URL}
+      EMAIL: ${ADMIN_EMAIL}
+      PASSWORD: ${ADMIN_PASSWORD}
+      CHECK: visa-alert
+      DOSSIER_ID: ${TEST_PILGRIM_DOSSIER_ID}
+      AS: visaAlertsBefore
+      MIN: "0"
 - runFlow: flows/fresh-start.yaml
 - runFlow:
     file: flows/login.yaml
@@ -58,7 +70,9 @@ appId: ma.followmetravel.agence
       PASSWORD: ${ADMIN_PASSWORD}
       CHECK: visa-alert
       DOSSIER_ID: ${TEST_PILGRIM_DOSSIER_ID}
-- assertTrue: ${output.visaAlerts >= 1}
+      MIN: ${output.visaAlertsBefore + 1}
+# Une alerte DE PLUS qu'avant le refus (une ancienne alerte ne suffit pas).
+- assertTrue: ${output.visaAlerts > output.visaAlertsBefore}
 # Remise à l'état initial.
 - tapOn:
     id: "pilgrim.step.visa.status.todo"

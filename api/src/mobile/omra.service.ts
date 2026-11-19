@@ -184,7 +184,9 @@ export class OmraOpsService {
     await this.audit.record({ caller, collection: "reservations", documentId: dossierId, action: "update", changes: { [`omra.${String(body.step)}`]: [before[body.step as keyof typeof before]?.status ?? null, body.status] }, message: `Omra — ${name} : ${String(body.step)} → ${String(body.status)}${note ? ` (${note})` : ""}` });
     if (refused) {
       const travel = reservationTravel(row.data, row.created_at);
-      void this.push?.notifyStaff("omra_visa_refused", { ...reservationPayload(dossierId, { ...row.data, travelStart: travel?.travelStart }), actorId: caller.id, dedupeKey: `visa-refused:${dossierId}:${travelerId}` });
+      // Une clé par refus (son heure) : un visa redéposé puis refusé à nouveau alerte encore le
+      // gérant. Un double envoi du même refus ne passe pas la transition (déjà « refused »).
+      void this.push?.notifyStaff("omra_visa_refused", { ...reservationPayload(dossierId, { ...row.data, travelStart: travel?.travelStart }), actorId: caller.id, dedupeKey: `visa-refused:${dossierId}:${travelerId}:${at}` });
     }
     this.dossiers.invalidate();
     return { travelerId, name, steps: next, alert: refused || !!row.data.omraAlert };

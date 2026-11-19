@@ -81,6 +81,16 @@ describe("Omra : étapes des pèlerins", () => {
     expect(pilgrimSummary(pilgrims)).toEqual({ total: 3, visaAccepted: 1, visaPending: 1, visaRefused: 1, vaccineMissing: 1, photoMissing: 2, passportMissing: 1 });
   });
 
+  it("visa refusé une 2e fois (redéposé puis refusé) : le gérant est alerté à nouveau", async () => {
+    const env = setupOps();
+    omraProgram(env);
+    await env.omra.updateStep("o1", "1", AGENT, { step: "visa", status: "refused", at: "2026-11-10T10:00:00Z" });
+    await env.omra.updateStep("o1", "1", AGENT, { step: "visa", status: "todo", at: "2026-11-12T10:00:00Z" });
+    await env.omra.updateStep("o1", "1", AGENT, { step: "visa", status: "refused", at: "2026-11-15T10:00:00Z" });
+    const keys = (env.push.notifyStaff as unknown as { mock: { calls: [string, { dedupeKey: string }][] } }).mock.calls.filter((c) => c[0] === "omra_visa_refused").map((c) => c[1].dedupeKey);
+    expect(keys).toEqual(["visa-refused:o1:1:2026-11-10T10:00:00Z", "visa-refused:o1:1:2026-11-15T10:00:00Z"]);
+  });
+
   it("visa refusé → push « omra_visa_refused » vers le dossier, dossier signalé, journal ; synthèse à jour", async () => {
     const env = setupOps();
     omraProgram(env);
@@ -88,7 +98,10 @@ describe("Omra : étapes des pèlerins", () => {
     expect(env.push.notifyStaff).not.toHaveBeenCalled();
     const out = await env.omra.updateStep("o1", "1", AGENT, { step: "visa", status: "refused", note: "Dossier incomplet" });
     expect(out).toMatchObject({ alert: true, steps: { visa: { status: "refused", note: "Dossier incomplet" } } });
-    expect(env.push.notifyStaff).toHaveBeenCalledWith("omra_visa_refused", expect.objectContaining({ reservationId: "o1", dedupeKey: "visa-refused:o1:1" }));
+    expect(env.push.notifyStaff).toHaveBeenCalledWith("omra_visa_refused", expect.objectContaining({ reservationId: "o1", dedupeKey: expect.stringMatching(/^visa-refused:o1:1:\d{4}-\d{2}-\d{2}T/) }));
+    // Même refus renvoyé (double appui) : pas de nouvelle alerte.
+    await env.omra.updateStep("o1", "1", AGENT, { step: "visa", status: "refused" });
+    expect(env.push.notifyStaff).toHaveBeenCalledTimes(1);
     expect(env.repo.col("reservations").get("o1")!.data.omraAlert).toMatchObject({ kind: "visa_refused", travelerId: "1" });
     expect(auditText(env)).toContain("Omra — Fatima : visa → refused");
     const p = await env.omra.pilgrims("om1", OMRA_START);

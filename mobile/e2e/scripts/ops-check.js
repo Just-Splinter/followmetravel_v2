@@ -6,7 +6,7 @@
 //   public-product  PACKAGE_ID [EXPECT]       → output.publicVisible (anonymous read, as the public site does)
 //   cash            LABEL                     → output.cashClosed, output.expenseFound, output.gapOk
 //   incident        PACKAGE_ID FROM TITLE     → output.incidentFound
-//   visa-alert      DOSSIER_ID                → output.visaAlerts (manager inbox items for this dossier)
+//   visa-alert      DOSSIER_ID [AS] [MIN]     → output.visaAlerts (manager inbox items for this dossier)
 // Never against production.
 if (/api-followmetravel\.oneiro-lego\.com/.test(API_URL)) throw new Error('E2E: production API refused');
 const base = { 'Content-Type': 'application/json', 'X-Fmt-Client': 'mobile', 'X-App-Version': 'e2e' };
@@ -87,13 +87,17 @@ if (CHECK === 'public-product') {
       return found;
     }, function (found) { return found; });
   } else if (CHECK === 'visa-alert') {
-    output.visaAlerts = until(function () {
+    // AS: output key (default visaAlerts); MIN: count to reach (default 1) — a flow counts the
+    // alerts before the refusal (AS=visaAlertsBefore, MIN=0), then requires one more.
+    const as = typeof AS === 'undefined' ? 'visaAlerts' : String(AS);
+    const min = typeof MIN === 'undefined' ? 1 : Number(MIN);
+    output[as] = until(function () {
       const page = get('/v1/push/inbox', h).body;
       const items = (page && page.items) || [];
       let n = 0;
       for (let i = 0; i < items.length; i++) if (items[i].type === 'omra_visa_refused' && String(items[i].url || '').indexOf(DOSSIER_ID) >= 0) n++;
       return n;
-    }, function (n) { return n >= 1; });
+    }, function (n) { return n >= min; });
   } else {
     throw new Error('E2E: unknown CHECK ' + CHECK);
   }
