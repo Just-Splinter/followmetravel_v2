@@ -54,6 +54,28 @@ export interface ActiveTrip {
   openIncidents: number;
 }
 
+/** A flight of the departure, entered in the dashboard (Packages › Départs). */
+export interface TripFlight {
+  number: string | null;
+  route: string | null;
+  date: IsoDate | null;
+  dep: string | null;
+  arr: string | null;
+}
+
+/** A stage of the stay; `current` marks today's hotel (check-in and check-out days included). */
+export interface TripStay {
+  city: string | null;
+  hotel: string | null;
+  hotelId: string | null;
+  from: IsoDate | null;
+  to: IsoDate | null;
+  address: string | null;
+  phone: string | null;
+  stars: number | null;
+  current: boolean;
+}
+
 export interface TripDetail {
   packageId: string;
   from: IsoDate;
@@ -62,8 +84,10 @@ export interface TripDetail {
   day: number | null;
   nights: number;
   currentStay: { city: string | null; hotel: string | null; from: string | null; to: string | null } | null;
-  flights: Record<string, unknown>[];
-  stays: Record<string, unknown>[];
+  /** Sorted by date then departure time; dates ISO (null when not entered), times as entered. */
+  flights: TripFlight[];
+  /** Sorted by check-in; the catalogue hotel (hotelId) brings its name, address, phone, stars. */
+  stays: TripStay[];
   guide: { name: string; phone: string } | null;
   emergency: { label: string; phone: string }[];
   rooms: { hotel: string; type: string; names: string[] }[];

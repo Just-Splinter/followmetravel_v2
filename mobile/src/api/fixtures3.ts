@@ -41,8 +41,14 @@ export const tripDetail: TripDetail = {
   day: 3,
   nights: 14,
   currentStay: { city: 'makkah', hotel: 'Emaar Al Manar', from: '2026-11-15', to: '2026-11-23' },
-  flights: [{ number: 'AT 252', date: '2026-11-15' }],
-  stays: [],
+  flights: [
+    { number: 'AT 252', route: 'CMN → JED', date: '2026-11-15', dep: '02:35', arr: '10:45' },
+    { number: 'AT 253', route: 'MED → CMN', date: '2026-11-29', dep: '14:20', arr: '19:05' },
+  ],
+  stays: [
+    { city: 'makkah', hotel: 'Emaar Al Manar', hotelId: 'h-emaar', from: '2026-11-15', to: '2026-11-23', address: 'Ibrahim Al Khalil St, Makkah', phone: '+966125555555', stars: 4, current: true },
+    { city: 'madinah', hotel: 'Pullman Zamzam Madinah', hotelId: null, from: '2026-11-23', to: '2026-11-29', address: null, phone: null, stars: null, current: false },
+  ],
   guide: { name: 'Abdelhak', phone: '+966500000000' },
   emergency: [
     { label: 'Agence Follow Me Travel', phone: '+212522000000' },

@@ -324,7 +324,68 @@ describe("groupe sur place : vols et hôtels saisis sur le web (JJ/MM)", () => {
     reservation(env.repo, "r1", { start });
     const t = await env.trips.trip("pkg1", start);
     expect(t.currentStay).toEqual({ city: "Istanbul", hotel: "Bosphore", from: start, to: inDays(1) });
-    expect(t.flights).toEqual([expect.objectContaining({ number: "TK 617", date: start })]);
+    expect(t.flights).toEqual([{ number: "TK 617", route: "CMN → IST", date: start, dep: "10:30", arr: "16:45" }]);
+    expect(t.stays.map((s) => [s.hotel, s.current])).toEqual([["Bosphore", true], ["Cave", false]]);
     expect(t.day).toBe(3);
+  });
+
+  it("vols normalisés, triés par date puis heure ; lignes vides écartées ; année du départ", async () => {
+    const env = setupOps();
+    // Départ du 28/12 (le prochain) : le retour du 04/01 tombe l'année suivante.
+    const y = Number(TODAY.slice(0, 4)) + (TODAY > `${TODAY.slice(0, 4)}-12-28` ? 1 : 0);
+    const start = `${y}-12-28`;
+    sejourPackage(env.repo, "pkg1", { start });
+    const pkg = env.repo.col("products").get("pkg1")!;
+    const blob = JSON.parse(String(pkg.data.data));
+    blob.departureDates[0].flights = [
+      { number: "TK 618", route: "IST → CMN", date: "04/01", dep: "18:00", arr: "20:10" },
+      { number: " TK 1971 ", route: "IST → NAV", date: "28/12", dep: "19:40", arr: "21:00", extra: "ignoré" },
+      { number: "TK 617", route: "CMN → IST", date: start, dep: "9:05", arr: "16:45" },
+      { number: "", route: "", date: "", dep: "", arr: "" },
+      "n'importe quoi",
+      { number: "XX 1", date: "date inconnue" },
+    ];
+    pkg.data.data = JSON.stringify(blob);
+    const t = await env.trips.trip("pkg1", start);
+    expect(t.flights).toEqual([
+      { number: "TK 617", route: "CMN → IST", date: start, dep: "9:05", arr: "16:45" },
+      { number: "TK 1971", route: "IST → NAV", date: start, dep: "19:40", arr: "21:00" },
+      { number: "TK 618", route: "IST → CMN", date: `${y + 1}-01-04`, dep: "18:00", arr: "20:10" },
+      { number: "XX 1", route: null, date: null, dep: null, arr: null },
+    ]);
+  });
+
+  it("hôtels : catalogue résolu par hotelId (nom, adresse, téléphone, étoiles), texte libre gardé sinon, tri par arrivée", async () => {
+    const env = setupOps();
+    const start = inDays(-1);
+    sejourPackage(env.repo, "pkg1", { start });
+    env.repo.put("hotels", "h-cave", { name: "Cave Suites Göreme", city: "Cappadoce", address: "Gaferli Mah., Göreme", stars: 4, phone: "+90 384 271 2800" });
+    env.repo.put("hotels", "h-bos", { name: "Bosphore Palace", city: "Istanbul", address: "Sultanahmet, Istanbul", stars: "5" });
+    const pkg = env.repo.col("products").get("pkg1")!;
+    const blob = JSON.parse(String(pkg.data.data));
+    const dm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+    blob.departureDates[0].stays = [
+      { city: "Cappadoce", hotel: "Cave (ancien libellé)", hotelId: "h-cave", from: dm(inDays(2)), to: dm(inDays(5)) },
+      { city: "Istanbul", hotel: "Bosphore", hotelId: "h-bos", from: dm(start), to: dm(inDays(2)) },
+      { city: "Izmir", hotel: "Pension du port", from: dm(inDays(5)), to: dm(inDays(6)) },
+      { city: "Ankara", hotel: "Hôtel supprimé", hotelId: "h-gone", from: dm(inDays(6)), to: dm(inDays(6)) },
+    ];
+    pkg.data.data = JSON.stringify(blob);
+    const t = await env.trips.trip("pkg1", start);
+    expect(t.stays).toEqual([
+      { city: "Istanbul", hotel: "Bosphore Palace", hotelId: "h-bos", from: start, to: inDays(2), address: "Sultanahmet, Istanbul", phone: null, stars: 5, current: true },
+      { city: "Cappadoce", hotel: "Cave Suites Göreme", hotelId: "h-cave", from: inDays(2), to: inDays(5), address: "Gaferli Mah., Göreme", phone: "+90 384 271 2800", stars: 4, current: false },
+      { city: "Izmir", hotel: "Pension du port", hotelId: null, from: inDays(5), to: inDays(6), address: null, phone: null, stars: null, current: false },
+      { city: "Ankara", hotel: "Hôtel supprimé", hotelId: "h-gone", from: inDays(6), to: inDays(6), address: null, phone: null, stars: null, current: false },
+    ]);
+    expect(t.currentStay).toEqual({ city: "Istanbul", hotel: "Bosphore Palace", from: start, to: inDays(2) });
+  });
+
+  it("rien de saisi : listes vides, pas de séjour en cours", async () => {
+    const env = setupOps();
+    const start = inDays(10);
+    sejourPackage(env.repo, "pkg1", { start });
+    const t = await env.trips.trip("pkg1", start);
+    expect(t).toMatchObject({ flights: [], stays: [], currentStay: null });
   });
 });
