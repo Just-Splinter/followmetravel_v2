@@ -14,8 +14,7 @@ env:
     env:
       API_URL: ${API_URL}
       RESERVATION_ID: ${NEW_RESERVATION_E20}
-- runFlow: flows/fresh-start.yaml
-- runFlow: flows/login.yaml
+- runFlow: flows/session.yaml
 - openLink: "fmtagence://dossier/${output.reservationId}"
 - extendedWaitUntil:
     visible:

@@ -4,9 +4,8 @@
 # WhatsApp UTILITY approuvé sur la recette.
 appId: ma.followmetravel.agence
 ---
-- runFlow: flows/fresh-start.yaml
 - runFlow:
-    file: flows/login.yaml
+    file: flows/session.yaml
     env:
       EMAIL: ${ADMIN_EMAIL}
       PASSWORD: ${ADMIN_PASSWORD}

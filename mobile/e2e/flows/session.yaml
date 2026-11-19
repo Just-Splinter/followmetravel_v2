@@ -1,0 +1,92 @@
+# Sous-flux : ouvre « Aujourd'hui » avec le compte EMAIL / PASSWORD, en réutilisant la session de
+# l'appareil quand c'est déjà ce compte (pas de nouvelle saisie ni de démarrage à froid).
+# - même compte connecté : l'app est relancée (navigation remise à zéro) et le flux continue ;
+# - autre compte : déconnexion par Profil, puis connexion ;
+# - app verrouillée (Face ID activé par E-01) ou FRESH = "1" : état effacé, puis connexion.
+# Les flux de sécurité (E-01, E-02, E-22) gardent fresh-start + login.
+# FRESH et KEEP_PREFS sont toujours définis par e2e/run.sh (E2E_FRESH=1 : chaque flux repart de zéro).
+appId: ma.followmetravel.agence
+---
+# Réseau rétabli d'office : un flux interrompu en mode avion ne doit pas fausser le suivant.
+- setAirplaneMode: disabled
+# E-22 (KEEP_PREFS = "1") garde langue et thème : jamais d'effacement, même avec FRESH.
+- runFlow:
+    when:
+      true: ${FRESH == "1" && KEEP_PREFS != "1"}
+    commands:
+      - launchApp:
+          clearState: true
+          clearKeychain: true
+- runFlow:
+    when:
+      true: ${FRESH != "1" || KEEP_PREFS == "1"}
+    commands:
+      - launchApp:
+          clearState: false
+          stopApp: true
+# Démarrage : ~5 s d'habitude, jusqu'à 40 s sur un émulateur chargé.
+- extendedWaitUntil:
+    visible:
+      id: "today\.screen|login\.screen|lock\.screen"
+    timeout: 90000
+- runFlow:
+    when:
+      visible:
+        id: "lock.screen"
+    commands:
+      - launchApp:
+          clearState: true
+          clearKeychain: true
+      - extendedWaitUntil:
+          visible:
+            id: "login.screen"
+          timeout: 90000
+# Connecté : est-ce le bon compte ? (e-mail affiché sur Profil)
+- runFlow:
+    when:
+      visible:
+        id: "today.screen"
+    commands:
+      - tapOn:
+          id: "today.header.profile"
+      - extendedWaitUntil:
+          visible:
+            id: "profile.account.email"
+          timeout: 15000
+      - runFlow:
+          when:
+            notVisible:
+              id: "profile.account.email"
+              text: ${EMAIL}
+          commands:
+            - back
+            - extendedWaitUntil:
+                visible:
+                  id: "today.screen"
+                timeout: 15000
+            - runFlow: logout.yaml
+- runFlow:
+    when:
+      visible:
+        id: "profile.screen"
+    commands:
+      # Même compte : retour à « Aujourd'hui », navigation remise à zéro.
+      - launchApp:
+          clearState: false
+          stopApp: true
+      - extendedWaitUntil:
+          visible:
+            id: "today.screen"
+          timeout: 90000
+- runFlow:
+    when:
+      visible:
+        id: "login.screen"
+    commands:
+      - runFlow:
+          file: login.yaml
+          env:
+            EMAIL: ${EMAIL}
+            PASSWORD: ${PASSWORD}
+- assertVisible:
+    id: "today.screen"

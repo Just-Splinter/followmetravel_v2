@@ -5,8 +5,7 @@ env:
   EMAIL: ${ADMIN_EMAIL}
   PASSWORD: ${ADMIN_PASSWORD}
 ---
-- runFlow: flows/fresh-start.yaml
-- runFlow: flows/login.yaml
+- runFlow: flows/session.yaml
 - openLink: "fmtagence://dossier/${TEST_CANCEL_DOSSIER_ID}"
 - extendedWaitUntil:
     visible:

@@ -70,6 +70,17 @@ for (const c of CASES) {
   });
 }
 
+describe('Profil', () => {
+  beforeEach(() => setLocale('fr'));
+  it('affiche l’e-mail du compte ouvert sous le nom et le rôle', async () => {
+    await signInAs('agent');
+    mockApi(fullApi('agent'));
+    const r = await render(<ProfileScreen />);
+    expect(has(r, 'profile.account.email')).toBe(true);
+    expect(text(r)).toContain(F.USERS.agent.email);
+  });
+});
+
 describe('Aujourd’hui selon le rôle', () => {
   beforeEach(() => setLocale('fr'));
   it('le gérant voit l’argent de l’agence (412 600 DH, objectif, tendance)', async () => {

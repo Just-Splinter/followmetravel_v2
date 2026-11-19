@@ -55,7 +55,14 @@ TEST_PRERESA_DATE="${TEST_PRERESA_DATE:-$(TZ=Africa/Casablanca date -d '+10 days
 
 flows=()
 for f in "$@"; do flows+=("$(basename "$f")"); done
-[ ${#flows[@]} -eq 0 ] && flows=(E-*.yaml)
+# Default order: grouped by account, so flows/session.yaml reuses the open session instead of
+# logging in again (~35 s each). Security flows (E-01, E-02) and E-22 (language/theme kept on logout)
+# start from scratch; E-22 runs last. A flow not listed here runs after the others.
+ORDER=(E-01 E-02 E-04 E-05 E-06 E-07 E-08 E-10 E-16 E-17 E-19 E-12 E-11 E-13 E-15 E-18 E-20 E-21 E-23 E-14 E-03 E-09 E-22)
+if [ ${#flows[@]} -eq 0 ]; then
+  for id in "${ORDER[@]}"; do for f in "$id"-*.yaml; do [ -f "$f" ] && flows+=("$f"); done; done
+  for f in E-*.yaml; do case " ${flows[*]} " in *" $f "*) ;; *) flows+=("$f") ;; esac; done
+fi
 
 # What each flow needs beyond the defaults.
 needs() {
@@ -191,6 +198,6 @@ maestro test \
   -e TEST_PRERESA_PACKAGE_ID="$TEST_PRERESA_PACKAGE_ID" -e TEST_PRERESA_DATE="$TEST_PRERESA_DATE" \
   -e NEW_RESERVATION_E03="$NEW_RESERVATION_E03" -e NEW_RESERVATION_E20="$NEW_RESERVATION_E20" \
   -e NEW_RESERVATION_E22_E03="$NEW_RESERVATION_E22_E03" -e NEW_RESERVATION_E22_E20="$NEW_RESERVATION_E22_E20" \
-  -e KEEP_PREFS=0 \
+  -e KEEP_PREFS=0 -e FRESH="${E2E_FRESH:-0}" \
   --format junit --output report.xml \
   "${run[@]}"

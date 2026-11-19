@@ -2,9 +2,8 @@
 # de l'API, comme le site) → republier → de nouveau visible. Rôle : gérant. Lot 3 (spec M13).
 appId: ma.followmetravel.agence
 ---
-- runFlow: flows/fresh-start.yaml
 - runFlow:
-    file: flows/login.yaml
+    file: flows/session.yaml
     env:
       EMAIL: ${ADMIN_EMAIL}
       PASSWORD: ${ADMIN_PASSWORD}

@@ -6,8 +6,7 @@ env:
   EMAIL: ${AGENT_EMAIL}
   PASSWORD: ${AGENT_PASSWORD}
 ---
-- runFlow: flows/fresh-start.yaml
-- runFlow: flows/login.yaml
+- runFlow: flows/session.yaml
 - openLink: "fmtagence://dossier/${TEST_DOSSIER_ID}"
 - extendedWaitUntil:
     visible:

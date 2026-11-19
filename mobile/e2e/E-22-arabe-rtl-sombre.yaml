@@ -35,6 +35,8 @@ env:
     file: E-08-encaisser-hors-ligne.yaml
     env:
       KEEP_PREFS: "1"
+      # Montant propre à E-22 : E-08 a déjà encaissé 100 DH aujourd'hui sur le même dossier.
+      AMOUNT: "122"
 - runFlow:
     file: E-20-notification-ouvre-fiche.yaml
     env:

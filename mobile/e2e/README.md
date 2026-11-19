@@ -30,7 +30,11 @@ production : `run.sh` et les scripts refusent `api-followmetravel.oneiro-lego.co
 | `E-18-depublier-voyage.yaml` | Dépublier depuis le catalogue léger → absent du site public (lecture anonyme) → republier | gérant |
 | `E-23-preresa-offre.yaml` | Pré-réservation envoyée comme le site (POST /v1/prereservations, recette) → « À étudier » → envoyer l'offre depuis l'app → « Offre envoyée » avec compte à rebours (API) | gérant |
 
-Sous-flux : `flows/fresh-start.yaml` (état propre), `flows/login.yaml` (connexion).
+Sous-flux : `flows/session.yaml` (ouvre « Aujourd'hui » avec un compte en réutilisant la session de
+l'appareil quand c'est déjà ce compte, sinon déconnexion par Profil puis connexion), `flows/logout.yaml`,
+`flows/fresh-start.yaml` (état effacé, gardé par les flux de sécurité E-01, E-02 et E-22),
+`flows/login.yaml` (connexion). `run.sh` joue les flux groupés par compte (ordre `ORDER`) pour
+éviter les reconnexions (~35 s chacune) ; `E2E_FRESH=1` fait repartir chaque flux de zéro.
 Scripts Maestro (JavaScript, `http.*`) : `scripts/*.js`.
 
 ## Sélecteurs

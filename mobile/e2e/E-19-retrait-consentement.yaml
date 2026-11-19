@@ -6,8 +6,7 @@ env:
   EMAIL: ${AGENT_EMAIL}
   PASSWORD: ${AGENT_PASSWORD}
 ---
-- runFlow: flows/fresh-start.yaml
-- runFlow: flows/login.yaml
+- runFlow: flows/session.yaml
 # Avant : l'accord « offres » est donné, le modèle MARKETING est proposé (sinon la vérification
 # finale ne prouverait rien).
 - openLink: "fmtagence://messages/${TEST_CONVERSATION_ID}"

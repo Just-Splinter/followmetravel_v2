@@ -81,6 +81,12 @@ export function ProfileScreen() {
             {session?.user.name}
           </Text>
           <Text style={[font.caption, { color: th.muted }]}>{role ? t(`profile.role.${role}`) : ''}</Text>
+          {/* Compte ouvert sur l'appareil (téléphone partagé, plusieurs rôles) ; les E2E s'en servent pour réutiliser la session. */}
+          {session?.user.email ? (
+            <Text testID="profile.account.email" style={[font.caption, { color: th.muted, writingDirection: 'ltr' }]} numberOfLines={1}>
+              {session.user.email}
+            </Text>
+          ) : null}
         </View>
       </View>
 

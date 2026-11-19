@@ -1,0 +1,38 @@
+# Sous-flux : déconnexion par Profil, depuis « Aujourd'hui ». Efface les données du compte et garde
+# les préférences de l'appareil (langue, thème), comme sur un téléphone partagé (§8).
+appId: ma.followmetravel.agence
+---
+- tapOn:
+    id: "today.header.profile"
+- scrollUntilVisible:
+    element:
+      id: "profile.logout.button"
+    direction: DOWN
+    # La liste des appareils du compte peut être longue.
+    timeout: 60000
+- tapOn:
+    id: "profile.logout.button"
+# La liste des appareils se rafraîchit et peut décaler la page sous le doigt : si la
+# confirmation n'est pas venue, on redescend jusqu'au bouton et on touche à nouveau.
+- runFlow:
+    when:
+      notVisible:
+        id: "profile.logout.confirm"
+    commands:
+      - scrollUntilVisible:
+          element:
+            id: "profile.logout.button"
+          direction: DOWN
+          timeout: 60000
+      - tapOn:
+          id: "profile.logout.button"
+- extendedWaitUntil:
+    visible:
+      id: "profile.logout.confirm"
+    timeout: 5000
+- tapOn:
+    id: "profile.logout.confirm"
+- extendedWaitUntil:
+    visible:
+      id: "login.screen"
+    timeout: 30000

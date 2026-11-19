@@ -13,8 +13,7 @@ env:
       API_URL: ${API_URL}
       PACKAGE_ID: ${TEST_PRERESA_PACKAGE_ID}
       DATE: ${TEST_PRERESA_DATE}
-- runFlow: flows/fresh-start.yaml
-- runFlow: flows/login.yaml
+- runFlow: flows/session.yaml
 # « Aujourd'hui » : la ligne des pré-réservations mène à la file (les plus anciennes en tête).
 - extendedWaitUntil:
     visible:
