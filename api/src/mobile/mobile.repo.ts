@@ -82,12 +82,27 @@ export interface PaymentTx {
   patchReservation(patch: Record<string, unknown>): Promise<void>;
 }
 
-const RES_COMPACT = `jsonb_build_object(
-  'status', data->'status', 'ref', data->'ref', 'userName', data->'userName', 'userEmail', data->'userEmail', 'userId', data->'userId',
-  'packageId', data->'packageId', 'packageTitle', data->'packageTitle', 'dateFrom', data->'dateFrom', 'dateTo', data->'dateTo',
-  'travelStart', data->'travelStart', 'travelEnd', data->'travelEnd', 'totalPax', data->'totalPax', 'totalEstimate', data->'totalEstimate',
-  'payments', data->'payments', 'schedule', data->'schedule', 'participants', data->'participants', 'assignedTo', data->'assignedTo',
-  'openedAt', data->'openedAt', 'source', data->'source', 'quoteId', data->'quoteId', 'category', data->'category')`;
+/**
+ * Champs des réservations lus par les écrans de l'app (liste, compteurs, Aujourd'hui, catalogue) :
+ * résumé, finances (échéancier, solde J-x) et parcours de réservation (file « À étudier »,
+ * échéances, reçus). Un champ lu par ces calculs et absent d'ici est invisible pour l'app : les
+ * tests passent leurs dossiers par `compactReservation` pour le prouver.
+ */
+export const RES_COMPACT_FIELDS = [
+  "status", "ref", "userName", "userEmail", "userId", "packageId", "packageTitle", "dateFrom", "dateTo",
+  "travelStart", "travelEnd", "totalPax", "totalEstimate", "payments", "schedule", "participants", "assignedTo",
+  "openedAt", "source", "quoteId", "category", "kind",
+  // Demandes d'avis après le retour (une seule par client).
+  "reviewRequestedAt",
+  // Parcours de réservation (docs/parcours-reservation.md).
+  "bookingFlow", "bookingStep", "reviewDueAt", "paymentDueAt", "balanceDaysBeforeDeparture", "offer", "paymentProofs", "cancellation",
+] as const;
+
+/** Même forme que la projection SQL : chaque champ présent, `null` quand le dossier ne l'a pas. */
+export const compactReservation = (data: Record<string, unknown>): Record<string, unknown> =>
+  Object.fromEntries(RES_COMPACT_FIELDS.map((k) => [k, data[k] ?? null]));
+
+const RES_COMPACT = `jsonb_build_object(${RES_COMPACT_FIELDS.map((k) => `'${k}', data->'${k}'`).join(", ")})`;
 
 @Injectable()
 export class MobileRepo {

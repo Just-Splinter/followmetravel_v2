@@ -11,7 +11,7 @@ import { ApprovalsService } from "../src/mobile/approvals.service";
 import { ChangesService } from "../src/mobile/changes.service";
 import { ClientsService } from "../src/mobile/clients.service";
 import { DossiersService } from "../src/mobile/dossiers.service";
-import { MobileRepo, type ApprovalRow, type PaymentRef, type PaymentTx, type PendingReply, type QuoteRow } from "../src/mobile/mobile.repo";
+import { MobileRepo, compactReservation, type ApprovalRow, type PaymentRef, type PaymentTx, type PendingReply, type QuoteRow } from "../src/mobile/mobile.repo";
 import { DeparturesService, KpisService, TodayService } from "../src/mobile/overview.service";
 import { PaymentsService } from "../src/mobile/payments.service";
 import { QuotesService } from "../src/mobile/quotes.service";
@@ -61,8 +61,9 @@ export class MemRepo extends MobileRepo {
     return row;
   }
 
-  override async reservations() { return [...this.col("reservations").values()].map((r) => ({ ...r, data: { ...r.data } })); }
-  override async reservationsOfPackage(packageId: string) { return (await this.reservations()).filter((r) => r.data.packageId === packageId); }
+  // Même projection que la base (RES_COMPACT) : un champ oublié dans la requête casse les tests.
+  override async reservations() { return [...this.col("reservations").values()].map((r) => ({ ...r, data: compactReservation(r.data) })); }
+  override async reservationsOfPackage(packageId: string) { return [...this.col("reservations").values()].filter((r) => r.data.packageId === packageId).map((r) => ({ ...r, data: { ...r.data } })); }
   override async clients() { return [...this.col("clients").values()].map((r) => ({ ...r, data: { ...r.data } })); }
   override async products() { return [...this.col("products").values()]; }
   override async findRow(collection: string, id: string) {

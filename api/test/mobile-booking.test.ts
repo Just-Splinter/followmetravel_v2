@@ -45,6 +45,22 @@ function world() {
   return { b, m, sync, create, advance };
 }
 
+describe("projection des réservations de l'app (RES_COMPACT)", () => {
+  it("garde tout ce que lisent le résumé, les finances et le parcours : même résumé que le dossier complet", async () => {
+    const { compactReservation } = await import("../src/mobile/mobile.repo");
+    const { reservationItem } = await import("../src/mobile/dossiers.core");
+    const w = world();
+    const id = await w.create();
+    const row = w.m.repo.col("reservations").get(id)!;
+    const agency = await (w.m.dossiers as unknown as { agencyService: { get(): Promise<never> } }).agencyService.get();
+    const today = at(0).slice(0, 10);
+    const full = reservationItem(row, agency, today, T0);
+    const compact = reservationItem({ ...row, data: compactReservation(row.data) }, agency, today, T0);
+    expect(compact).toEqual(full);
+    expect(compact.summary.booking?.step).toBe("review");
+  });
+});
+
 describe("résumé des dossiers : bloc booking", () => {
   it("pré-réservation : étape, réception, échéance d'étude, alerte ; ancien dossier sans bloc (contrat inchangé)", async () => {
     const w = world();
@@ -52,7 +68,7 @@ describe("résumé des dossiers : bloc booking", () => {
     reservation(w.m.repo, "legacy1", { status: "pending" });
     const list = await w.m.dossiers.list(ADMIN, {});
     const pre = list.items.find((d) => d.id === id)!;
-    expect(pre).toMatchObject({ stage: "reserved", status: "pending", booking: { step: "review", receivedAt: at(0), dueAt: at(2), reviewOverdue: false, proofsToCheck: 0, cancelReason: null } });
+    expect(pre).toMatchObject({ stage: "reserved", status: "pending", source: "site", overdue: false, booking: { step: "review", receivedAt: at(0), dueAt: at(2), reviewOverdue: false, proofsToCheck: 0, cancelReason: null } });
     expect("booking" in list.items.find((d) => d.id === "legacy1")!).toBe(false);
     w.advance(2.5);
     const late = (await w.m.dossiers.list(ADMIN, { filter: "prereservation" })).items[0];

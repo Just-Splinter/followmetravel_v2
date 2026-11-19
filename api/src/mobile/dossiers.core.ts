@@ -74,6 +74,8 @@ const str = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null
 export function reservationSource(data: Record<string, unknown>): DossierSource {
   if (data.source === "chat" || data.source === "whatsapp") return data.source;
   if (data.quoteId) return "quote";
+  // Pré-réservation du site : envoyée sans compte client, elle vient bien du site.
+  if (data.bookingFlow === "prereservation") return "site";
   return data.userId ? "site" : "manual";
 }
 
