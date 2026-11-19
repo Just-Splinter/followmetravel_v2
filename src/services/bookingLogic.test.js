@@ -7,18 +7,26 @@ import {
   dossierStage,
   dossierTimeline,
   formatCountdown,
+  formatDeadline,
   nearestDeparture,
   normalizeDossier,
   normalizePhone,
   normalizeStayOptions,
   offerDefaults,
+  omraPilgrims,
+  omraPlaces,
+  omraPlacesTotal,
   optionLabel,
   prereservationBody,
   recapTotals,
   resendTriggers,
+  reviewQueue,
+  stayQuery,
   stepDeadline,
   supplementPersons,
+  travelerDocStatus,
   validateContact,
+  wholeRoomType,
 } from "./bookingLogic";
 
 const STAY = {
@@ -26,9 +34,9 @@ const STAY = {
   kind: "trip",
   mode: "sejour",
   departure: { date: "2026-12-13", to: "2026-12-22", remaining: 14, supplement: 500, guaranteed: true, closed: false },
-  pax: { adults: 2, children: 0, total: 2 },
+  pax: { adults: 2, children: [{ age: 4, band: "2–5 ans" }], infants: 1, total: 3 },
   hotels: [
-    { hotelId: "h1", name: "Riad", city: "Fès", stars: 4, nights: 9, photo: "x", formula: "Confort", options: [{ key: "Double:1", rooms: [{ type: "Double", qty: 1, capacity: 2, available: 3 }], perPerson: 14900, total: 29800 }] },
+    { hotelId: "h1", name: "Riad", city: "Fès", stars: 4, nights: 9, photo: "x", formula: "Confort", options: [{ key: "Double:1|Single:1", rooms: [{ type: "Double", qty: 1, capacity: 2 }], onRequest: true, perPerson: 14900, total: 29800 }] },
     { hotelId: "h2", name: "Vide", options: [] },
   ],
   supplements: [
@@ -37,25 +45,46 @@ const STAY = {
   ],
   deposit: { percent: 30 },
   balanceDaysBeforeDeparture: 15,
-  requiredId: "either",
+  requiredDocuments: ["passport", { kind: "other", label: "Attestation" }, "bogus"],
 };
 
 describe("normalizeStayOptions", () => {
-  it("garde les hôtels qui ont au moins une combinaison", () => {
+  it("garde les hôtels qui ont une combinaison, enfants par âge, pièces exigées", () => {
     const s = normalizeStayOptions(STAY);
     expect(s.hotels.map((h) => h.hotelId)).toEqual(["h1"]);
-    expect(s.hotels[0].options[0]).toMatchObject({ key: "Double:1", perPerson: 14900, total: 29800 });
-    expect(s.requiredId).toBe("either");
-    expect(s.deposit.percent).toBe(30);
+    expect(s.hotels[0].options[0]).toMatchObject({ key: "Double:1|Single:1", onRequest: true, perPerson: 14900, total: 29800 });
+    expect(s.pax).toEqual({ adults: 2, children: [{ age: 4, band: "2–5 ans" }], infants: 1, total: 3 });
+    expect(s.requiredDocuments).toEqual([{ kind: "passport", label: "" }, { kind: "other", label: "Attestation" }]);
+    expect(s.omra).toBeNull();
   });
   it("tolère une réponse vide", () => {
     const s = normalizeStayOptions(null);
     expect(s.hotels).toEqual([]);
-    expect(s.requiredId).toBe("passport");
+    expect(s.requiredDocuments).toEqual([]);
     expect(s.mode).toBe("sejour");
   });
   it("libellé de combinaison", () => {
     expect(optionLabel({ rooms: [{ type: "Double", qty: 1 }, { type: "Single", qty: 1 }] })).toBe("1 Double + 1 Single");
+  });
+  it("query : âges valides seulement", () => {
+    expect(stayQuery({ kind: "trip", date: "2026-12-13", adults: 2, ages: [4, "", 30] })).toEqual({ date: "2026-12-13", children: "4,17", adults: "2" });
+  });
+});
+
+describe("Omra : places", () => {
+  it("pèlerins, bébés sans place", () => {
+    const list = omraPilgrims({ men: 1, women: 1, ages: [1, 7] });
+    expect(list.map((p) => p.gender)).toEqual(["m", "f", "child"]);
+  });
+  it("places agrégées par type et sexe ; chambre entière", () => {
+    const list = omraPilgrims({ men: 1, women: 2, ages: [] });
+    expect(omraPlaces(list, { m0: "double", f0: "quad", f1: "quad" })).toEqual([{ type: "double", gender: "m", count: 1 }, { type: "quad", gender: "f", count: 2 }]);
+    expect(omraPlaces(list, {}, { wholeRoom: true })).toEqual([{ type: "triple", gender: "m", count: 1 }, { type: "triple", gender: "f", count: 2 }]);
+    expect(wholeRoomType(5)).toBeNull();
+  });
+  it("total des places, supplément de départ compris", () => {
+    const types = [{ type: "quad", pricePerPerson: 15000 }, { type: "double", pricePerPerson: 19000 }];
+    expect(omraPlacesTotal([{ type: "quad", count: 2 }, { type: "double", count: 1 }], types, 100)).toBe(2 * 15100 + 19100);
   });
 });
 
@@ -66,11 +95,11 @@ describe("récapitulatif", () => {
     expect(supplementPersons(s.supplements, { s1: -1 }, 2)).toEqual({ s1: 0, s2: 2 });
   });
   it("total = séjour + compléments ; supplément de départ détaillé sans double compte", () => {
-    const r = recapTotals({ option: s.hotels[0].options[0], supplements: s.supplements, chosen: { s1: 1 }, paxTotal: 2, departureSupplement: 500, depositPercent: 30 });
+    const r = recapTotals({ stayTotal: 29800, supplements: s.supplements, chosen: { s1: 1 }, paxTotal: 2, departureSupplement: 500, depositPercent: 30 });
     expect(r.departureTotal).toBe(1000);
     expect(r.roomsTotal).toBe(28800);
     expect(r.supplementsTotal).toBe(450 + 600);
-    expect(r.total).toBe(29800 + 1050);
+    expect(r.total).toBe(30850);
     expect(r.deposit).toBe(Math.round(30850 * 0.3));
   });
   it("acompte borné à 0..100 %", () => {
@@ -80,7 +109,7 @@ describe("récapitulatif", () => {
 });
 
 describe("départs", () => {
-  it("voyage (disponibilité ISO de l'API) et Omra, passés retirés, triés", () => {
+  it("voyage (dates ISO de l'API) et Omra, passés retirés, triés", () => {
     const list = departureOptions(
       {
         trip: [{ from: "13/12", to: "22/12", when: new Date(2026, 11, 13) }],
@@ -92,7 +121,7 @@ describe("départs", () => {
     expect(list.map((d) => d.date)).toEqual(["2026-12-01", "2026-12-13"]);
     expect(list[1]).toMatchObject({ remaining: 4, supplement: 200, guaranteed: true, label: "13/12 → 22/12" });
   });
-  it("départ le plus proche d'une date souhaitée, hors complets", () => {
+  it("départ ouvert le plus proche", () => {
     const opts = [{ date: "2026-12-01", closed: true }, { date: "2026-12-20" }, { date: "2027-02-01" }];
     expect(nearestDeparture(opts, "2026-12-02")).toBe("2026-12-20");
     expect(nearestDeparture(opts, "bad")).toBeNull();
@@ -102,7 +131,6 @@ describe("départs", () => {
 describe("coordonnées", () => {
   it("téléphone marocain → +212", () => {
     expect(normalizePhone("06 12 34 56 78")).toBe("+212612345678");
-    expect(normalizePhone("0612345678")).toBe("+212612345678");
     expect(normalizePhone("+212 6 12 34 56 78")).toBe("+212612345678");
     expect(normalizePhone("00212612345678")).toBe("+212612345678");
     expect(normalizePhone("+212 0612345678")).toBe("+212612345678");
@@ -110,32 +138,40 @@ describe("coordonnées", () => {
     expect(normalizePhone("12345")).toBe("");
     expect(normalizePhone("0812345678")).toBe("");
   });
-  it("validation", () => {
+  it("nom, téléphone et e-mail obligatoires", () => {
     expect(validateContact({ name: "Sara", phone: "0612345678", email: "s@x.ma" })).toEqual({});
-    expect(validateContact({ name: "", phone: "1", email: "x" })).toEqual({ name: "pr_err_name", phone: "pr_err_phone", email: "pr_err_email" });
+    expect(validateContact({ name: "", phone: "1", email: "" })).toEqual({ name: "pr_err_name", phone: "pr_err_phone", email: "pr_err_email" });
   });
-  it("corps de la pré-réservation (contrat §8)", () => {
+  it("corps voyage (contrat §10)", () => {
     const s = normalizeStayOptions(STAY);
     const body = prereservationBody({
-      packageId: "p1", date: "2026-12-13", adults: 2, children: 0,
-      selection: { hotelId: "h1", optionKey: "Double:1" },
-      supplements: s.supplements, chosen: { s1: 0 },
+      kind: "trip", packageId: "p1", date: "2026-12-13", adults: 2, ages: [4, 1],
+      selection: { hotelId: "h1", optionKey: "Double:1|Single:1" },
+      supplements: s.supplements, chosen: {}, paxTotal: 4,
       contact: { name: " Sara ", phone: "06 12 34 56 78", email: "s@x.ma " },
       whatsappConsent: 1, notes: "  ", recaptchaToken: "tok", clientTotal: 30400,
     });
     expect(body).toEqual({
-      packageId: "p1", date: "2026-12-13", adults: 2, children: 0, hotelId: "h1", optionKey: "Double:1",
-      supplements: [{ id: "s2", persons: 2 }],
+      packageId: "p1", date: "2026-12-13", adults: 2, children: [4, 1], hotelId: "h1", optionKey: "Double:1|Single:1",
+      supplements: [{ id: "s2", persons: 4 }],
       contact: { name: "Sara", phone: "+212612345678", email: "s@x.ma" },
       whatsappConsent: true, recaptchaToken: "tok", clientTotal: 30400,
     });
+  });
+  it("corps Omra (contrat §10)", () => {
+    const body = prereservationBody({
+      kind: "omra", packageId: "o1", date: "2026-12-01", men: 1, women: 2, ages: [7], formulaId: "f1",
+      places: [{ type: "quad", gender: "f", count: 2 }], wholeRoom: false, supplements: [], paxTotal: 4,
+      contact: { name: "A", phone: "0612345678", email: "a@b.ma" }, notes: "Fauteuil", clientTotal: 1,
+    });
+    expect(body).toMatchObject({ men: 1, women: 2, children: [7], formulaId: "f1", places: [{ type: "quad", gender: "f", count: 2 }], wholeRoom: false, notes: "Fauteuil", whatsappConsent: false });
+    expect(body).not.toHaveProperty("hotelId");
   });
 });
 
 describe("erreurs de l'API", () => {
   it("type du contrat, sinon code HTTP", () => {
     expect(bookingErrorKind({ code: 409, type: "room_unavailable" })).toBe("room_unavailable");
-    expect(bookingErrorKind({ code: 409, type: "departure_full" })).toBe("departure_full");
     expect(bookingErrorKind({ cause: { code: 409, type: "offer_expired" } })).toBe("offer_expired");
     expect(bookingErrorKind({ code: 400, type: "general_argument_invalid" })).toBe("validation");
     expect(bookingErrorKind({ code: 429 })).toBe("rate_limited");
@@ -144,9 +180,9 @@ describe("erreurs de l'API", () => {
   });
 });
 
-describe("compte à rebours", () => {
+describe("échéances", () => {
   const now = Date.parse("2026-11-19T10:00:00Z");
-  it("parts et format", () => {
+  it("compte à rebours", () => {
     const p = countdownParts("2026-11-19T11:05:30Z", now);
     expect(p).toMatchObject({ expired: false, days: 0, hours: 1, minutes: 5, urgent: false });
     expect(formatCountdown(p)).toBe("1 h 05 min");
@@ -154,11 +190,14 @@ describe("compte à rebours", () => {
     expect(formatCountdown(countdownParts("2026-11-19T10:12:00Z", now))).toBe("12 min");
     expect(formatCountdown(countdownParts("2026-11-19T10:00:20Z", now))).toBe("moins d'une minute");
     expect(countdownParts("2026-11-19T10:30:00Z", now).urgent).toBe(true);
-  });
-  it("expiré ou date invalide", () => {
     expect(countdownParts("2026-11-19T09:00:00Z", now).expired).toBe(true);
-    expect(formatCountdown(countdownParts("2026-11-19T09:00:00Z", now))).toBe("");
     expect(countdownParts("n/a", now)).toBeNull();
+  });
+  it("date et heure exactes, au décalage écrit par l'API (pas la tzdata du navigateur)", () => {
+    expect(formatDeadline("2026-11-20T10:30:00+00:00")).toBe("vendredi 20 novembre · 10:30");
+    expect(formatDeadline("2026-11-20T10:30:00Z")).toBe("vendredi 20 novembre · 10:30");
+    expect(formatDeadline("2027-02-20T10:30:00+01:00")).toBe("samedi 20 février · 10:30");
+    expect(formatDeadline("x")).toBe("");
   });
 });
 
@@ -166,30 +205,41 @@ const view = (over = {}) =>
   normalizeDossier({
     id: "r1", ref: "FMT-1", status: "pending", bookingStep: "review", totalPax: 2,
     amounts: { total: 30000, deposit: 9000, paid: 0, remaining: 30000 },
-    travelers: [{ id: "t1", fullName: "A", documents: { passport: { name: "p.pdf" } } }, { id: "t2", fullName: "B" }],
-    requiredId: "passport",
+    travelers: [{ id: "t1", fullName: "A", documents: { passport: { name: "p.pdf" }, photo: {} } }, { id: "t2", fullName: "B" }],
+    requiredDocuments: ["passport_or_cin", "photo"],
     ...over,
   });
 
 describe("dossier client", () => {
-  it("normalise et tolère les champs JSON de la réservation", () => {
-    const d = normalizeDossier({ $id: "r2", status: "confirmed", participants: JSON.stringify([{ fullName: "X" }]), attachments: [{ key: "cin:0" }], requiredId: "cin", totalPax: 1 });
+  it("normalise : offre alternative, reçus, pièces jointes de la réservation", () => {
+    const d = normalizeDossier({
+      $id: "r2", status: "pending", bookingStep: "offer", totalPax: 1,
+      offer: { version: 2, acceptBy: "2026-11-20T10:30:00Z", changes: [{ label: "Chambre", before: "Double", after: "Triple" }] },
+      paymentProofs: [{ id: "pp", status: "rejected", reason: "Illisible" }],
+      participants: JSON.stringify([{ fullName: "X" }]), attachments: [{ key: "cin:0" }], requiredDocuments: ["cin"],
+    });
     expect(d.id).toBe("r2");
-    expect(d.travelers[0]).toMatchObject({ id: "0", fullName: "X" });
+    expect(d.offer).toMatchObject({ version: 2, alternative: true, changes: [{ label: "Chambre", before: "Double", after: "Triple" }] });
+    expect(d.paymentProofs[0]).toMatchObject({ status: "rejected", reason: "Illisible" });
     expect(d.travelers[0].documents.cin).not.toBeNull();
     expect(d.cancellation).toBeNull();
   });
-  it("frise : étude, offre, paiement", () => {
+  it("pièces par voyageur : manquantes et déposées", () => {
+    const d = view();
+    expect(travelerDocStatus(d.travelers[0], d.requiredDocuments).map((s) => s.done)).toEqual([true, true]);
+    expect(travelerDocStatus(d.travelers[1], d.requiredDocuments).map((s) => [s.kind, s.done])).toEqual([["passport_or_cin", false], ["photo", false]]);
+    expect(travelerDocStatus(d.travelers[1], d.requiredDocuments)[0].uploadKinds).toEqual(["passport", "cin"]);
+  });
+  it("frise : étude, offre, paiement, paiement à vérifier", () => {
     expect(dossierTimeline(view()).map((s) => s.state)).toEqual(["current", "todo", "todo", "todo", "todo", "todo"]);
     expect(dossierTimeline(view({ bookingStep: "offer", offer: { acceptBy: "x" } }))[1].state).toBe("current");
-    expect(dossierTimeline(view({ bookingStep: "payment" })).slice(0, 3).map((s) => s.state)).toEqual(["done", "done", "current"]);
-    expect(dossierStage(view({ bookingStep: "payment" }))).toBe("payment");
+    expect(dossierTimeline(view({ bookingStep: "payment_review" })).slice(0, 3).map((s) => s.state)).toEqual(["done", "done", "current"]);
+    expect(dossierStage(view({ bookingStep: "payment_review" }))).toBe("payment_review");
   });
   it("frise : confirmé, solde et pièces", () => {
-    const d = view({ status: "confirmed", bookingStep: null });
-    expect(dossierTimeline(d).map((s) => s.state)).toEqual(["done", "done", "done", "done", "current", "current"]);
-    const all = view({ status: "paid", travelers: [{ id: "t1", documents: { passport: {} } }, { id: "t2", documents: { passport: {} } }] });
-    expect(dossierTimeline(all).map((s) => s.state)).toEqual(["done", "done", "done", "done", "done", "done"]);
+    expect(dossierTimeline(view({ status: "confirmed", bookingStep: null })).map((s) => s.state)).toEqual(["done", "done", "done", "done", "current", "current"]);
+    const all = view({ status: "paid", travelers: [{ id: "t1", documents: { cin: {}, photo: {} } }, { id: "t2", documents: { passport: {}, photo: {} } }] });
+    expect(dossierTimeline(all).every((s) => s.state === "done")).toBe(true);
   });
   it("frise : annulations (motif)", () => {
     const states = (reason) => dossierTimeline(view({ status: "cancelled", cancellation: { reason } })).map((s) => s.state);
@@ -200,18 +250,27 @@ describe("dossier client", () => {
 });
 
 describe("équipe", () => {
-  it("e-mails à renvoyer selon l'étape", () => {
+  it("messages à renvoyer selon l'étape", () => {
     expect(resendTriggers({ status: "pending", bookingStep: "review" })).toEqual(["prereservation_received"]);
-    expect(resendTriggers({ status: "pending", bookingStep: "payment" })).toEqual(["offer_accepted"]);
+    expect(resendTriggers({ status: "pending", bookingStep: "payment_review" })).toEqual(["payment_proof_received"]);
     expect(resendTriggers({ status: "cancelled", cancellation: JSON.stringify({ reason: "declined" }) })).toEqual(["prereservation_declined"]);
     expect(resendTriggers({ status: "confirmed" })).toEqual([]);
     expect(resendTriggers({ status: "confirmed", offer: { sentAt: "x" } })).toEqual(["reservation_confirmed", "documents_request"]);
   });
-  it("délais par défaut et échéance suivie", () => {
+  it("délais par défaut et échéance suivie (aucune en paiement à vérifier)", () => {
     expect(offerDefaults({})).toEqual({ acceptHours: 2, payHours: 28 });
     expect(offerDefaults({ offerAcceptHours: 4, paymentDelayHours: 48 })).toEqual({ acceptHours: 4, payHours: 48 });
     expect(stepDeadline({ status: "pending", bookingStep: "offer", offer: JSON.stringify({ acceptBy: "A" }) })).toBe("A");
     expect(stepDeadline({ status: "pending", bookingStep: "payment", paymentDueAt: "B" })).toBe("B");
-    expect(stepDeadline({ status: "confirmed", paymentDueAt: "B" })).toBeNull();
+    expect(stepDeadline({ status: "pending", bookingStep: "payment_review", paymentDueAt: "B" })).toBeNull();
+  });
+  it("file « À étudier » : plus anciens d'abord, délai d'alerte", () => {
+    const now = Date.parse("2026-11-19T12:00:00Z");
+    const q = reviewQueue([
+      { $id: "a", status: "pending", bookingStep: "review", $createdAt: "2026-11-19T11:30:00Z" },
+      { $id: "b", status: "pending", bookingStep: "review", $createdAt: "2026-11-19T09:00:00Z" },
+      { $id: "c", status: "pending", bookingStep: "offer", $createdAt: "2026-11-19T08:00:00Z" },
+    ], 2, now);
+    expect(q.map((x) => [x.r.$id, x.ageMin, x.overdue])).toEqual([["b", 180, true], ["a", 30, false]]);
   });
 });

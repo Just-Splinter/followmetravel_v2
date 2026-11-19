@@ -1,12 +1,13 @@
-// Parcours de réservation client (docs/parcours-reservation.md) : logique
-// pure, sans React ni réseau — normalisation des réponses de l'API, calcul
-// du récapitulatif, comptes à rebours, frise du dossier, validation du
-// formulaire de coordonnées. Le serveur recalcule tout : ces chiffres ne
-// servent qu'à l'affichage.
+// Parcours de réservation client (docs/parcours-reservation.md, contrat §10) :
+// logique pure, sans React ni réseau — normalisation des réponses de l'API,
+// voyageurs par âge, places Omra, récapitulatif, comptes à rebours, frise du
+// dossier, pièces exigées, validation des coordonnées. Le serveur recalcule
+// tout : ces chiffres ne servent qu'à l'affichage.
 
 const num = (v) => (Number.isFinite(Number(v)) ? Number(v) : 0);
 const str = (v) => (v === null || v === undefined ? "" : String(v));
 const arr = (v) => (Array.isArray(v) ? v : []);
+const pick = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
 const jsonList = (v) => {
   if (Array.isArray(v)) return v;
   if (typeof v !== "string" || !v.trim()) return [];
@@ -18,10 +19,22 @@ const jsonList = (v) => {
   }
 };
 
-export const MAX_TRAVELERS = 20;
-export const REQUIRED_IDS = ["passport", "cin", "either"];
+/** Champ objet d'un document (objet ou JSON en texte), sinon null. */
+export function asObject(v) {
+  if (v && typeof v === "object" && !Array.isArray(v)) return v;
+  if (typeof v !== "string" || !v.trim()) return null;
+  try {
+    const o = JSON.parse(v);
+    return o && typeof o === "object" && !Array.isArray(o) ? o : null;
+  } catch {
+    return null;
+  }
+}
 
-/* ─── Choix du séjour ─────────────────────────────────────────────────── */
+export const MAX_TRAVELERS = 20;
+export const MAX_CHILD_AGE = 17;
+
+/* ─── Dates ───────────────────────────────────────────────────────────── */
 
 /** Date locale → « AAAA-MM-JJ » (sans passer par UTC). */
 export function toIsoDay(d) {
@@ -35,17 +48,16 @@ export const isIsoDay = (v) => ISO_DAY.test(str(v));
 /**
  * Départs proposés au client, triés, au format commun du parcours :
  * `{ date, to, label, remaining, supplement, guaranteed, closed }`.
- * - voyage : `departureDates` « JJ/MM » déjà résolus (upcomingDepartures,
- *   champ `when`) + disponibilité publique (`start` ISO calculé par l'API) ;
+ * - voyage : `departureDates` « JJ/MM » résolus (upcomingDepartures, champ
+ *   `when`) + disponibilité publique (`start` ISO calculé par l'API) ;
  * - Omra : départs ISO (`from` / `to`).
- * Les départs passés sont retirés ; `today` = « AAAA-MM-JJ ».
+ * Départs passés retirés ; `today` = « AAAA-MM-JJ ».
  */
 export function departureOptions({ trip = [], availability = [], omra = [] } = {}, today = toIsoDay(new Date())) {
   const fromTrip = trip.map((d) => {
     const a = availability.find((x) => x.from === d.from && (!d.to || x.to === d.to)) || null;
-    const date = isIsoDay(a?.start) ? a.start : toIsoDay(d.when);
     return {
-      date,
+      date: isIsoDay(a?.start) ? a.start : toIsoDay(d.when),
       to: isIsoDay(a?.end) ? a.end : "",
       label: `${d.from} → ${d.to}`,
       remaining: a && a.remaining !== null && a.remaining !== undefined ? num(a.remaining) : null,
@@ -56,15 +68,7 @@ export function departureOptions({ trip = [], availability = [], omra = [] } = {
   });
   const fromOmra = omra
     .filter((d) => isIsoDay(d.from))
-    .map((d) => ({
-      date: d.from,
-      to: isIsoDay(d.to) ? d.to : "",
-      label: "",
-      remaining: null,
-      supplement: num(d.supplement),
-      guaranteed: !!d.guaranteed,
-      closed: !!d.closed,
-    }));
+    .map((d) => ({ date: d.from, to: isIsoDay(d.to) ? d.to : "", label: "", remaining: null, supplement: num(d.supplement), guaranteed: !!d.guaranteed, closed: !!d.closed }));
   const seen = new Set();
   return [...fromTrip, ...fromOmra]
     .filter((d) => d.date && d.date >= today)
@@ -72,7 +76,7 @@ export function departureOptions({ trip = [], availability = [], omra = [] } = {
     .sort((a, b) => a.date.localeCompare(b.date));
 }
 
-/** Départ le plus proche d'une date souhaitée (formulaire d'accueil), ou null. */
+/** Départ ouvert le plus proche d'une date souhaitée (formulaire d'accueil), ou null. */
 export function nearestDeparture(options, wanted) {
   const open = options.filter((d) => !d.closed);
   if (!open.length || !isIsoDay(wanted)) return null;
@@ -80,11 +84,39 @@ export function nearestDeparture(options, wanted) {
   return open.reduce((best, d) => (Math.abs(Date.parse(d.date) - t) < Math.abs(Date.parse(best.date) - t) ? d : best), open[0]).date;
 }
 
+/* ─── Voyageurs ───────────────────────────────────────────────────────── */
+
+/** Âges saisis → entiers 0..17 (une case par enfant ; vide = pas encore saisi). */
+export const childAges = (ages) => arr(ages).map((a) => (a === "" || a === null || a === undefined ? null : Math.max(0, Math.min(MAX_CHILD_AGE, Math.floor(num(a))))));
+export const agesComplete = (ages) => childAges(ages).every((a) => a !== null);
+/** Bébé : moins de `infantMaxAge` ans (2 par défaut), sans lit. */
+export const isInfant = (age, infantMaxAge = 2) => age !== null && age < infantMaxAge;
+
+/** Groupe → query de stay-options (contrat §10). */
+export function stayQuery({ kind, date, adults = 0, men = 0, women = 0, ages = [], formulaId }) {
+  const children = childAges(ages).filter((a) => a !== null).join(",");
+  const base = { date: String(date), ...(children ? { children } : {}) };
+  if (kind === "omra") return { ...base, men: String(num(men)), women: String(num(women)), ...(formulaId ? { formulaId: String(formulaId) } : {}) };
+  return { ...base, adults: String(num(adults)) };
+}
+
+/* ─── Choix du séjour ─────────────────────────────────────────────────── */
+
+export const DOCUMENT_KINDS = ["passport", "cin", "passport_or_cin", "photo", "vaccine", "other"];
+
+/** Pièce exigée : "passport" ou { kind: "other", label } → { kind, label }. */
+export function normalizeRequiredDocs(list) {
+  return arr(list)
+    .map((d) => (typeof d === "string" ? { kind: d, label: "" } : { kind: str(d?.kind || d?.type), label: str(d?.label) }))
+    .filter((d) => DOCUMENT_KINDS.includes(d.kind));
+}
+
 /** Réponse de GET /v1/packages/:id/stay-options → forme sûre (champs manquants tolérés). */
 export function normalizeStayOptions(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const dep = r.departure || {};
   const pax = r.pax || {};
+  const children = arr(pax.children).map((c) => (typeof c === "object" ? { age: num(c?.age), band: str(c?.band) } : { age: num(c), band: "" }));
   const hotels = arr(r.hotels)
     .map((h) => ({
       hotelId: str(h.hotelId),
@@ -98,7 +130,8 @@ export function normalizeStayOptions(raw) {
       options: arr(h.options)
         .map((o) => ({
           key: str(o.key),
-          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity), available: rm.available === undefined || rm.available === null ? null : num(rm.available) })),
+          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity) })),
+          onRequest: !!o.onRequest,
           perPerson: num(o.perPerson),
           total: num(o.total),
         }))
@@ -106,7 +139,14 @@ export function normalizeStayOptions(raw) {
     }))
     // Un hôtel sans combinaison n'est jamais proposé (l'API les retire déjà).
     .filter((h) => h.hotelId && h.options.length);
-  const requiredId = REQUIRED_IDS.includes(r.requiredId) ? r.requiredId : "passport";
+  const omra = r.omra && typeof r.omra === "object"
+    ? {
+        placeTypes: arr(r.omra.placeTypes)
+          .map((p) => ({ type: str(p.type), pricePerPerson: num(p.pricePerPerson), available: p.available === null || p.available === undefined ? null : num(p.available), onRequest: !!p.onRequest }))
+          .filter((p) => PLACE_TYPES.includes(p.type)),
+        wholeRoom: !!r.omra.wholeRoom,
+      }
+    : null;
   return {
     packageId: str(r.packageId),
     kind: r.kind === "omra" ? "omra" : "trip",
@@ -119,14 +159,15 @@ export function normalizeStayOptions(raw) {
       guaranteed: !!dep.guaranteed,
       closed: !!dep.closed,
     },
-    pax: { adults: num(pax.adults), children: num(pax.children), total: num(pax.total) || num(pax.adults) + num(pax.children) },
+    pax: { adults: num(pax.adults), children, infants: num(pax.infants), total: num(pax.total) || num(pax.adults) + children.length },
     hotels,
+    omra,
     supplements: arr(r.supplements)
       .map((s) => ({ id: str(s.id), label: str(s.label), pricePerPerson: num(s.pricePerPerson), mandatory: !!s.mandatory }))
       .filter((s) => s.id),
     deposit: { percent: num(r.deposit?.percent) },
     balanceDaysBeforeDeparture: num(r.balanceDaysBeforeDeparture),
-    requiredId,
+    requiredDocuments: normalizeRequiredDocs(r.requiredDocuments),
   };
 }
 
@@ -140,7 +181,7 @@ export const optionLabel = (option) =>
 export const cheapestPerPerson = (hotel) =>
   arr(hotel?.options).reduce((min, o) => (o.perPerson > 0 && (min === null || o.perPerson < min) ? o.perPerson : min), null);
 
-/** Combinaison choisie `{ hotelId, optionKey }` encore proposée dans ces options, ou null. */
+/** Combinaison `{ hotelId, optionKey }` encore proposée dans ces options, ou null. */
 export function findSelection(stay, selection) {
   if (!stay || !selection) return null;
   const hotel = stay.hotels.find((h) => h.hotelId === selection.hotelId);
@@ -148,10 +189,58 @@ export function findSelection(stay, selection) {
   return hotel && option ? { hotel, option } : null;
 }
 
+/* ─── Omra : places ───────────────────────────────────────────────────── */
+
+export const PLACE_TYPES = ["quad", "triple", "double", "single"];
+export const PLACE_CAPACITY = { quad: 4, triple: 3, double: 2, single: 1 };
+
 /**
- * Voyageurs par complément : choix du client borné à 0..total, les
- * compléments obligatoires valent toujours le nombre de voyageurs.
+ * Pèlerins du groupe, un par ligne : `{ id, gender: "m" | "f" | "child", age }`.
+ * Les bébés (sans lit) ne prennent pas de place.
  */
+export function omraPilgrims({ men = 0, women = 0, ages = [] }, infantMaxAge = 2) {
+  const list = [];
+  for (let i = 0; i < num(men); i++) list.push({ id: `m${i}`, gender: "m", age: null });
+  for (let i = 0; i < num(women); i++) list.push({ id: `f${i}`, gender: "f", age: null });
+  childAges(ages).forEach((age, i) => {
+    if (!isInfant(age, infantMaxAge)) list.push({ id: `c${i}`, gender: "child", age });
+  });
+  return list;
+}
+
+/** Type de chambre que le groupe remplit exactement (chambre entière), sinon null. */
+export const wholeRoomType = (count) => PLACE_TYPES.find((t) => PLACE_CAPACITY[t] === count) || null;
+
+/**
+ * Choix par pèlerin → `places` du contrat : `[{ type, gender, count }]`.
+ * Chambre entière : tous dans le type qui loge exactement le groupe.
+ */
+export function omraPlaces(pilgrims, chosen = {}, { wholeRoom = false } = {}) {
+  const whole = wholeRoom ? wholeRoomType(pilgrims.length) : null;
+  const map = new Map();
+  for (const p of pilgrims) {
+    const type = whole || chosen[p.id];
+    if (!PLACE_TYPES.includes(type)) continue;
+    const k = `${type}|${p.gender}`;
+    map.set(k, (map.get(k) || 0) + 1);
+  }
+  return [...map.entries()].map(([k, count]) => {
+    const [type, gender] = k.split("|");
+    return { type, gender, count };
+  });
+}
+
+/** Places Omra : prix total affiché (tarif par personne du type de place). */
+export function omraPlacesTotal(places, placeTypes, departureSupplement = 0) {
+  return arr(places).reduce((a, p) => {
+    const t = arr(placeTypes).find((x) => x.type === p.type);
+    return a + (num(t?.pricePerPerson) + num(departureSupplement)) * num(p.count);
+  }, 0);
+}
+
+/* ─── Récapitulatif ───────────────────────────────────────────────────── */
+
+/** Voyageurs par complément : choix borné à 0..total, obligatoires = tout le groupe. */
 export function supplementPersons(supplements, chosen, paxTotal) {
   const out = {};
   for (const s of arr(supplements)) {
@@ -161,21 +250,20 @@ export function supplementPersons(supplements, chosen, paxTotal) {
 }
 
 /**
- * Récapitulatif affiché à côté du choix. `option.total` contient déjà le
- * supplément du départ (perPerson = chambres + supplément de départ, contrat
- * §8) : il est seulement détaillé à part, jamais ajouté une deuxième fois.
+ * Récapitulatif. `stayTotal` = total de la combinaison (voyage) ou des places
+ * (Omra), supplément de départ compris (perPerson = chambres + supplément de
+ * départ, contrat §10) : il est détaillé à part, jamais ajouté deux fois.
  */
-export function recapTotals({ option, supplements = [], chosen = {}, paxTotal = 0, departureSupplement = 0, depositPercent = 0 }) {
+export function recapTotals({ stayTotal = 0, supplements = [], chosen = {}, paxTotal = 0, payingPax = paxTotal, departureSupplement = 0, depositPercent = 0 }) {
   const persons = supplementPersons(supplements, chosen, paxTotal);
   const supplementLines = arr(supplements)
     .filter((s) => persons[s.id] > 0)
     .map((s) => ({ id: s.id, label: s.label, persons: persons[s.id], unit: s.pricePerPerson, total: s.pricePerPerson * persons[s.id], mandatory: s.mandatory }));
   const supplementsTotal = supplementLines.reduce((a, l) => a + l.total, 0);
-  const stayTotal = num(option?.total);
-  const departureTotal = option ? num(departureSupplement) * paxTotal : 0;
-  const total = stayTotal + supplementsTotal;
+  const departureTotal = stayTotal > 0 ? num(departureSupplement) * num(payingPax) : 0;
+  const total = num(stayTotal) + supplementsTotal;
   return {
-    roomsTotal: stayTotal - departureTotal,
+    roomsTotal: num(stayTotal) - departureTotal,
     departureTotal,
     supplementLines,
     supplementsTotal,
@@ -191,9 +279,8 @@ export const depositAmount = (total, percent) => Math.round((num(total) * Math.m
 
 /**
  * Téléphone saisi → format international. Numéros marocains acceptés sous
- * toutes leurs formes courantes : « 06 12 34 56 78 », « 0612345678 »,
- * « 212612345678 », « +212 6 12 34 56 78 », « 00212… ». Renvoie "" si le
- * numéro n'est pas exploitable.
+ * leurs formes courantes : « 06 12 34 56 78 », « 0612345678 »,
+ * « +212 6 12 34 56 78 », « 00212… ». "" si le numéro n'est pas exploitable.
  */
 export function normalizePhone(input) {
   const raw = str(input).trim();
@@ -210,7 +297,7 @@ export function normalizePhone(input) {
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-/** Erreurs du formulaire de coordonnées : { name?, phone?, email? } (clés i18n). */
+/** Erreurs du formulaire de coordonnées (nom, téléphone et e-mail obligatoires) : clés i18n. */
 export function validateContact({ name, phone, email } = {}) {
   const errors = {};
   if (str(name).trim().length < 2) errors.name = "pr_err_name";
@@ -219,17 +306,17 @@ export function validateContact({ name, phone, email } = {}) {
   return errors;
 }
 
-/** Corps de POST /v1/prereservations (contrat §8). */
-export function prereservationBody({ packageId, date, adults, children, selection, supplements, chosen, contact, whatsappConsent, notes, recaptchaToken, clientTotal }) {
-  const paxTotal = num(adults) + num(children);
+/** Corps de POST /v1/prereservations (contrat §10), voyage ou Omra. */
+export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, recaptchaToken, clientTotal }) {
   const persons = supplementPersons(supplements, chosen, paxTotal);
+  const children = childAges(ages).filter((a) => a !== null);
+  const group = kind === "omra"
+    ? { men: num(men), women: num(women), children, formulaId: str(formulaId), places: arr(places), wholeRoom: !!wholeRoom }
+    : { adults: num(adults), children, hotelId: selection.hotelId, optionKey: selection.optionKey };
   return {
     packageId,
     date,
-    adults: num(adults),
-    children: num(children),
-    hotelId: selection.hotelId,
-    optionKey: selection.optionKey,
+    ...group,
     supplements: arr(supplements).filter((s) => persons[s.id] > 0).map((s) => ({ id: s.id, persons: persons[s.id] })),
     contact: { name: str(contact?.name).trim(), phone: normalizePhone(contact?.phone), email: str(contact?.email).trim() },
     whatsappConsent: !!whatsappConsent,
@@ -244,7 +331,7 @@ export function prereservationBody({ packageId, date, adults, children, selectio
 const KNOWN_ERRORS = ["room_unavailable", "departure_full", "departure_closed", "offer_expired"];
 
 /**
- * Erreur levée par services/api.js (`code` HTTP, `type`) → cas du parcours :
+ * Erreur de services/api.js (`code` HTTP, `type`) → cas du parcours :
  * room_unavailable | departure_full | departure_closed | offer_expired |
  * validation | rate_limited | not_found | forbidden | network | unknown.
  */
@@ -275,15 +362,11 @@ export function countdownParts(deadline, now = Date.now()) {
     hours: Math.floor((total % 86400) / 3600),
     minutes: Math.floor((total % 3600) / 60),
     seconds: total % 60,
-    // Moins d'une heure : affichage pressant.
-    urgent: ms > 0 && ms < 3600_000,
+    urgent: ms > 0 && ms < 3600_000, // moins d'une heure
   };
 }
 
-/**
- * « 1 h 05 min », « 2 j 4 h », « 12 min », « moins d'une minute ».
- * `u` : unités traduites { d, h, min, lt1 } (FR par défaut).
- */
+/** « 1 h 05 min », « 2 j 4 h », « 12 min », « moins d'une minute » ; `u` : unités traduites. */
 export function formatCountdown(parts, u = { d: "j", h: "h", min: "min", lt1: "moins d'une minute" }) {
   if (!parts || parts.expired) return "";
   if (parts.days > 0) return `${parts.days} ${u.d} ${parts.hours} ${u.h}`;
@@ -292,18 +375,40 @@ export function formatCountdown(parts, u = { d: "j", h: "h", min: "min", lt1: "m
   return u.lt1;
 }
 
+/**
+ * Échéance exacte, à l'heure de l'agence : « vendredi 20 novembre · 10:30 ».
+ * L'heure affichée est celle du décalage écrit dans l'ISO par l'API (contrat
+ * §10), pas celle des règles de fuseau du navigateur : beaucoup de navigateurs
+ * (et Node) ont encore le Maroc à UTC+1, alors qu'il est à UTC+0 depuis le
+ * 20/09/2026 (tzdata 2026c).
+ */
+export function formatDeadline(iso, locale = "fr") {
+  const t = Date.parse(iso);
+  if (!Number.isFinite(t)) return "";
+  const m = /([+-])(\d{2}):?(\d{2})$/.exec(str(iso));
+  const offsetMin = m ? (m[1] === "-" ? -1 : 1) * (Number(m[2]) * 60 + Number(m[3])) : 0;
+  const wall = t + offsetMin * 60000;
+  const tag = locale === "ar" ? "ar-MA" : locale === "en" ? "en-GB" : "fr-FR";
+  const opts = { timeZone: "UTC" };
+  const day = new Intl.DateTimeFormat(tag, { ...opts, weekday: "long", day: "numeric", month: "long" }).format(wall);
+  const time = new Intl.DateTimeFormat(tag, { ...opts, hour: "2-digit", minute: "2-digit", hour12: false }).format(wall);
+  return `${day} · ${time}`;
+}
+
 /* ─── Dossier client ──────────────────────────────────────────────────── */
 
-const pick = (...values) => values.find((v) => v !== undefined && v !== null && v !== "");
+/** Pièce déposée `{ name, uploadedAt }` pour un genre de pièce, ou null. */
+function travelerDoc(t, kind, id, attachments) {
+  const doc = t?.documents?.[kind] ?? null;
+  if (doc) return typeof doc === "object" ? { name: str(doc.name || doc.fileName), uploadedAt: str(doc.uploadedAt || doc.at) } : { name: "", uploadedAt: "" };
+  const att = attachments.find((a) => str(a?.key || a?.name || a?.id) === `${kind}:${id}`);
+  return att ? { name: str(att.fileName || att.label), uploadedAt: str(att.uploadedAt || att.at) } : null;
+}
+
+const UPLOAD_KINDS = ["passport", "cin", "photo", "vaccine", "other"];
 
 function normalizeTraveler(t, i, attachments) {
   const id = str(pick(t?.id, t?.tid, t?.travelerId, i));
-  const has = (kind) => {
-    const doc = t?.documents?.[kind] ?? t?.[`${kind}File`] ?? null;
-    if (doc) return typeof doc === "object" ? { name: str(doc.name || doc.fileName), uploadedAt: str(doc.uploadedAt || doc.at) } : { name: "", uploadedAt: "" };
-    const att = attachments.find((a) => str(a?.key || a?.name || a?.id) === `${kind}:${id}`);
-    return att ? { name: str(att.fileName || att.label || ""), uploadedAt: str(att.uploadedAt || att.at || "") } : null;
-  };
   return {
     id,
     civility: str(t?.civility),
@@ -313,20 +418,25 @@ function normalizeTraveler(t, i, attachments) {
     passportNumber: str(pick(t?.passportNumber, t?.docNumber)),
     passportExpiry: str(t?.passportExpiry).slice(0, 10),
     cin: str(pick(t?.cin, t?.cinNumber)),
-    child: !!t?.child,
-    documents: { passport: has("passport"), cin: has("cin") },
+    documents: Object.fromEntries(UPLOAD_KINDS.map((k) => [k, travelerDoc(t, k, id, attachments)])),
   };
 }
 
-/** Pièce(s) manquante(s) d'un voyageur selon `requiredId`. */
-export function travelerIdComplete(traveler, requiredId) {
+/**
+ * État des pièces d'un voyageur : `[{ kind, label, uploadKinds, done }]`.
+ * « passport_or_cin » est satisfait par l'un ou l'autre.
+ */
+export function travelerDocStatus(traveler, requiredDocuments) {
   const d = traveler?.documents || {};
-  if (requiredId === "cin") return !!d.cin;
-  if (requiredId === "either") return !!(d.passport || d.cin);
-  return !!d.passport;
+  return normalizeRequiredDocs(requiredDocuments).map((r) => {
+    const uploadKinds = r.kind === "passport_or_cin" ? ["passport", "cin"] : [r.kind];
+    return { ...r, uploadKinds, done: uploadKinds.some((k) => !!d[k]) };
+  });
 }
 
-/** Réponse de GET /v1/dossiers/:id → vue client sûre (alias tolérés, voir rapport). */
+export const travelerDocsComplete = (traveler, requiredDocuments) => travelerDocStatus(traveler, requiredDocuments).every((s) => s.done);
+
+/** Réponse de GET /v1/dossiers/:id → vue client sûre (alias tolérés). */
 export function normalizeDossier(raw) {
   const r = raw && typeof raw === "object" ? raw : {};
   const amounts = r.amounts || {};
@@ -342,85 +452,83 @@ export function normalizeDossier(raw) {
   }));
   const attachments = arr(r.attachments);
   const pax = r.pax || {};
-  const totalPax = num(pick(pax.total, r.totalPax)) || num(pax.adults) + num(pax.children);
-  const travelers = arr(pick(r.travelers, jsonList(r.participants))).map((t, i) => normalizeTraveler(t, i, attachments));
-  const requiredId = REQUIRED_IDS.includes(r.requiredId) ? r.requiredId : "passport";
-  const offer = r.offer && typeof r.offer === "object"
-    ? { sentAt: str(r.offer.sentAt), acceptBy: str(r.offer.acceptBy), payHours: num(r.offer.payHours), note: str(r.offer.note) }
+  const totalPax = num(pick(pax.total, r.totalPax));
+  const offerRaw = asObject(r.offer);
+  const offer = offerRaw
+    ? {
+        version: num(pick(offerRaw.version, 1)),
+        sentAt: str(offerRaw.sentAt),
+        acceptBy: str(offerRaw.acceptBy),
+        acceptedAt: str(offerRaw.acceptedAt),
+        note: str(offerRaw.note),
+        alternative: !!offerRaw.alternative || num(offerRaw.version) > 1 || arr(pick(offerRaw.changes, offerRaw.diff)).length > 0,
+        total: offerRaw.total === undefined ? null : num(offerRaw.total),
+        changes: arr(pick(offerRaw.changes, offerRaw.diff)).map((c) => ({ label: str(pick(c.label, c.field)), before: str(pick(c.before, c.from, c.requested)), after: str(pick(c.after, c.to, c.offered)) })),
+      }
     : null;
-  const cancellation = r.cancellation && typeof r.cancellation === "object"
-    ? { reason: str(r.cancellation.reason), at: str(pick(r.cancellation.at, r.cancellation.cancelledAt)), note: str(pick(r.cancellation.note, r.cancellation.message, r.cancellation.text)) }
+  const cancel = asObject(r.cancellation);
+  const cancellation = cancel
+    ? { reason: str(cancel.reason), at: str(pick(cancel.at, cancel.cancelledAt)), note: str(pick(cancel.note, cancel.message, cancel.text)) }
     : r.status === "cancelled" ? { reason: "", at: "", note: "" } : null;
   return {
     id: str(pick(r.id, r.$id)),
     ref: str(r.ref),
     status: ["pending", "confirmed", "paid", "completed", "cancelled"].includes(r.status) ? r.status : "pending",
-    bookingStep: ["review", "offer", "payment"].includes(r.bookingStep) ? r.bookingStep : null,
+    bookingStep: ["review", "offer", "payment", "payment_review"].includes(r.bookingStep) ? r.bookingStep : null,
     kind: r.kind === "omra" ? "omra" : "trip",
     packageId: str(r.packageId),
     packageTitle: str(pick(r.packageTitle, r.package?.title)),
-    photo: str(pick(r.photo, r.package?.photo)),
     travelStart: str(pick(r.travelStart, r.departure?.date, r.date)),
     travelEnd: str(pick(r.travelEnd, r.departure?.to)),
-    dateFrom: str(r.dateFrom),
-    dateTo: str(r.dateTo),
     createdAt: str(pick(r.createdAt, r.$createdAt)),
-    pax: { adults: num(pax.adults), children: num(pax.children), total: totalPax },
-    contact: { name: str(pick(r.contact?.name, r.userName)), email: str(pick(r.contact?.email, r.userEmail)), phone: str(r.contact?.phone) },
+    pax: { total: totalPax },
     offer,
     paymentDueAt: str(r.paymentDueAt),
     confirmedAt: str(r.confirmedAt),
-    clientValidatedAt: str(r.clientValidatedAt),
     cancellation,
     amounts: {
       total,
       deposit: num(pick(amounts.deposit, r.deposit?.amount, r.depositAmount)),
-      depositPercent: num(pick(amounts.depositPercent, r.deposit?.percent)),
       paid,
       remaining: num(pick(amounts.remaining, Math.max(0, total - paid))),
       schedule,
     },
     balanceDueDate: str(pick(r.balanceDueDate, r.balanceDueAt, schedule.find((s) => /solde|balance/i.test(s.label))?.dueDate)).slice(0, 10),
     paymentInstructions: str(pick(r.paymentInstructions, r.payment?.instructions)),
-    hotels: arr(pick(r.rooms, r.hotels, jsonList(r.hotels))).map((h) => ({
+    paymentProofs: arr(pick(r.paymentProofs, jsonList(r.paymentProofs))).map((p, i) => ({
+      id: str(pick(p.id, i)),
+      uploadedAt: str(pick(p.uploadedAt, p.at)),
+      amount: p.amount === undefined || p.amount === null ? null : num(p.amount),
+      method: str(p.method),
+      status: ["pending", "accepted", "rejected"].includes(p.status) ? p.status : "pending",
+      reason: str(p.reason),
+      fileName: str(p.fileName || p.name),
+    })),
+    hotels: arr(pick(r.rooms, jsonList(r.hotels))).map((h) => ({
       name: str(pick(h.name, h.hotelName)),
-      city: str(h.city),
-      formula: str(h.formula),
       rooms: arr(h.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty) })),
     })),
-    supplements: arr(pick(r.supplements, jsonList(r.supplements))).map((s) => ({
-      label: str(pick(s.label, s.id, s.key)),
-      persons: num(pick(s.persons, s.qty)),
-      total: num(s.total),
-    })),
-    travelers,
-    requiredId,
+    supplements: arr(jsonList(r.supplements)).map((s) => ({ label: str(pick(s.label, s.id, s.key)), persons: num(pick(s.persons, s.qty)) })),
+    travelers: arr(pick(r.travelers, jsonList(r.participants))).map((t, i) => normalizeTraveler(t, i, attachments)),
+    requiredDocuments: normalizeRequiredDocs(r.requiredDocuments),
     documents: arr(r.documents).map((d) => ({ type: str(d.type), label: str(pick(d.label, d.type)), url: str(d.url) })),
     messages: arr(pick(r.messages, r.history, r.sends))
-      .map((m, i) => ({
-        id: str(pick(m.id, m.messageId, i)),
-        at: str(pick(m.at, m.sentAt, m.createdAt)),
-        trigger: str(m.trigger),
-        channel: str(pick(m.channel, "email")),
-        status: str(pick(m.status, "sent")),
-        subject: str(m.subject),
-      }))
+      .map((m, i) => ({ id: str(pick(m.id, m.messageId, i)), at: str(pick(m.at, m.sentAt, m.createdAt)), trigger: str(m.trigger), channel: str(pick(m.channel, "email")), status: str(pick(m.status, "sent")) }))
       .sort((a, b) => b.at.localeCompare(a.at)),
   };
 }
 
-/** Le dossier suit-il le nouveau parcours (pré-réservation) ? Les anciens restent affichés comme avant. */
+/** Le dossier suit-il le parcours de pré-réservation ? Les anciens restent affichés comme avant. */
 export const isPrereservationFlow = (r) => !!(r && (r.bookingStep || r.offer || r.flow === "prereservation" || r.source === "prereservation"));
 
 export const TIMELINE_STEPS = ["request", "offer", "payment", "confirmed", "balance", "ids"];
 
 /**
  * Frise du dossier : `[{ key, state }]`, state = done | current | todo | failed.
- * Annulé : l'étape qui a échoué (offre expirée, acompte non reçu, refus de
- * l'agence) est marquée `failed`.
+ * Annulé : l'étape qui a échoué (refus, offre expirée, acompte non reçu) est `failed`.
  */
 export function dossierTimeline(d) {
-  const idsDone = d.travelers.length >= d.pax.total && d.pax.total > 0 && d.travelers.every((t) => travelerIdComplete(t, d.requiredId));
+  const idsDone = d.pax.total > 0 && d.travelers.length >= d.pax.total && d.travelers.every((t) => travelerDocsComplete(t, d.requiredDocuments));
   const balanceDone = ["paid", "completed"].includes(d.status) || (d.amounts.total > 0 && d.amounts.remaining <= 0);
   const states = Object.fromEntries(TIMELINE_STEPS.map((k) => [k, "todo"]));
   const upTo = (key, last) => {
@@ -430,26 +538,24 @@ export function dossierTimeline(d) {
     }
     states[key] = last;
   };
-
   if (d.status === "cancelled") {
     const reason = d.cancellation?.reason;
     const failedAt = reason === "payment_expired" ? "payment" : reason === "offer_expired" ? "offer" : reason === "declined" ? "request" : d.confirmedAt ? "confirmed" : d.offer ? "offer" : "request";
     upTo(failedAt, "failed");
   } else if (d.status === "pending") {
-    upTo(d.bookingStep === "payment" ? "payment" : d.bookingStep === "offer" ? "offer" : "request", "current");
+    const step = d.bookingStep === "payment" || d.bookingStep === "payment_review" ? "payment" : d.bookingStep === "offer" ? "offer" : "request";
+    upTo(step, "current");
+  } else if (d.status === "completed") {
+    TIMELINE_STEPS.forEach((k) => (states[k] = "done"));
   } else {
     upTo("confirmed", "done");
     states.balance = balanceDone ? "done" : "current";
     states.ids = idsDone ? "done" : "current";
-    if (d.status === "completed") {
-      states.balance = "done";
-      states.ids = "done";
-    }
   }
   return TIMELINE_STEPS.map((key) => ({ key, state: states[key] }));
 }
 
-/** Étape « active » du dossier, pour l'affichage principal. */
+/** Étape principale affichée du dossier. */
 export function dossierStage(d) {
   if (d.status === "cancelled") return "cancelled";
   if (d.status === "pending") return d.bookingStep || "review";
@@ -459,22 +565,11 @@ export function dossierStage(d) {
 
 /* ─── Équipe ──────────────────────────────────────────────────────────── */
 
-/** Champ objet d'un document réservation (objet ou JSON en texte), sinon null. */
-export function asObject(v) {
-  if (v && typeof v === "object" && !Array.isArray(v)) return v;
-  if (typeof v !== "string" || !v.trim()) return null;
-  try {
-    const o = JSON.parse(v);
-    return o && typeof o === "object" && !Array.isArray(o) ? o : null;
-  } catch {
-    return null;
-  }
-}
-
 export const STEP_LABELS = {
   review: "À étudier",
   offer: "Offre envoyée",
   payment: "Acompte attendu",
+  payment_review: "Paiement à vérifier",
 };
 
 export const CANCEL_REASON_LABELS = {
@@ -483,14 +578,11 @@ export const CANCEL_REASON_LABELS = {
   declined: "Refusée par l'agence",
 };
 
-/** E-mails qu'on peut renvoyer selon l'étape du dossier (POST /resend). */
+/** Messages qu'on peut renvoyer selon l'étape du dossier (POST /resend, §8). */
 export function resendTriggers(r) {
   if (!r) return [];
   if (r.status === "pending") {
-    if (r.bookingStep === "review") return ["prereservation_received"];
-    if (r.bookingStep === "offer") return ["offer_sent"];
-    if (r.bookingStep === "payment") return ["offer_accepted"];
-    return [];
+    return { review: ["prereservation_received"], offer: ["offer_sent"], payment: ["offer_accepted"], payment_review: ["payment_proof_received"] }[r.bookingStep] || [];
   }
   if (r.status === "cancelled") {
     const reason = asObject(r.cancellation)?.reason;
@@ -502,16 +594,35 @@ export function resendTriggers(r) {
   return [];
 }
 
-/** Délais de l'offre (h) : réglage agence, sinon défauts du parcours (2 h / 28 h). */
+/** Délais de l'offre (heures d'ouverture) : réglage agence, sinon défauts du parcours (2 h / 28 h). */
 export function offerDefaults(agency) {
   const h = (v, fb) => (Number(v) > 0 ? Number(v) : fb);
   return { acceptHours: h(agency?.offerAcceptHours, 2), payHours: h(agency?.paymentDelayHours, 28) };
 }
 
-/** Échéance à suivre sur la ligne du dossier (offre ou acompte), sinon null. */
+/** Échéance suivie sur un dossier (offre ou acompte ; aucune en « paiement à vérifier »). */
 export function stepDeadline(r) {
   if (r?.status !== "pending") return null;
   if (r.bookingStep === "offer") return asObject(r.offer)?.acceptBy || null;
   if (r.bookingStep === "payment") return r.paymentDueAt || null;
   return null;
 }
+
+/**
+ * File « À étudier » : dossiers `review`, les plus anciens d'abord, avec
+ * l'âge en minutes et le dépassement du délai d'alerte (`alertHours`).
+ * Approximation en heures pleines (l'API, elle, compte les heures d'ouverture).
+ */
+export function reviewQueue(reservations, alertHours = 2, now = Date.now()) {
+  return arr(reservations)
+    .filter((r) => r.status === "pending" && r.bookingStep === "review")
+    .map((r) => {
+      const created = Date.parse(r.$createdAt || r.createdAt);
+      const ageMin = Number.isFinite(created) ? Math.max(0, Math.round((now - created) / 60000)) : 0;
+      return { r, ageMin, overdue: ageMin >= num(alertHours) * 60 };
+    })
+    .sort((a, b) => b.ageMin - a.ageMin);
+}
+
+/** Reçus de paiement d'un dossier équipe (objet ou JSON). */
+export const paymentProofsOf = (r) => arr(pick(Array.isArray(r?.paymentProofs) ? r.paymentProofs : null, jsonList(r?.paymentProofs)));

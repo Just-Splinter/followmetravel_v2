@@ -1,19 +1,20 @@
 // Parcours de réservation client — appels à l'API (contrat :
-// docs/parcours-reservation.md §8). Tous les appels du parcours passent par
+// docs/parcours-reservation.md §10). Tous les appels du parcours passent par
 // ce module : les écrans ne construisent jamais d'URL eux-mêmes.
 import { API_URL, request } from "./api";
-import { normalizeDossier, normalizeStayOptions } from "./bookingLogic";
+import { normalizeDossier, normalizeStayOptions, stayQuery } from "./bookingLogic";
 
 const enc = encodeURIComponent;
 const tokenQuery = (token) => (token ? { t: token } : {});
 
 /* ── Public, sans compte ─────────────────────────────────────────────── */
 
-/** Hôtels et combinaisons de chambres disponibles pour un départ et un groupe. */
-export async function getStayOptions(packageId, { date, adults, children = 0 }) {
-  const raw = await request("GET", `/v1/packages/${enc(packageId)}/stay-options`, {
-    query: { date: String(date), adults: String(adults), children: String(children) },
-  });
+/**
+ * Ce qui est réservable pour un départ et un groupe : hôtels et combinaisons
+ * (voyage), types de place de la formule (Omra). `group` : voir stayQuery().
+ */
+export async function getStayOptions(packageId, group) {
+  const raw = await request("GET", `/v1/packages/${enc(packageId)}/stay-options`, { query: stayQuery(group) });
   return normalizeStayOptions(raw);
 }
 
@@ -26,8 +27,18 @@ export async function getDossier(id, token) {
   return normalizeDossier(raw);
 }
 
-/** Le client accepte l'offre (étape `offer`, avant `acceptBy`). */
-export const acceptOffer = (id, token) => request("POST", `/v1/dossiers/${enc(id)}/accept`, { query: tokenQuery(token) });
+/** Le client accepte CETTE version de l'offre (étape `offer`, avant `acceptBy`). */
+export const acceptOffer = (id, token, offerVersion) =>
+  request("POST", `/v1/dossiers/${enc(id)}/accept`, { query: tokenQuery(token), body: { offerVersion: Number(offerVersion) || 1 } });
+
+/** Reçu de paiement déposé par le client (étape `payment` → `payment_review`). */
+export function uploadPaymentProof(id, token, { file, amount, method }) {
+  const form = new FormData();
+  form.append("file", file);
+  if (Number(amount) > 0) form.append("amount", String(Number(amount)));
+  if (method) form.append("method", method);
+  return request("POST", `/v1/dossiers/${enc(id)}/payment-proofs`, { query: tokenQuery(token), body: form });
+}
 
 /** Identité d'un voyageur (après confirmation). */
 export const saveTraveler = (id, tid, token, fields) =>
@@ -66,19 +77,33 @@ export function accessPath(accessUrl, fallbackId) {
 
 /* ── Équipe ──────────────────────────────────────────────────────────── */
 
-/** Valider et envoyer l'offre (étape `review` → `offer`). */
-export const sendOffer = (id, { acceptHours, payHours, note } = {}) =>
-  request("POST", `/v1/reservations/${enc(id)}/offer`, {
-    body: {
-      ...(Number(acceptHours) > 0 ? { acceptHours: Number(acceptHours) } : {}),
-      ...(Number(payHours) > 0 ? { payHours: Number(payHours) } : {}),
-      ...(String(note || "").trim() ? { note: String(note).trim() } : {}),
-    },
-  });
+/**
+ * Valider et envoyer l'offre (étape `review` → `offer`). Sans `rooms`,
+ * `hotelId` ni `total`, l'offre reprend la demande ; avec, c'est une
+ * alternative. `supplierOptionUntil` : ISO 8601 de l'option fournisseur.
+ */
+export function offerBody({ rooms, hotelId, total, acceptHours, payHours, supplierOptionUntil, note } = {}) {
+  return {
+    ...(Array.isArray(rooms) && rooms.length ? { rooms: rooms.filter((r) => r.type && Number(r.qty) > 0).map((r) => ({ type: r.type, qty: Number(r.qty) })) } : {}),
+    ...(hotelId ? { hotelId } : {}),
+    ...(Number(total) > 0 ? { total: Number(total) } : {}),
+    ...(Number(acceptHours) > 0 ? { acceptHours: Number(acceptHours) } : {}),
+    ...(Number(payHours) > 0 ? { payHours: Number(payHours) } : {}),
+    ...(supplierOptionUntil ? { supplierOptionUntil } : {}),
+    ...(String(note || "").trim() ? { note: String(note).trim() } : {}),
+  };
+}
+export const sendOffer = (id, offer = {}) => request("POST", `/v1/reservations/${enc(id)}/offer`, { body: offerBody(offer) });
 
 /** Refuser la pré-réservation (annulée, motif `declined`, chambres libérées). */
 export const declinePrereservation = (id, reason) =>
   request("POST", `/v1/reservations/${enc(id)}/decline`, { body: { reason: String(reason || "").trim() } });
 
-/** Renvoyer le dernier e-mail d'une étape. */
+/** Refuser un reçu (retour à `payment`, nouvelle échéance en heures d'ouverture). */
+export const rejectPaymentProof = (id, proofId, { reason, payHours } = {}) =>
+  request("POST", `/v1/reservations/${enc(id)}/payment-proofs/${enc(proofId)}/reject`, {
+    body: { reason: String(reason || "").trim(), ...(Number(payHours) > 0 ? { payHours: Number(payHours) } : {}) },
+  });
+
+/** Renvoyer le dernier message d'une étape. */
 export const resendBookingEmail = (id, trigger) => request("POST", `/v1/reservations/${enc(id)}/resend`, { body: { trigger } });

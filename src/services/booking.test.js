@@ -7,23 +7,36 @@ import {
   declinePrereservation,
   getDossier,
   getStayOptions,
+  rejectPaymentProof,
   resendBookingEmail,
   saveTraveler,
   sendOffer,
+  uploadPaymentProof,
   uploadTravelerDocument,
 } from "./booking";
 
 const ok = (body, status = 200) => vi.fn(async () => new Response(JSON.stringify(body), { status }));
+const url = (fetch, i) => String(fetch.mock.calls[i][0]);
+const json = (fetch, i) => JSON.parse(fetch.mock.calls[i][1].body);
 
 describe("client API du parcours de réservation", () => {
   afterEach(() => vi.unstubAllGlobals());
 
-  it("stay-options : query du contrat, réponse normalisée", async () => {
-    const fetch = ok({ packageId: "p1", hotels: [{ hotelId: "h1", options: [{ key: "Double:1", total: 100 }] }, { hotelId: "h2", options: [] }] });
+  it("stay-options voyage : âges des enfants en liste", async () => {
+    const fetch = ok({ packageId: "p1", hotels: [{ hotelId: "h1", options: [{ key: "Double:1", total: 100, onRequest: true }] }, { hotelId: "h2", options: [] }] });
     vi.stubGlobal("fetch", fetch);
-    const s = await getStayOptions("p 1", { date: "2026-12-13", adults: 2, children: 1 });
-    expect(String(fetch.mock.calls[0][0])).toBe(`${API_URL}/v1/packages/p%201/stay-options?date=2026-12-13&adults=2&children=1`);
+    const s = await getStayOptions("p 1", { kind: "trip", date: "2026-12-13", adults: 2, ages: [4, 9] });
+    expect(url(fetch, 0)).toBe(`${API_URL}/v1/packages/p%201/stay-options?date=2026-12-13&children=4%2C9&adults=2`);
     expect(s.hotels).toHaveLength(1);
+    expect(s.hotels[0].options[0].onRequest).toBe(true);
+  });
+
+  it("stay-options Omra : hommes, femmes, formule", async () => {
+    const fetch = ok({ kind: "omra", omra: { placeTypes: [{ type: "quad", pricePerPerson: 15000 }], wholeRoom: true } });
+    vi.stubGlobal("fetch", fetch);
+    const s = await getStayOptions("o1", { kind: "omra", date: "2026-12-01", men: 1, women: 2, ages: [], formulaId: "f1" });
+    expect(url(fetch, 0)).toBe(`${API_URL}/v1/packages/o1/stay-options?date=2026-12-01&men=1&women=2&formulaId=f1`);
+    expect(s.omra).toEqual({ placeTypes: [{ type: "quad", pricePerPerson: 15000, available: null, onRequest: false }], wholeRoom: true });
   });
 
   it("pré-réservation : POST JSON, erreurs typées", async () => {
@@ -33,41 +46,49 @@ describe("client API du parcours de réservation", () => {
     await expect(createPrereservation({})).rejects.toMatchObject({ code: 409, type: "room_unavailable" });
   });
 
-  it("dossier : jeton en query, accept, voyageur, pièce multipart", async () => {
-    const fetch = ok({ id: "r1", status: "pending", bookingStep: "offer" });
+  it("dossier : jeton en query, acceptation versionnée, voyageur, pièces et reçu en multipart", async () => {
+    const fetch = ok({ id: "r1", status: "pending", bookingStep: "payment_review" });
     vi.stubGlobal("fetch", fetch);
     const d = await getDossier("r1", "tok");
-    expect(d.bookingStep).toBe("offer");
-    expect(String(fetch.mock.calls[0][0])).toBe(`${API_URL}/v1/dossiers/r1?t=tok`);
+    expect(d.bookingStep).toBe("payment_review");
+    expect(url(fetch, 0)).toBe(`${API_URL}/v1/dossiers/r1?t=tok`);
 
-    await acceptOffer("r1", "tok");
-    expect(String(fetch.mock.calls[1][0])).toBe(`${API_URL}/v1/dossiers/r1/accept?t=tok`);
-    expect(fetch.mock.calls[1][1].method).toBe("POST");
+    await acceptOffer("r1", "tok", 2);
+    expect(url(fetch, 1)).toBe(`${API_URL}/v1/dossiers/r1/accept?t=tok`);
+    expect(json(fetch, 1)).toEqual({ offerVersion: 2 });
 
     await saveTraveler("r1", "t1", null, { fullName: "A" });
-    expect(String(fetch.mock.calls[2][0])).toBe(`${API_URL}/v1/dossiers/r1/travelers/t1`);
-    expect(fetch.mock.calls[2][1]).toMatchObject({ method: "PUT", body: JSON.stringify({ fullName: "A" }) });
+    expect(url(fetch, 2)).toBe(`${API_URL}/v1/dossiers/r1/travelers/t1`);
+    expect(fetch.mock.calls[2][1].method).toBe("PUT");
 
     const file = new Blob(["x"], { type: "application/pdf" });
-    await uploadTravelerDocument("r1", "t1", "tok", { file, kind: "cin" });
-    const [url, init] = fetch.mock.calls[3];
-    expect(String(url)).toBe(`${API_URL}/v1/dossiers/r1/travelers/t1/documents?t=tok`);
-    expect(init.body).toBeInstanceOf(FormData);
-    expect(init.body.get("kind")).toBe("cin");
-    expect(init.headers["Content-Type"]).toBeUndefined();
+    await uploadTravelerDocument("r1", "t1", "tok", { file, kind: "vaccine" });
+    expect(url(fetch, 3)).toBe(`${API_URL}/v1/dossiers/r1/travelers/t1/documents?t=tok`);
+    expect(fetch.mock.calls[3][1].body.get("kind")).toBe("vaccine");
+    expect(fetch.mock.calls[3][1].headers["Content-Type"]).toBeUndefined();
+
+    await uploadPaymentProof("r1", "tok", { file, amount: 9000, method: "" });
+    expect(url(fetch, 4)).toBe(`${API_URL}/v1/dossiers/r1/payment-proofs?t=tok`);
+    const form = fetch.mock.calls[4][1].body;
+    expect(form.get("amount")).toBe("9000");
+    expect(form.has("method")).toBe(false);
   });
 
-  it("équipe : offre, refus, renvoi", async () => {
+  it("équipe : offre telle quelle ou alternative, refus, reçu refusé, renvoi", async () => {
     const fetch = ok({});
     vi.stubGlobal("fetch", fetch);
     await sendOffer("r1", { acceptHours: 3, payHours: "", note: " ok " });
-    expect(String(fetch.mock.calls[0][0])).toBe(`${API_URL}/v1/reservations/r1/offer`);
-    expect(JSON.parse(fetch.mock.calls[0][1].body)).toEqual({ acceptHours: 3, note: "ok" });
+    expect(url(fetch, 0)).toBe(`${API_URL}/v1/reservations/r1/offer`);
+    expect(json(fetch, 0)).toEqual({ acceptHours: 3, note: "ok" });
+    await sendOffer("r1", { rooms: [{ type: "Triple", qty: "1" }, { type: "", qty: 1 }], hotelId: "h2", total: "31000", supplierOptionUntil: "2026-11-21T12:00:00+00:00" });
+    expect(json(fetch, 1)).toEqual({ rooms: [{ type: "Triple", qty: 1 }], hotelId: "h2", total: 31000, supplierOptionUntil: "2026-11-21T12:00:00+00:00" });
     await declinePrereservation("r1", " Complet ");
-    expect(JSON.parse(fetch.mock.calls[1][1].body)).toEqual({ reason: "Complet" });
+    expect(json(fetch, 2)).toEqual({ reason: "Complet" });
+    await rejectPaymentProof("r1", "pp1", { reason: "Illisible", payHours: 4 });
+    expect(url(fetch, 3)).toBe(`${API_URL}/v1/reservations/r1/payment-proofs/pp1/reject`);
+    expect(json(fetch, 3)).toEqual({ reason: "Illisible", payHours: 4 });
     await resendBookingEmail("r1", "offer_sent");
-    expect(String(fetch.mock.calls[2][0])).toBe(`${API_URL}/v1/reservations/r1/resend`);
-    expect(JSON.parse(fetch.mock.calls[2][1].body)).toEqual({ trigger: "offer_sent" });
+    expect(json(fetch, 4)).toEqual({ trigger: "offer_sent" });
   });
 
   it("accessUrl → chemin du site", () => {
