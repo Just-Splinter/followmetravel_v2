@@ -44,7 +44,7 @@ ou EAS), pas Expo Go.
 | Variable | Où | Rôle |
 | --- | --- | --- |
 | `EXPO_PUBLIC_API_URL` | environnement EAS du profil (development / preview / production), ou shell en local | URL de l'API. `mock` = fixtures locales. Production : `https://api-followmetravel.oneiro-lego.com` (environnement EAS `production`, pas le code). |
-| `EAS_PROJECT_ID` | environnement EAS | Identifiant public du projet EAS (jetons Expo Push, URL d'EAS Update). Absent : mises à jour OTA désactivées. |
+| `EAS_PROJECT_ID` | facultatif | Projet EAS `@oneiroteams-team/follow-me-agence` (`c59e55bc-…`), écrit dans `app.config.ts` (identifiant public : jetons Expo Push, EAS Update). La variable ne sert qu'à le remplacer. |
 | `EXPO_PUBLIC_SENTRY_DSN` | environnement EAS | DSN Sentry (public par nature). Absent : Sentry n'est pas démarré. |
 | `SENTRY_AUTH_TOKEN` / `SENTRY_ORG` / `SENTRY_PROJECT` | secret EAS / CI | Envoi des source maps par `sentry-cli` (voir « Sentry »), jamais dans le code. |
 
@@ -223,6 +223,17 @@ et `EAS_PROJECT_ID` :
 eas env:create --environment preview --name EXPO_PUBLIC_API_URL --value https://<api-de-recette> --visibility plaintext
 eas env:create --environment production --name EXPO_PUBLIC_API_URL --value https://api-followmetravel.oneiro-lego.com --visibility plaintext
 eas build --profile preview --platform android
+```
+
+Déjà en place : projet lié (`owner: oneiroteams-team`), `EXPO_PUBLIC_API_URL` de l'environnement
+`preview` = API de recette.
+
+**iOS preview** (distribution interne « ad hoc », compte Apple Developer payant) : chaque iPhone de
+test est enregistré une fois, puis le build est relancé quand on en ajoute un.
+
+```bash
+eas device:create                               # lien à ouvrir sur l'iPhone : installe le profil, relève l'UDID
+eas build --profile preview --platform ios      # connexion Apple ; EAS crée certificat, profil ad hoc et clé push
 ```
 
 Identifiants : `ma.followmetravel.agence` (iOS bundle id et package Android), schéma

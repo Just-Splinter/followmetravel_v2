@@ -14,11 +14,16 @@ import type { ExpoConfig } from 'expo/config';
 const CAMERA = "La caméra sert à photographier les passeports des voyageurs et les reçus de paiement. Les photos sont envoyées au dossier et ne sont jamais gardées dans votre galerie.";
 const FACE_ID = "Face ID déverrouille l'application Follow Me Agence sans retaper votre mot de passe.";
 
-const projectId = process.env.EAS_PROJECT_ID;
+// Projet EAS (identifiant public, lié par `eas init`) : notifications push et EAS Update.
+// EAS_PROJECT_ID peut le remplacer (autre projet, tests).
+const EAS_PROJECT_ID = 'c59e55bc-4d6d-4b6a-8eca-26f665eafce2';
+const projectId = process.env.EAS_PROJECT_ID || EAS_PROJECT_ID;
 
 const config: ExpoConfig = {
   name: 'Follow Me Agence',
   slug: 'follow-me-agence',
+  // Compte Expo propriétaire du projet (la session a accès à plusieurs comptes).
+  owner: 'oneiroteams-team',
   scheme: 'fmtagence',
   version: '1.0.0',
   orientation: 'portrait',
