@@ -126,7 +126,7 @@ export function routeForTarget(target: TodoTarget | null | undefined, roles: rea
       if (stage === 'new') params.filter = 'new';
       else if (isStage(stage)) params.stage = stage;
       const filter = str(p.filter);
-      if (filter === 'new' || filter === 'overdue' || filter === 'mine') params.filter = filter;
+      if (filter === 'new' || filter === 'overdue' || filter === 'mine' || filter === 'prereservation') params.filter = filter;
       return { name: 'Tabs', params: { screen: 'Dossiers', params } };
     }
     case 'dossier': {

@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import * as F from '@/api/fixtures';
 import * as F2 from '@/api/fixtures2';
 import * as F3 from '@/api/fixtures3';
+import * as F4 from '@/api/fixtures4';
 import { CONSENT_KINDS } from '@/lib/decisions';
 import { buildQuoteRequest } from '@/lib/quote';
 
@@ -36,12 +37,25 @@ function interfaceFields(file: string, name: string): string[] {
   return [...body.matchAll(/^\s*(\w+)\??\s*:/gm)].map((m) => m[1]);
 }
 
+/** The optional fields (`name?:`) of the same interface (first level). */
+function optionalFields(file: string, name: string): string[] {
+  const src = read(file);
+  const start = src.indexOf(`export interface ${name} {`);
+  return [...src.slice(start, src.indexOf('\n}', start)).matchAll(/^ {2}(\w+)\?\s*:/gm)].map((m) => m[1]);
+}
+
 const keysOf = (o: object) => Object.keys(o).sort();
 
 describe.skipIf(!API)(`contrat avec l'API (${API ?? 'source introuvable'})`, () => {
   it('DossierSummary : mêmes champs que dossiers.core.ts', () => {
     const fields = interfaceFields('mobile/dossiers.core.ts', 'DossierSummary').sort();
-    for (const d of F.dossierList) expect(keysOf(d)).toEqual(fields);
+    const optional = optionalFields('mobile/dossiers.core.ts', 'DossierSummary');
+    expect(optional).toEqual(['booking']);
+    // Every required field; the optional `booking` (pre-reservations of the site only) when it applies.
+    for (const d of [...F.dossierList, F4.preresaSummary('review')]) {
+      expect(keysOf(d).filter((k) => !optional.includes(k))).toEqual(fields.filter((k) => !optional.includes(k)));
+      for (const k of Object.keys(d)) expect(fields).toContain(k);
+    }
   });
 
   it('DocItem : les documents de la fixture n’ont que des champs de documents.core.ts', () => {

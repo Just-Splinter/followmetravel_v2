@@ -9,6 +9,7 @@ import { toast } from '@/components/Sheet';
 import { DocumentsTab2, TravelersTab2 } from './DossierTabs2';
 import { openPrivateFile } from '@/lib/files';
 import { ApplyCredit } from './ApplyCredit';
+import { BookingPanel } from '../booking/BookingPanel';
 import { useDossier, useMarkOpened, useRoles } from '@/api/queries';
 import type { DossierDetail, Finance, Installment, Stage } from '@/api/types';
 import { EmptyState, ErrorState, errorMessage, ConfirmCard, Figure, Group, IconButton, LinkButton, Page, Pill, ProgressBar, Row, SectionLabel, SkeletonBlock, SkeletonRows, StaleLine, Tap, Button } from '@/components/ui';
@@ -58,8 +59,9 @@ export function DossierScreen() {
   const data = q.data;
   const finance = data?.finance;
   const canCollect = can(roles, 'collectPayment') && !!finance && finance.remaining > 0 && summary?.stage !== 'cancelled';
-  // « Confirmer »: a pending reservation, for those who edit dossiers (the API checks again).
-  const canConfirm = can(roles, 'editDossier') && data?.reservation.status === 'pending';
+  // « Confirmer »: a pending reservation, for those who edit dossiers (the API checks again). A
+  // pre-reservation of the site follows its own steps (offer, deposit): no shortcut there.
+  const canConfirm = can(roles, 'editDossier') && data?.reservation.status === 'pending' && !data?.booking?.step;
   const [confirming, setConfirming] = useState(false);
   const [confirmBusy, setConfirmBusy] = useState(false);
   const qc = useQueryClient();
@@ -127,6 +129,7 @@ export function DossierScreen() {
     >
       {summary ? <Timeline stage={summary.stage} reached={data?.timeline.map((s) => s.stage) ?? []} /> : null}
       {data?.omraAlert ? <OmraAlert d={data} locale={locale} /> : null}
+      {data?.booking ? <BookingPanel d={data} locale={locale} /> : null}
       <TabBar tab={tab} onChange={setTab} />
       {isStaleShown(q, offline) ? <StaleLine time={formatTime(new Date(q.dataUpdatedAt || Date.now()))} testID="dossier.stale" /> : null}
       {confirming ? <ConfirmCard testID="dossier.confirm" title={t('dossier.confirmTitle')} body={t('dossier.confirmBody')} confirm={t('dossier.confirm')} loading={confirmBusy} onConfirm={() => void confirmReservation()} onCancel={() => setConfirming(false)} /> : null}

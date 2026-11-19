@@ -39,7 +39,7 @@ export function classifyError(e: unknown): SendError {
 
 function receiptForm(item: QueuedPayment) {
   const form = new FormData();
-  form.append('file', { uri: receiptPath(item.receipt!.file), name: 'recu.jpg', type: 'image/jpeg' } as unknown as Blob);
+  form.append('file', { uri: receiptPath(item.receipt!.file ?? ''), name: 'recu.jpg', type: 'image/jpeg' } as unknown as Blob);
   form.append('purpose', 'payment_receipt');
   form.append('reservationId', item.reservationId);
   return form;
@@ -52,7 +52,8 @@ export const queue = createQueue({
   upload: async (item) => (await endpoints.uploadFile(receiptForm(item))).id,
   send: (item, receiptFileId) => endpoints.recordPayment(item.reservationId, { ...item.body, receiptFileId }, item.id),
   forget: async (item) => {
-    if (item.receipt) await FileSystem.deleteAsync(receiptPath(item.receipt.file), { idempotent: true });
+    // A receipt already on the server (file: null) leaves nothing on the phone.
+    if (item.receipt?.file) await FileSystem.deleteAsync(receiptPath(item.receipt.file), { idempotent: true });
   },
   onSent: (item, result) => {
     queryClient.setQueryData(keys.dossier(item.reservationId), (old: unknown) => (old && typeof old === 'object' ? { ...(old as object), finance: result.finance } : old));

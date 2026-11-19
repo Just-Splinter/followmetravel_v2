@@ -3,6 +3,8 @@
  * the few fields the app reads beyond it are optional and listed in the README ("Écarts").
  */
 
+import type { BookingDetail, SummaryBooking } from './types4';
+
 export type Role = 'admin' | 'agent' | 'accounting';
 export type Platform = 'ios' | 'android';
 export type IsoDate = string; // YYYY-MM-DD
@@ -85,7 +87,7 @@ export interface PushPref {
 
 // ---------------------------------------------------------------- today
 
-export type TodoKind = 'new_reservations' | 'overdue_payments' | 'agent_replies' | 'missing_passports' | 'posts_to_approve' | 'requests_to_approve';
+export type TodoKind = 'new_reservations' | 'prereservations' | 'overdue_payments' | 'agent_replies' | 'missing_passports' | 'posts_to_approve' | 'requests_to_approve';
 export type TargetScreen = 'dossiers' | 'dossier' | 'approvals' | 'departure' | 'departures' | 'messages' | 'today';
 
 export interface TodoTarget {
@@ -100,6 +102,11 @@ export interface TodoItem {
   /** new_reservations: how many reservations and prospects. */
   reservations?: number;
   prospects?: number;
+  /** prereservations: to review, past the alert delay, receipts to check, oldest received. */
+  review?: number;
+  overdue?: number;
+  proofs?: number;
+  oldestAt?: IsoInstant | null;
   /** French label from the server: the app uses its own FR / AR texts. */
   label?: string | null;
   target: TodoTarget;
@@ -137,14 +144,22 @@ export interface TodayResponse {
   departures: TodayDeparture[];
   /** Assumed (README › Écarts): agency settings the app needs to apply, read from the web settings. */
   /** Agency settings applied by the app (null ceiling = manager, no ceiling). */
-  settings?: { transferReceiptRequiredAbove?: number | null; discountCeilingPercent?: number | null; monthlyTarget?: number | null };
+  settings?: {
+    transferReceiptRequiredAbove?: number | null;
+    discountCeilingPercent?: number | null;
+    monthlyTarget?: number | null;
+    /** Pre-reservation delays (opening hours) of the agency. */
+    offerAcceptHours?: number;
+    paymentDelayHours?: number;
+    reviewAlertHours?: number;
+  };
 }
 
 // ---------------------------------------------------------------- pipeline
 
 export type Stage = 'prospect' | 'quote' | 'reserved' | 'confirmed' | 'paid' | 'travelling' | 'completed' | 'cancelled' | 'lost';
 export type PipelineCounts = Record<Stage, number>;
-export type DossierFilter = 'new' | 'overdue' | 'mine';
+export type DossierFilter = 'new' | 'overdue' | 'mine' | 'prereservation';
 export type DossierSource = 'site' | 'chat' | 'whatsapp' | 'quote' | 'manual';
 
 export interface DossierSummary {
@@ -165,6 +180,8 @@ export interface DossierSummary {
   assignedTo: string | null;
   source: DossierSource | string;
   updatedAt: IsoInstant;
+  /** Pre-reservation of the site only (absent on other dossiers). */
+  booking?: SummaryBooking;
 }
 
 export interface DossierPage {
@@ -251,6 +268,8 @@ export interface DossierDetail {
   clientId?: string | null;
   /** Omra flag set by a pilgrim step (refused visa); null otherwise. */
   omraAlert?: { kind: 'visa_refused' | string; travelerId: string; at: IsoInstant; by: string | null } | null;
+  /** Pre-reservation of the site: request, offer, deadlines, receipts; null for other dossiers. */
+  booking?: BookingDetail | null;
 }
 
 export interface ProspectDetail {
@@ -337,3 +356,4 @@ export interface SearchResult {
 
 export * from './types2';
 export * from './types3';
+export * from './types4';

@@ -193,6 +193,7 @@ function ObjectiveCard({ data, locale, now }: { data: TodayResponse; locale: Loc
 }
 
 const TODO_LOOK: Record<string, { icon: IconName; color: keyof Theme }> = {
+  prereservations: { icon: 'inbox', color: 'brandText' },
   new_reservations: { icon: 'dossiers', color: 'brandText' },
   overdue_payments: { icon: 'clock', color: 'amber' },
   agent_replies: { icon: 'messages', color: 'blue' },
@@ -213,6 +214,12 @@ function todoTitle(item: TodoItem) {
 
 function todoCaption(item: TodoItem, departures: TodayDeparture[], locale: Locale) {
   switch (item.kind) {
+    case 'prereservations':
+      return [
+        item.review ? t('todo.prereservations.review', { count: item.review }) : null,
+        item.overdue ? t('todo.prereservations.late', { count: item.overdue }) : null,
+        item.proofs ? t('todo.prereservations.proofs', { count: item.proofs }) : null,
+      ].filter(Boolean).join(' · ') || null;
     case 'new_reservations':
       return t('todo.new_reservations.caption');
     case 'overdue_payments':
@@ -245,6 +252,8 @@ function TodoSection({ todo, departures, locale, roles }: { todo: TodoItem[]; de
           {todo.map((item, i) => {
             const look = TODO_LOOK[item.kind] ?? TODO_LOOK.missing_passports;
             const isNew = item.kind === 'new_reservations';
+            // Pre-reservations past the alert delay: the client is waiting (red, announced).
+            const late = item.kind === 'prereservations' && (item.overdue ?? 0) > 0;
             const route = routeForTarget(item.target, roles);
             return (
               <Row
@@ -252,7 +261,8 @@ function TodoSection({ todo, departures, locale, roles }: { todo: TodoItem[]; de
                 testID={`today.todo.${item.kind}${i && todo[i - 1]?.kind === item.kind ? `.${i}` : ''}`}
                 title={todoTitle(item)}
                 caption={todoCaption(item, departures, locale)}
-                highlight={isNew}
+                captionTone={late ? 'red' : undefined}
+                highlight={isNew || late}
                 leading={<IconDisc name={look.icon} color={th[look.color] as string} />}
                 trailing={isNew ? <Dot label={t('dossiers.newDot')} /> : undefined}
                 onPress={route ? () => openRoute(route, nav as never) : undefined}

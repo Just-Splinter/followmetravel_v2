@@ -98,11 +98,13 @@ export const defaultDossierFilter = (roles: readonly string[] | null | undefined
 
 /** "À traiter" rows a role acts on. */
 const TODO_KINDS: Record<Role, readonly string[]> = {
-  admin: ['new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports', 'posts_to_approve', 'requests_to_approve'],
-  agent: ['new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports'],
-  accounting: ['overdue_payments', 'new_reservations'],
+  admin: ['prereservations', 'new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports', 'posts_to_approve', 'requests_to_approve'],
+  agent: ['prereservations', 'new_reservations', 'overdue_payments', 'agent_replies', 'missing_passports'],
+  // Accounting: the receipts to check (the API sends it no review to do).
+  accounting: ['overdue_payments', 'prereservations', 'new_reservations'],
 };
-const TODO_ORDER = ['new_reservations', 'overdue_payments', 'requests_to_approve', 'agent_replies', 'missing_passports', 'posts_to_approve'];
+// A pre-reservation waiting is a client lost: first.
+const TODO_ORDER = ['prereservations', 'new_reservations', 'overdue_payments', 'requests_to_approve', 'agent_replies', 'missing_passports', 'posts_to_approve'];
 
 /**
  * U-TODAY-01: what is to be done, in the order of urgency (new first, then money, then
