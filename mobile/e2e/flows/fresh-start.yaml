@@ -55,8 +55,9 @@ appId: ma.followmetravel.agence
                 timeout: 5000
             - tapOn:
                 id: "profile.logout.confirm"
-# Démarrage à froid après effacement : ~5 s d'habitude, jusqu'à 20 s sur un émulateur chargé.
+# Démarrage à froid après effacement : ~5 s d'habitude, jusqu'à 40 s sur un émulateur chargé
+# (machine à court de mémoire).
 - extendedWaitUntil:
     visible:
       id: "login.screen"
-    timeout: 40000
+    timeout: 90000
