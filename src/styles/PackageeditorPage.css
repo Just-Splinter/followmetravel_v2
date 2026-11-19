@@ -996,3 +996,16 @@ select.ed-input { cursor: pointer; }
   .ed-root *::before,
   .ed-root *::after { transition: none !important; animation-duration: 0.01ms !important; }
 }
+
+/* ── Opérations d'un départ : formats contrôlés, hôtels du catalogue, copie, places vendues ── */
+.ed-input.invalid { border-color: var(--adm-danger); background: var(--adm-danger-bg); }
+.ed-ops-copy { margin: 8px 0 4px; max-width: 320px; }
+.ed-ops-hotel { display: inline-flex; align-items: center; gap: 6px; }
+.ed-ops-chip { font-size: 11px; font-weight: 600; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
+.ed-ops-chip.ok { background: var(--adm-success-bg); color: var(--adm-success-fg); }
+.ed-ops-chip.free { background: var(--adm-warning-bg); color: var(--adm-warning-fg); }
+.ed-dates-sold { display: block; margin-top: 4px; font-size: 12px; color: var(--adm-muted); }
+.ed-key { display: block; font-family: var(--adm-mono); font-size: 12px; color: var(--adm-text-2); padding: 8px 0; }
+/* Places : la mention « vendues » passe sous le champ. */
+.ed-dates-cell:has(.ed-dates-sold) { flex-wrap: wrap; row-gap: 2px; }
+.ed-dates-cell .ed-dates-sold { flex-basis: 100%; margin-top: 0; }

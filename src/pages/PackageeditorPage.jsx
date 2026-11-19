@@ -14,6 +14,8 @@ import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/Hot
 import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
 import { toast } from "react-toastify";
+import db, { Collections, Query } from "../services/database";
+import { FIELD_KIND, copyOps, fieldError, normalizeDDMM, normalizeField, opsCount, soldByDeparture } from "../services/opsFields";
 import {
   Save, Check, X, Plus, Upload,
   Eye, Image as ImageIcon,
@@ -439,7 +441,11 @@ function SupplimentsCard({ pkg, update }) {
     update("suppliments", suppliments.map(s => s.id === id ? { ...s, [field]: value } : s));
 
   const addSup = () => {
-    const newSup = { id: uid(), key: "new", label: "Nouveau supplément", icon: "⭐", pricePerPax: 0 };
+    // Clé unique : les prix des dossiers sont retrouvés par clé (deux « new » = même prix facturé).
+    const taken = new Set(suppliments.map((x) => x.key));
+    let key;
+    do key = `sup-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; while (taken.has(key));
+    const newSup = { id: uid(), key, label: "Nouveau supplément", icon: "⭐", pricePerPax: 0 };
     update("suppliments", [...suppliments, newSup]);
     setOpenId(newSup.id);
   };
@@ -478,7 +484,11 @@ function SupplimentsCard({ pkg, update }) {
             <div className="ed-section-body">
               <div className="ed-field-row" style={{ marginTop: 12 }}>
                 <Field label="Icon" value={s.icon} onChange={v => updateSup(s.id, "icon", v)} />
-                <Field label="Key" value={s.key} onChange={v => updateSup(s.id, "key", v)} />
+                {/* Clé fixe : la modifier détacherait le supplément des dossiers déjà réservés. */}
+                <div className="ed-field">
+                  <span className="ed-field-label">Clé (fixe)</span>
+                  <span className="ed-key" title="Identifiant du supplément dans les dossiers">{s.key}{suppliments.filter((x) => x.key === s.key).length > 1 ? " — en double : supprimez et recréez ce supplément" : ""}</span>
+                </div>
               </div>
               <Field label="Label" value={s.label} onChange={v => updateSup(s.id, "label", v)} />
               <Field label="Prix par pax (DH)" type="number" value={s.pricePerPax} onChange={v => updateSup(s.id, "pricePerPax", Number(v))} />
@@ -1192,12 +1202,70 @@ const OPS_LISTS = {
   supplierCosts: { label: "Coûts fournisseurs", empty: { supplier: "", label: "", amount: "", perPax: false, dueDate: "", paidAt: "" }, fields: [["supplier", "Fournisseur", "Hôtel Bosphore"], ["label", "Libellé", "Chambres"], ["amount", "Montant (DH)", "0"], ["perPax", "Par voyageur"], ["dueDate", "Échéance", ""], ["paidAt", "Réglé le", ""]] },
 };
 
-function DepartureOpsEditor({ d, onChange }) {
-  const count = (d.flights?.length || 0) + (d.stays?.length || 0) + (d.supplierCosts?.length || 0);
+function OpsInput({ listKey, field, label, placeholder, item, onValue, width }) {
+  const kind = FIELD_KIND[listKey]?.[field];
+  const [touched, setTouched] = useState(false);
+  const error = kind && touched ? fieldError(kind, item[field]) : null;
+  return (
+    <input className={`ed-input${error ? " invalid" : ""}`} style={{ width }} aria-label={label} title={error || label}
+      aria-invalid={!!error}
+      type={field === "amount" ? "number" : field === "dueDate" || field === "paidAt" ? "date" : "text"}
+      inputMode={kind === "hhmm" || kind === "ddmm" ? "numeric" : undefined}
+      placeholder={placeholder || label} value={item[field] ?? ""}
+      onChange={(e) => onValue(field === "amount" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value)}
+      onBlur={(e) => {
+        setTouched(true);
+        if (kind) {
+          const fixed = normalizeField(kind, e.target.value);
+          if (fixed !== e.target.value) onValue(fixed);
+        }
+      }} />
+  );
+}
+
+/**
+ * Vols, hôtels par étape et coûts fournisseurs d'un départ. Heures HH:MM et dates JJ/MM corrigées
+ * à la saisie ; hôtel d'étape choisi dans le catalogue (adresse et téléphone repris dans l'app et
+ * les documents du client) ; copie depuis un autre départ, dates décalées.
+ */
+function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
+  const count = opsCount(d);
   const set = (key, list) => onChange({ [key]: list });
+  const sources = others.filter((o) => o.id !== d.id && opsCount(o) > 0);
+  const listId = `ed-hotels-${d.id}`;
+  const copyFrom = (id) => {
+    const src = others.find((o) => String(o.id) === String(id));
+    if (!src) return;
+    if (count > 0 && !window.confirm(`Remplacer les vols, hôtels et coûts de ce départ par ceux du ${src.from} → ${src.to} (dates décalées) ?`)) return;
+    onChange(copyOps(src, src.from, d.from));
+    toast.success(`Repris du départ ${src.from} → ${src.to}, dates décalées.`);
+  };
+  const pickHotel = (list, i, value) => {
+    const found = catalog.find((h) => String(h.name || "").trim().toLowerCase() === value.trim().toLowerCase());
+    set("stays", list.map((x, n) => {
+      if (n !== i) return x;
+      if (!found) {
+        const rest = { ...x, hotel: value };
+        delete rest.hotelId;
+        return rest;
+      }
+      return { ...x, hotel: found.name, hotelId: found.$id, city: x.city || found.city || "" };
+    }));
+  };
   return (
     <details className="ed-dates-ops" style={{ gridColumn: "1 / -1" }}>
       <summary>Vols, hôtels et coûts fournisseurs{count ? ` (${count})` : ""}</summary>
+      {sources.length > 0 && (
+        <div className="ed-ops-copy">
+          <select className="ed-input" value="" aria-label="Copier depuis un autre départ" onChange={(e) => copyFrom(e.target.value)}>
+            <option value="">Copier depuis un autre départ…</option>
+            {sources.map((o) => <option key={o.id} value={o.id}>{o.from} → {o.to} ({opsCount(o)} élément{opsCount(o) > 1 ? "s" : ""})</option>)}
+          </select>
+        </div>
+      )}
+      <datalist id={listId}>
+        {catalog.map((h) => <option key={h.$id} value={h.name}>{[h.city, h.stars ? `${h.stars}★` : ""].filter(Boolean).join(" · ")}</option>)}
+      </datalist>
       {Object.entries(OPS_LISTS).map(([key, def]) => {
         const list = Array.isArray(d[key]) ? d[key] : [];
         return (
@@ -1205,17 +1273,30 @@ function DepartureOpsEditor({ d, onChange }) {
             <div className="ed-dates-label">{def.label}</div>
             {list.map((item, i) => (
               <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0" }}>
-                {def.fields.map(([f, label, placeholder]) => f === "perPax" ? (
-                  <label key={f} style={{ display: "flex", gap: 4, alignItems: "center" }}>
-                    <input type="checkbox" checked={!!item.perPax} onChange={(e) => set(key, list.map((x, n) => (n === i ? { ...x, perPax: e.target.checked } : x)))} />
-                    <span>{label}</span>
-                  </label>
-                ) : (
-                  <input key={f} className="ed-input" style={{ width: f === "amount" ? 110 : 140 }} aria-label={label} title={label}
-                    type={f === "amount" ? "number" : f === "dueDate" || f === "paidAt" ? "date" : "text"}
-                    placeholder={placeholder || label} value={item[f] ?? ""}
-                    onChange={(e) => set(key, list.map((x, n) => (n === i ? { ...x, [f]: f === "amount" ? (e.target.value === "" ? "" : Number(e.target.value)) : e.target.value } : x)))} />
-                ))}
+                {def.fields.map(([f, label, placeholder]) => {
+                  if (f === "perPax") {
+                    return (
+                      <label key={f} style={{ display: "flex", gap: 4, alignItems: "center" }}>
+                        <input type="checkbox" checked={!!item.perPax} onChange={(e) => set(key, list.map((x, n) => (n === i ? { ...x, perPax: e.target.checked } : x)))} />
+                        <span>{label}</span>
+                      </label>
+                    );
+                  }
+                  if (key === "stays" && f === "hotel") {
+                    return (
+                      <span key={f} className="ed-ops-hotel">
+                        <input className="ed-input" style={{ width: 200 }} list={listId} aria-label="Hôtel (catalogue)" title="Choisissez l'hôtel dans le catalogue"
+                          placeholder="Hôtel du catalogue" value={item.hotel ?? ""} onChange={(e) => pickHotel(list, i, e.target.value)} />
+                        <span className={`ed-ops-chip ${item.hotelId ? "ok" : "free"}`}>{item.hotelId ? "Catalogue" : "Texte libre"}</span>
+                      </span>
+                    );
+                  }
+                  return (
+                    <OpsInput key={f} listKey={key} field={f} label={label} placeholder={placeholder} item={item}
+                      width={f === "amount" ? 110 : FIELD_KIND[key]?.[f] ? 96 : 140}
+                      onValue={(v) => set(key, list.map((x, n) => (n === i ? { ...x, [f]: v } : x)))} />
+                  );
+                })}
                 <RemoveBtn onClick={() => set(key, list.filter((_, n) => n !== i))} />
               </div>
             ))}
@@ -1227,8 +1308,20 @@ function DepartureOpsEditor({ d, onChange }) {
   );
 }
 
-function DatesEditor({ pkg, update }) {
+function DatesEditor({ pkg, packageId, update }) {
   const dates = pkg.departureDates || [];
+  const { hotels: catalog } = useHotels();
+  // Voyageurs déjà vendus par départ : un départ vendu ne se supprime ni ne se déplace.
+  const [sold, setSold] = useState({});
+  useEffect(() => {
+    if (!packageId) return undefined;
+    let alive = true;
+    db.listAll(Collections.RESERVATIONS, [Query.equal("packageId", packageId)])
+      .then((r) => { if (alive) setSold(soldByDeparture(r.documents ?? r, packageId)); })
+      .catch(() => { /* lecture impossible : pas de garde-fou affiché, l'API contrôle les places */ });
+    return () => { alive = false; };
+  }, [packageId]);
+  const soldOf = (d) => sold[normalizeDDMM(d.from)] || 0;
 
   // Sets from/to together in one update — writing them via two sequential
   // single-field updates would each read the same stale `dates` closure and
@@ -1240,8 +1333,15 @@ function DatesEditor({ pkg, update }) {
   const addDate = () =>
     update("departureDates", [...dates, { id: uid(), from: "", to: "" }]);
 
-  const removeDate = (id) =>
+  const removeDate = (id) => {
+    const d = dates.find((x) => x.id === id);
+    const n = d ? soldOf(d) : 0;
+    if (n > 0) {
+      toast.error(`Ce départ a ${n} voyageur${n > 1 ? "s" : ""} : annulez ou déplacez leurs dossiers avant de le supprimer.`);
+      return;
+    }
     update("departureDates", dates.filter(d => d.id !== id));
+  };
 
   return (
     <Accordion title="Dates de départ" icon={<Calendar size={14} />}>
@@ -1276,7 +1376,14 @@ function DatesEditor({ pkg, update }) {
                 <PeriodPicker
                   from={d.from}
                   to={d.to}
-                  onPick={(from, to) => updateDateFields(d.id, { from, to })}
+                  onPick={(from, to) => {
+                    // Les dossiers sont rattachés à la date de départ : la déplacer les détacherait.
+                    if (soldOf(d) > 0 && normalizeDDMM(from) !== normalizeDDMM(d.from)) {
+                      toast.error(`Ce départ a ${soldOf(d)} voyageur(s) : la date de départ ne peut plus changer. Créez un nouveau départ et déplacez les dossiers.`);
+                      return;
+                    }
+                    updateDateFields(d.id, { from, to });
+                  }}
                 />
               </div>
               <label className="ed-dates-cell">
@@ -1287,9 +1394,13 @@ function DatesEditor({ pkg, update }) {
               </label>
               <label className="ed-dates-cell">
                 <span className="ed-dates-label">Places</span>
-                <input className="ed-input" type="number" min="0" value={d.capacity ?? ""} placeholder="illimité"
+                <input className={`ed-input${d.capacity != null && d.capacity !== "" && Number(d.capacity) < soldOf(d) ? " invalid" : ""}`} type="number" min="0" value={d.capacity ?? ""} placeholder="illimité"
                   aria-label="Places"
                   onChange={(e) => updateDateFields(d.id, { capacity: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                <span className="ed-dates-sold">
+                  {soldOf(d) > 0 ? `${soldOf(d)} vendue${soldOf(d) > 1 ? "s" : ""}${d.capacity != null && d.capacity !== "" ? ` / ${d.capacity}` : ""}` : "aucune vendue"}
+                  {d.capacity != null && d.capacity !== "" && Number(d.capacity) < soldOf(d) ? " — moins de places que de voyageurs vendus" : ""}
+                </span>
               </label>
               <label className="ed-dates-cell ed-switch-cell">
                 <input type="checkbox" className="ed-switch" checked={!!d.guaranteed} onChange={(e) => updateDateFields(d.id, { guaranteed: e.target.checked })} />
@@ -1302,7 +1413,7 @@ function DatesEditor({ pkg, update }) {
               <div className="ed-dates-cell ed-dates-remove">
                 <RemoveBtn onClick={() => removeDate(d.id)} />
               </div>
-              <DepartureOpsEditor d={d} onChange={(fields) => updateDateFields(d.id, fields)} />
+              <DepartureOpsEditor d={d} others={dates} catalog={catalog} onChange={(fields) => updateDateFields(d.id, fields)} />
               {incomplete && (
                 <div className="ed-date-warning error">
                   Date incomplète — n'apparaîtra pas sur le site tant qu'elle n'est pas complète.
@@ -1616,9 +1727,12 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
     setSaveState("saving");
     const savingVersion = version;
     try {
+      // Le prix « dès » vit aussi dans la colonne basePrice (site, e-mails, app, catalogue) :
+      // les deux copies sont écrites ensemble, comme le fait la mise à jour des prix en masse.
+      const price = Number(String(selected.basePrice ?? "").replace(/[^\d.]/g, ""));
       const result = await updatePackage(pkg.$id, {
-        //...pkg,
         data: JSON.stringify(selected),
+        ...(Number.isFinite(price) && price > 0 ? { basePrice: price } : {}),
       });
       setSaveState("success");
       setSavedVersion(savingVersion);
@@ -1725,7 +1839,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
                 <DaysEditor pkg={selected} update={update} />
                 <HotelsEditor pkg={selected} packageId={pkg.$id} update={update} />
                 <SupplimentsCard pkg={selected} update={update} />
-                <DatesEditor pkg={selected} update={update} />
+                <DatesEditor pkg={selected} packageId={pkg.$id} update={update} />
                 <CancellationEditor pkg={selected} update={update} />
                 <BookingRulesEditor pkg={selected} update={update} />
                 <TabsEditor pkg={selected} update={update} />

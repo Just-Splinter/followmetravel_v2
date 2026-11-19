@@ -117,7 +117,7 @@ export default function HotelManager() {
     refreshUsage();
   }, [refreshUsage]);
 
-  const openCreate = () => { setEditing({ name: "", city: "", address: "", stars: 3, image: "", roomTypes: [] }); setModalMode("create"); };
+  const openCreate = () => { setEditing({ name: "", city: "", address: "", phone: "", stars: 3, image: "", roomTypes: [] }); setModalMode("create"); };
   const openEdit = (h) => { setEditing({ ...h, roomTypes: parseHotelRoomTypes(h.rooms) }); setModalMode("edit"); };
   const close = () => { setModalMode(null); setEditing(null); };
 
@@ -176,6 +176,8 @@ export default function HotelManager() {
         name: editing.name.trim(),
         city: editing.city.trim(),
         address: editing.address || "",
+        // Téléphone de la réception : app (voyage en cours) et documents du client.
+        phone: String(editing.phone || "").trim(),
         stars: Number(editing.stars) || 0,
         // Photos : la photo choisie à la création devient la couverture de la galerie ;
         // ensuite elles se gèrent dans le panneau « Photos de l'hôtel et des chambres ».
@@ -514,6 +516,9 @@ function HotelForm({ hotel, creating, catalogDoc, onPhotos, onChange, onSave, on
       </div>
       <FormField label="Adresse">
         <input type="text" value={hotel.address || ""} onChange={(e) => onChange({ ...hotel, address: e.target.value })} style={inputStyle} />
+      </FormField>
+      <FormField label="Téléphone de la réception">
+        <input type="tel" inputMode="tel" autoComplete="off" value={hotel.phone || ""} onChange={(e) => onChange({ ...hotel, phone: e.target.value })} style={inputStyle} placeholder="Ex : +90 212 000 00 00" />
       </FormField>
       <FormField label="Étoiles">
         <StarRating rating={hotel.stars || 0} interactive size={22} onRate={(v) => onChange({ ...hotel, stars: v })} />
