@@ -13,6 +13,7 @@ import { EMAIL_VARIABLE_GROUPS, EMAIL_VARIABLE_INDEX } from "../services/emailVa
 import { sendTestEmail } from "../services/emailSender";
 import { EMAIL_TRIGGERS, emailSettingsFromPackages } from "../services/emailSettings";
 import db, { Collections } from "../services/database";
+import { AdminFormSkeleton, AdminListSkeleton } from "../components/skeleton/AdminSkeletons";
 // Briques em-* communes (modales, éditeurs HTML, champs) — chargées ici aussi
 // pour que la page soit stylée quand on l'ouvre directement.
 import "../styles/Analyticsdashboard.css";
@@ -1272,7 +1273,7 @@ export default function EmailManager() {
             </button>
           )}
           {!loaded && loading ? (
-            <div className="mm-list-empty">Chargement des templates…</div>
+            <AdminListSkeleton label="Chargement des templates…" rows={6} avatar={false} />
           ) : filtered.length === 0 ? (
             <div className="mm-list-empty">
               {search || categoryFilter !== "Tous" ? "Aucun template pour ces critères." : "Aucun template pour l'instant."}
@@ -1316,10 +1317,14 @@ export default function EmailManager() {
           />
         ) : (
           <section className="mm-editor">
-            <div className="mm-empty-editor">
-              <Inbox size={28} strokeWidth={1.6} />
-              {loaded ? "Sélectionnez un template à gauche, ou créez-en un." : "Chargement…"}
-            </div>
+            {loaded ? (
+              <div className="mm-empty-editor">
+                <Inbox size={28} strokeWidth={1.6} />
+                Sélectionnez un template à gauche, ou créez-en un.
+              </div>
+            ) : (
+              <div style={{ padding: 20 }}><AdminFormSkeleton label="Chargement du template…" sections={1} fields={4} /></div>
+            )}
           </section>
         )}
       </div>

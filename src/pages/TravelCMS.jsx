@@ -14,6 +14,8 @@ import { isAdmin } from "../services/roles";
 import { parseHeroSlide } from "../services/heroSlides";
 import { emailSettingsFromPackages, EMAIL_TRIGGERS, triggerConfig } from "../services/emailSettings";
 import StorageService from "../services/storage";
+import { Skeleton } from "../components/skeleton/Skeleton";
+import { AdminFormSkeleton, AdminTableSkeleton } from "../components/skeleton/AdminSkeletons";
 import "../styles/Analyticsdashboard.css";
 import "../styles/TravelCMS.css";
 
@@ -348,6 +350,8 @@ export default function TravelCMS() {
   );
   const pages = Math.ceil(filtered.length / PAGE_SIZE) || 1;
   const slice = filtered.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+  // Premier chargement des collections : squelette du tableau, pas « Aucun élément ».
+  const listLoading = ctx.loading || !ctx.ready;
 
   const handleSave = async (form) => {
     if (creating) await actions.create(form);
@@ -369,7 +373,7 @@ export default function TravelCMS() {
     // Ne dépend pas des documents products : pas d'attente du chargement.
     if (col === "integrations") return <IntegrationsManager />;
     if (col === "push") return <PushSettingsManager />;
-    if (!settingsReady) return <div className="cms-card cms-card-empty">Chargement des réglages…</div>;
+    if (!settingsReady) return <AdminFormSkeleton label="Chargement des réglages…" sections={2} />;
     if (col === "agency") return <AgencySettingsManager />;
     if (col === "contact") return <ContactImagesManager />;
     if (col === "notifications") return <EmailNotificationsManager />;
@@ -441,11 +445,13 @@ export default function TravelCMS() {
                     />
                   </div>
                   <span className="cms-card-meta">
-                    {ctx.loading ? "Chargement…" : `${filtered.length} élément${filtered.length > 1 ? "s" : ""}`}
+                    {listLoading ? <Skeleton width={64} height={11} /> : `${filtered.length} élément${filtered.length > 1 ? "s" : ""}`}
                   </span>
                 </div>
 
-                {slice.length === 0 ? (
+                {slice.length === 0 && listLoading ? (
+                  <AdminTableSkeleton rows={6} cols={schema.cols.length + 1} />
+                ) : slice.length === 0 ? (
                   <div className="cms-card-empty">
                     {search ? "Aucun résultat pour cette recherche." : "Aucun élément pour l'instant."}
                   </div>

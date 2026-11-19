@@ -11,6 +11,8 @@ import { loadHotelUsage, propagateHotel } from "../services/hotelUsage";
 import { ADM } from "../styles/adminTokens";
 import { useDetailModal } from "../services/detailModal";
 import { useClickOutside } from "../components/ClickOutSide";
+import { Skeleton } from "../components/skeleton/Skeleton";
+import { AdminCardsSkeleton } from "../components/skeleton/AdminSkeletons";
 import s from "../styles/Hotels.module.css";
 
 // Couleurs du design system admin (styles/adminTokens.js).
@@ -239,7 +241,7 @@ export default function HotelManager() {
           value={stats.rated ? <>{stats.avgStars.toLocaleString("fr-FR", { minimumFractionDigits: 1, maximumFractionDigits: 1 })} <span className={s.kpiStar}>★</span></> : "—"}
           help={`sur ${stats.rated} hôtel${stats.rated > 1 ? "s" : ""} classé${stats.rated > 1 ? "s" : ""}`}
         />
-        <Kpi label="Non utilisés" value={usageLoaded ? stats.unused : "…"} help="dans aucune formule" />
+        <Kpi label="Non utilisés" value={usageLoaded ? stats.unused : <Skeleton width={36} height={22} />} help="dans aucune formule" />
       </div>
 
       <div className={s.filterBar}>
@@ -282,7 +284,7 @@ export default function HotelManager() {
       </div>
 
       {loading && !hotels.length ? (
-        <div className={s.state}>Chargement…</div>
+        <AdminCardsSkeleton label="Chargement des hôtels…" count={8} />
       ) : filtered.length === 0 ? (
         <div className={s.state}>
           <Hotel size={22} strokeWidth={1.6} />

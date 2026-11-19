@@ -19,6 +19,7 @@ import { sendTriggerEmail } from "../services/emailSender";
 import { useTeam } from "../services/opsFormat";
 import { markReservationOpened } from "../services/operations";
 import { useInjectStyles, useMediaQuery, WIDE_QUERY, STATUS_TRIGGER } from "../services/reservationShared";
+import { Skeleton } from "./skeleton/Skeleton";
 import {
   Search, X, Eye, Edit3, Trash2,
   Calendar, DollarSign, Receipt,
@@ -1215,6 +1216,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
 }
 
 // ─── Table Skeleton ───────────────────────────────────────────────────────────
+// Lignes grisées (formes aria-hidden) ; le chargement est annoncé une fois, dans la première cellule.
 function TableSkeleton({ cols = 7, rows = 5 }) {
   return (
     <>
@@ -1222,7 +1224,8 @@ function TableSkeleton({ cols = 7, rows = 5 }) {
         <tr key={ri}>
           {Array.from({ length: cols }).map((_, ci) => (
             <td key={ci}>
-              <div className="res-skeleton" style={{ width: ci === 0 ? "70%" : ci === cols - 1 ? "40px" : "50%" }} />
+              {ri === 0 && ci === 0 && <span className="sk-sr" role="status">Chargement des réservations…</span>}
+              <Skeleton height={12} width={ci === 0 ? "70%" : ci === cols - 1 ? 40 : "50%"} />
             </td>
           ))}
         </tr>
@@ -1514,7 +1517,7 @@ export default function ReservationsManager() {
         ].map((k) => (
           <article key={k.label} className="res-kpi-card">
             <div className="res-kpi-label">{k.label}</div>
-            <div className="res-kpi-value">{loading ? "—" : k.value}</div>
+            <div className="res-kpi-value">{loading ? <Skeleton width={64} height={22} /> : k.value}</div>
             <div className="res-kpi-hint">{k.hint}</div>
           </article>
         ))}
@@ -1571,7 +1574,7 @@ export default function ReservationsManager() {
                 })}
               </tr>
             </thead>
-            <tbody>
+            <tbody aria-busy={loading || undefined}>
               {loading ? (
                 <TableSkeleton cols={COLS.length} rows={Math.min(pageSize, 10)} />
               ) : paginated.length === 0 ? (

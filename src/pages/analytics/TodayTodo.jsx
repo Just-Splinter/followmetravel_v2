@@ -7,6 +7,7 @@ import { travelersStatus } from "../../services/travelers";
 import { rolesOf } from "../../services/roles";
 import { useAuth } from "../../context/AuthContext";
 import { findNav } from "../../components/adminNav";
+import { Skeleton } from "../../components/skeleton/Skeleton";
 
 const nf = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0));
 const iso = (d) => d.toISOString().slice(0, 10);
@@ -170,7 +171,7 @@ export default function TodayTodo({ reloadKey = 0 }) {
                 <span className="td-count" />
                 <span className="td-text">
                   <b>{c.title}</b>
-                  <span className="an-skeleton" style={{ width: "60%", marginTop: 6 }} />
+                  <Skeleton width="60%" height={12} style={{ marginTop: 6 }} />
                 </span>
               </div>
             );

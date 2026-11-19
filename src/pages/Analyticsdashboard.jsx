@@ -16,6 +16,7 @@ import {
 import "../styles/Analyticsdashboard.css";
 import BusinessOverview from "./analytics/BusinessOverview";
 import TodayTodo from "./analytics/TodayTodo";
+import { AdminDetailSkeleton, AdminTableSkeleton } from "../components/skeleton/AdminSkeletons";
 import SetupCard from "./analytics/SetupCard";
 import { ADM, GRID } from "../styles/adminTokens";
 
@@ -101,10 +102,6 @@ const ANALYTICS_CSS = `
   to { transform: rotate(360deg); }
 }
 
-@keyframes anShimmer {
-  0% { background-position: -200% 0; }
-  100% { background-position: 200% 0; }
-}
 
 /* ─── Page ─── */
 .an-root {
@@ -277,18 +274,6 @@ const ANALYTICS_CSS = `
   gap: 10px;
 }
 
-.an-loading {
-  padding: 48px;
-  text-align: center;
-  color: var(--adm-muted);
-  font-size: 13px;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 10px;
-}
-
-.an-loading svg,
 .an-header-loading svg { animation: anSpin 1s linear infinite; }
 
 .an-header-loading {
@@ -310,13 +295,6 @@ const ANALYTICS_CSS = `
   animation: anSpin 0.8s linear infinite;
 }
 
-.an-skeleton {
-  height: 12px;
-  border-radius: 6px;
-  background: linear-gradient(90deg, var(--adm-surface-3) 25%, var(--adm-surface-2) 50%, var(--adm-surface-3) 75%);
-  background-size: 200% 100%;
-  animation: anShimmer 1.4s infinite;
-}
 
 /* ─── KPI ─── */
 .an-kpi-grid {
@@ -1161,9 +1139,8 @@ body.adm .an-root .an-card { box-shadow: none; }
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .an-skeleton,
   .an-spinner,
-  .an-loading svg,
+  .an-header-loading svg,
   .an-btn.loading svg { animation: none !important; }
 }
 `;
@@ -1675,9 +1652,7 @@ function SessionList({ rangeIdx, onSessionClick }) {
 
       <div className="an-table-wrap">
         {loading ? (
-          <div className="an-loading">
-            <Loader2 size={16} /> Chargement…
-          </div>
+          <AdminTableSkeleton label="Chargement des sessions…" rows={8} cols={8} />
         ) : (
           <>
             <div className="an-table-scroll">
@@ -1846,9 +1821,7 @@ function SessionDetail({ sessionId, onBack }) {
 
   if (loading) {
     return (
-      <div className="an-loading">
-        <Loader2 size={16} /> Chargement de la session…
-      </div>
+      <div style={{ padding: 20 }}><AdminDetailSkeleton label="Chargement de la session…" /></div>
     );
   }
 

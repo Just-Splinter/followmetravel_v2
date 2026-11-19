@@ -1,7 +1,7 @@
 /* Vue business du tableau de bord (et bandeau « À traiter aujourd'hui ») */
 .bo-root { display: flex; flex-direction: column; gap: 16px; }
 .bo-period { margin: 0; font-size: 12px; color: var(--adm-muted); }
-.bo-loading, .bo-error { padding: 40px; text-align: center; color: var(--adm-muted); font-size: 13.5px; display: flex; align-items: center; justify-content: center; gap: 10px; }
+.bo-error { padding: 40px; text-align: center; color: var(--adm-muted); font-size: 13.5px; display: flex; align-items: center; justify-content: center; gap: 10px; }
 .bo-error { color: var(--adm-danger-fg); }
 
 /* ─── À traiter aujourd'hui ─── */
@@ -25,7 +25,7 @@ a.td-card:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 2
 .td-count.zero { color: var(--adm-muted); }
 .td-text { display: flex; flex-direction: column; line-height: 1.3; flex: 1 1 auto; min-width: 0; }
 .td-text b { font-size: 13.5px; font-weight: 600; }
-.td-text > span:not(.an-skeleton) { font-size: 12.5px; color: var(--adm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.td-text > span:not(.sk) { font-size: 12.5px; color: var(--adm-muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .td-chevron { color: var(--adm-subtle); flex-shrink: 0; }
 .td-card.is-loading .td-count { background: var(--adm-surface-3); }
 
