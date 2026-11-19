@@ -47,7 +47,8 @@ Toujours appliqué :
 - une notification à la fois, avec une frappe simulée de quelques secondes ;
 - plafond atteint : les notifications attendent dans la file (rien n'est perdu).
 
-Les réponses de l'équipe à un client qui écrit ne sont ni retardées ni plafonnées.
+Les réponses de l'équipe à un client qui écrit ne sont ni espacées ni plafonnées (seule la frappe
+simulée ajoute 1 à 4 secondes).
 
 ## Si l'appareil est déconnecté, ou le numéro bloqué
 
