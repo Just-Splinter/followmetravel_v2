@@ -15,6 +15,8 @@ import { LocaleProvider } from "../marketing/i18n.jsx";
 import { useEvents } from "../context/EventsContext.jsx";
 import { hasRole, isStaff } from "../services/roles";
 import WhatsAppButton from "../marketing/WhatsAppButton.jsx";
+import RouteSkeleton from "../components/skeleton/RouteSkeleton.jsx";
+import { AdminShellSkeleton } from "../components/skeleton/AdminSkeletons.jsx";
 
 import { ToastContainer, toast } from 'react-toastify';
 
@@ -129,7 +131,7 @@ function ProtectedRoute({ children }) {
     if (user && !staff) toast.error("Accès réservé à l'équipe de l'agence.");
   }, [user, staff]);
 
-  if (loading) return <div className="app-booting">Chargement…</div>;
+  if (loading) return <AdminShellSkeleton />;
   if (!user) return <Navigate to="/login" replace />;
   if (!staff) return <Navigate to="/" replace />;
 
@@ -205,7 +207,8 @@ export default function Starter() {
         <LocaleProvider>
           <ScrollReset />
           <AnalyticsTracker />
-          <Suspense fallback={<div className="app-booting">Chargement…</div>}>
+          {/* Page encore en téléchargement : squelette de la route (site public ou dashboard). */}
+          <Suspense fallback={<RouteSkeleton />}>
           <Routes>
             {/* ── Public ─────────────────────────────────────────────── */}
             <Route path="/login" element={<LoginPage />} />
