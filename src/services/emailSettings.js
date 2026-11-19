@@ -123,7 +123,7 @@ export const EMAIL_TRIGGERS = [
     key: "reservation_confirmed",
     label: "Réservation confirmée",
     audience: "client",
-    hint: 'Envoyé au client quand le statut passe à "Confirmée" ; pour une pré-réservation, automatiquement dès que l'acompte est atteint (confirmation finale).',
+    hint: "Envoyé au client quand le statut passe à « Confirmée » ; pour une pré-réservation, automatiquement dès que l'acompte est atteint (confirmation finale).",
   },
   {
     key: "reservation_paid",
