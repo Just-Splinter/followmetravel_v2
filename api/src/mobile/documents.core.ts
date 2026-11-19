@@ -1,4 +1,5 @@
 import { parseJSON } from "../reservations/pricing";
+import { parseRequiredDocuments, travelerDocuments, uploadKindsFor } from "../booking/required-documents";
 import { participantsOf } from "./dossiers.core";
 
 /**
@@ -30,7 +31,7 @@ export interface Attachment {
   by?: string | null;
 }
 
-export const ATTACH_KEY = /^(passport|visa|receipt|ticket|tickets|voucher|insurance|photo|other)(:[A-Za-z0-9_-]{1,40})?$/;
+export const ATTACH_KEY = /^(passport|cin|vaccine|visa|receipt|ticket|tickets|voucher|insurance|photo|other)(:[A-Za-z0-9_-]{1,40})?$/;
 
 /** Fiche, facture et CGV : le « pack » envoyé par POST /v1/reservations/:id/send-documents. */
 const PACK = new Set(["reservation", "facture", "cgv"]);
@@ -62,11 +63,21 @@ export function documentList(data: Record<string, unknown>, o: { isOmra?: boolea
     out.push({ key, family: "agency", label, status: sent ? "sent" : "expected", type: key, ...(sent ? { at: sentAt! } : {}) });
   }
 
+  // Parcours de réservation : pièces exigées par le voyage (passeport, CIN, photo, vaccin…).
+  const required = parseRequiredDocuments(data.requiredDocuments);
   participantsOf(data).forEach((p, i) => {
-    const key = `passport:${p.id ?? i}`;
-    const file = attached(key);
-    const complete = !!String(p.passportNumber ?? "").trim() && !!String(p.passportExpiry ?? "").trim();
-    out.push({ key, family: "client", label: `Passeport — ${p.fullName || `voyageur ${i + 1}`}`, status: complete || file ? "received" : "expected", ...(file ? { fileId: file.fileId, at: file.at } : {}) });
+    const who = p.fullName || `voyageur ${i + 1}`;
+    if (required) {
+      for (const doc of travelerDocuments(required, String(p.id ?? i), attachments)) {
+        const file = doc.key ? attached(doc.key) : undefined;
+        out.push({ key: doc.key ?? `${uploadKindsFor({ kind: doc.kind })[0]}:${p.id ?? i}`, family: "client", label: `${doc.label} — ${who}`, status: file ? "received" : "expected", ...(file ? { fileId: file.fileId, at: file.at } : {}) });
+      }
+    } else {
+      const key = `passport:${p.id ?? i}`;
+      const file = attached(key);
+      const complete = !!String(p.passportNumber ?? "").trim() && !!String(p.passportExpiry ?? "").trim();
+      out.push({ key, family: "client", label: `Passeport — ${who}`, status: complete || file ? "received" : "expected", ...(file ? { fileId: file.fileId, at: file.at } : {}) });
+    }
     if (o.isOmra) {
       const visa = attached(`visa:${p.id ?? i}`);
       out.push({ key: `visa:${p.id ?? i}`, family: "trip", label: `Visa Omra — ${p.fullName || `pèlerin ${i + 1}`}`, status: visa ? "received" : "expected", ...(visa ? { fileId: visa.fileId, at: visa.at } : {}) });
@@ -96,7 +107,7 @@ export function documentList(data: Record<string, unknown>, o: { isOmra?: boolea
   // Pièces jointes libres (assurance, autre…) sans document attendu correspondant.
   for (const a of attachments) {
     if (out.some((d) => d.key === a.key || (a.key === "ticket" && d.key === "tickets"))) continue;
-    const family: DocFamily = /^(passport|receipt|photo)/.test(a.key) ? "client" : /^(visa|ticket|voucher|insurance)/.test(a.key) ? "trip" : "client";
+    const family: DocFamily = /^(passport|cin|vaccine|receipt|photo)/.test(a.key) ? "client" : /^(visa|ticket|voucher|insurance)/.test(a.key) ? "trip" : "client";
     out.push({ key: a.key, family, label: a.key.startsWith("insurance") ? "Assurance" : "Document joint", status: "received", fileId: a.fileId, at: a.at });
   }
   return out;

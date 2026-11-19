@@ -63,6 +63,10 @@ function arabic(event: StaffEvent, p: StaffEventPayload): { title: string; body:
       return { title: "حادث أثناء الرحلة", body: join(trip, INCIDENTS[String(p.incidentKind)] ?? "", p.travelStart && `مغادرة ${date(p.travelStart)}`) || "مجموعة تبلغ عن حادث" };
     case "dossier_assigned":
       return { title: p.assignKind === "conversation" ? "محادثة أسندت إليك" : "ملف أسند إليك", body: join(trip, dossier) || "افتح لاستلامه" };
+    case "prereservation_overdue":
+      return { title: "حجز مسبق في الانتظار", body: join(trip, pax, dossier) || "طلب ينتظر عرضًا" };
+    case "payment_proof_received":
+      return { title: "إيصال دفع للتحقق", body: join(trip, dossier) || "أودع عميل إيصالًا" };
   }
 }
 

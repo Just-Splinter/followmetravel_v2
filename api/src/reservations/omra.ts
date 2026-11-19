@@ -19,16 +19,21 @@ const num = (v: unknown) => {
 
 const hotelName = (h?: { name?: unknown; nameLatin?: unknown }) => String(h?.nameLatin || h?.name || "").trim();
 
+type OmraHotel = { name?: unknown; nameLatin?: unknown; stars?: unknown };
+type OmraDeparture = { id?: unknown; from?: unknown; to?: unknown; capacity?: unknown; closed?: unknown; guaranteed?: unknown; stays?: { city?: unknown; nights?: unknown }[] };
+
 export interface OmraData {
   kind?: unknown;
   v?: unknown;
   year?: unknown;
-  departures?: { from?: unknown; to?: unknown }[];
-  dates?: { from?: unknown; to?: unknown }[];
-  formulas?: { id?: unknown; makkah?: { name?: unknown; nameLatin?: unknown }; madinah?: { name?: unknown; nameLatin?: unknown }; prices?: Record<string, unknown>; closed?: unknown; tierId?: unknown }[];
+  departures?: OmraDeparture[];
+  dates?: OmraDeparture[];
+  nightsMakkah?: unknown;
+  nightsMadinah?: unknown;
+  formulas?: { id?: unknown; makkah?: OmraHotel; madinah?: OmraHotel; prices?: Record<string, unknown>; closed?: unknown; tierId?: unknown }[];
   pricing?: { key?: unknown; price?: unknown }[];
-  makkahHotel?: { name?: unknown };
-  madinahHotel?: { name?: unknown };
+  makkahHotel?: OmraHotel;
+  madinahHotel?: OmraHotel;
   childPrice?: unknown;
 }
 
@@ -43,25 +48,65 @@ function iso(v: unknown, year: number): string {
   return `${m[3] || year}-${m[2].padStart(2, "0")}-${m[1].padStart(2, "0")}`;
 }
 
+/** Places d'une chambre selon l'occupation (réservation par place, docs/parcours-reservation.md §3). */
+export const OMRA_ROOM_CAPACITY: Record<RoomKey, number> = { quad: 4, triple: 3, double: 2, single: 1 };
+export const OMRA_ROOM_KEYS = ROOMS.map((r) => r.key);
+export type OmraRoomKey = RoomKey;
+
+export interface OmraProgram {
+  formulas: {
+    id: string;
+    name: string;
+    makkah: { name: string; stars: number | null };
+    madinah: { name: string; stars: number | null };
+    prices: Record<RoomKey, number>;
+    closed: boolean;
+  }[];
+  starts: string[];
+  /** Départs (ISO), capacité en pèlerins, séjours ordonnés Makkah / Madinah. */
+  departures: { id: string | null; start: string; end: string; capacity: number | null; closed: boolean; guaranteed: boolean; stays: { city: string; nights: number }[] }[];
+}
+
+const omraHotelInfo = (h?: OmraHotel) => ({ name: hotelName(h), stars: num(h?.stars) || null });
+const formulaName = (makkah?: OmraHotel, madinah?: OmraHotel) =>
+  [hotelName(makkah) && `Makkah — ${hotelName(makkah)}`, hotelName(madinah) && `Madinah — ${hotelName(madinah)}`].filter(Boolean).join(" · ");
+
+function departuresOf(list: OmraDeparture[] | undefined, year: number, fallbackStays: { city: string; nights: number }[]) {
+  return (list || [])
+    .map((x) => {
+      const start = iso(x.from, year);
+      const stays = Array.isArray(x.stays) ? x.stays.map((s) => ({ city: String(s?.city ?? ""), nights: num(s?.nights) })).filter((s) => s.city) : fallbackStays;
+      return { id: x.id != null ? String(x.id) : null, start, end: iso(x.to, year) || start, capacity: num(x.capacity) || null, closed: x.closed === true, guaranteed: x.guaranteed === true, stays };
+    })
+    .filter((x) => x.start);
+}
+
 /** Formules et départs du programme (v2, ou v1 vu comme une formule « v1 »). */
-function program(d: OmraData) {
+export function omraProgram(d: OmraData): OmraProgram {
   const year = num(d.year) || new Date().getFullYear();
   if (d.v === 2) {
+    const departures = departuresOf(d.departures, year, []);
     return {
       formulas: (d.formulas || []).map((f) => ({
         id: String(f.id ?? ""),
-        name: [hotelName(f.makkah) && `Makkah — ${hotelName(f.makkah)}`, hotelName(f.madinah) && `Madinah — ${hotelName(f.madinah)}`].filter(Boolean).join(" · "),
+        name: formulaName(f.makkah, f.madinah),
+        makkah: omraHotelInfo(f.makkah),
+        madinah: omraHotelInfo(f.madinah),
         prices: Object.fromEntries(ROOMS.map((r) => [r.key, num(f.prices?.[r.key])])) as Record<RoomKey, number>,
         closed: f.closed === true,
       })),
-      starts: (d.departures || []).map((x) => iso(x.from, year)).filter(Boolean),
+      starts: departures.map((x) => x.start),
+      departures,
     };
   }
   const prices = Object.fromEntries(ROOMS.map((r) => [r.key, 0])) as Record<RoomKey, number>;
   for (const p of d.pricing || []) if (ROOMS.some((r) => r.key === p.key)) prices[p.key as RoomKey] = num(p.price);
+  const stays = [num(d.nightsMakkah) && { city: "makkah", nights: num(d.nightsMakkah) }, num(d.nightsMadinah) && { city: "madinah", nights: num(d.nightsMadinah) }].filter(Boolean) as { city: string; nights: number }[];
+  const departures = departuresOf(d.dates, year, stays);
   return {
-    formulas: [{ id: "v1", name: [hotelName(d.makkahHotel) && `Makkah — ${hotelName(d.makkahHotel)}`, hotelName(d.madinahHotel) && `Madinah — ${hotelName(d.madinahHotel)}`].filter(Boolean).join(" · "), prices, closed: false }],
-    starts: (d.dates || []).map((x) => iso(x.from, year)).filter(Boolean),
+    formulas: [{ id: "v1", name: formulaName(d.makkahHotel, d.madinahHotel), makkah: omraHotelInfo(d.makkahHotel), madinah: omraHotelInfo(d.madinahHotel), prices, closed: false }],
+    starts: departures.map((x) => x.start),
+    departures,
   };
 }
 
@@ -92,7 +137,7 @@ export function omraServerPrice(d: OmraData, body: { hotels?: unknown; dateFrom?
   }
   if (!Array.isArray(hotels) || hotels.length !== 1) return fail("omra : une formule attendue");
   const choice = hotels[0] as { hotelId?: unknown; rooms?: { type?: unknown; qty?: unknown }[] };
-  const prog = program(d);
+  const prog = omraProgram(d);
   const formula = prog.formulas.find((f) => f.id === String(choice.hotelId ?? ""));
   if (!formula) return fail(`omra : formule ${String(choice.hotelId)} introuvable`);
   if (formula.closed) return { total: null, verified: false, reason: "omra : formule fermée à la réservation", closed: true };

@@ -7,7 +7,8 @@ import { DocumentsService, toDocument } from "../collections/documents.service";
 import type { Caller } from "../collections/policies";
 import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationTravel } from "../finance/schedule";
-import { MailerService } from "./mailer.service";
+import { DEFAULT_TEMPLATES, defaultTemplateDocument, defaultTemplateId } from "./default-templates";
+import { MailerService, type OutgoingMail } from "./mailer.service";
 import { InboxService } from "./inbox.service";
 import { PushService } from "../push/push.service";
 import { packagePath } from "../common/slug";
@@ -29,6 +30,8 @@ import {
 const ATTACHMENTS: Record<string, DocumentType[]> = {
   // Fiche de réservation complète + facture (état de paiement) + CGV à part.
   reservation_created_client: ["reservation", "facture", "cgv"],
+  // Offre du parcours de réservation : fiche et conditions de vente et d'annulation.
+  offer_sent: ["reservation", "cgv"],
   reservation_confirmed: ["reservation", "facture"],
   reservation_paid: ["facture"],
   payment_reminder: ["facture"],
@@ -67,6 +70,19 @@ function agencyParams(a: Agency): Record<string, string> {
  */
 export type TriggerHook = (triggerKey: string, reservation: Record<string, unknown>, extraParams: Record<string, string>) => Promise<{ queued: boolean } | void>;
 
+/** Trace d'un envoi au client : copie dans sa boîte de réception et entrée au journal, écrites APRÈS la tentative. */
+interface DeliveryTrace {
+  kind: string;
+  reservationId?: string | null;
+  userId?: string | null;
+  /** Types des PDF joints (re-téléchargeables depuis l'espace client). */
+  attachments?: string[];
+  /** Email à l'équipe : pas de copie dans la boîte du client. */
+  internal?: boolean;
+  /** Message du journal (null : pas d'entrée). */
+  audit: { caller: Caller | null; collection?: string; documentId: string; message: string } | null;
+}
+
 @Injectable()
 export class EmailsService {
   private readonly logger = new Logger(EmailsService.name);
@@ -101,6 +117,41 @@ export class EmailsService {
     private readonly inbox: InboxService,
     @Optional() private readonly push?: PushService,
   ) {}
+
+  /**
+   * Envoi tracé : l'email part, puis sa copie (état envoyé / échec, erreur,
+   * identifiant du message) est rangée dans la boîte du client et au journal.
+   * Un échec est tracé puis relancé à l'appelant.
+   */
+  private async deliver(mail: OutgoingMail, trace: DeliveryTrace): Promise<{ messageId: string | null }> {
+    let messageId: string | null = null;
+    let error: Error | null = null;
+    try {
+      messageId = (await this.mailer.send(mail))?.messageId ?? null;
+    } catch (err) {
+      error = err as Error;
+    }
+    const to = (Array.isArray(mail.to) ? mail.to : [mail.to]).filter(Boolean);
+    if (!trace.internal) {
+      await this.inbox.record({
+        email: to[0] ?? "", userId: trace.userId ?? null, subject: mail.subject, html: mail.html, kind: trace.kind,
+        reservationId: trace.reservationId ?? null, attachments: trace.attachments ?? [],
+        status: error ? "failed" : "sent", error: error?.message ?? null, messageId,
+      });
+    }
+    if (trace.audit) {
+      await this.audit.record({
+        caller: trace.audit.caller,
+        collection: trace.audit.collection ?? "reservations",
+        documentId: trace.audit.documentId,
+        action: "email",
+        message: `${trace.audit.message}${error ? ` — échec : ${error.message.slice(0, 200)}` : ""}`,
+        ...(messageId ? { changes: { messageId } } : {}),
+      });
+    }
+    if (error) throw error;
+    return { messageId };
+  }
 
   private async settings(): Promise<EmailSettings | null> {
     const { rows } = await this.db.query<{ data: Record<string, unknown> }>(
@@ -148,19 +199,19 @@ export class EmailsService {
     const cfg = triggerConfig(settings, triggerKey);
     if (!cfg.enabled || !cfg.templateId) return { sent: false, reason: "trigger_disabled" };
 
-    const to =
-      EMAIL_TRIGGERS[triggerKey].audience === "admin"
-        ? splitEmails(settings?.adminEmails)
-        : [reservationClientEmail(reservation)].filter(Boolean);
+    const agency = await this.agency.get();
+    const admin = EMAIL_TRIGGERS[triggerKey].audience === "admin";
+    const to = admin ? splitEmails(settings?.adminEmails) : [reservationClientEmail(reservation)].filter(Boolean);
+    // Alertes équipe du parcours de réservation : l'adresse de l'agence à défaut de destinataires réglés.
+    if (admin && !to.length && DEFAULT_TEMPLATES[triggerKey] && agency.email) to.push(agency.email);
     if (!to.length) return { sent: false, reason: "no_recipient" };
 
-    const template = await this.docs.findRow("email_templates", cfg.templateId).catch(() => null);
+    const template = await this.templateFor(triggerKey, cfg.templateId);
     if (!template) {
       this.logger.error(`template ${cfg.templateId} introuvable pour ${triggerKey}`);
       return { sent: false, reason: "template_not_found" };
     }
 
-    const agency = await this.agency.get();
     const createdAt = new Date(String(reservation.$createdAt ?? Date.now()));
     const travel = reservationTravel(reservation, createdAt);
     const params = {
@@ -171,34 +222,37 @@ export class EmailsService {
       reservation_travel_end: frDate(travel?.travelEnd),
       ...extraParams,
     };
-    const data = template.data as Record<string, string>;
+    const data = template as Record<string, string>;
     const { subject, html } = renderTemplate(data, params);
 
     // Pièces jointes : un document impossible à produire n'empêche pas l'email de partir.
     const id = String(reservation.$id);
     const attachments = await this.renderPack(id, ATTACHMENTS[triggerKey] ?? []);
+    const { messageId } = await this.deliver(
+      { to, subject, html, attachments, ...templateEnvelope(data, this.mailer.senderAddress) },
+      {
+        kind: triggerKey, reservationId: id, userId: (reservation.userId as string) || null, attachments: ATTACHMENTS[triggerKey] ?? [], internal: admin,
+        audit: { caller, documentId: id, message: `${triggerKey} → ${to.join(", ")}${attachments.length ? ` (+${attachments.length} PDF)` : ""}` },
+      },
+    );
+    return { sent: true, recipients: to.length, attachments: attachments.length, messageId };
+  }
 
-    // Copie dans la boîte de réception de l'espace client (emails au client uniquement).
-    if (EMAIL_TRIGGERS[triggerKey].audience !== "admin") {
-      await this.inbox.record({
-        email: to[0],
-        userId: (reservation.userId as string) || null,
-        subject,
-        html,
-        kind: triggerKey,
-        reservationId: id,
-        attachments: ATTACHMENTS[triggerKey] ?? [],
-      });
+  /** Modèle d'un déclencheur : celui du dashboard, sinon le modèle par défaut du code. */
+  private async templateFor(triggerKey: string, templateId: string): Promise<Record<string, unknown> | null> {
+    const row = await this.docs.findRow("email_templates", templateId).catch(() => null);
+    if (row) return row.data;
+    return templateId === defaultTemplateId(triggerKey) ? (DEFAULT_TEMPLATES[triggerKey] as unknown as Record<string, unknown>) ?? null : null;
+  }
+
+  /** Modèles par défaut absents de email_templates : créés (modifiables ensuite dans le dashboard), jamais écrasés. */
+  async seedDefaultTemplates(senderName: string) {
+    for (const trigger of Object.keys(DEFAULT_TEMPLATES)) {
+      await this.db.query(
+        `INSERT INTO documents (collection, id, data) VALUES ('email_templates', $1, $2::jsonb) ON CONFLICT DO NOTHING`,
+        [defaultTemplateId(trigger), JSON.stringify(defaultTemplateDocument(trigger, senderName))],
+      );
     }
-    await this.mailer.send({ to, subject, html, attachments, ...templateEnvelope(data, this.mailer.senderAddress) });
-    await this.audit.record({
-      caller,
-      collection: "reservations",
-      documentId: id,
-      action: "email",
-      message: `${triggerKey} → ${to.join(", ")}${attachments.length ? ` (+${attachments.length} PDF)` : ""}`,
-    });
-    return { sent: true, recipients: to.length, attachments: attachments.length };
   }
 
   private async renderPack(id: string, types: DocumentType[]) {
@@ -239,20 +293,14 @@ export class EmailsService {
 <p style="color:#7a6a55;font-size:12px">La validation vaut acceptation de la fiche et des conditions de vente jointes. Une question ? Répondez simplement à cet email ou appelez-nous : ${escapeHtml((agency.phones || []).join(" · "))}.</p>
 <p>${escapeHtml(agency.tradeName)}</p></div>`;
     const subject = `Votre réservation ${r.ref || ""} — ${r.packageTitle || ""}`.trim();
-    await this.inbox.record({ email: to, userId: r.userId || null, subject, html, kind: "documents", reservationId: id, attachments: CLIENT_PACK });
-    await this.mailer.send({
-      to,
-      subject,
-      html,
-      attachments,
-      fromName: agency.tradeName,
-      replyTo: agency.email || undefined,
-    });
+    const { messageId } = await this.deliver(
+      { to, subject, html, attachments, fromName: agency.tradeName, replyTo: agency.email || undefined },
+      { kind: "documents", reservationId: id, userId: r.userId || null, attachments: CLIENT_PACK, audit: { caller, documentId: id, message: `Fiche de réservation, facture et conditions de vente → ${to} (+${attachments.length} PDF)` } },
+    );
     await this.docs.patch("reservations", id, { documentsSentAt: new Date().toISOString() });
     // Notification push au client (ses appareils), sans attendre.
     void this.push?.notifyClient(r.userId, "client_documents", { reservationId: id, packageTitle: r.packageTitle, travelStart: travel?.travelStart ?? null });
-    await this.audit.record({ caller, collection: "reservations", documentId: id, action: "email", message: `Fiche de réservation, facture et conditions de vente → ${to} (+${attachments.length} PDF)` });
-    return { sent: true, to, attachments: attachments.length };
+    return { sent: true, to, attachments: attachments.length, messageId };
   }
 
   /**
@@ -274,18 +322,23 @@ export class EmailsService {
 ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
 <p style="margin:16px 0 0;color:#7a6a55;font-size:12px">Dossier ${escapeHtml(String(r.ref || ""))} — ${escapeHtml(String(r.packageTitle || ""))}</p>
 <p style="margin:4px 0 0">${escapeHtml(agency.tradeName)}</p></div>`;
-    await this.inbox.record({ email: to || "", userId: r.userId || null, subject, html, kind: "agency_message", reservationId: id });
     void this.push?.notifyClient(r.userId, "client_agency_message", { reservationId: id, packageTitle: r.packageTitle });
     let emailed = false;
     if (to && this.mailer.configured) {
       try {
-        await this.mailer.send({ to, subject, html, fromName: agency.tradeName, replyTo: agency.email || undefined });
+        await this.deliver(
+          { to, subject, html, fromName: agency.tradeName, replyTo: agency.email || undefined },
+          { kind: "agency_message", reservationId: id, userId: r.userId || null, audit: { caller, documentId: id, message: `Message au client : « ${subject} » → ${to}` } },
+        );
         emailed = true;
       } catch (err) {
         this.logger.warn(`message client ${id} : email non envoyé (${(err as Error).message})`);
       }
+    } else {
+      // Pas d'email possible : le message reste lisible dans l'espace client.
+      await this.inbox.record({ email: to || "", userId: r.userId || null, subject, html, kind: "agency_message", reservationId: id, status: "not_sent" });
+      await this.audit.record({ caller, collection: "reservations", documentId: id, action: "email", message: `Message au client : « ${subject} » (espace client)` });
     }
-    await this.audit.record({ caller, collection: "reservations", documentId: id, action: "email", message: `Message au client : « ${subject} »${emailed ? ` → ${to}` : " (espace client)"}` });
     return { sent: true, emailed, to: to || null };
   }
 
@@ -305,9 +358,10 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
     const subject = `Reçu de paiement — dossier ${r.ref || ""}`.trim();
     const name = escapeHtml(String(r.userName || "").split(" ")[0] || "");
     const html = `<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f1a14;max-width:560px"><p>Bonjour ${name},</p><p>Nous avons bien reçu votre paiement pour le dossier <b>${escapeHtml(String(r.ref || ""))}</b> (${escapeHtml(String(r.packageTitle || ""))}). Vous trouverez votre reçu ci-joint.</p><p>${escapeHtml(agency.tradeName)}</p></div>`;
-    await this.inbox.record({ email: to, userId: r.userId || null, subject, html, kind: "receipt", reservationId: id });
-    await this.mailer.send({ to, subject, html, attachments: [{ filename: doc.filename, content: doc.buffer }], fromName: agency.tradeName, replyTo: agency.email || undefined });
-    await this.audit.record({ caller, collection: "reservations", documentId: id, action: "email", message: `Reçu de paiement → ${to}` });
+    await this.deliver(
+      { to, subject, html, attachments: [{ filename: doc.filename, content: doc.buffer }], fromName: agency.tradeName, replyTo: agency.email || undefined },
+      { kind: "receipt", reservationId: id, userId: r.userId || null, audit: { caller, documentId: id, message: `Reçu de paiement → ${to}` } },
+    );
     return { sent: true, to };
   }
 
@@ -318,9 +372,11 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
     const body = o.paragraphs.map((p) => `<p style="margin:0 0 12px">${escapeHtml(p).split("\n").join("<br>")}</p>`).join("");
     const button = o.link ? `<p style="margin:22px 0"><a href="${escapeHtml(o.link.url)}" style="background:#8a6326;color:#fff;text-decoration:none;padding:12px 22px;border-radius:999px;font-weight:bold">${escapeHtml(o.link.label)}</a></p>` : "";
     const html = `<div style="font-family:Arial,sans-serif;font-size:14px;line-height:1.6;color:#1f1a14;max-width:560px">${body}${button}<p>${escapeHtml(agency.tradeName)}</p></div>`;
-    await this.inbox.record({ email: o.to, userId: o.userId ?? null, subject: o.subject, html, kind: o.kind, reservationId: o.reservationId ?? undefined });
-    await this.mailer.send({ to: o.to, subject: o.subject, html, attachments: o.attachments, fromName: agency.tradeName, replyTo: agency.email || undefined });
-    return { sent: true, to: o.to };
+    const { messageId } = await this.deliver(
+      { to: o.to, subject: o.subject, html, attachments: o.attachments, fromName: agency.tradeName, replyTo: agency.email || undefined },
+      { kind: o.kind, reservationId: o.reservationId ?? null, userId: o.userId ?? null, audit: null },
+    );
+    return { sent: true, to: o.to, messageId };
   }
 
   /** Alerte à l'agence : le client a validé sa fiche (au mieux, sans bloquer). */
@@ -387,9 +443,10 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
       package_title: String(pkg?.data.title ?? ""),
       package_url: `${site.replace(/\/$/, "")}${packagePath(packageId, String(pkg?.data.title ?? ""))}`,
     });
-    await this.inbox.record({ email: rows[0].email, userId, subject, html, kind: "booking_abandoned" });
-    await this.mailer.send({ to: rows[0].email, subject, html, ...templateEnvelope(template.data, this.mailer.senderAddress) });
-    await this.audit.record({ caller, collection: "users", documentId: userId, action: "email", message: `booking_abandoned (${packageId})` });
+    await this.deliver(
+      { to: rows[0].email, subject, html, ...templateEnvelope(template.data, this.mailer.senderAddress) },
+      { kind: "booking_abandoned", userId, audit: { caller, collection: "users", documentId: userId, message: `booking_abandoned (${packageId})` } },
+    );
     return { sent: true };
   }
 

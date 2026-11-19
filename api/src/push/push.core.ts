@@ -29,7 +29,9 @@ export type StaffEvent =
   | "approval_requested"
   | "omra_visa_refused"
   | "trip_incident"
-  | "dossier_assigned";
+  | "dossier_assigned"
+  | "prereservation_overdue"
+  | "payment_proof_received";
 
 export interface StaffEventDef {
   key: StaffEvent;
@@ -73,6 +75,8 @@ export const STAFF_EVENTS: readonly StaffEventDef[] = [
   { key: "approval_requested", label: "Demande à valider (remise, annulation)", description: "Un conseiller demande une remise au-delà de son plafond ou une annulation (application mobile).", group: "Réservations", status: "live", defaultRoles: ["admin"], scoped: false, urgency: "high", ttl: DAY },
   { key: "omra_visa_refused", label: "Visa Omra refusé", description: "Le visa d'un pèlerin est refusé : dossier signalé (application mobile).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
   { key: "trip_incident", label: "Incident en voyage", description: "Un incident est signalé sur un groupe en voyage (vol, bagage, santé, hôtel).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: false, urgency: "high", ttl: DAY },
+  { key: "prereservation_overdue", label: "Pré-réservation en attente", description: "Une pré-réservation du site attend une offre au-delà du délai d'alerte (heures d'ouverture).", group: "Réservations", status: "live", defaultRoles: SALES, scoped: true, urgency: "high", ttl: DAY },
+  { key: "payment_proof_received", label: "Reçu de paiement à vérifier", description: "Un client dépose le reçu de son acompte dans son dossier en ligne.", group: "Paiements", status: "live", defaultRoles: ALL, scoped: true, urgency: "high", ttl: DAY },
   { key: "dossier_assigned", label: "Dossier ou conversation confié", description: "Le gérant vous confie un dossier ou une conversation.", group: "Clients", status: "live", defaultRoles: ALL, scoped: false, urgency: "normal", ttl: 2 * DAY },
   { key: "social_drafts_ready", label: "Posts proposés à valider", description: "L'Agent Réseaux a préparé les brouillons de la semaine (lancement automatique) : à relire, modifier et soumettre.", group: "Réseaux", status: "live", defaultRoles: SALES, scoped: false, urgency: "normal", ttl: 2 * DAY },
 ];
@@ -223,6 +227,10 @@ export function buildStaffNotification(event: StaffEvent, p: StaffEventPayload):
         url: p.packageId && p.travelStart ? `/dashboard/departures?packageId=${encodeURIComponent(p.packageId)}&from=${p.travelStart}` : "/dashboard/planning",
         tag,
       };
+    case "prereservation_overdue":
+      return { title: "Pré-réservation en attente", body: join(trip, pax, dossier) || "Une demande attend une offre", url: reservationUrl(p.reservationId), tag };
+    case "payment_proof_received":
+      return { title: "Reçu de paiement à vérifier", body: join(trip, dossier) || "Un client a déposé un reçu", url: reservationUrl(p.reservationId), tag };
     case "dossier_assigned":
       return {
         title: p.assignKind === "conversation" ? "Conversation qui vous est confiée" : "Dossier qui vous est confié",

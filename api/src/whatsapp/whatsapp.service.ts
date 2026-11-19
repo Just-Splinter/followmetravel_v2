@@ -331,6 +331,9 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
       installment_due_date: extra.installment_due_date ?? "",
       days_late: extra.installment_days_late ?? "",
       payment_amount: extra.payment_amount ? fmtAmount(extra.payment_amount) : "",
+      dossier_url: extra.dossier_url ?? "",
+      deadline_at: extra.deadline_at ?? "",
+      deposit_amount: extra.deposit_amount ?? "",
     };
   }
 
@@ -365,7 +368,8 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     else key = WA_TRIGGERS.find((t) => t.email === emailKey && !t.manual)?.key ?? null;
     if (!key) return { queued: false };
     const id = String(r.$id ?? "");
-    const dedupe = emailKey === "payment_reminder" ? `${key}:${id}:${extra.reminder_key ?? extra.installment_due_date ?? ""}` : `${key}:${id}`;
+    // `message_key` : envois répétés d'un même déclencheur (rappels du parcours, « Renvoyer le message »).
+    const dedupe = emailKey === "payment_reminder" ? `${key}:${id}:${extra.reminder_key ?? extra.installment_due_date ?? ""}` : extra.message_key ? `${key}:${id}:${extra.message_key}` : `${key}:${id}`;
     return this.enqueueTrigger(key, r, extra, dedupe);
   }
 

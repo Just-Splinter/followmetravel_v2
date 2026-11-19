@@ -1,0 +1,145 @@
+import { Injectable } from "@nestjs/common";
+import type { PoolClient } from "pg";
+import type { Row } from "../collections/documents.service";
+import { DbService } from "../db/db.service";
+import { ACTIVE_STATUSES } from "../finance/finance.service";
+import { BOOKING_FLOW } from "./lifecycle";
+import type { Send } from "./dossier";
+
+const COLUMNS = "collection, id, data, created_at, updated_at";
+
+/**
+ * Condition d'une transition : le dossier n'est modifié que s'il est encore
+ * dans l'état attendu (UPDATE … WHERE … RETURNING) ; deux passages de la
+ * tâche, ou un clic du client pendant l'expiration, ne la font qu'une fois.
+ */
+export interface Expect {
+  status: string;
+  /** Sous-étapes admises (null : aucune). */
+  steps?: (string | null)[];
+  /** Clé absente d'un objet du dossier (ex. rappel déjà envoyé). */
+  absent?: { field: string; key: string };
+  /** Champ inchangé depuis la lecture (texte, null : absent). */
+  same?: { field: string; value: string | null };
+}
+
+export interface LockedTx {
+  activeRows(): Promise<Row[]>;
+  insert(id: string, data: Record<string, unknown>): Promise<Row>;
+  transition(id: string, expect: Expect, patch: Record<string, unknown>): Promise<Row | null>;
+}
+
+export function expectSql(expect: Expect, first: number): { sql: string; params: unknown[] } {
+  const params: unknown[] = [expect.status];
+  const where = [`coalesce(data->>'status', 'pending') = $${first}`];
+  if (expect.steps) {
+    params.push(expect.steps.map((s) => s ?? ""));
+    where.push(`coalesce(data->>'bookingStep', '') = ANY($${first + params.length - 1}::text[])`);
+  }
+  if (expect.absent) {
+    params.push(expect.absent.field, expect.absent.key);
+    where.push(`NOT coalesce((data->$${first + params.length - 2}) ? $${first + params.length - 1}, false)`);
+  }
+  if (expect.same) {
+    params.push(expect.same.field, expect.same.value);
+    where.push(`data->>$${first + params.length - 2} IS NOT DISTINCT FROM $${first + params.length - 1}::text`);
+  }
+  return { sql: where.join(" AND "), params };
+}
+
+async function transitionWith(q: Pick<PoolClient, "query"> | DbService, id: string, expect: Expect, patch: Record<string, unknown>): Promise<Row | null> {
+  const cond = expectSql(expect, 3);
+  const { rows } = await (q as DbService).query<Row>(
+    `UPDATE documents SET data = data || $2::jsonb, updated_at = now()
+     WHERE collection = 'reservations' AND id = $1 AND ${cond.sql} RETURNING ${COLUMNS}`,
+    [id, JSON.stringify(patch), ...cond.params],
+  );
+  return rows[0] ?? null;
+}
+
+/** Accès en base du parcours de réservation (dossiers dans `documents`, collection reservations). */
+@Injectable()
+export class BookingRepo {
+  constructor(private readonly db: DbService) {}
+
+  async findRow(collection: string, id: string): Promise<Row | null> {
+    const { rows } = await this.db.query<Row>(`SELECT ${COLUMNS} FROM documents WHERE collection = $1 AND id = $2`, [collection, id]);
+    return rows[0] ?? null;
+  }
+
+  /** Dossiers actifs d'un voyage (stock et places vendues). */
+  async activeRows(packageId: string): Promise<Row[]> {
+    const { rows } = await this.db.query<Row>(
+      `SELECT ${COLUMNS} FROM documents WHERE collection = 'reservations' AND data->>'packageId' = $1 AND data->>'status' = ANY($2::text[])`,
+      [packageId, ACTIVE_STATUSES],
+    );
+    return rows;
+  }
+
+  /** Verrou voyage + départ, même clé que POST /v1/reservations : stock et places contrôlés ensemble. */
+  withDepartureLock<T>(packageId: string, travelStart: string, fn: (tx: LockedTx) => Promise<T>): Promise<T> {
+    return this.db.transaction(async (client) => {
+      await client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`${packageId}|${travelStart}`]);
+      return fn({
+        activeRows: async () =>
+          (await client.query<Row>(`SELECT ${COLUMNS} FROM documents WHERE collection = 'reservations' AND data->>'packageId' = $1 AND data->>'status' = ANY($2::text[])`, [packageId, ACTIVE_STATUSES])).rows,
+        insert: async (id, data) =>
+          (await client.query<Row>(`INSERT INTO documents (collection, id, data) VALUES ('reservations', $1, $2::jsonb) RETURNING ${COLUMNS}`, [id, JSON.stringify(data)])).rows[0],
+        transition: (id, expect, patch) => transitionWith(client, id, expect, patch),
+      });
+    });
+  }
+
+  transition(id: string, expect: Expect, patch: Record<string, unknown>): Promise<Row | null> {
+    return transitionWith(this.db, id, expect, patch);
+  }
+
+  /** Dossiers du parcours que la tâche de fond peut faire avancer. */
+  async flowRows(): Promise<Row[]> {
+    const { rows } = await this.db.query<Row>(
+      `SELECT ${COLUMNS} FROM documents WHERE collection = 'reservations' AND data->>'bookingFlow' = $1 AND data->>'status' = ANY($2::text[]) ORDER BY created_at`,
+      [BOOKING_FLOW, ["pending", "confirmed", "paid"]],
+    );
+    return rows;
+  }
+
+  /** Photos des hôtels du catalogue (collection hotels, champ image). */
+  async hotelPhotos(ids: string[]): Promise<Map<string, string>> {
+    if (!ids.length) return new Map();
+    const { rows } = await this.db.query<{ id: string; image: string | null }>(
+      "SELECT id, data->>'image' AS image FROM documents WHERE collection = 'hotels' AND id = ANY($1::text[])",
+      [ids],
+    );
+    return new Map(rows.filter((r) => r.image).map((r) => [r.id, r.image!]));
+  }
+
+  /** Historique des envois au client : e-mails (boîte de réception) et WhatsApp (file d'envoi). */
+  async sends(reservationId: string): Promise<Send[]> {
+    const { rows } = await this.db.query<{ at: Date; channel: "email" | "whatsapp"; kind: string; status: string }>(
+      `SELECT created_at AS at, 'email' AS channel, coalesce(data->>'kind', '') AS kind, coalesce(data->>'status', 'sent') AS status
+         FROM documents WHERE collection = 'messages' AND data->>'reservationId' = $1
+       UNION ALL
+       SELECT coalesce(sent_at, created_at) AS at, 'whatsapp' AS channel, coalesce(trigger, '') AS kind, status
+         FROM wa_outbox WHERE reservation_id = $1
+       ORDER BY at DESC LIMIT 100`,
+      [reservationId],
+    );
+    return rows.map((r) => ({ at: new Date(r.at).toISOString(), channel: r.channel, kind: r.kind, status: r.status }));
+  }
+
+  /** Verrou consultatif non bloquant : une tâche à la fois sur l'ensemble des pods. */
+  async tryLock<T>(name: string, fn: () => Promise<T>): Promise<T | null> {
+    const client = await this.db.pool.connect();
+    try {
+      const { rows } = await client.query<{ ok: boolean }>("SELECT pg_try_advisory_lock(hashtext($1)) AS ok", [name]);
+      if (!rows[0]?.ok) return null;
+      try {
+        return await fn();
+      } finally {
+        await client.query("SELECT pg_advisory_unlock(hashtext($1))", [name]).catch(() => {});
+      }
+    } finally {
+      client.release();
+    }
+  }
+}

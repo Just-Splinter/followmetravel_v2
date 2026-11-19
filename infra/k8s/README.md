@@ -71,6 +71,7 @@ Configuration : ConfigMap `api-config` (dans `api.yaml`) + Secret `api-env` (hor
 | `GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_SECRET` | client OAuth Google (redirect : `<API_PUBLIC_URL>/v1/account/sessions/oauth2/callback/google`) |
 | `RECAPTCHA_SECRET` | clé secrète reCAPTCHA v3 (sans elle, `POST /v1/reservations` répond 500) |
 | `CRON_TOKEN` | `openssl rand -hex 32` — authentifie le CronJob `payment-reminders` |
+| `DOSSIER_LINK_SECRET` | `openssl rand -hex 32` — **obligatoire** : l'API refuse de démarrer sans (`NODE_ENV=production` dans l'image, recette comprise). Signe les liens « dossier » du parcours de réservation (`/dossier/<id>?t=…`). À créer aussi dans `api-env-recette` avant de déployer. Le changer invalide les liens déjà envoyés aux clients |
 | `GOOGLE_PLACES_API_KEY` | clé Google Cloud (Places API « New » activée, clé restreinte à cette API) — avis Google de la page d'accueil. Absente : le site garde les témoignages du CMS |
 | `DEEPSEEK_API_KEY` | clé DeepSeek — traduction EN/AR des packages et agent IA de l'éditeur (`/v1/ai/translate`, `/v1/ai/package-agent`). Absente : ces fonctions répondent 503 et le dashboard les affiche indisponibles |
 | `OPENROUTER_API_KEY` | clé OpenRouter — import PDF → package (`/v1/ai/pdf-package`). Absente : bouton d'import grisé |
@@ -525,7 +526,8 @@ kubectl -n followmetravel create secret generic api-env-recette \
   --from-literal=DATABASE_URL="postgres://fmt_recette:${P}@postgres.followmetravel.svc.cluster.local:5432/followmetravel" \
   --from-literal=SESSION_SECRET="$(openssl rand -hex 32)" --from-literal=SECRETS_ENCRYPTION_KEY="$(openssl rand -hex 32)" \
   --from-literal=S3_ACCESS_KEY=fmt-recette-api --from-literal=S3_SECRET_KEY="$(openssl rand -hex 24)" \
-  --from-literal=CRON_TOKEN="$(openssl rand -hex 32)" --from-literal=E2E_PASSWORD="E2e-$(openssl rand -hex 8)"
+  --from-literal=CRON_TOKEN="$(openssl rand -hex 32)" --from-literal=DOSSIER_LINK_SECRET="$(openssl rand -hex 32)" \
+  --from-literal=E2E_PASSWORD="E2e-$(openssl rand -hex 8)"
 unset P
 kubectl apply -k infra/k8s/recette
 ```

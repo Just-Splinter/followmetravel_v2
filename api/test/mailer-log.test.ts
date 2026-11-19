@@ -15,7 +15,7 @@ describe("SMTP_URL=log: (recette)", () => {
     const m = mailer("log:");
     expect(m.configured).toBe(true);
     const log = vi.spyOn((m as unknown as { logger: { log: (s: string) => void } }).logger, "log").mockImplementation(() => undefined);
-    await expect(m.send({ to: "client.e2e@test.followmetravel.ma", subject: "Votre carnet de voyage", html: "<p>…</p>", attachments: [{ filename: "fiche.pdf", content: Buffer.from("pdf") }] })).resolves.toBeUndefined();
+    await expect(m.send({ to: "client.e2e@test.followmetravel.ma", subject: "Votre carnet de voyage", html: "<p>…</p>", attachments: [{ filename: "fiche.pdf", content: Buffer.from("pdf") }] })).resolves.toEqual({ messageId: expect.any(String) });
     const line = String(log.mock.calls[0]?.[0]);
     expect(line).toContain("Votre carnet de voyage");
     expect(line).toContain("c…@test.followmetravel.ma");

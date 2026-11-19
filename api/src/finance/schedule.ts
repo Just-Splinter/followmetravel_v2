@@ -1,4 +1,5 @@
 import type { Agency } from "../agency/agency";
+import { agencyDay } from "../booking/opening-hours";
 import { addDays, daysBetween, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -45,10 +46,20 @@ export function reservationTravel(r: Record<string, unknown>, createdAt: Date) {
   return travelPeriod(r.dateFrom, r.dateTo, createdAt);
 }
 
-export function defaultSchedule(total: number, createdIso: string, travelStart: string | null, agency: Agency): Installment[] {
+/**
+ * Particularités d'un dossier du parcours de réservation : acompte dû à
+ * l'échéance de paiement (`paymentDueAt`), solde J-x recopié du voyage.
+ */
+export interface ScheduleOverrides {
+  depositDue?: string | null;
+  balanceDaysBeforeDeparture?: number | null;
+}
+
+export function defaultSchedule(total: number, createdIso: string, travelStart: string | null, agency: Agency, o: ScheduleOverrides = {}): Installment[] {
   if (!(total > 0)) return [];
-  const depositDue = addDays(createdIso, agency.depositDueDays);
-  const balanceDue = travelStart ? addDays(travelStart, -agency.balanceDaysBeforeDeparture) : null;
+  const depositDue = o.depositDue || addDays(createdIso, agency.depositDueDays);
+  const balanceDays = o.balanceDaysBeforeDeparture ?? agency.balanceDaysBeforeDeparture;
+  const balanceDue = travelStart ? addDays(travelStart, -balanceDays) : null;
   const deposit = round((total * agency.depositPercent) / 100);
   // Départ trop proche (ou acompte à 100 %) : un seul règlement.
   if (!balanceDue || balanceDue <= depositDue || deposit >= total || deposit <= 0) {
@@ -85,7 +96,17 @@ export function scheduleOf(r: Record<string, unknown>, createdAt: Date, agency: 
   const travel = reservationTravel(r, createdAt);
   return {
     custom: false,
-    installments: defaultSchedule(Number(r.totalEstimate) || 0, createdAt.toISOString().slice(0, 10), travel?.travelStart ?? null, agency),
+    installments: defaultSchedule(Number(r.totalEstimate) || 0, createdAt.toISOString().slice(0, 10), travel?.travelStart ?? null, agency, scheduleOverrides(r)),
+  };
+}
+
+/** Acompte et solde propres au dossier (parcours de réservation) ; rien pour les anciens dossiers. */
+export function scheduleOverrides(r: Record<string, unknown>): ScheduleOverrides {
+  const days = Number(r.balanceDaysBeforeDeparture);
+  const due = typeof r.paymentDueAt === "string" && !Number.isNaN(Date.parse(r.paymentDueAt)) ? agencyDay(new Date(r.paymentDueAt)) : null;
+  return {
+    depositDue: due,
+    balanceDaysBeforeDeparture: r.balanceDaysBeforeDeparture !== undefined && r.balanceDaysBeforeDeparture !== null && Number.isFinite(days) && days >= 0 ? days : null,
   };
 }
 
