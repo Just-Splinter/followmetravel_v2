@@ -145,6 +145,9 @@ kind: CronJob
 metadata:
   name: review-requests
 spec:
+  # En pause à la mise en production 0.16.0 : envoie des demandes d'avis aux clients revenus de
+  # voyage. À activer (suspend: false) sur accord du gérant.
+  suspend: true
   schedule: "30 10 * * *"
   timeZone: "Africa/Casablanca"
   concurrencyPolicy: Forbid
