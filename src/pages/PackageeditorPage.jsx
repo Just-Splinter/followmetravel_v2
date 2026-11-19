@@ -37,7 +37,9 @@ const DEFAULT_CUSTOM_THEME = {
 
 
 // ─── Helpers ──────────────────────────────────────────────────────
-let _uid = 2000;
+// Part de l'heure courante : unique d'une session à l'autre (un compteur repartant de 2000 redonnait
+// des ids déjà présents dans le voyage, et une modification touchait alors deux lignes).
+let _uid = Date.now();
 const uid = () => ++_uid;
 
 
@@ -494,34 +496,36 @@ function SupplimentsCard({ pkg, update }) {
 }
 
 function DaysEditor({ pkg, update }) {
+  // Voyage sans programme jour par jour (créé depuis l'app ou en recette) : liste vide, pas de plantage.
+  const days = Array.isArray(pkg.days) ? pkg.days : [];
   const [openDay, setOpenDay] = useState(null);
 
   const updateDay = (dayId, field, val) =>
-    update("days", pkg.days.map(d => d.id === dayId ? { ...d, [field]: val } : d));
+    update("days", days.map(d => d.id === dayId ? { ...d, [field]: val } : d));
 
   const addDay = () => {
-    const n = pkg.days.length + 1;
-    update("days", [...pkg.days, { id: uid(), num: String(n).padStart(2, "0"), title: `Jour ${n}`, badge: "", theme: "Thème", image: null, activities: [] }]);
+    const n = days.length + 1;
+    update("days", [...days, { id: uid(), num: String(n).padStart(2, "0"), title: `Jour ${n}`, badge: "", theme: "Thème", image: null, activities: [] }]);
   };
 
-  const removeDay = (id) => update("days", pkg.days.filter(d => d.id !== id));
+  const removeDay = (id) => update("days", days.filter(d => d.id !== id));
 
   const updateActivity = (dayId, actId, field, val) =>
-    update("days", pkg.days.map(d => d.id === dayId
+    update("days", days.map(d => d.id === dayId
       ? { ...d, activities: d.activities.map(a => a.id === actId ? { ...a, [field]: val } : a) } : d));
 
   const addActivity = (dayId) =>
-    update("days", pkg.days.map(d => d.id === dayId
+    update("days", days.map(d => d.id === dayId
       ? { ...d, activities: [...d.activities, { id: uid(), label: "Activité", optional: false }] } : d));
 
   const removeActivity = (dayId, actId) =>
-    update("days", pkg.days.map(d => d.id === dayId
+    update("days", days.map(d => d.id === dayId
       ? { ...d, activities: d.activities.filter(a => a.id !== actId) } : d));
 
   return (
     <Accordion title="Itinéraire" icon={<Calendar size={14} />}>
       <Field label="Titre section" value={pkg.itineraryTitle} onChange={v => update("itineraryTitle", v)} />
-      {pkg.days.map(day => (
+      {days.map(day => (
         <DayItem
           key={day.id}
           day={day}
@@ -1568,6 +1572,14 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
 
   const [packages, setPackages] = useState(() => pkg ? [{
     ...pkg.data,
+    // Voyage créé sans programme ni onglets (app mobile, recette) : listes vides, l'éditeur s'ouvre.
+    days: Array.isArray(pkg.data?.days) ? pkg.data.days : [],
+    tabs: Array.isArray(pkg.data?.tabs) ? pkg.data.tabs : [],
+    // Lignes d'hôtel sans identifiant (voyages importés ou créés hors de l'éditeur) : l'éditeur
+    // retrouve chaque ligne par son id (modifications, panneau des photos) — on leur en donne un.
+    ...(Array.isArray(pkg.data?.hotelCategories)
+      ? { hotelCategories: pkg.data.hotelCategories.map((c) => ({ ...c, hotels: (c.hotels || []).map((h) => (h.id === undefined || h.id === null || h.id === "" ? { ...h, id: uid() } : h)) })) }
+      : {}),
     id: 1,
     paletteId: pkg.data?.paletteId || "orange",
     customTheme: { ...DEFAULT_CUSTOM_THEME, ...(pkg.data?.customTheme || {}) },

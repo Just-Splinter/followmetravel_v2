@@ -135,7 +135,7 @@ export default function HotelMediaPanel({ hotelId, row, pricedTypes = [], priced
           <div className="hm-body">
             <p className="hm-empty" role="status">{loading ? "Chargement de la fiche hôtel…" : "Cette fiche n'existe plus dans le catalogue."}</p>
             {!loading && (
-              <button type="button" className="hm-btn" onClick={() => setLinkedId(null)}>Relier à une autre fiche</button>
+              <button type="button" className="hm-btn" onClick={() => setLinkedId(null)}>Relier à une autre fiche ou la créer</button>
             )}
           </div>
         ) : (
