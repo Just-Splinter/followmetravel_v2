@@ -106,13 +106,96 @@ export function tripDay(start: string, end: string, today: string): { day: numbe
 export interface Stay {
   city?: string;
   hotel?: string;
+  /** Hôtel du catalogue (collection `hotels`) ; sinon `hotel` est un texte libre. */
+  hotelId?: string;
   from?: string;
   to?: string;
 }
 
 /** Séjour en cours (bornes incluses : jour d'arrivée et jour de départ de l'hôtel). */
-export function currentStay(stays: Stay[] | undefined, today: string): Stay | null {
+export function currentStay<S extends { from?: string | null; to?: string | null }>(stays: S[] | undefined, today: string): S | null {
   return (Array.isArray(stays) ? stays : []).find((s) => s?.from && s?.to && today >= String(s.from).slice(0, 10) && today <= String(s.to).slice(0, 10)) ?? null;
+}
+
+/** Vol d'un départ, tel que l'app le lit (date ISO, heures telles que saisies). */
+export interface TripFlight {
+  number: string | null;
+  route: string | null;
+  date: string | null;
+  dep: string | null;
+  arr: string | null;
+}
+
+/** Étape d'hébergement d'un départ ; `address`, `phone`, `stars` viennent du catalogue des hôtels. */
+export interface TripStay {
+  city: string | null;
+  hotel: string | null;
+  hotelId: string | null;
+  from: string | null;
+  to: string | null;
+  address: string | null;
+  phone: string | null;
+  stars: number | null;
+  current: boolean;
+}
+
+/** Fiche du catalogue des hôtels (champs utiles au voyage). */
+export interface CatalogueHotel {
+  name?: unknown;
+  city?: unknown;
+  address?: unknown;
+  phone?: unknown;
+  stars?: unknown;
+}
+
+const text = (v: unknown, max = 200): string | null => {
+  const s = typeof v === "string" ? v.trim() : typeof v === "number" && Number.isFinite(v) ? String(v) : "";
+  return s ? s.slice(0, max) : null;
+};
+/** Clé de tri d'une heure « 9:05 », « 09h05 » → « 09:05 » (affichage : valeur saisie). */
+const timeKey = (v: string | null) => {
+  const m = v?.match(/^(\d{1,2})\s*[:hH.]\s*(\d{2})/);
+  return m ? `${m[1].padStart(2, "0")}:${m[2]}` : v ?? "";
+};
+/** Tri : les dates absentes en dernier, ordre de saisie conservé à égalité. */
+const byDate = (a: string | null, b: string | null) => (a === b ? 0 : !a ? 1 : !b ? -1 : a.localeCompare(b));
+
+/** Vols saisis au dashboard : champs normalisés, lignes vides écartées, tri par date puis heure de départ. */
+export function normalizeFlights(raw: unknown, iso: (v: unknown) => string | null): TripFlight[] {
+  return (Array.isArray(raw) ? raw : [])
+    .filter((f): f is Record<string, unknown> => !!f && typeof f === "object")
+    .map((f) => ({ number: text(f.number, 20), route: text(f.route, 80), date: iso(f.date), dep: text(f.dep, 10), arr: text(f.arr, 10) }))
+    .filter((f) => f.number || f.route || f.date || f.dep || f.arr)
+    .map((f, i) => ({ f, i }))
+    .sort((a, b) => byDate(a.f.date, b.f.date) || timeKey(a.f.dep).localeCompare(timeKey(b.f.dep)) || a.i - b.i)
+    .map(({ f }) => f);
+}
+
+/**
+ * Étapes d'hébergement : dates ISO, tri par arrivée, hôtel du catalogue résolu
+ * (son nom l'emporte sur le texte saisi). Une étape sans `hotelId` garde son texte libre.
+ */
+export function normalizeStays(raw: unknown, iso: (v: unknown) => string | null, hotels: Map<string, CatalogueHotel>, today: string): TripStay[] {
+  const stays = (Array.isArray(raw) ? raw : [])
+    .filter((s): s is Record<string, unknown> => !!s && typeof s === "object")
+    .map((s) => {
+      const hotelId = text(s.hotelId, 100);
+      const h = hotelId ? hotels.get(hotelId) : undefined;
+      const stars = Number(h?.stars);
+      return {
+        city: text(s.city, 60) ?? text(h?.city, 60), hotel: text(h?.name) ?? text(s.hotel), hotelId,
+        from: iso(s.from), to: iso(s.to),
+        address: text(h?.address, 300), phone: text(h?.phone, 30), stars: Number.isInteger(stars) && stars >= 1 && stars <= 5 ? stars : null,
+        current: false,
+      };
+    })
+    .filter((s) => s.city || s.hotel || s.from || s.to)
+    .map((s, i) => ({ s, i }))
+    .sort((a, b) => byDate(a.s.from, b.s.from) || a.i - b.i)
+    .map(({ s }) => s);
+  const now = currentStay(stays, today);
+  if (now) now.current = true;
+  return stays;
 }
 
 /* ── Liste des chambres ───────────────────────────────────────────────── */

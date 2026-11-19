@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Linking, Text, TextInput, View } from 'react-native';
+import { Linking, Platform, Text, TextInput, View } from 'react-native';
 import { useNavigation, useRoute } from '@react-navigation/native';
 import { useQueryClient } from '@tanstack/react-query';
 import * as Haptics from 'expo-haptics';
@@ -7,13 +7,13 @@ import { endpoints3, keys3 } from '@/api/endpoints3';
 import { useRoles } from '@/api/queries';
 import { useChatOverview } from '@/api/queries2';
 import { useActiveTrips, useIncidents, useTrip, useTripReturn, useTripTravelers } from '@/api/queries3';
-import type { BroadcastResult, Incident, IncidentKind } from '@/api/types';
+import type { BroadcastResult, Incident, IncidentKind, TripDetail } from '@/api/types';
 import { toast } from '@/components/Sheet';
 import { Button, ChoiceChips, ConfirmCard, EmptyState, ErrorState, errorMessage, Group, LinkButton, Page, Pill, Row, SectionLabel, SkeletonRows, TextArea } from '@/components/ui';
 import { allowedTemplates } from '@/lib/chat';
-import { formatDayMonth, formatMoney, formatShortDate, formatStamp, formatTime } from '@/lib/format';
+import { formatDayMonth, formatMoney, formatShortDate, formatStamp, formatTime, isoDay } from '@/lib/format';
 import { hasMessage, t, useLocale, type MessageKey } from '@/lib/i18n';
-import { rollCallBody, travelerKey } from '@/lib/ops';
+import { mapsUrl, nextFlightIndex, rollCallBody, travelerKey } from '@/lib/ops';
 import { can } from '@/lib/permissions';
 import { font, gutter, radius, useTheme, type Tone } from '@/theme';
 
@@ -21,6 +21,75 @@ const KINDS: IncidentKind[] = ['flight_delay', 'baggage', 'health', 'hotel', 'ot
 const STATUS_TONE: Record<Incident['status'], Tone> = { open: 'red', handled: 'amber', closed: 'green' };
 const stamp = (iso: string) => formatStamp(iso, new Date(), { minutes: (count) => t('common.minutes', { count }), yesterday: (time) => t('common.yesterdayAt', { time }) });
 const go = (nav: unknown, name: string, params: object) => ((nav as { navigate: (n: string, p: object) => void }).navigate)(name, params);
+/** Makkah / Madinah translated (Omra stages), any other city as entered. */
+const cityLabel = (city: string | null | undefined) => (city ? (hasMessage(`trips.city.${city}`) ? t(`trips.city.${city}` as MessageKey) : city) : null);
+const span = (from: string | null | undefined, to: string | null | undefined) => (from && to ? `${formatShortDate(from)} → ${formatShortDate(to)}` : from ? formatShortDate(from) : to ? formatShortDate(to) : null);
+
+/** Vols du départ (saisis au dashboard), le prochain mis en avant tant que le groupe n'est pas rentré. */
+function FlightsSection({ trip }: { trip: TripDetail }) {
+  const flights = trip.flights ?? [];
+  const next = nextFlightIndex(flights, trip.to, isoDay());
+  return (
+    <>
+      <SectionLabel label={t('trips.flights')} />
+      {flights.length ? (
+        <Group testID="trip.flights">
+          {flights.map((f, i) => (
+            <Row
+              key={`${f.number ?? ''}-${f.date ?? ''}-${i}`}
+              testID={`trip.flight.${i}`}
+              title={[f.number, f.route].filter(Boolean).join(' · ') || t('common.unknown')}
+              caption={[f.date ? formatShortDate(f.date) : null, f.dep || f.arr ? `${f.dep || '—'} → ${f.arr || '—'}` : null].filter(Boolean).join(' · ') || null}
+              highlight={i === next}
+              trailing={i === next ? <Pill label={t('trips.nextFlight')} tone="brand" testID={`trip.flight.${i}.next`} /> : undefined}
+              last={i === flights.length - 1}
+            />
+          ))}
+        </Group>
+      ) : (
+        <EmptyState title={t('trips.noFlights')} body={t('trips.toComplete')} testID="trip.flights.empty" />
+      )}
+    </>
+  );
+}
+
+/** Hôtels par étape : le séjour en cours marqué, appel et plan quand le catalogue les donne. */
+function StaysSection({ trip }: { trip: TripDetail }) {
+  const stays = trip.stays ?? [];
+  return (
+    <>
+      <SectionLabel label={t('trips.hotels')} />
+      {stays.length ? (
+        <Group testID="trip.stays">
+          {stays.map((st, i) => {
+            const actions = [
+              st.phone ? <LinkButton key="call" title={t('common.call')} testID={`trip.stay.${i}.call`} onPress={() => void Linking.openURL(`tel:${st.phone}`)} /> : null,
+              st.address ? <LinkButton key="map" title={t('trips.openMap')} testID={`trip.stay.${i}.map`} onPress={() => void Linking.openURL(mapsUrl(Platform.OS, st.hotel, st.address!))} /> : null,
+            ].filter(Boolean);
+            return (
+              <Row
+                key={`${st.city ?? ''}-${st.from ?? ''}-${i}`}
+                testID={`trip.stay.${i}`}
+                title={[cityLabel(st.city), st.hotel].filter(Boolean).join(' · ') || t('common.unknown')}
+                caption={[span(st.from, st.to), st.stars ? '★'.repeat(st.stars) : null, st.address].filter(Boolean).join(' · ') || null}
+                highlight={!!st.current}
+                trailing={st.current || actions.length ? (
+                  <View style={{ alignItems: 'flex-end', gap: 4 }}>
+                    {st.current ? <Pill label={t('trips.stayNow')} tone="brand" testID={`trip.stay.${i}.current`} /> : null}
+                    {actions}
+                  </View>
+                ) : undefined}
+                last={i === stays.length - 1}
+              />
+            );
+          })}
+        </Group>
+      ) : (
+        <EmptyState title={t('trips.noHotels')} body={t('trips.toComplete')} testID="trip.stays.empty" />
+      )}
+    </>
+  );
+}
 
 /** En voyage (spec M10, mockup EnVoyage): the groups abroad today, their day and open incidents. */
 export function ActiveTripsScreen() {
@@ -107,10 +176,13 @@ export function TripScreen() {
       ) : (
         <>
           <Group testID="trip.stay">
-            {d.currentStay ? <Row testID="trip.stay.current" title={[d.currentStay.city ? (hasMessage(`trips.city.${d.currentStay.city}`) ? t(`trips.city.${d.currentStay.city}` as MessageKey) : d.currentStay.city) : null, d.currentStay.hotel].filter(Boolean).join(' · ')} caption={d.currentStay.from && d.currentStay.to ? `${formatShortDate(d.currentStay.from)} → ${formatShortDate(d.currentStay.to)}` : null} /> : null}
+            {d.currentStay ? <Row testID="trip.stay.current" title={[cityLabel(d.currentStay.city), d.currentStay.hotel].filter(Boolean).join(' · ')} caption={d.currentStay.from && d.currentStay.to ? span(d.currentStay.from, d.currentStay.to) : null} /> : null}
             <Row testID="trip.guide" title={d.guide ? d.guide.name : t('trips.noGuide')} caption={t('trips.guide')} trailing={d.guide?.phone ? <LinkButton title={t('common.call')} testID="trip.guide.call" onPress={() => void Linking.openURL(`tel:${d.guide!.phone}`)} /> : null} />
             <Row testID="trip.travelers" title={t('trips.travelers', { count: d.travelers })} caption={d.rollCalls[0] ? t('trips.lastRollCall', { present: d.rollCalls[0].present, total: d.travelers, time: formatTime(d.rollCalls[0].at) }) : null} last />
           </Group>
+
+          <FlightsSection trip={d} />
+          <StaysSection trip={d} />
 
           <SectionLabel label={t('trips.rollCall')} action={rollCall ? undefined : { title: t('trips.startRollCall'), testID: 'trip.rollCall.start', onPress: () => setRollCall(true) }} />
           {rollCall ? (

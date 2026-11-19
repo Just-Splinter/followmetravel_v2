@@ -94,6 +94,10 @@ describe.skipIf(!API)(`contrat lots 3 et 4 avec l'API (${API ?? 'source introuva
     const src = read('mobile/trips.service.ts');
     allIn(src, F3.tripDetail, 'trip');
     allIn(src, F3.tripDetail.rollCalls[0], 'rollCall');
+    // Vols et hôtels : mêmes champs que les interfaces de l'API (ops.core.ts).
+    for (const f of F3.tripDetail.flights) expect(keysOf(f)).toEqual([...interfaceFields('mobile/ops.core.ts', 'TripFlight')].sort());
+    for (const st of F3.tripDetail.stays) expect(keysOf(st)).toEqual([...interfaceFields('mobile/ops.core.ts', 'TripStay')].sort());
+    expect(src).toContain('flights: normalizeFlights(');
     allIn(src, F3.activeTrips[0], 'activeTrip');
     expect(src).toContain('travelers: d.travelers.length');
     allIn(src, F3.incidents[0], 'incident');

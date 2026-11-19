@@ -20,7 +20,7 @@ import { GoogleReviewsService } from "../reviews/google-reviews.service";
 import { WhatsappService } from "../whatsapp/whatsapp.service";
 import { DossiersService } from "./dossiers.service";
 import { MobileRepo } from "./mobile.repo";
-import { currentStay, departureRows, departureTravelers, parseRooming, tripDay, unassigned, type DepartureTraveler, type Rooming, type Stay } from "./ops.core";
+import { currentStay, departureRows, departureTravelers, normalizeFlights, normalizeStays, parseRooming, tripDay, unassigned, type CatalogueHotel, type DepartureTraveler, type Rooming, type Stay } from "./ops.core";
 import { isoDay, OpsRepo } from "./ops.repo";
 import { DeparturesService } from "./overview.service";
 import { departureForStart } from "./today";
@@ -98,14 +98,15 @@ export class TripsService {
     // Dates saisies sur le web en JJ/MM (départs « perpétuels ») : rapportées à l'année de ce départ.
     const ref = new Date(`${d.start}T00:00:00Z`);
     const iso = (v: unknown) => (typeof v === "string" && /^\d{4}-\d{2}-\d{2}/.test(v) ? v.slice(0, 10) : nextOccurrence(v, ref)?.toISOString().slice(0, 10) ?? null);
-    const stays = ((d.dep as { stays?: Stay[] } | null)?.stays ?? []).map((st) => ({ ...st, from: iso(st.from) ?? undefined, to: iso(st.to) ?? undefined }));
+    const rawStays = (d.dep as { stays?: Stay[] } | null)?.stays;
+    const stays = normalizeStays(rawStays, iso, await this.catalogueHotels(rawStays), today);
     const stay = currentStay(stays, today);
     const rooming = ops?.rooming ?? { hotels: [] };
     return {
       packageId, from: d.start, to: d.end, title: d.title,
       day: live?.day ?? null, nights: live?.nights ?? Math.max(0, Math.round((Date.parse(d.end) - Date.parse(d.start)) / 86_400_000)),
       currentStay: stay ? { city: stay.city ?? null, hotel: stay.hotel ?? null, from: stay.from ?? null, to: stay.to ?? null } : null,
-      flights: (Array.isArray((d.dep as { flights?: unknown[] } | null)?.flights) ? (d.dep as { flights: Record<string, unknown>[] }).flights : []).map((f) => ({ ...f, date: iso(f.date) ?? f.date ?? null })),
+      flights: normalizeFlights((d.dep as { flights?: unknown } | null)?.flights, iso),
       stays,
       guide: ops?.guide ?? null,
       emergency: [
@@ -117,6 +118,13 @@ export class TripsService {
       rooms: rooming.hotels.flatMap((h) => h.rooms.map((r) => ({ hotel: h.name, type: r.type, names: r.travelers.map((t) => t.name) }))),
       rollCalls: (await this.ops.rollCalls(packageId, d.start)).map((r) => ({ id: r.id, at: r.at.toISOString(), present: r.present, absent: r.absent.map((a) => a.name), by: r.created_by_name })),
     };
+  }
+
+  /** Hôtels du catalogue cités par les étapes (`hotelId`) ; un hôtel supprimé est ignoré (texte saisi gardé). */
+  private async catalogueHotels(stays: unknown): Promise<Map<string, CatalogueHotel>> {
+    const ids = [...new Set((Array.isArray(stays) ? stays : []).map((s) => (typeof s?.hotelId === "string" ? s.hotelId.trim() : "")).filter(Boolean))].slice(0, 20);
+    const rows = await Promise.all(ids.map((id) => this.repo.findRowOrNull("hotels", id)));
+    return new Map(rows.flatMap((r, i) => (r ? [[ids[i], r.data as CatalogueHotel] as const] : [])));
   }
 
   /** Voyageurs du départ pour l'appel du matin (téléphone normalisé quand il est connu). */

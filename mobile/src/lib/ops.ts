@@ -1,4 +1,4 @@
-import type { Pilgrim, PilgrimStep, Rooming, RoomingTraveler, RoomKind } from '@/api/types';
+import type { Pilgrim, PilgrimStep, Rooming, RoomingTraveler, RoomKind, TripFlight } from '@/api/types';
 
 /**
  * Pure rules of lots 3 and 4 (display and preparation only: the API checks and decides).
@@ -76,6 +76,23 @@ export function roomsWithSpace(r: Rooming): { index: number; type: string; free:
 
 /** The body of POST …/roll-calls: the keys of the absent travellers. */
 export const rollCallBody = (absent: Set<string>) => ({ absent: [...absent].sort() });
+
+// ---------------------------------------------------------------- flights and hotels of a trip
+
+/**
+ * The next flight of a trip still upcoming or under way (today ≤ return): the first one dated
+ * today or later (the API sorts them). -1 once the group is back, or when no date is entered.
+ */
+export function nextFlightIndex(flights: Pick<TripFlight, 'date'>[], tripEnd: string, today: string): number {
+  if (today > tripEnd) return -1;
+  return flights.findIndex((f) => !!f.date && f.date >= today);
+}
+
+/** A maps search for a hotel (Apple Maps on iOS, the maps app chosen on Android). No native module. */
+export function mapsUrl(os: string, hotel: string | null, address: string): string {
+  const q = encodeURIComponent([hotel, address].filter(Boolean).join(', '));
+  return os === 'ios' ? `https://maps.apple.com/?q=${q}` : `geo:0,0?q=${q}`;
+}
 
 // ---------------------------------------------------------------- money display (lot 4)
 

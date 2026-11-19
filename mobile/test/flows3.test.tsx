@@ -3,13 +3,15 @@ import * as F from '@/api/fixtures';
 import * as F2 from '@/api/fixtures2';
 import * as F3 from '@/api/fixtures3';
 import { setLocale } from '@/lib/i18n';
+import type { TripDetail } from '@/api/types';
 import { OmraProgramScreen, PilgrimScreen } from '@/features/omra/OmraScreens';
 import { TripScreen } from '@/features/trips/TripScreens';
 import { CatalogueScreen, RoomingScreen } from '@/features/catalogue/CatalogueScreens';
 import { CashScreen, TeamScreen } from '@/features/finance/FinanceScreens';
 import { DossierScreen } from '@/features/dossiers/DossierScreen';
 import { toastsNow } from '@/components/Sheet';
-import { calls, fail, fullApi, has, mockApi, press, render, signInAs, text, type } from './harness';
+import { calls, fail, fullApi, has, idsWithPrefix, mockApi, press, render, signInAs, text, type } from './harness';
+import { linkingCalls } from './stubs/react-native';
 
 const posted = (path: string) => calls.filter((c) => c.path === path && c.method !== 'GET');
 const TRIP = { packageId: 'pkg-omra-nov', from: '2026-11-15' };
@@ -75,6 +77,56 @@ describe('En voyage (M10, E-15)', () => {
       { templateName: 'suivi_dossier', dryRun: true },
       { templateName: 'suivi_dossier', dryRun: false },
     ]);
+  });
+});
+
+describe('Groupe sur place : vols et hôtels du départ', () => {
+  const tripApi = (trip: Partial<TripDetail>) => ({ ...fullApi('agent'), 'GET /v1/mobile/trips/pkg-omra-nov/2026-11-15': { ...F3.tripDetail, ...trip } });
+
+  it('vols dans l’ordre, le prochain mis en avant ; hôtels par étape, séjour en cours marqué', async () => {
+    await signInAs('agent');
+    mockApi(fullApi('agent'));
+    const r = await render(<TripScreen />, TRIP);
+    expect(idsWithPrefix(r, 'trip.flight.').sort()).toEqual(['trip.flight.0', 'trip.flight.1', 'trip.flight.1.next']);
+    const all = text(r);
+    expect(all).toContain('AT 252 · CMN → JED');
+    expect(all).toContain('15/11 · 02:35 → 10:45');
+    expect(all).toContain('Prochain vol');
+    expect(all).toContain('Makkah · Emaar Al Manar');
+    expect(all).toContain('15/11 → 23/11 · ★★★★ · Ibrahim Al Khalil St, Makkah');
+    expect(all).toContain('Madinah · Pullman Zamzam Madinah');
+    expect(has(r, 'trip.stay.0.current')).toBe(true);
+    expect(has(r, 'trip.stay.1.current')).toBe(false);
+    // Sans téléphone ni adresse au catalogue : ni appel ni plan.
+    expect(has(r, 'trip.stay.1.call')).toBe(false);
+    expect(has(r, 'trip.stay.1.map')).toBe(false);
+    linkingCalls.length = 0;
+    await press(r, 'trip.stay.0.call');
+    await press(r, 'trip.stay.0.map');
+    expect(linkingCalls).toEqual(['tel:+966125555555', 'https://maps.apple.com/?q=Emaar%20Al%20Manar%2C%20Ibrahim%20Al%20Khalil%20St%2C%20Makkah']);
+  });
+
+  it('groupe rentré : plus de prochain vol', async () => {
+    await signInAs('agent');
+    mockApi(tripApi({ from: '2026-11-01', to: '2026-11-10', day: null, flights: [{ number: 'AT 252', route: null, date: '2026-11-01', dep: null, arr: null }], stays: [] }));
+    const r = await render(<TripScreen />, TRIP);
+    expect(has(r, 'trip.flight.0')).toBe(true);
+    expect(has(r, 'trip.flight.0.next')).toBe(false);
+  });
+
+  it('rien de saisi : renvoi vers le dashboard (Packages › Départs), en français et en arabe', async () => {
+    await signInAs('agent');
+    mockApi(tripApi({ flights: [], stays: [], currentStay: null }));
+    let r = await render(<TripScreen />, TRIP);
+    expect(has(r, 'trip.flights.empty')).toBe(true);
+    expect(has(r, 'trip.stays.empty')).toBe(true);
+    expect(text(r)).toContain('Aucun vol saisi pour ce départ');
+    expect(text(r)).toContain('À compléter dans le dashboard, Packages › Départs.');
+    expect(text(r)).toContain('Aucun hôtel saisi pour ce départ');
+    setLocale('ar');
+    r = await render(<TripScreen />, TRIP);
+    expect(text(r)).toContain('لم تُدخل أي رحلة جوية لهذا الانطلاق');
+    expect(text(r)).toContain('الفنادق');
   });
 });
 

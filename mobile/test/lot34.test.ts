@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as F3 from '@/api/fixtures3';
-import { assignTraveler, cashGap, departureTravelers, lastMonths, marginTone, pilgrimDone, pilgrimDoneCount, roomCapacity, roomsWithSpace, rollCallBody, shiftDay, sortPilgrims, STEP_STATUSES, travelerKey } from '@/lib/ops';
+import { assignTraveler, cashGap, departureTravelers, lastMonths, mapsUrl, marginTone, nextFlightIndex, pilgrimDone, pilgrimDoneCount, roomCapacity, roomsWithSpace, rollCallBody, shiftDay, sortPilgrims, STEP_STATUSES, travelerKey } from '@/lib/ops';
 import { exportFileName } from '@/lib/files';
 import { normalizeCreditRef } from '@/features/dossiers/ApplyCredit';
 
@@ -73,5 +73,20 @@ describe('rentabilité : couleur de la marge', () => {
     expect(marginTone(5)).toBe('amber');
     expect(marginTone(15)).toBe('green');
     expect(marginTone(null)).toBe('amber');
+  });
+});
+
+describe('voyage : prochain vol et plan de l’hôtel', () => {
+  const flights = [{ date: '2026-11-15' }, { date: null }, { date: '2026-11-29' }];
+  it('prochain vol : le premier daté aujourd’hui ou plus tard, tant que le groupe n’est pas rentré', () => {
+    expect(nextFlightIndex(flights, '2026-11-29', '2026-11-10')).toBe(0);
+    expect(nextFlightIndex(flights, '2026-11-29', '2026-11-15')).toBe(0);
+    expect(nextFlightIndex(flights, '2026-11-29', '2026-11-17')).toBe(2);
+    expect(nextFlightIndex(flights, '2026-11-29', '2026-11-30')).toBe(-1);
+    expect(nextFlightIndex([{ date: null }], '2026-11-29', '2026-11-17')).toBe(-1);
+  });
+  it('plan : Apple Plans sur iOS, geo: sur Android', () => {
+    expect(mapsUrl('ios', 'Emaar', 'Ibrahim Al Khalil St')).toBe('https://maps.apple.com/?q=Emaar%2C%20Ibrahim%20Al%20Khalil%20St');
+    expect(mapsUrl('android', null, 'Göreme')).toBe('geo:0,0?q=G%C3%B6reme');
   });
 });

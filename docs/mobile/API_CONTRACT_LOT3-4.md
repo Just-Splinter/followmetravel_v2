@@ -42,6 +42,11 @@ Visa `refused` → événement push équipe `omra_visa_refused` (`data.url` vers
 `PUT /v1/mobile/trips/:packageId/:from/guide` `{ name, phone }` (admin)
 `POST /v1/mobile/trips/:packageId/:from/roll-calls` `{ absent: [travelerId] }` → appel enregistré (audit).
 Données de vol / hôtels par départ : saisies sur le web (`departureDates[i].flights`, `stays`) — nouveaux champs du package.
+La vue les renvoie normalisées (dates JJ/MM rapportées à l'année du départ) :
+`"flights": [ { "number", "route", "date": "AAAA-MM-JJ" | null, "dep", "arr" } ]` triés par date puis heure de départ (heures telles que saisies, lignes vides écartées) ;
+`"stays": [ { "city", "hotel", "hotelId", "from", "to", "address", "phone", "stars", "current" } ]` triés par arrivée. Avec `hotelId`, l'hôtel du catalogue
+(collection `hotels`) donne `hotel` (son nom l'emporte), `address`, `phone`, `stars` ; sans `hotelId` (ou hôtel supprimé), le texte saisi est gardé et ces champs valent `null`.
+`current` marque le séjour du jour (même règle que `currentStay`).
 
 ### En voyage, incidents, message groupé
 `GET /v1/mobile/trips/active` → `[ { packageId, from, to, title, day, nights, travelers, openIncidents } ]`
