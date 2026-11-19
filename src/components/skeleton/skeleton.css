@@ -1,0 +1,205 @@
+/* Squelettes de chargement — site public et dashboard.
+   Les formes reprennent les gabarits réels (mêmes hauteurs, marges, grilles)
+   pour que le contenu arrive sans décalage. Propriétés logiques (RTL), mobile
+   d'abord, reflet désactivé quand l'utilisateur réduit les animations.
+   Couleurs : jetons du site (.mk : --line-soft, --paper) ou du dashboard
+   (--adm-*), avec des valeurs de secours (écran de démarrage, avant que les
+   feuilles du dashboard soient chargées). */
+
+.sk-region {
+  --sk-base: rgba(27, 23, 19, 0.07);
+  --sk-glow: rgba(255, 255, 255, 0.6);
+  --sk-card: #fff;
+  --sk-border: rgba(27, 23, 19, 0.08);
+  animation: sk-in 220ms ease-out 120ms both;
+}
+.sk-region--site {
+  --sk-base: var(--line-soft, rgba(27, 23, 19, 0.08));
+  --sk-glow: color-mix(in srgb, var(--paper, #fff) 70%, transparent);
+  --sk-card: var(--paper, #fff);
+  --sk-border: var(--line-soft, rgba(27, 23, 19, 0.08));
+}
+.sk-region--admin {
+  --sk-base: var(--adm-line, #e4e4e7);
+  --sk-glow: color-mix(in srgb, var(--adm-surface, #fff) 65%, transparent);
+  --sk-card: var(--adm-surface, #fff);
+  --sk-border: var(--adm-line, #e4e4e7);
+}
+
+/* Texte annoncé aux lecteurs d'écran (role="status"), invisible à l'écran. */
+.sk-sr {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ── Primitives ─────────────────────────────────────────────────────── */
+.sk {
+  display: block;
+  position: relative;
+  overflow: hidden;
+  flex: none;
+  max-width: 100%;
+  background: var(--sk-base);
+  border-radius: 6px;
+}
+.sk--line { width: 100%; height: 12px; border-radius: 6px; }
+.sk--block { width: 100%; height: 120px; border-radius: 12px; }
+.sk--circle { width: 40px; height: 40px; border-radius: 50%; }
+.sk--pill { width: 88px; height: 32px; border-radius: 999px; }
+.sk::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  transform: translateX(-100%);
+  background: linear-gradient(90deg, transparent, var(--sk-glow), transparent);
+  animation: sk-shimmer 1.6s ease-in-out infinite;
+}
+[dir="rtl"] .sk::after { animation-name: sk-shimmer-rtl; }
+.sk-lines { display: flex; flex-direction: column; gap: 10px; }
+
+@keyframes sk-shimmer { from { transform: translateX(-100%); } to { transform: translateX(100%); } }
+@keyframes sk-shimmer-rtl { from { transform: translateX(100%); } to { transform: translateX(-100%); } }
+@keyframes sk-in { from { opacity: 0; } to { opacity: 1; } }
+
+.sk-region--still,
+.sk-region--still .sk::after { animation: none; }
+.sk-region--still .sk::after { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  .sk-region { animation: none; }
+  .sk::after { animation: none; display: none; }
+}
+
+/* ── Site public ────────────────────────────────────────────────────── */
+.sk-site-page { min-height: 100vh; background: var(--paper, #fff); }
+.sk-site-head { position: fixed; top: 0; inset-inline: 0; z-index: 100; }
+.sk-site-head-in { display: flex; align-items: center; justify-content: space-between; gap: 16px; height: 68px; }
+.sk-site-head-nav { display: none; gap: 22px; }
+.sk-site-head-end { display: flex; align-items: center; gap: 10px; }
+@media (min-width: 900px) {
+  .sk-site-head-in { height: 84px; }
+  .sk-site-head-nav { display: flex; }
+}
+/* Haut de page (titre + accroche) : padding de .mk-page-head (en-tête fixe compris). */
+.sk-site-intro { padding-block: 140px 48px; display: flex; flex-direction: column; gap: 14px; }
+@media (min-width: 900px) {
+  .sk-site-intro { padding-block: 190px 64px; gap: 18px; }
+}
+.sk-site-body { padding-bottom: 110px; }
+
+.sk-site-grid { display: grid; gap: 28px; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.sk-site-gcard { display: flex; flex-direction: column; gap: 10px; }
+.sk-site-gcard .sk-site-fig { aspect-ratio: 4 / 3; height: auto; border-radius: 6px; margin-bottom: 4px; }
+.sk-site-gcard-foot { display: flex; align-items: center; justify-content: space-between; margin-top: 4px; }
+
+.sk-site-list { display: flex; flex-direction: column; gap: 20px; }
+.sk-site-lcard { display: grid; border: 1px solid var(--sk-border); border-radius: 8px; overflow: hidden; background: var(--sk-card); }
+.sk-site-lcard .sk-site-fig { aspect-ratio: 4 / 3; height: auto; border-radius: 0; }
+.sk-site-lcard-body { padding: 20px; display: flex; flex-direction: column; gap: 12px; }
+@media (min-width: 760px) {
+  .sk-site-lcard { grid-template-columns: 300px 1fr; }
+}
+
+/* Fiche voyage : fil d'Ariane, mosaïque, titre, infos, formules. */
+.sk-site-trip-top { padding-top: 76px; }
+@media (min-width: 900px) { .sk-site-trip-top { padding-top: 88px; } }
+.sk-site-crumb { display: flex; gap: 10px; margin-bottom: 16px; }
+.sk-site-mosaic { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 6px; height: clamp(260px, 38vw, 460px); border-radius: 16px; overflow: hidden; }
+.sk-site-mosaic > .sk { height: 100%; border-radius: 0; }
+.sk-site-mosaic > .sk:first-child { grid-column: span 2; grid-row: span 2; }
+@media (max-width: 699px) {
+  .sk-site-mosaic { grid-template-columns: 1fr; grid-template-rows: 1fr; }
+  .sk-site-mosaic > .sk:not(:first-child) { display: none; }
+  .sk-site-mosaic > .sk:first-child { grid-column: auto; grid-row: auto; }
+}
+.sk-site-trip-head { padding-block: 32px 8px; display: flex; flex-direction: column; gap: 14px; }
+.sk-site-specs { display: flex; flex-wrap: wrap; gap: 10px 28px; margin-top: 8px; }
+.sk-site-spec { display: flex; flex-direction: column; gap: 8px; }
+.sk-site-trip-body { display: grid; gap: 32px; padding-block: 40px 110px; }
+@media (min-width: 900px) {
+  .sk-site-trip-body { grid-template-columns: minmax(0, 1fr) 360px; gap: 56px; align-items: start; }
+}
+.sk-site-formulas { display: grid; gap: 16px; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); margin-top: 28px; }
+.sk-site-card { border: 1px solid var(--sk-border); border-radius: 14px; background: var(--sk-card); padding: 18px; display: flex; flex-direction: column; gap: 12px; }
+
+/* Profil / dossier client. */
+.sk-site-idrow { display: flex; align-items: center; gap: 16px; }
+.sk-site-pf { display: grid; gap: 28px; padding-block: 48px 110px; }
+@media (min-width: 900px) {
+  .sk-site-pf { grid-template-columns: 260px minmax(0, 1fr); gap: 48px; align-items: start; }
+}
+.sk-site-pf-side { display: flex; flex-direction: column; gap: 12px; }
+.sk-site-stack { display: flex; flex-direction: column; gap: 16px; }
+.sk-site-timeline { display: flex; gap: 10px; margin-bottom: 8px; }
+.sk-site-timeline > .sk { flex: 1 1 0; }
+
+/* Réservation (parcours en deux colonnes, .bk2-main / .bk2-grid). */
+.sk-site-bk { padding-block: 96px 120px; }
+@media (min-width: 900px) { .sk-site-bk { padding-block: 120px 96px; } }
+.sk-site-bk-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 16px 32px; margin-bottom: 28px; }
+.sk-site-bk-grid { display: grid; gap: 28px; }
+@media (min-width: 900px) {
+  .sk-site-bk-grid { grid-template-columns: minmax(0, 1fr) 340px; gap: 44px; align-items: start; }
+}
+
+/* ── Dashboard ──────────────────────────────────────────────────────── */
+.sk-adm-shell { display: flex; height: 100vh; overflow: hidden; background: var(--adm-bg, #f7f7f8); }
+.sk-adm-side { width: 248px; flex: none; box-sizing: border-box; padding: 18px 14px; border-inline-end: 1px solid var(--sk-border); background: var(--sk-card); display: flex; flex-direction: column; gap: 14px; }
+.sk-adm-side-brand { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.sk-adm-main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; }
+.sk-adm-top { height: 64px; flex: none; box-sizing: border-box; padding: 0 28px; display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+@media (max-width: 900px) {
+  .sk-adm-side { display: none; }
+  .sk-adm-top { padding: 0 16px; }
+}
+
+/* Page : mêmes marges que .ops-page (24/28/40, 16 sur mobile). */
+.sk-adm-page { padding: 24px 28px 40px; display: flex; flex-direction: column; gap: 20px; min-width: 0; box-sizing: border-box; }
+.sk-adm-head { display: flex; flex-direction: column; gap: 10px; }
+.sk-adm-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(170px, 100%), 1fr)); gap: 12px; }
+.sk-adm-kpi { padding: 14px 16px; border: 1px solid var(--sk-border); border-radius: 12px; background: var(--sk-card); display: flex; flex-direction: column; gap: 10px; min-height: 96px; box-sizing: border-box; }
+.sk-adm-card { background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 12px; overflow: hidden; }
+.sk-adm-bar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; padding: 12px 14px; border-bottom: 1px solid var(--sk-border); }
+.sk-adm-bar .sk-adm-spacer { flex: 1 1 auto; }
+@media (max-width: 720px) {
+  .sk-adm-page { padding: 16px 16px 32px; gap: 16px; }
+  .sk-adm-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Lignes de tableau : 44 px comme .ops-table td (12 px + ligne de texte). */
+.sk-adm-table { width: 100%; }
+.sk-adm-tr { display: flex; align-items: center; gap: 16px; min-height: 44px; padding: 0 14px; box-sizing: border-box; border-top: 1px solid var(--adm-line-soft, #f4f4f5); }
+.sk-adm-tr:first-child { border-top: 0; }
+.sk-adm-tr--head { min-height: 38px; background: var(--adm-surface-2, #fafafa); border-bottom: 1px solid var(--sk-border); }
+.sk-adm-td { flex: 1 1 0; min-width: 0; }
+.sk-adm-td:first-child { flex-grow: 2; }
+@media (max-width: 720px) {
+  .sk-adm-td:nth-child(n + 4) { display: none; }
+}
+
+/* Liste (conversations, modèles) : pastille + deux lignes. */
+.sk-adm-list { display: flex; flex-direction: column; }
+.sk-adm-li { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border-top: 1px solid var(--adm-line-soft, #f4f4f5); }
+.sk-adm-li:first-child { border-top: 0; }
+.sk-adm-li-text { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+
+/* Formulaire / réglages : sections, libellé + champ (36 px). */
+.sk-adm-form { display: flex; flex-direction: column; gap: 16px; }
+.sk-adm-section { background: var(--sk-card); border: 1px solid var(--sk-border); border-radius: 12px; padding: 18px 20px; display: flex; flex-direction: column; gap: 16px; }
+.sk-adm-fields { display: grid; gap: 14px 18px; grid-template-columns: repeat(auto-fill, minmax(min(240px, 100%), 1fr)); }
+.sk-adm-field { display: flex; flex-direction: column; gap: 8px; }
+
+/* Détail (tiroir / modale) : titre, badges, paires libellé / valeur. */
+.sk-adm-detail { display: flex; flex-direction: column; gap: 18px; padding: 4px 0; }
+.sk-adm-detail-head { display: flex; align-items: center; gap: 12px; }
+.sk-adm-kv { display: grid; gap: 14px 24px; grid-template-columns: repeat(auto-fill, minmax(min(200px, 100%), 1fr)); }
+
+/* Vignettes (choix d'images du catalogue). */
+.sk-adm-thumbs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
+.sk-adm-thumbs > .sk { aspect-ratio: 1; height: auto; border-radius: 8px; }

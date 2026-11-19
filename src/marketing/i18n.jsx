@@ -7,6 +7,7 @@ import { BOOKING_TEXT } from "./booking/bookingI18n";
 const DICT = {
   fr: {
     _dir: "ltr",
+    loading: "Chargement…",
     nav_destinations: "Destinations",
     nav_trips: "Voyages",
     nav_about: "La maison",
@@ -506,6 +507,7 @@ const DICT = {
 
   en: {
     _dir: "ltr",
+    loading: "Loading…",
     nav_destinations: "Destinations",
     nav_trips: "Trips",
     nav_about: "The house",
@@ -1005,6 +1007,7 @@ const DICT = {
 
   ar: {
     _dir: "rtl",
+    loading: "جارٍ التحميل…",
     nav_destinations: "الوجهات",
     nav_trips: "الرحلات",
     nav_about: "من نحن",
