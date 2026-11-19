@@ -22,7 +22,7 @@ function ChannelDot({ channel }) {
   return <span className={`wa-chan ${channel}`} title={CHANNEL_LABELS[channel]} aria-label={CHANNEL_LABELS[channel]}>{channel === "web" ? "Web" : "WA"}</span>;
 }
 
-function ConversationList({ list, current, onOpen }) {
+function ConversationList({ list, current, onOpen, wweb }) {
   if (!list.length) return <Empty icon={MessageCircle} title="Aucune conversation">Les messages WhatsApp et du chat du site arrivent ici.</Empty>;
   return list.map((c) => (
     <button key={c.id} type="button" className="wa-conv" aria-current={c.id === current} onClick={() => onOpen(c.id)}>
@@ -36,7 +36,7 @@ function ConversationList({ list, current, onOpen }) {
       <span className="wa-conv-tags">
         {c.pendingSuggestions > 0 && <Badge cls="warn">Réponse à valider</Badge>}
         {c.handoff && <Badge cls="info">Transférée</Badge>}
-        {c.channel === "whatsapp" && !c.windowOpen && <Badge cls="muted">Hors 24 h</Badge>}
+        {c.channel === "whatsapp" && !c.windowOpen && <Badge cls="muted">{wweb ? "Jamais écrit" : "Hors 24 h"}</Badge>}
         {c.status === "closed" && <Badge cls="muted">Fermée</Badge>}
         {c.intent && <Badge cls="muted">{c.intent}</Badge>}
       </span>
@@ -332,7 +332,7 @@ export default function WaInbox({ overview, userId }) {
         </div>
         <div className="wa-col-body">
           <ErrorNote error={listError} />
-          {list === null ? <AdminListSkeleton label="Chargement des conversations…" rows={7} /> : <ConversationList list={list} current={current} onOpen={open} />}
+          {list === null ? <AdminListSkeleton label="Chargement des conversations…" rows={7} /> : <ConversationList list={list} current={current} onOpen={open} wweb={overview?.settings?.connection?.provider === "wweb"} />}
         </div>
       </section>
 
@@ -411,7 +411,9 @@ export default function WaInbox({ overview, userId }) {
                 <button type="button" className="ops-chip" aria-pressed={mode === "note"} onClick={() => setMode("note")}><StickyNote size={13} /> Note interne</button>
                 {mode === "edit" && <button type="button" className="res-btn ghost small" onClick={() => { setMode("reply"); setEditRun(null); setText(""); }}>Annuler la modification</button>}
               </div>
-              {mode !== "note" && !win.open ? (
+              {mode !== "note" && !win.open && win.wweb ? (
+                <p className="soc-inline-msg info">{win.label}. Pour protéger le numéro de l'agence, aucun message ne lui est envoyé avant qu'il écrive (ou que la conversation soit reliée à son dossier).</p>
+              ) : mode !== "note" && !win.open ? (
                 <TemplateSender templates={overview?.templates || []} variables={overview?.catalog?.variables || []} busy={busy} onSend={(t) => act(() => sendTemplate(current, t), "Modèle envoyé.")} />
               ) : (
                 <>

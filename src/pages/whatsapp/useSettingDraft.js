@@ -5,9 +5,10 @@ import { saveSetting } from "../../services/whatsapp";
 
 /**
  * Brouillon d'un réglage (une clé de chat_settings) : modifié localement,
- * enregistré par « Enregistrer ». `onSaved(value)` met l'aperçu à jour.
+ * enregistré par « Enregistrer ». `onSaved(value)` met l'aperçu à jour ;
+ * `normalize(draft)` (facultatif) : valeur ramenée dans ses bornes avant l'envoi.
  */
-export function useSettingDraft(key, initial, onSaved) {
+export function useSettingDraft(key, initial, onSaved, normalize) {
   const [draft, setDraft] = useState(initial);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
@@ -17,9 +18,10 @@ export function useSettingDraft(key, initial, onSaved) {
     setBusy(true);
     setMsg(null);
     try {
-      const res = await saveSetting(key, draft);
-      setDraft(res?.value ?? draft);
-      onSaved?.(res?.value ?? draft);
+      const value = normalize ? normalize(draft) : draft;
+      const res = await saveSetting(key, value);
+      setDraft(res?.value ?? value);
+      onSaved?.(res?.value ?? value);
       setMsg({ tone: "ok", text: "Réglages enregistrés." });
     } catch (e) {
       setMsg({ tone: "danger", text: e?.message || "Enregistrement impossible." });
