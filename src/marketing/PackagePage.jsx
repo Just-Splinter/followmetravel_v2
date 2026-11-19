@@ -593,10 +593,11 @@ export default function PackagePage({ previewDoc = null }) {
                           selon la chambre (colonnes de la formule, y compris
                           personnalisées) et réservation directe. */}
                       <div className="mk-pk-hotels">
-                        {formula.cards.map((h) => (
+                        {formula.cards.map((h, hi) => (
                           <article key={h.key} className="mk-pk-hcard">
                             <div className="mk-pk-hcard-img">
-                              <HotelCover name={h.name} photos={h.photos} sizes="(min-width: 1100px) 340px, (min-width: 640px) 45vw, 100vw">
+                              {/* Sans photo de l'hôtel : les photos du voyage en rotation (comme avant). */}
+                              <HotelCover name={h.name} photos={h.photos?.length ? h.photos : images.length ? [{ url: images[hi % images.length], alt: "" }] : []} sizes="(min-width: 1100px) 340px, (min-width: 640px) 45vw, 100vw">
                                 {formula.mode === "circuit" && formula.cards.length > 1 && (
                                   <em className="mk-pk-hcard-step">{t("pk_step")} {h.index + 1}</em>
                                 )}

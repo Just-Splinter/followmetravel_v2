@@ -357,12 +357,12 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         <div className="bk2-hotels">
           {[...stay.hotels]
             .sort((a, b) => (a.hotelId === prefill.hotelId ? -1 : b.hotelId === prefill.hotelId ? 1 : 0))
-            .map((h) => {
+            .map((h, hi) => {
               const from = cheapestPerPerson(h);
               return (
                 <article key={h.hotelId} className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
                   <div className="bk2-hotel-img">
-                    <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
+                    <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
                   </div>
                   <div className="bk2-hotel-body">
                     {h.stars > 0 && <span className="bk2-stars" aria-label={`${h.stars} ★`}>{"★".repeat(h.stars)}</span>}
