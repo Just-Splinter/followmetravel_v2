@@ -123,10 +123,26 @@ export function bookingParams(d: Record<string, unknown>, ctx: ParamsContext): R
 /* ── Vue client ──────────────────────────────────────────────────────── */
 
 /** PDF qu'un client télécharge depuis son dossier, et à partir de quand. */
+/**
+ * Documents du dossier selon l'étape, comme en agence : à l'étude, le programme et les
+ * conditions ; dès l'offre, la fiche de réservation et l'échéancier ; dès l'acceptation, la
+ * facture (proforma, utile pour un virement) ; confirmé, le contrat ; soldé, les bons d'hôtel.
+ */
 export function clientDocumentTypes(d: Record<string, unknown>): DocumentType[] {
   const status = String(d.status ?? "pending");
+  const step = String(d.bookingStep ?? "");
   const confirmed = ["confirmed", "paid", "completed"].includes(status);
-  return ["reservation", "cgv", "programme", ...(status !== "cancelled" ? (["echeancier", "facture"] as const) : []), ...(confirmed ? (["contrat"] as const) : []), ...(["paid", "completed"].includes(status) ? (["voucher"] as const) : [])];
+  const offered = confirmed || (status === "pending" && step !== "review");
+  const accepted = confirmed || (status === "pending" && (step === "payment" || step === "payment_review"));
+  if (status === "cancelled") return ["programme", "cgv", ...(d.offer ? (["reservation"] as const) : [])];
+  return [
+    "programme",
+    "cgv",
+    ...(offered ? (["reservation", "echeancier"] as const) : []),
+    ...(accepted ? (["facture"] as const) : []),
+    ...(confirmed ? (["contrat"] as const) : []),
+    ...(["paid", "completed"].includes(status) ? (["voucher"] as const) : []),
+  ];
 }
 
 export interface Send {
@@ -174,7 +190,8 @@ export function dossierView(id: string, d: Record<string, unknown>, ctx: ViewCon
       deposit: depositAmount(d, ctx.createdAt, ctx.agency),
       paid: finance.paid,
       remaining: finance.remaining,
-      schedule: finance.installments.map((i) => ({ label: i.label, dueDate: i.dueDate, amount: i.amount, paid: i.paid, remaining: i.remaining, status: i.status })),
+      // Avant l'acceptation, pas de date : l'échéance réelle est fixée quand le client accepte.
+      schedule: finance.installments.map((i) => ({ label: i.label, dueDate: i.awaitingAcceptance ? null : i.dueDate, amount: i.amount, paid: i.paid, remaining: i.remaining, status: i.status })),
     },
     supplements: (parseJSON<SupplementLine[]>(d.supplements, []) || []).map((s) => ({ label: s.label, persons: s.qty, pricePerPerson: s.pricePerPax, total: s.price })),
     paymentInstructions: step === "payment" || step === "payment_review" ? paymentInstructionsOf(ctx.agency) : null,

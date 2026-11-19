@@ -16,6 +16,11 @@ export interface Installment {
   label: string;
   dueDate: string; // AAAA-MM-JJ
   amount: number;
+  /**
+   * Parcours de pré-réservation, offre pas encore acceptée : rien n'est dû tant que le client
+   * n'a pas accepté (l'échéance réelle est fixée à l'acceptation). Jamais « en retard ».
+   */
+  awaitingAcceptance?: boolean;
 }
 
 export type InstallmentStatus = "paid" | "partial" | "overdue" | "due" | "upcoming";
@@ -53,6 +58,8 @@ export function reservationTravel(r: Record<string, unknown>, createdAt: Date) {
 export interface ScheduleOverrides {
   depositDue?: string | null;
   balanceDaysBeforeDeparture?: number | null;
+  /** Pré-réservation à l'étude ou en offre : la première échéance attend l'acceptation. */
+  awaitingAcceptance?: boolean;
 }
 
 export function defaultSchedule(total: number, createdIso: string, travelStart: string | null, agency: Agency, o: ScheduleOverrides = {}): Installment[] {
@@ -64,10 +71,10 @@ export function defaultSchedule(total: number, createdIso: string, travelStart: 
   // Départ trop proche (ou acompte à 100 %) : un seul règlement.
   if (!balanceDue || balanceDue <= depositDue || deposit >= total || deposit <= 0) {
     const due = travelStart && travelStart < depositDue ? travelStart : depositDue;
-    return [{ id: "total", label: "Règlement total", dueDate: due, amount: round(total) }];
+    return [{ id: "total", label: o.awaitingAcceptance ? "Règlement total (après acceptation de l'offre)" : "Règlement total", dueDate: due, amount: round(total), ...(o.awaitingAcceptance ? { awaitingAcceptance: true } : {}) }];
   }
   return [
-    { id: "deposit", label: `Acompte ${agency.depositPercent} %`, dueDate: depositDue, amount: deposit },
+    { id: "deposit", label: `Acompte ${agency.depositPercent} %${o.awaitingAcceptance ? " (après acceptation de l'offre)" : ""}`, dueDate: depositDue, amount: deposit, ...(o.awaitingAcceptance ? { awaitingAcceptance: true } : {}) },
     { id: "balance", label: "Solde", dueDate: balanceDue, amount: round(total) - deposit },
   ];
 }
@@ -104,8 +111,10 @@ export function scheduleOf(r: Record<string, unknown>, createdAt: Date, agency: 
 export function scheduleOverrides(r: Record<string, unknown>): ScheduleOverrides {
   const days = Number(r.balanceDaysBeforeDeparture);
   const due = typeof r.paymentDueAt === "string" && !Number.isNaN(Date.parse(r.paymentDueAt)) ? agencyDay(new Date(r.paymentDueAt)) : null;
+  const step = String(r.bookingStep ?? "");
   return {
     depositDue: due,
+    awaitingAcceptance: r.bookingFlow === "prereservation" && String(r.status ?? "pending") === "pending" && !due && (step === "review" || step === "offer"),
     balanceDaysBeforeDeparture: r.balanceDaysBeforeDeparture !== undefined && r.balanceDaysBeforeDeparture !== null && Number.isFinite(days) && days >= 0 ? days : null,
   };
 }
@@ -121,7 +130,7 @@ export function allocate(installments: Installment[], paid: number, today: strin
       const remaining = round(i.amount - take);
       const daysToDue = daysBetween(today, i.dueDate);
       const status: InstallmentStatus =
-        remaining <= 0 ? "paid" : daysToDue < 0 ? "overdue" : daysToDue === 0 ? "due" : take > 0 ? "partial" : "upcoming";
+        remaining <= 0 ? "paid" : i.awaitingAcceptance ? "upcoming" : daysToDue < 0 ? "overdue" : daysToDue === 0 ? "due" : take > 0 ? "partial" : "upcoming";
       return { ...i, paid: round(take), remaining: Math.max(0, remaining), status, daysToDue };
     });
 }

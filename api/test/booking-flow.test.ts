@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
 import { expectSql } from "../src/booking/booking.repo";
+import { clientDocumentTypes } from "../src/booking/dossier";
 import { dossierToken, dossierUrl, validDossierToken } from "../src/booking/dossier-link";
 import { depositAmount, nextAction, reminderDue } from "../src/booking/lifecycle";
 import { openingSchedule } from "../src/booking/opening-hours";
@@ -143,8 +144,8 @@ describe("dossier client : accès et vue", () => {
     for (const f of [...RESERVATION_PRIVATE_FIELDS, "client difficile", "9999"]) expect(json).not.toContain(f);
     expect(view.amounts).toMatchObject({ total: 21300, paid: 0, remaining: 21300 });
     expect(view.paymentInstructions).toBeNull();
-    expect(view.documents.map((d) => d.type)).toEqual(expect.arrayContaining(["reservation", "cgv"]));
-    expect(view.documents[0].url).toBe(`https://api.test/v1/dossiers/${id}/documents/reservation?t=${token(id)}`);
+    expect(view.documents.map((d) => d.type)).toEqual(["programme", "cgv"]);
+    expect(view.documents[0].url).toBe(`https://api.test/v1/dossiers/${id}/documents/programme?t=${token(id)}`);
     expect(view.sends[0]).toMatchObject({ channel: "email", status: "sent" });
   });
 });
@@ -438,6 +439,30 @@ describe("règles pures", () => {
     expect(f.installments.map((i) => [i.id, i.dueDate, i.amount])).toEqual([["deposit", "2026-11-21", 3000], ["balance", "2027-02-09", 7000]]);
     const legacy = financeOf({ totalEstimate: 10000, travelStart: "2027-03-01" }, new Date("2026-11-19T10:00:00Z"), DEFAULT_AGENCY, "2026-11-19");
     expect(legacy.installments.map((i) => i.dueDate)).toEqual(["2026-11-22", "2027-02-14"]);
+  });
+  it("avant l'acceptation : rien n'est en retard, pas de date côté client (encours, relances, app)", () => {
+    const flow = { bookingFlow: "prereservation", status: "pending", bookingStep: "review", totalEstimate: 10000, travelStart: "2027-03-01", balanceDaysBeforeDeparture: 15 };
+    // Dix jours après la demande, toujours à l'étude : l'acompte « création + 3 j » n'est pas en retard.
+    const f = financeOf(flow, new Date("2026-11-19T10:00:00Z"), DEFAULT_AGENCY, "2026-11-29");
+    expect(f.overdue).toBe(0);
+    expect(f.installments[0]).toMatchObject({ id: "deposit", status: "upcoming", awaitingAcceptance: true, label: expect.stringContaining("après acceptation") });
+    // Ancien dossier en attente : comportement inchangé (en retard après le délai d'acompte).
+    expect(financeOf({ status: "pending", totalEstimate: 10000, travelStart: "2027-03-01" }, new Date("2026-11-19T10:00:00Z"), DEFAULT_AGENCY, "2026-11-29").overdue).toBe(3000);
+    // Offre acceptée : l'échéance réelle s'applique.
+    const accepted = financeOf({ ...flow, bookingStep: "payment", paymentDueAt: "2026-11-21T09:00:00Z" }, new Date("2026-11-19T10:00:00Z"), DEFAULT_AGENCY, "2026-11-29");
+    expect(accepted.installments[0]).toMatchObject({ dueDate: "2026-11-21", status: "overdue" });
+    expect(accepted.installments[0].awaitingAcceptance).toBeUndefined();
+  });
+  it("documents du dossier selon l'étape (pas de facture avant l'acceptation)", () => {
+    const at = (status: string, bookingStep: string | null, extra = {}) => clientDocumentTypes({ status, bookingStep, ...extra });
+    expect(at("pending", "review")).toEqual(["programme", "cgv"]);
+    expect(at("pending", "offer")).toEqual(["programme", "cgv", "reservation", "echeancier"]);
+    expect(at("pending", "payment")).toEqual(["programme", "cgv", "reservation", "echeancier", "facture"]);
+    expect(at("pending", "payment_review")).toContain("facture");
+    expect(at("confirmed", null)).toEqual(["programme", "cgv", "reservation", "echeancier", "facture", "contrat"]);
+    expect(at("paid", null)).toContain("voucher");
+    expect(at("cancelled", null)).toEqual(["programme", "cgv"]);
+    expect(at("cancelled", null, { offer: { version: 1 } })).toEqual(["programme", "cgv", "reservation"]);
   });
   it("transitions SQL : étape attendue, clé absente, champ inchangé", () => {
     const { sql, params } = expectSql({ status: "pending", steps: ["offer", null], absent: { field: "deadlineReminders", key: "k" }, same: { field: "reviewAlertedAt", value: null } }, 3);
