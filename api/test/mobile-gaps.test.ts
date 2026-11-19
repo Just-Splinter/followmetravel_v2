@@ -189,13 +189,19 @@ describe("7 · confirmer un dossier", () => {
     reservation(env.repo, "r1", { status: "pending" });
     const docs = { afterUpdate: vi.fn() };
     (env.changes as unknown as { docs: unknown }).docs = docs;
-    const out = await env.changes.confirm("r1", AGENT);
+    // Sans acompte : le conseiller et la comptable ne confirment pas, le gérant oui.
+    expect((await errOf(env.changes.confirm("r1", AGENT))).status).toBe(403);
+    expect((await errOf(env.changes.confirm("r1", COMPTA))).status).toBe(403);
+    const out = await env.changes.confirm("r1", ADMIN);
     expect(out).toMatchObject({ id: "r1", status: "confirmed", confirmedAt: expect.any(String), finance: { total: 10000 } });
-    expect(env.repo.col("reservations").get("r1")!.data).toMatchObject({ status: "confirmed", confirmedBy: "agent1" });
-    expect(docs.afterUpdate).toHaveBeenCalledWith("reservations", "r1", expect.objectContaining({ status: "pending" }), expect.objectContaining({ status: "confirmed" }), AGENT);
-    expect(env.emails.sendForReservation).toHaveBeenCalledWith("reservation_confirmed", expect.objectContaining({ $id: "r1", status: "confirmed" }), {}, AGENT);
+    expect(env.repo.col("reservations").get("r1")!.data).toMatchObject({ status: "confirmed", confirmedBy: "admin1" });
+    expect(docs.afterUpdate).toHaveBeenCalledWith("reservations", "r1", expect.objectContaining({ status: "pending" }), expect.objectContaining({ status: "confirmed" }), ADMIN);
+    expect(env.emails.sendForReservation).toHaveBeenCalledWith("reservation_confirmed", expect.objectContaining({ $id: "r1", status: "confirmed" }), {}, ADMIN);
     expect(env.audit.record).toHaveBeenCalledWith(expect.objectContaining({ documentId: "r1", changes: { status: ["pending", "confirmed"] } }));
-    expect((await errOf(env.changes.confirm("r1", AGENT))).body.type).toBe("already_confirmed");
+    expect((await errOf(env.changes.confirm("r1", ADMIN))).body.type).toBe("already_confirmed");
+    // Acompte reçu : le conseiller confirme.
+    reservation(env.repo, "r3", { status: "pending", paid: [10000] });
+    expect(await env.changes.confirm("r3", AGENT)).toMatchObject({ id: "r3", status: "confirmed" });
     reservation(env.repo, "r2", { status: "cancelled" });
     expect((await errOf(env.changes.confirm("r2", ADMIN))).body.type).toBe("not_confirmable");
     expect(auditText(env)).toContain("Dossier confirmé depuis l'application mobile");

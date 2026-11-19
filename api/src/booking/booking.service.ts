@@ -1,5 +1,6 @@
 import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from "@nestjs/common";
 import { AgencyService, type Agency } from "../agency/agency";
+import { autoStatus } from "../reservations/status-sync";
 import { AuditService } from "../audit/audit.service";
 import type { UserRow } from "../auth/users";
 import { ChatStore } from "../chat/chat.store";
@@ -59,6 +60,8 @@ export const UPLOAD_MIME = /^(image\/(jpeg|png|webp)|application\/pdf)$/;
 export const MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
 const PROOF_METHODS = ["transfer", "deposit", "wafacash", "cashplus", "agency", "other"];
 const TICK_MS = 60_000;
+/** Statuts « Payée » / « Terminée » automatiques : au plus toutes les 10 minutes. */
+const STATUS_SYNC_MS = 10 * 60_000;
 const CONSENT_TEXT = "J'accepte de recevoir le suivi de mon dossier sur WhatsApp.";
 
 export const bookingSchedulerEnabled = (env: NodeJS.ProcessEnv = process.env) => !env.VITEST && env.NODE_ENV !== "test" && env.BOOKING_SCHEDULER !== "off";
@@ -656,7 +659,40 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         report.push({ id: row.id, action: action.kind, done: false });
       }
     }
+    // Statuts « Payée » / « Terminée » d'après les encaissements et les dates (tous les dossiers),
+    // au plus toutes les 10 minutes.
+    if (!this.lastStatusSync || now.getTime() - this.lastStatusSync >= STATUS_SYNC_MS) {
+      this.lastStatusSync = now.getTime();
+      for (const r of await this.syncStatuses(now, agency)) report.push(r);
+    }
     return { at: now.toISOString(), count: report.length, done: report.filter((r) => r.done).length, report };
+  }
+
+  private lastStatusSync = 0;
+
+  /**
+   * « Payée » quand le solde est encaissé, « Terminée » le lendemain du retour d'un dossier soldé.
+   * Sans e-mail au client : le reçu part déjà à l'encaissement, et la mise en ligne ne doit rien
+   * envoyer aux anciens dossiers. Transition conditionnelle : une seule fois par dossier.
+   */
+  async syncStatuses(now = this.now(), agency?: Agency) {
+    const a = agency ?? (await this.agencies.get());
+    const today = agencyDay(now);
+    const out: { id: string; action: string; done: boolean }[] = [];
+    for (const row of await this.repo.syncRows()) {
+      const next = autoStatus(row.data, row.created_at, a, today);
+      if (!next) continue;
+      try {
+        const at = now.toISOString();
+        const t = await this.repo.transition(row.id, { status: String(row.data.status) }, { status: next.to, ...(next.to === "paid" ? { paidAt: at } : { completedAt: at }), statusAutoAt: at });
+        if (t) await this.audit.record({ caller: null, collection: "reservations", documentId: row.id, action: "update", changes: { status: [String(row.data.status), next.to] }, message: next.reason });
+        out.push({ id: row.id, action: `status_${next.to}`, done: !!t });
+      } catch (e) {
+        this.logger.warn(`dossier ${row.id} : statut ${next.to} en échec (${(e as Error).message})`);
+        out.push({ id: row.id, action: `status_${next.to}`, done: false });
+      }
+    }
+    return out;
   }
 
   private async apply(row: Row, action: NonNullable<ReturnType<typeof nextAction>>, now: Date): Promise<boolean> {

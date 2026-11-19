@@ -111,3 +111,13 @@ export const rejectPaymentProof = (id, proofId, { reason, payHours } = {}) =>
 
 /** Renvoyer le dernier message d'une étape. */
 export const resendBookingEmail = (id, trigger) => request("POST", `/v1/reservations/${enc(id)}/resend`, { body: { trigger } });
+
+/** Confirmer un dossier (gérant ; conseiller seulement acompte reçu — refus 403 expliqué par l'API). */
+export const confirmDossier = (id) => request("POST", `/v1/reservations/${enc(id)}/confirm`);
+
+/**
+ * Annuler un dossier avec le barème du voyage (ou de l'agence) : `dryRun: true` pour l'aperçu
+ * (frais, remboursement, avoir), puis `dryRun: false` avec la raison. Conseiller : demande de
+ * validation au gérant quand la règle de l'agence l'exige (réponse `request`).
+ */
+export const cancelReservation = (id, body) => request("POST", `/v1/reservations/${enc(id)}/cancel`, { body });

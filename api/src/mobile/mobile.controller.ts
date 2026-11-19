@@ -223,6 +223,14 @@ export class MobileReservationsController {
     return this.changes.change(id, staff(req), body ?? {});
   }
 
+  /** Confirmer (dashboard) : même règle que l'app (gérant, ou conseiller acompte reçu). */
+  @Post(":id/confirm")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 30, ttl: 60_000 } })
+  confirm(@Req() req: Request, @Param("id") id: string) {
+    return this.changes.confirm(id, staff(req));
+  }
+
   @Post(":id/cancel")
   @HttpCode(200)
   @Throttle({ default: { limit: 30, ttl: 60_000 } })

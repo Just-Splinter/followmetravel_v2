@@ -64,6 +64,10 @@ export class MemBookingRepo {
     return structuredClone(r);
   }
 
+  async syncRows(): Promise<Row[]> {
+    return [...this.rows.values()].filter((r) => r.collection === "reservations" && ["confirmed", "paid"].includes(String(r.data.status))).map((r) => structuredClone(r));
+  }
+
   async flowRows(): Promise<Row[]> {
     return [...this.rows.values()].filter((r) => r.collection === "reservations" && r.data.bookingFlow === "prereservation" && ["pending", "confirmed", "paid"].includes(String(r.data.status))).map((r) => structuredClone(r));
   }

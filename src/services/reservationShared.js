@@ -515,6 +515,17 @@ body.adm .res-details-main .res-tab-header { border-bottom: 0; padding-bottom: 0
 .res-proof { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #f5f3ff; font-size: 13px; }
 .res-help { display: block; font-size: 12px; color: #64748b; margin-top: 4px; }
 .res-error { color: #b91c1c; font-size: 13px; font-weight: 600; margin: 8px 0; }
+.res-muted { color: var(--adm-muted); font-size: 13px; }
+.res-cancel-quote { display: grid; gap: 6px; padding: 12px 14px; margin: 0 0 14px; border: 1px solid var(--adm-line); border-radius: 10px; background: var(--adm-surface-2); font-size: 13px; }
+.res-cancel-quote > div { display: flex; justify-content: space-between; gap: 12px; }
+.res-cancel-quote span { color: var(--adm-text-2); }
+.res-cancel-quote b { color: var(--adm-ink); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.res-cancel-form { display: grid; gap: 10px; }
+.res-cancel-form textarea { resize: vertical; margin-top: 6px; }
+.res-cancel-form input { margin-top: 6px; }
+.res-segmented { display: inline-grid; grid-auto-flow: column; gap: 2px; padding: 3px; border-radius: 9px; background: var(--adm-surface-3); }
+.res-segmented button { min-height: 30px; padding: 0 12px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 13px; font-weight: 600; color: var(--adm-muted); cursor: pointer; }
+.res-segmented button.on { background: var(--adm-surface); color: var(--adm-ink); box-shadow: 0 1px 2px rgba(24,24,27,.08); }
 .res-queue-age { display: block; font-size: 11.5px; color: #64748b; }
 .res-queue-age.is-late { color: #b91c1c; font-weight: 600; }
 

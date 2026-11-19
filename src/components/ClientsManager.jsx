@@ -405,6 +405,10 @@ export default function ClientsManager() {
         onClose={() => setViewRes(null)}
         onSave={handleSaveReservation}
         onStatusChange={handleStatusChange}
+        onLocalUpdate={(doc) => {
+          setReservations((rs) => rs.map((r) => (r.$id === doc.$id ? { ...r, ...doc } : r)));
+          setViewRes((v) => (v?.$id === doc.$id ? { ...v, ...doc } : v));
+        }}
         notify={notify}
       />
 

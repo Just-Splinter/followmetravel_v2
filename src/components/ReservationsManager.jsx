@@ -16,6 +16,8 @@ import { useAgency } from "../services/useAgency";
 import db, { Collections } from "../services/database";
 import { roomTypesFor } from "../services/roomTypes";
 import { sendTriggerEmail } from "../services/emailSender";
+import { cancelReservation, confirmDossier } from "../services/booking";
+import { hasRole } from "../services/roles";
 import { useTeam } from "../services/opsFormat";
 import { markReservationOpened } from "../services/operations";
 import { useInjectStyles, useMediaQuery, WIDE_QUERY, STATUS_TRIGGER } from "../services/reservationShared";
@@ -573,6 +575,86 @@ function PaymentsTab({ res, onSave, notify, startWithForm = false }) {
 // ─── Detail Drawer (with inline edit per tab) ───────────────────────────────
 // variant « modal » : fenêtre centrée (modale commune, écrans < 1280px, page Clients).
 // variant « panel » : panneau du dossier dans la vue maître-détail de la page Réservations.
+/**
+ * Annuler un dossier comme dans l'app : barème du voyage (ou de l'agence) selon la date, remboursement
+ * ou avoir, raison obligatoire. Un conseiller envoie une demande au gérant quand la règle l'exige.
+ */
+function CancelDossierModal({ open, res, onClose, onDone, notify }) {
+  const [reason, setReason] = useState("");
+  const [settlement, setSettlement] = useState("refund");
+  const [partial, setPartial] = useState("");
+  const [preview, setPreview] = useState(null);
+  const [error, setError] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const id = res?.$id;
+
+  useEffect(() => {
+    if (!open || !id) return undefined;
+    let alive = true;
+    const t = setTimeout(() => {
+      cancelReservation(id, { dryRun: true, settlement, ...(settlement === "partial" ? { refundAmount: Number(partial) || 0 } : {}) })
+        .then((q) => { if (alive) { setPreview(q); setError(null); } })
+        .catch((e) => { if (alive) setError(e?.message || "Aperçu indisponible."); });
+    }, 250);
+    return () => { alive = false; clearTimeout(t); };
+  }, [open, id, settlement, partial]);
+
+  const submit = async () => {
+    if (!reason.trim()) return setError("Indiquez la raison de l'annulation.");
+    setBusy(true);
+    setError(null);
+    try {
+      const r = await cancelReservation(id, { dryRun: false, reason: reason.trim(), settlement, ...(settlement === "partial" ? { refundAmount: Number(partial) || 0 } : {}) });
+      if (r?.request) notify("Demande d'annulation envoyée au gérant pour validation.");
+      else notify(`Dossier annulé${r?.creditNumber ? ` · avoir ${r.creditNumber}` : ""} ✓`);
+      onDone(r);
+    } catch (e) {
+      setError(e?.message || "Annulation impossible.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const dh = (n) => `${Math.round(Number(n) || 0).toLocaleString("fr-FR")} DH`;
+  return (
+    <Modal open={open} onClose={busy ? undefined : onClose} title="Annuler le dossier" icon={XCircle} width={520}>
+      <p className="res-muted" style={{ marginTop: 0 }}>
+        {res?.userName} · {res?.packageTitle}. Le client est prévenu par e-mail (et WhatsApp selon son accord).
+      </p>
+      {preview && (
+        <div className="res-cancel-quote" role="status">
+          <div><span>{preview.daysBefore === null ? "Date de départ inconnue" : preview.daysBefore < 0 ? "Départ passé" : `J-${preview.daysBefore}`}</span><b>Frais {preview.feePercent} % · {dh(preview.fee)}</b></div>
+          <div><span>Déjà payé</span><b>{dh(preview.paid)}</b></div>
+          <div><span>À rendre au client</span><b>{dh(preview.refundable)}</b></div>
+          {preview.refundAmount > 0 && <div><span>Remboursement (à payer par la comptabilité)</span><b>{dh(preview.refundAmount)}</b></div>}
+          {preview.creditAmount > 0 && <div><span>Avoir{preview.creditExpiresAt ? ` (valable jusqu'au ${String(preview.creditExpiresAt).slice(8, 10)}/${String(preview.creditExpiresAt).slice(5, 7)}/${String(preview.creditExpiresAt).slice(0, 4)})` : ""}</span><b>{dh(preview.creditAmount)}</b></div>}
+        </div>
+      )}
+      <div className="res-cancel-form">
+        <label className="res-label">Ce qui est rendu au client</label>
+        <div className="res-segmented" role="group" aria-label="Ce qui est rendu au client">
+          {[["refund", "Remboursement"], ["credit", "Avoir"], ["partial", "Les deux"]].map(([k, l]) => (
+            <button key={k} type="button" aria-pressed={settlement === k} className={settlement === k ? "on" : ""} onClick={() => setSettlement(k)}>{l}</button>
+          ))}
+        </div>
+        {settlement === "partial" && (
+          <label className="res-label">Montant remboursé (le reste en avoir)
+            <input className="res-input" type="number" min="0" inputMode="decimal" value={partial} onChange={(e) => setPartial(e.target.value)} />
+          </label>
+        )}
+        <label className="res-label">Raison (obligatoire)
+          <textarea className="res-input" rows={3} value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Ex. : le client annule pour raison médicale" />
+        </label>
+      </div>
+      {error && <p className="res-error" role="alert">{error}</p>}
+      <div className="res-modal-actions">
+        <Button variant="ghost" onClick={onClose} disabled={busy}>Retour</Button>
+        <Button variant="danger" onClick={submit} disabled={busy || !preview}>{busy ? "Annulation…" : "Annuler le dossier"}</Button>
+      </div>
+    </Modal>
+  );
+}
+
 export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStatusChange, notify, variant = "modal" }) {
   const panel = variant === "panel";
 
@@ -637,6 +719,9 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
   const [tab, setTab] = useState("details");
   const [payWithForm, setPayWithForm] = useState(false); // « + Nouveau paiement » depuis la synthèse
   const [changingStatus, setCS] = useState(false);
+  const [cancelOpen, setCancelOpen] = useState(false);
+  const [actionBusy, setActionBusy] = useState(false);
+  const { user } = useAuth() || {};
   const [pendingStatus, setPS] = useState(null);
   const [statusLoading, setSL] = useState(false);
 
@@ -794,12 +879,41 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
     </div>
   );
 
+  // Statut : actions métier (confirmer, annuler avec barème) ; « Payée » et « Terminée » sont
+  // automatiques ; le gérant garde une correction manuelle.
+  const editor = hasRole(user, "admin", "agent");
+  const isManager = hasRole(user, "admin");
+  const inFlow = res.status === "pending" && !!res.bookingStep;
+  const canConfirm = editor && res.status === "pending" && !inFlow;
+  const canCancel = editor && ["pending", "confirmed", "paid"].includes(res.status) && !inFlow;
+  const doConfirm = async () => {
+    setActionBusy(true);
+    try {
+      const r = await confirmDossier(res.$id);
+      onLocalUpdate?.({ $id: res.$id, status: "confirmed", confirmedAt: r?.confirmedAt });
+      notify("Dossier confirmé · e-mail de confirmation envoyé au client ✓");
+    } catch (e) {
+      notify(e?.message || "Confirmation impossible.", "error");
+    } finally {
+      setActionBusy(false);
+    }
+  };
   const actions = (
     <div className="res-dossier-actions">
       <AssigneeSelect res={res} onSave={onSave} notify={notify} />
-      <button type="button" className="res-btn small" aria-expanded={changingStatus} onClick={() => { setCS(v => !v); setPS(null); }}>
-        {changingStatus ? "Annuler" : "Changer le statut"}
-      </button>
+      {canConfirm && (
+        <button type="button" className="res-btn small primary" onClick={doConfirm} disabled={actionBusy}>
+          {actionBusy ? "Confirmation…" : "Confirmer"}
+        </button>
+      )}
+      {canCancel && (
+        <button type="button" className="res-btn small danger" onClick={() => setCancelOpen(true)}>Annuler le dossier…</button>
+      )}
+      {isManager && (
+        <button type="button" className="res-btn small" aria-expanded={changingStatus} onClick={() => { setCS(v => !v); setPS(null); }} title="Correction manuelle (gérant)">
+          {changingStatus ? "Fermer" : "Corriger le statut"}
+        </button>
+      )}
       {panel && (
         <button type="button" className="res-btn small res-btn-icon" onClick={onClose} aria-label="Fermer le dossier" title="Fermer le dossier">
           <X size={15} />
@@ -835,9 +949,19 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
 
   const content = (
     <>
+      <CancelDossierModal
+        open={cancelOpen}
+        res={res}
+        notify={notify}
+        onClose={() => setCancelOpen(false)}
+        onDone={(r) => {
+          setCancelOpen(false);
+          if (r?.applied) onLocalUpdate?.({ $id: res.$id, status: "cancelled", cancelledAt: new Date().toISOString(), ...(res.bookingStep ? { bookingStep: null } : {}) });
+        }}
+      />
       <ConfirmModal
         open={!!pendingStatus}
-        title="Changer le statut"
+        title="Corriger le statut (gérant)"
         message={`Changer le statut de "${STATUS_MAP[res.status]?.label}" → "${STATUS_MAP[pendingStatus]?.label}" pour ${res.userName} ?`}
         confirmLabel="Confirmer"
         variant="primary"

@@ -1,5 +1,6 @@
 import { Injectable } from "@nestjs/common";
 import type { PoolClient } from "pg";
+import { SYNC_STATUSES } from "../reservations/status-sync";
 import type { Row } from "../collections/documents.service";
 import { DbService } from "../db/db.service";
 import { ACTIVE_STATUSES } from "../finance/finance.service";
@@ -105,6 +106,15 @@ export class BookingRepo {
 
   transition(id: string, expect: Expect, patch: Record<string, unknown>): Promise<Row | null> {
     return transitionWith(this.db, id, expect, patch);
+  }
+
+  /** Dossiers confirmés ou payés (tous, anciens compris) : statuts « Payée » et « Terminée » automatiques. */
+  async syncRows(): Promise<Row[]> {
+    const { rows } = await this.db.query<Row>(
+      `SELECT ${COLUMNS} FROM documents WHERE collection = 'reservations' AND data->>'status' = ANY($1::text[]) ORDER BY created_at`,
+      [SYNC_STATUSES],
+    );
+    return rows;
   }
 
   /** Dossiers du parcours que la tâche de fond peut faire avancer. */

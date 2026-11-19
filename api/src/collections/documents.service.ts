@@ -240,6 +240,11 @@ export class DocumentsService {
     if (!allows(policy.update, caller)) this.deny(caller);
     let patch = stripSystemFields(data);
     const row = await this.findRow(collection, id);
+    // Statut d'un dossier : par les actions métier (confirmer, annuler avec barème et avoir, parcours,
+    // statuts automatiques), plus de changement libre — sauf correction par le gérant.
+    if (collection === "reservations" && hasRole(caller, STAFF) && !hasRole(caller, ADMIN) && "status" in patch && String(patch.status ?? "") !== String(row.data.status ?? "pending")) {
+      throw forbidden("Statut : utilisez « Confirmer » ou « Annuler » sur le dossier ; « Payée » et « Terminée » se mettent à jour seules.");
+    }
     // Réglages de la Console : ni modifiés, ni créés en transformant un autre document (avant ET après).
     if (collection === "products" && !hasRole(caller, ADMIN) && (isAdminProduct(row.data) || isAdminProduct(patch))) this.deny(caller);
 

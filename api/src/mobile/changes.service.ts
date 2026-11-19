@@ -8,6 +8,7 @@ import { uniqueId } from "../common/ids";
 import { conflict } from "../common/mobile-errors";
 import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { financeOf, reservationTravel } from "../finance/schedule";
+import { depositAmount } from "../booking/lifecycle";
 import { EmailsService } from "../mail/emails.service";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
@@ -159,6 +160,17 @@ export class ChangesService {
     const status = String(row.data.status ?? "pending");
     if (status === "confirmed") throw conflict("already_confirmed", "Ce dossier est déjà confirmé.");
     if (status !== "pending") throw conflict("not_confirmable", "Seul un dossier en attente peut être confirmé.");
+    // Confirmer engage l'agence : le gérant toujours ; un conseiller seulement acompte reçu ;
+    // la comptabilité jamais (elle encaisse, le dossier se confirme alors tout seul).
+    if (!caller.isAdmin) {
+      if (!hasRole(caller, EDITORS)) throw forbidden("Confirmer un dossier : gérant ou conseiller.");
+      const agency = await this.agency.get();
+      const deposit = depositAmount(row.data, row.created_at, agency);
+      const paid = financeOf(row.data, row.created_at, agency, todayIso()).paid;
+      if (deposit > 0 && paid + 0.005 < deposit) {
+        throw forbidden(`Acompte non reçu (${Math.round(paid)} DH sur ${Math.round(deposit)} DH) : seul le gérant peut confirmer ce dossier.`);
+      }
+    }
     const confirmedAt = new Date(this.now()).toISOString();
     const patch = { status: "confirmed", confirmedAt, confirmedBy: caller.id };
     await this.repo.patch("reservations", id, patch);
@@ -221,7 +233,8 @@ export class ChangesService {
       // Remboursement à exécuter par la comptabilité (caisse : lot 4).
       refundStatus: quote.refundAmount > 0 ? "to_pay" : "none",
     };
-    await this.repo.patch("reservations", row.id, { status: "cancelled", cancelledAt: now, cancellation });
+    // Pré-réservation en cours : l'étape du parcours s'arrête avec le dossier (plus de relance ni d'expiration).
+    await this.repo.patch("reservations", row.id, { status: "cancelled", cancelledAt: now, cancellation, ...(row.data.bookingStep ? { bookingStep: null } : {}) });
     await this.audit.record({
       caller, collection: "reservations", documentId: row.id, action: "update", changes: { status: [row.data.status ?? "pending", "cancelled"] },
       message: `Dossier annulé (${p.reason}) : frais ${quote.feePercent} % = ${quote.fee} DH, payé ${quote.paid} DH, ${quote.refundAmount ? `remboursement ${quote.refundAmount} DH` : ""}${quote.refundAmount && quote.creditAmount ? " + " : ""}${quote.creditAmount ? `avoir ${credit ? `${credit.number} ` : ""}${quote.creditAmount} DH jusqu'au ${quote.creditExpiresAt!.split("-").reverse().join("/")}` : ""}${!quote.refundAmount && !quote.creditAmount ? "rien à rembourser" : ""} — places rendues au départ${request ? ` (demande de ${request.requested_by_name ?? "conseiller"} validée)` : ""}`,
