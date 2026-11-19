@@ -26,6 +26,7 @@ import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
 import db, { Collections } from "../services/database";
 import { catalogHotelIds, hotelCards } from "./packageHotels";
+import HotelCover from "./HotelGallery";
 import "./marketing.css";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -187,7 +188,7 @@ export default function PackagePage({ previewDoc = null }) {
     return [...new Set(list)];
   }, [pkg]);
 
-  // Hôtels du catalogue liés aux formules : photo, étoiles, ville des cartes.
+  // Hôtels du catalogue liés aux formules : photos (galerie de la fiche hôtel), étoiles, ville des cartes.
   const [hotelDocs, setHotelDocs] = useState({});
   const hotelIdsKey = catalogHotelIds(pkg?.hotelCategories).join(",");
   useEffect(() => {
@@ -376,7 +377,7 @@ export default function PackagePage({ previewDoc = null }) {
   const priceFrom = pkg.basePrice || parsePrice(cats[0]?.basePrice);
   // Same derivation the booking wizard uses, so the price sheet and the
   // steppers can never show a different set of room columns.
-  const formula = hotelCards(cats[catTab], { catalog: hotelDocs, fallbackImages: images });
+  const formula = hotelCards(cats[catTab], { catalog: hotelDocs });
   let chapN = 0;
 
   /* The package's long description. `description` is the editor's dedicated
@@ -594,10 +595,11 @@ export default function PackagePage({ previewDoc = null }) {
                         {formula.cards.map((h) => (
                           <article key={h.key} className="mk-pk-hcard">
                             <div className="mk-pk-hcard-img">
-                              {h.image ? <img src={h.image} alt={h.name} loading="lazy" /> : <span aria-hidden="true">{(h.name || "?").slice(0, 1)}</span>}
-                              {formula.mode === "circuit" && formula.cards.length > 1 && (
-                                <em className="mk-pk-hcard-step">{t("pk_step")} {h.index + 1}</em>
-                              )}
+                              <HotelCover name={h.name} photos={h.photos} sizes="(min-width: 1100px) 340px, (min-width: 640px) 45vw, 100vw">
+                                {formula.mode === "circuit" && formula.cards.length > 1 && (
+                                  <em className="mk-pk-hcard-step">{t("pk_step")} {h.index + 1}</em>
+                                )}
+                              </HotelCover>
                             </div>
                             <div className="mk-pk-hcard-body">
                               {h.stars > 0 && (

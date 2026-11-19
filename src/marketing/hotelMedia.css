@@ -1,0 +1,90 @@
+/* Photos d'hôtel du site : couverture des cartes, visuel neutre sans photo,
+   galerie, vignettes de chambre (HotelGallery.jsx, StayBooking). */
+
+/* La couverture remplit le cadre de la carte (.mk-pk-hcard-img, .bk2-hotel-img). */
+.bk2-hotel-img { position: relative; }
+.hm-cover { position: absolute; inset: 0; }
+.hm-cover-btn {
+  position: absolute; inset: 0; width: 100%; height: 100%;
+  padding: 0; margin: 0; border: 0; background: none; cursor: zoom-in; display: block;
+}
+.hm-cover-btn img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+.hm-cover-btn:focus-visible { outline: 2px solid var(--accent, #e8630a); outline-offset: -4px; }
+.hm-cover-count {
+  position: absolute; inset-inline-end: 10px; bottom: 10px;
+  padding: 3px 9px; border-radius: 999px;
+  background: rgba(27, 23, 19, 0.72); color: #fff;
+  font: 600 11.5px/1.4 var(--sans, sans-serif); letter-spacing: 0.01em;
+}
+.hm-cover-empty {
+  position: absolute; inset: 0; display: grid; place-content: center; justify-items: center; gap: 6px;
+  background:
+    repeating-linear-gradient(135deg, transparent 0 10px, rgba(27, 23, 19, 0.025) 10px 11px),
+    var(--paper-2, #f5f5f4);
+  color: var(--ink-2, #6b6259);
+  font: 500 12px/1.3 var(--sans, sans-serif);
+  text-align: center; padding: 12px;
+}
+.hm-cover-empty svg { opacity: 0.55; }
+
+/* Galerie */
+.mk.hm-gallery {
+  position: fixed; inset: 0; z-index: 1300;
+  background: rgba(15, 12, 9, 0.9);
+  display: flex; align-items: center; justify-content: center;
+  padding: 0;
+}
+.hm-gallery-box {
+  width: 100%; height: 100%; max-width: 1040px;
+  display: grid; grid-template-rows: auto 1fr auto; gap: 10px;
+  padding: 12px 16px calc(12px + env(safe-area-inset-bottom));
+  color: #f2ede3; font-family: var(--sans, sans-serif);
+}
+@media (min-width: 720px) {
+  .mk.hm-gallery { padding: 24px; }
+  .hm-gallery-box { height: auto; max-height: 100%; padding: 16px 20px; }
+}
+.hm-gallery-head { display: flex; align-items: center; gap: 12px; min-width: 0; }
+.hm-gallery-title {
+  flex: 1; min-width: 0; margin: 0;
+  font: 400 19px/1.25 var(--serif, serif); color: #fff;
+  overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+}
+.hm-gallery-count { font-size: 12.5px; opacity: 0.75; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.hm-gallery-close, .hm-gallery-nav > button {
+  flex: none; width: 44px; height: 44px; border-radius: 999px;
+  display: grid; place-items: center; cursor: pointer;
+  background: rgba(255, 255, 255, 0.1); color: #fff; border: 1px solid rgba(255, 255, 255, 0.18);
+}
+.hm-gallery-close:hover, .hm-gallery-nav > button:hover { background: rgba(255, 255, 255, 0.2); }
+.hm-gallery-close:focus-visible, .hm-gallery-nav button:focus-visible { outline: 2px solid var(--accent, #e8630a); outline-offset: 2px; }
+.hm-gallery-figure { margin: 0; min-height: 0; display: grid; grid-template-rows: 1fr auto; gap: 8px; place-items: center; }
+.hm-gallery-figure img { max-width: 100%; max-height: min(72vh, 720px); width: auto; height: auto; object-fit: contain; border-radius: 6px; display: block; }
+.hm-gallery-figure figcaption { font-size: 13px; opacity: 0.85; text-align: center; }
+.hm-gallery-nav { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hm-gallery-thumbs {
+  flex: 1; min-width: 0; display: flex; gap: 6px; overflow-x: auto; list-style: none; margin: 0; padding: 2px;
+  scrollbar-width: thin;
+}
+.hm-gallery-thumbs button {
+  width: 64px; height: 44px; padding: 0; border-radius: 4px; overflow: hidden; cursor: pointer;
+  border: 2px solid transparent; background: rgba(255, 255, 255, 0.08); opacity: 0.6;
+}
+.hm-gallery-thumbs button[aria-current="true"] { border-color: var(--accent, #e8630a); opacity: 1; }
+.hm-gallery-thumbs img { width: 100%; height: 100%; object-fit: cover; display: block; }
+[dir="rtl"] .hm-flip { transform: scaleX(-1); }
+
+/* Chambres proposées (réservation) : vignette + description */
+.hm-rooms { display: grid; gap: 6px; margin-top: 2px; }
+.hm-room { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.hm-room img, .hm-room-ph {
+  flex: none; width: 56px; height: 42px; border-radius: 6px; object-fit: cover; display: block;
+  background: var(--paper-2, #f5f5f4);
+}
+.hm-room-text { min-width: 0; font-size: 12.5px; line-height: 1.35; color: var(--ink-2, #6b6259); }
+.mk .hm-room-text b { font-size: 12.5px; font-weight: 600; color: var(--ink, #1b1713); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .hm-cover-btn img { transition: transform 600ms var(--ease, ease); }
+  .hm-cover-btn:hover img { transform: scale(1.03); }
+}

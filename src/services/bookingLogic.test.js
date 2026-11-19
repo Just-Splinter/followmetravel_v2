@@ -60,6 +60,19 @@ describe("normalizeStayOptions", () => {
     expect(s.requiredDocuments).toEqual([{ kind: "passport", label: "" }, { kind: "other", label: "Attestation" }]);
     expect(s.omra).toBeNull();
   });
+  it("photos de l'hôtel (objets ou URL) et photo / description de chaque chambre", () => {
+    const s = normalizeStayOptions({
+      hotels: [{
+        hotelId: "h1", name: "A", photo: "https://m/a.jpg",
+        photos: [{ url: "https://m/a.jpg", alt: "Façade" }, "https://m/b.jpg", { url: "" }],
+        options: [{ key: "Double:1", rooms: [{ type: "DBL / pers.", qty: 1, capacity: 2, label: "Double", photo: "https://m/d.jpg", description: "Lit queen" }, { type: "Single", qty: 1, photo: null, description: null }] }],
+      }],
+    });
+    expect(s.hotels[0].photos).toEqual([{ url: "https://m/a.jpg", alt: "Façade" }, { url: "https://m/b.jpg", alt: "" }]);
+    expect(s.hotels[0].options[0].rooms.map((r) => [r.label, r.photo, r.description])).toEqual([["Double", "https://m/d.jpg", "Lit queen"], ["Single", "", ""]]);
+    // Ancienne API (sans galerie) : liste vide.
+    expect(normalizeStayOptions({ hotels: [{ hotelId: "h1", options: [{ key: "x" }] }] }).hotels[0].photos).toEqual([]);
+  });
   it("tolère une réponse vide", () => {
     const s = normalizeStayOptions(null);
     expect(s.hotels).toEqual([]);
