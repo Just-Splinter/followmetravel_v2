@@ -2,7 +2,11 @@ import { describe, it, expect } from "vitest";
 import { renderToStaticMarkup } from "react-dom/server";
 import { Skeleton, SkeletonLines, SkeletonRegion } from "./Skeleton";
 import { SitePageSkeleton, SiteTripSkeleton, SiteGridSkeleton, SiteDossierSkeleton, SiteAuthSkeleton } from "./SiteSkeletons";
-import { AdminPageSkeleton, AdminShellSkeleton, AdminTableSkeleton, AdminFormSkeleton, AdminDetailSkeleton, AdminListSkeleton } from "./AdminSkeletons";
+import {
+  AdminPageSkeleton, AdminShellSkeleton, AdminTableSkeleton, AdminFormSkeleton, AdminDetailSkeleton, AdminListSkeleton,
+  AdminBoardSkeleton, AdminCardsSkeleton, AdminOverviewSkeleton, AdminThreadSkeleton, AdminThumbsSkeleton,
+} from "./AdminSkeletons";
+import { Loading } from "../ops/OpsUI";
 import { routeSkeletonKind, siteSkeletonVariant } from "./skeletonRoutes";
 
 const html = (el) => renderToStaticMarkup(el);
@@ -108,6 +112,42 @@ describe("Gabarits du dashboard", () => {
     expect(count(html(<AdminListSkeleton rows={3} avatar={false} />), "sk--circle")).toBe(0);
     expect(count(html(<AdminFormSkeleton sections={3} />), "sk-adm-section")).toBe(3);
     expect(html(<AdminDetailSkeleton />)).toContain("sk-adm-kv");
+  });
+});
+
+describe("Loading (cartes des pages de gestion)", () => {
+  it("lignes de tableau par défaut, libellé annoncé", () => {
+    const s = html(<Loading label="Chargement des pages…" rows={2} cols={3} />);
+    expect(s).toContain('aria-busy="true"');
+    expect(s).toContain("Chargement des pages…");
+    expect(count(s, 'class="sk-adm-tr"')).toBe(2);
+  });
+
+  it.each([
+    ["list", "sk-adm-li"],
+    ["form", "sk-adm-section"],
+    ["detail", "sk-adm-kv"],
+    ["kpis", "sk-adm-kpi"],
+    ["board", "sk-adm-col"],
+  ])("variante %s", (variant, cls) => {
+    expect(html(<Loading variant={variant} />)).toContain(cls);
+  });
+
+  it("spinner : opération longue, libellé visible", () => {
+    const s = html(<Loading variant="spinner" label="Rédaction en cours" />);
+    expect(s).toContain('role="status"');
+    expect(s).toContain("res-spinner");
+    expect(s).not.toContain("sk-region");
+  });
+});
+
+describe("Autres gabarits du dashboard", () => {
+  it("cartes, vue d'ensemble, fil, vignettes", () => {
+    expect(count(html(<AdminCardsSkeleton count={3} />), 'class="sk-adm-cardi"')).toBe(3);
+    expect(count(html(<AdminOverviewSkeleton kpis={6} />), 'class="sk-adm-kpi"')).toBe(6);
+    expect(count(html(<AdminThreadSkeleton />), "sk-adm-bubble ")).toBe(5);
+    expect(count(html(<AdminThumbsSkeleton count={4} />), "sk--block")).toBe(4);
+    expect(count(html(<AdminBoardSkeleton columns={3} />), 'class="sk-adm-col"')).toBe(3);
   });
 });
 

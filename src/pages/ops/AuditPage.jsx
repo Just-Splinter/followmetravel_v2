@@ -101,7 +101,7 @@ export default function AuditPage() {
           </label>
         </div>
         {!data ? (
-          <Loading />
+          <Loading rows={8} cols={5} />
         ) : entries.length === 0 ? (
           <Empty icon={ScrollText} title={data.entries.length ? "Aucune entrée de cette page ne correspond" : "Aucune activité enregistrée"} />
         ) : (

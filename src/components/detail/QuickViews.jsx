@@ -56,7 +56,7 @@ export function PackageQuickView({ id, onClose }) {
     getAvailability(id).then((a) => setAvailability(a.departures)).catch(() => setAvailability([]));
   }, [id]);
   if (error) return <Failed error={error} />;
-  if (!doc) return <Loading />;
+  if (!doc) return <Loading variant="detail" />;
   const blob = parse(doc.data);
   const categories = blob.hotelCategories || [];
 
@@ -77,7 +77,7 @@ export function PackageQuickView({ id, onClose }) {
       <Facts items={[["Prix à partir de", money(doc.basePrice)], ["Formules", categories.map((c) => c.label).join(", ") || "Prix par personne"], ["Départs", (blob.departureDates || []).length]]} />
 
       <h4 className="qv-h"><CalendarDays size={14} /> Départs</h4>
-      {!availability ? <Loading /> : availability.length === 0 ? <p className="ops-muted">Aucune date de départ.</p> : (
+      {!availability ? <Loading variant="list" rows={3} /> : availability.length === 0 ? <p className="ops-muted">Aucune date de départ.</p> : (
         <table className="res-table">
           <thead><tr><th>Départ</th><th>Supplément</th><th>Places</th><th>État</th></tr></thead>
           <tbody>
@@ -119,7 +119,7 @@ export function HotelQuickView({ id, onClose }) {
     db.listAll(Collections.PRODUCTS).then((r) => setUsage(hotelUsage(r.documents)[id] || [])).catch(() => setUsage([]));
   }, [id]);
   if (error) return <Failed error={error} />;
-  if (!doc) return <Loading />;
+  if (!doc) return <Loading variant="detail" />;
   const rooms = parseHotelRoomTypes(doc.rooms);
   return (
     <div className="qv">
@@ -136,7 +136,7 @@ export function HotelQuickView({ id, onClose }) {
         <Facts items={rooms.map((r) => [r.type, money(r.price)])} />
       )}
       <h4 className="qv-h"><Package size={14} /> Utilisé dans</h4>
-      {!usage ? <Loading /> : usage.length === 0 ? <p className="ops-muted">Aucun package.</p> : usage.map((u) => (
+      {!usage ? <Loading variant="list" rows={3} /> : usage.length === 0 ? <p className="ops-muted">Aucun package.</p> : usage.map((u) => (
         <p key={u.packageId} className="qv-line"><strong>{u.title}</strong> <span className="ops-muted">{u.formules.join(", ")}</span></p>
       ))}
       <div className="qv-actions">
@@ -163,7 +163,7 @@ export function ClientQuickView({ email, name, onOpenReservation, onClose }) {
   if (error) return <Failed error={error} />;
   // Sans email (client saisi par téléphone), pas de recherche : fiche vide.
   const loaded = email ? data : { client: null, reservations: [] };
-  if (!loaded) return <Loading />;
+  if (!loaded) return <Loading variant="detail" />;
   const { client, reservations } = loaded;
   const lead = parse(reservations[0]?.participants, []).find((p) => p?.phone) || {};
   const total = reservations.filter((r) => r.status !== "cancelled").reduce((s, r) => s + (Number(r.totalEstimate) || 0), 0);

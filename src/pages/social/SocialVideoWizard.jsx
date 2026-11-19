@@ -39,6 +39,7 @@ import {
   videoPayload,
 } from "../../services/socialVideo";
 import { Badge } from "../../components/ops/OpsUI";
+import { AdminThumbsSkeleton } from "../../components/skeleton/AdminSkeletons";
 import { Field, Help } from "./SocialShared";
 
 const labels = (nets) => nets.map((n) => networkOf(n).label).join(", ");
@@ -436,7 +437,7 @@ export default function SocialVideoWizard({ form, postId, links, music, isMediaU
                 <ImageGroup title="Page liée" items={linked.filter((x) => !postImages.some((p) => p.url === x.url))} selected={state.images} onToggle={toggle} full={full} />
                 <ImageGroup title="Proposées pour la page liée" items={suggested} selected={state.images} onToggle={toggle} full={full} />
                 <ImageGroup title="Envoyées" items={uploaded} selected={state.images} onToggle={toggle} full={full} />
-                {links.loading ? <p className="ops-muted">Chargement du catalogue…</p> : (
+                {links.loading ? <AdminThumbsSkeleton label="Chargement du catalogue…" count={12} /> : (
                   <ImageGroup title="Catalogue (voyages et destinations)" items={catalog} selected={state.images} onToggle={toggle} full={full} />
                 )}
                 {!links.loading && !catalog.length && !postImages.length && !linked.length && !uploaded.length && <p className="ops-muted">Aucune image dans le catalogue : envoyez vos photos.</p>}

@@ -212,7 +212,7 @@ function PageChooser({ onDone }) {
           connecté en même temps.
         </Help>
       </div>
-      {state.status === "loading" && <Loading label="Lecture des Pages…" />}
+      {state.status === "loading" && <Loading variant="list" rows={3} label="Lecture des Pages…" />}
       {state.error && <ErrorNote error={new Error(socialError(state.error, "Lecture des Pages impossible : relancez la connexion."))} />}
       {state.status === "ready" && !state.pages.length && <p className="soc-p">Aucune Page trouvée : vérifiez que votre compte administre la Page, puis relancez la connexion.</p>}
       <ul className="soc-pages">
@@ -233,7 +233,7 @@ function PageChooser({ onDone }) {
 }
 
 export default function SocialConnectionsTab(props) {
-  if (props.data.status === "loading") return <Card><Loading /></Card>;
+  if (props.data.status === "loading") return <Card><Loading variant="list" rows={4} /></Card>;
   // Formulaire initialisé avec les réglages lus (remonté s'ils changent).
   const s = props.data.settings;
   return <ConnectionsBody key={[s?.metaAppId, s?.graphVersion, s?.tiktokClientKey, s?.tiktokMode, s?.tiktokAudited, s?.tiktokVideoList, s?.postizBaseUrl].join("|")} {...props} />;

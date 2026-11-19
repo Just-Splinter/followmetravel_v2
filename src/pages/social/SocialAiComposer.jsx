@@ -3,6 +3,7 @@ import { createPortal } from "react-dom";
 import { Link } from "react-router-dom";
 import { AlertTriangle, ArrowLeft, Check as CheckIcon, Film, RotateCcw, Sparkles, X } from "lucide-react";
 import { Check, Loading } from "../../components/ops/OpsUI";
+import { AdminListSkeleton } from "../../components/skeleton/AdminSkeletons";
 import { useTravelDataOptional } from "../../context/TravelDataContext";
 import { SITE_URL, packagePath, packageSeo } from "../../marketing/seo";
 import { destinationPath, isOmraDestination, isPublicPackage } from "../../marketing/destinations";
@@ -269,7 +270,7 @@ export default function SocialAiComposer({ editorForm, offered, plans, links, av
   const body =
     phase === "loading" ? (
       <div className="soc-ai-loading" role="status" aria-live="polite">
-        <Loading label="Rédaction en cours : lecture du catalogue (prix, dates, places), puis une légende par réseau. Comptez 10 à 40 secondes." />
+        <Loading variant="spinner" label="Rédaction en cours : lecture du catalogue (prix, dates, places), puis une légende par réseau. Comptez 10 à 40 secondes." />
       </div>
     ) : phase === "result" && result ? (
       <Result result={result} edits={edits} setEdits={setEdits} media={media} setMedia={setMedia} useSlot={useSlot} setUseSlot={setUseSlot} linkUrl={result.linkUrl || editorForm.linkUrl} isMediaUrl={isMediaUrl} />
@@ -291,7 +292,7 @@ export default function SocialAiComposer({ editorForm, offered, plans, links, av
               placeholder={s.type === "package" ? "Chercher un voyage (titre, pays)…" : s.type === "destination" ? "Chercher une destination…" : "Chercher une offre Omra…"}
               aria-label="Chercher dans le catalogue"
             />
-            {options.loading ? <p className="ops-muted">Chargement du catalogue…</p> : (
+            {options.loading ? <AdminListSkeleton label="Chargement du catalogue…" rows={4} /> : (
               <div className="soc-ai-options" role="radiogroup" aria-label="Choix dans le catalogue">
                 {found.length ? found.map((o) => {
                   const on = selected === o;

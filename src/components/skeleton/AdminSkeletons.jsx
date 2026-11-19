@@ -177,7 +177,7 @@ export function AdminShellSkeleton({ label = DEFAULT_LABEL }) {
         <div className="sk-adm-main">
           <div className="sk-adm-top">
             <Skeleton width={160} height={12} />
-            <Skeleton variant="block" width={220} height={36} radius={8} />
+            <Skeleton variant="block" width={220} height={36} radius={8} className="sk-adm-top-search" />
           </div>
           <PageShape />
         </div>
@@ -216,6 +216,85 @@ export function AdminThumbsSkeleton({ label = DEFAULT_LABEL, count = 8 }) {
   return (
     <SkeletonRegion tone="admin" label={label}>
       <div className="sk-adm-thumbs">{range(count).map((i) => <Skeleton key={i} variant="block" />)}</div>
+    </SkeletonRegion>
+  );
+}
+
+/** Colonnes de suivi (pipeline) : en-tête de colonne + cartes. */
+export function AdminBoardSkeleton({ label = DEFAULT_LABEL, columns = 5 }) {
+  return (
+    <SkeletonRegion tone="admin" label={label}>
+      <div className="sk-adm-board">
+        {range(columns).map((c) => (
+          <div key={c} className="sk-adm-col">
+            <Skeleton width={CELL_WIDTHS[c % CELL_WIDTHS.length]} height={12} style={{ margin: "4px 4px 8px" }} />
+            {range(3 - (c % 2)).map((i) => <Skeleton key={i} variant="block" height={84} radius={10} />)}
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+/** Grille de cartes (packages, hôtels) : visuel 16/9, titre, lignes, pied. */
+export function AdminCardsSkeleton({ label = DEFAULT_LABEL, count = 6, min = 260 }) {
+  return (
+    <SkeletonRegion tone="admin" label={label}>
+      <div className="sk-adm-cards" style={{ gridTemplateColumns: `repeat(auto-fill, minmax(${min}px, 1fr))` }}>
+        {range(count).map((i) => (
+          <div key={i} className="sk-adm-cardi">
+            <Skeleton variant="block" className="sk-adm-cardi-media" />
+            <div className="sk-adm-cardi-body">
+              <Skeleton width={CELL_WIDTHS[i % CELL_WIDTHS.length]} height={15} />
+              <Skeleton width="44%" height={11} />
+              <Skeleton width="62%" height={11} />
+            </div>
+            <div className="sk-adm-cardi-foot">
+              <Skeleton width={80} height={14} />
+              <Skeleton variant="pill" width={64} height={26} radius={8} />
+            </div>
+          </div>
+        ))}
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+/** Vue d'ensemble (accueil) : indicateurs puis graphique et encart. */
+export function AdminOverviewSkeleton({ label = DEFAULT_LABEL, kpis = 6 }) {
+  return (
+    <SkeletonRegion tone="admin" label={label}>
+      <div className="sk-adm-form">
+        <KpisShape count={kpis} />
+        <div className="sk-adm-overview">
+          <div className="sk-adm-section">
+            <Skeleton width={110} height={14} />
+            <Skeleton variant="block" height={240} radius={8} />
+          </div>
+          <div className="sk-adm-section">
+            <Skeleton width={140} height={14} />
+            <SkeletonLines lines={5} />
+          </div>
+        </div>
+      </div>
+    </SkeletonRegion>
+  );
+}
+
+/** Fil de conversation : en-tête puis bulles alternées. */
+export function AdminThreadSkeleton({ label = DEFAULT_LABEL }) {
+  return (
+    <SkeletonRegion tone="admin" label={label} className="sk-adm-thread">
+      <div className="sk-adm-detail-head" style={{ padding: "12px 14px", borderBottom: "1px solid var(--sk-border)" }}>
+        <Skeleton variant="circle" width={10} />
+        <Skeleton width={180} height={15} />
+        <Skeleton variant="pill" width={80} height={20} />
+      </div>
+      <div className="sk-adm-bubbles">
+        {[["in", 62], ["out", 48], ["in", 70], ["in", 40], ["out", 56]].map(([side, w], i) => (
+          <Skeleton key={i} variant="block" width={`${w}%`} height={i % 2 ? 44 : 60} radius={12} className={`sk-adm-bubble ${side}`} />
+        ))}
+      </div>
     </SkeletonRegion>
   );
 }

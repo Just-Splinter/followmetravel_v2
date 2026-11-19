@@ -131,7 +131,7 @@ export default function FollowupsPage() {
           />
         </div>
         {!events ? (
-          <Loading />
+          <Loading rows={6} cols={6} />
         ) : visible.length === 0 ? (
           <Empty icon={ShoppingCart} title={rows.length ? "Aucune ligne avec ce filtre" : "Aucune réservation abandonnée sur la période"} />
         ) : (

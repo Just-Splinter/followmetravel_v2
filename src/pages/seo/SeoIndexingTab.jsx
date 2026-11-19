@@ -54,7 +54,7 @@ export default function SeoIndexingTab() {
     };
   }, []);
 
-  if (state.status === "loading") return <Card><Loading label="Chargement…" /></Card>;
+  if (state.status === "loading") return <Card><Loading variant="form" /></Card>;
 
   const d = state.data || {};
   const siteUrl = d.siteUrl || SITE_URL;

@@ -4,6 +4,7 @@
 // injectées par useOpsStyles).
 import { Search } from "lucide-react";
 import { STATUS_META, useOpsStyles } from "../../services/opsFormat";
+import { AdminBoardSkeleton, AdminDetailSkeleton, AdminFormSkeleton, AdminKpisSkeleton, AdminListSkeleton, AdminTableSkeleton } from "../skeleton/AdminSkeletons";
 
 export function Badge({ cls = "muted", children, title }) {
   return <span className={`ops-badge ${cls}`} title={title}>{children}</span>;
@@ -84,13 +85,27 @@ export function Chips({ options, value, onChange }) {
   ));
 }
 
-export function Loading({ label = "Chargement…" }) {
-  return (
-    <div className="ops-empty">
-      <span className="res-spinner" style={{ width: 20, height: 20 }} />
-      <p className="ops-muted" style={{ marginTop: 10 }}>{label}</p>
-    </div>
-  );
+/**
+ * Chargement d'une carte ou d'une section : squelette de la forme attendue
+ * (libellé annoncé aux lecteurs d'écran).
+ * variant : "table" (lignes de tableau) | "list" | "form" | "detail" | "kpis" | "board"
+ *         | "spinner" (opération longue dont le libellé doit rester lisible, ex. rédaction IA)
+ */
+export function Loading({ label = "Chargement…", variant = "table", rows = 5, cols = 5, count }) {
+  if (variant === "spinner") {
+    return (
+      <div className="ops-empty" role="status">
+        <span className="res-spinner" style={{ width: 20, height: 20 }} aria-hidden="true" />
+        <p className="ops-muted" style={{ marginTop: 10 }}>{label}</p>
+      </div>
+    );
+  }
+  if (variant === "list") return <AdminListSkeleton label={label} rows={rows} />;
+  if (variant === "form") return <AdminFormSkeleton label={label} sections={count ?? 1} />;
+  if (variant === "detail") return <AdminDetailSkeleton label={label} />;
+  if (variant === "kpis") return <AdminKpisSkeleton label={label} count={count ?? 4} />;
+  if (variant === "board") return <AdminBoardSkeleton label={label} columns={count ?? 5} />;
+  return <AdminTableSkeleton label={label} rows={rows} cols={cols} />;
 }
 
 export function Empty({ icon: Icon, title, children }) {

@@ -79,7 +79,7 @@ export default function PushCampaignsPage() {
       title="Notifications push"
       subtitle="Campagnes vers les visiteurs et clients abonnés : nouveaux départs, Omra, offres. Un conseiller prépare, l'administrateur valide et envoie."
     >
-      {state.status === "loading" && <Card><Loading /></Card>}
+      {state.status === "loading" && <Card><Loading variant="list" /></Card>}
       {state.status === "unavailable" && (
         <Card>
           <div className="pc-head">

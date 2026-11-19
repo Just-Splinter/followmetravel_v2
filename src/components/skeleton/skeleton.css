@@ -46,7 +46,8 @@
   overflow: hidden;
   flex: none;
   max-width: 100%;
-  background: var(--sk-base);
+  /* Hors d'une SkeletonRegion (valeur de KPI, cellule de tableau) : neutres du dashboard. */
+  background: var(--sk-base, var(--adm-line, rgba(27, 23, 19, 0.08)));
   border-radius: 6px;
 }
 .sk--line { width: 100%; height: 12px; border-radius: 6px; }
@@ -58,7 +59,7 @@
   position: absolute;
   inset: 0;
   transform: translateX(-100%);
-  background: linear-gradient(90deg, transparent, var(--sk-glow), transparent);
+  background: linear-gradient(90deg, transparent, var(--sk-glow, rgba(255, 255, 255, 0.6)), transparent);
   animation: sk-shimmer 1.6s ease-in-out infinite;
 }
 [dir="rtl"] .sk::after { animation-name: sk-shimmer-rtl; }
@@ -157,6 +158,7 @@
 @media (max-width: 900px) {
   .sk-adm-side { display: none; }
   .sk-adm-top { padding: 0 16px; }
+  .sk-adm-top .sk-adm-top-search { width: 40px !important; }
 }
 
 /* Page : mêmes marges que .ops-page (24/28/40, 16 sur mobile). */
@@ -203,3 +205,21 @@
 /* Vignettes (choix d'images du catalogue). */
 .sk-adm-thumbs { display: grid; gap: 8px; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); }
 .sk-adm-thumbs > .sk { aspect-ratio: 1; height: auto; border-radius: 8px; }
+
+/* Colonnes du pipeline (.ops-kanban / .ops-col). */
+.sk-adm-board { display: flex; gap: 12px; overflow: hidden; align-items: flex-start; }
+.sk-adm-col { flex: 0 0 260px; display: flex; flex-direction: column; gap: 8px; padding: 10px; border-radius: 12px; background: var(--adm-surface-3, #f4f4f5); box-sizing: border-box; }
+.sk-adm-col > .sk--block { background: var(--sk-card); }
+
+/* Grille de cartes du dashboard (.pkg-grid, hôtels). */
+.sk-adm-cards { display: grid; gap: 14px; }
+.sk-adm-cardi { display: flex; flex-direction: column; border: 1px solid var(--sk-border); border-radius: 12px; background: var(--sk-card); overflow: hidden; }
+.sk-adm-cardi-media { aspect-ratio: 16 / 9; height: auto; border-radius: 0; }
+.sk-adm-cardi-body { padding: 14px 16px 10px; display: flex; flex-direction: column; gap: 10px; }
+.sk-adm-cardi-foot { display: flex; align-items: center; justify-content: space-between; padding: 10px 16px 14px; border-top: 1px solid var(--adm-line-soft, #f4f4f5); }
+.sk-adm-overview { display: grid; gap: 16px; }
+@media (min-width: 1100px) { .sk-adm-overview { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); } }
+
+/* Fil de conversation (WhatsApp / chat). */
+.sk-adm-bubbles { display: flex; flex-direction: column; gap: 12px; padding: 16px 14px; }
+.sk-adm-bubble.out { margin-inline-start: auto; }

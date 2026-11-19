@@ -282,7 +282,7 @@ export default function SeoPagesTab() {
     );
   }, [pages, type, q, issuesOnly]);
 
-  if (state.status === "loading") return <Card><Loading label="Chargement des pages…" /></Card>;
+  if (state.status === "loading") return <Card><Loading label="Chargement des pages…" rows={8} cols={4} /></Card>;
   if (state.status === "unavailable") {
     return (
       <Unavailable>

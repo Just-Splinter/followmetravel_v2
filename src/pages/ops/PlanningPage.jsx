@@ -175,7 +175,7 @@ export default function PlanningPage() {
       />
       <Card flush label="Départs">
         {!data ? (
-          <Loading />
+          <Loading rows={6} cols={8} />
         ) : rows.length === 0 ? (
           <Empty icon={CalendarDays} title="Aucun départ sur la période">Ajoutez des dates de départ dans l'éditeur de package.</Empty>
         ) : (

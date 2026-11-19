@@ -112,7 +112,7 @@ export default function PipelinePage() {
     >
       <ErrorNote error={error} />
       {!reservations ? (
-        <Loading />
+        <Loading variant="board" />
       ) : (
         <div className="ops-kanban">
           {STAGES.map((s) => {
