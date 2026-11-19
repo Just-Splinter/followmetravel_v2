@@ -658,7 +658,7 @@ const SI = {
     marginBottom: 2,
   },
   stageRow: { display: "flex", alignItems: "center", gap: 8, color: "var(--color-text-secondary)" },
-  stageNote: { fontSize: 10, color: "var(--color-text-tertiary)", fontStyle: "italic" },
+  stageNote: { fontSize: 11, color: "var(--color-text-tertiary)", fontStyle: "italic" },
   spinner: {
     width: 12, height: 12, borderRadius: "50%",
     border: `2px solid rgb(255 117 14 / 0.25)`,

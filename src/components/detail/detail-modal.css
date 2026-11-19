@@ -3,9 +3,9 @@
 .qv-head { display: flex; gap: 16px; align-items: center; margin-bottom: 10px; }
 .qv-head h2 { margin: 0; font-size: 20px; font-weight: 800; color: var(--adm-ink); }
 .qv-head p { margin: 4px 0 0; display: flex; align-items: center; gap: 4px; flex-wrap: wrap; }
-.qv-head a { color: var(--adm-brand); }
+.qv-head a { color: var(--adm-brand-text); }
 .qv-cover { width: 120px; height: 84px; object-fit: cover; border-radius: var(--adm-radius); border: 1px solid var(--adm-line); flex-shrink: 0; }
-.qv-avatar { width: 52px; height: 52px; border-radius: 50%; background: var(--adm-brand-soft); color: var(--adm-brand); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.qv-avatar { width: 52px; height: 52px; border-radius: 50%; background: var(--adm-brand-soft); color: var(--adm-brand-text); display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .qv-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 6px 0 8px; }
 .qv-facts div { background: var(--adm-bg); border: 1px solid var(--adm-line); border-radius: var(--adm-radius); padding: 10px 12px; }
 .qv-facts dt { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; color: var(--adm-muted); }

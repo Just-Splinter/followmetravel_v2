@@ -80,7 +80,7 @@
   display: flex;
   align-items: center;
   justify-content: center;
-  color: var(--adm-brand);
+  color: var(--adm-brand-text);
   box-shadow: 0 4px 12px rgba(30, 41, 59, 0.2);
 }
 
@@ -234,7 +234,7 @@
 
 .em-category-tab.active .em-category-count {
   background: rgba(255, 117, 14, 0.1);
-  color: var(--adm-brand);
+  color: var(--adm-brand-text);
 }
 
 /* ─── Main Content ─── */
@@ -280,7 +280,7 @@
   flex-shrink: 0;
 }
 
-.em-stat-icon.orange { background: rgba(255, 117, 14, 0.1); color: var(--adm-brand); }
+.em-stat-icon.orange { background: rgba(255, 117, 14, 0.1); color: var(--adm-brand-text); }
 .em-stat-icon.teal { background: rgba(15, 118, 110, 0.1); color: var(--adm-chart-5); }
 .em-stat-icon.purple { background: rgba(109, 40, 217, 0.1); color: #6d28d9; }
 .em-stat-icon.blue { background: rgba(29, 78, 216, 0.1); color: var(--adm-info-fg); }
@@ -371,7 +371,7 @@
   align-items: center;
   padding: 3px 10px;
   border-radius: 20px;
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   letter-spacing: 0.03em;
   text-transform: uppercase;
@@ -436,7 +436,7 @@
 
 .em-tag:hover {
   background: rgba(255, 117, 14, 0.1);
-  color: var(--adm-brand);
+  color: var(--adm-brand-text);
 }
 
 .em-card-vars {

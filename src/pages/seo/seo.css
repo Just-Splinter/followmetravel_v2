@@ -98,7 +98,7 @@ body.adm .seo-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none;
 .seo-score i { display: block; height: 100%; background: var(--adm-brand); border-radius: 999px; }
 .seo-opps { list-style: none; margin: 12px 0 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .seo-opps li { display: flex; gap: 10px; align-items: flex-start; }
-.seo-opps svg { color: var(--adm-brand); flex-shrink: 0; margin-top: 2px; }
+.seo-opps svg { color: var(--adm-brand-text); flex-shrink: 0; margin-top: 2px; }
 .seo-opps b { font-size: 13px; font-weight: 600; color: var(--adm-ink); }
 .seo-opps p { margin: 2px 0 0; font-size: 12.5px; color: var(--adm-text-2); line-height: 1.5; }
 

@@ -1019,10 +1019,10 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
             <div style={{ animation: "resSlideDown .3s ease" }}>
               {draftHotels.map((h, hi) => (
                 <div key={hi} style={{ border: "1.5px solid #e2e8f0", borderRadius: 12, padding: "16px 18px", marginBottom: 12, background: "#f8fafc", position: "relative" }}>
-                  <div style={{ position: "absolute", top: 10, left: 14, fontSize: 10, color: "#94a3b8", fontWeight: 700 }}>HÔTEL {hi + 1}</div>
+                  <div style={{ position: "absolute", top: 10, left: 14, fontSize: 11, color: "#94a3b8", fontWeight: 700 }}>HÔTEL {hi + 1}</div>
                   <button
                     onClick={() => removeHotel(hi)}
-                    style={{ position: "absolute", top: 10, right: 10, background: "#fef2f2", border: "1px solid rgba(220,38,38,.2)", borderRadius: 6, color: "#dc2626", cursor: "pointer", padding: "4px 8px", fontSize: 10, fontWeight: 700, fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 4 }}>
+                    style={{ position: "absolute", top: 10, right: 10, background: "#fef2f2", border: "1px solid rgba(220,38,38,.2)", borderRadius: 6, color: "#dc2626", cursor: "pointer", padding: "4px 8px", fontSize: 11, fontWeight: 700, fontFamily: "inherit", display: "inline-flex", alignItems: "center", gap: 4 }}>
                     <X size={11} /> Retirer
                   </button>
 
@@ -1075,7 +1075,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
                               </button>
                             </div>
                             {tracked && (
-                              <div style={{ fontSize: 10.5, color: over ? "#dc2626" : "#94a3b8", marginBottom: 6, fontWeight: over ? 700 : 400 }}>
+                              <div style={{ fontSize: 11, color: over ? "#dc2626" : "#94a3b8", marginBottom: 6, fontWeight: over ? 700 : 400 }}>
                                 {booked}/{total} chambres "{r.type}" allouées à ce package
                                 {over && (row.blockWhenFull ? " — capacité dépassée, sauvegarde bloquée" : " — capacité dépassée")}
                               </div>

@@ -627,7 +627,7 @@ function HelpText({ children }) {
 
 function CharCount({ val, max }) {
   const len = (val || '').length
-  return <span style={{ fontSize: 10, color: len > max * 0.85 ? 'var(--danger, #dc2626)' : 'var(--text-muted)', textAlign: 'right' }}>{len}/{max}</span>
+  return <span style={{ fontSize: 11, color: len > max * 0.85 ? 'var(--danger, #dc2626)' : 'var(--text-muted)', textAlign: 'right' }}>{len}/{max}</span>
 }
 
 function ReviewCard({ title, icon, children, wide }) {
@@ -658,7 +658,7 @@ function AdPreview({ cfg }) {
         <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#1877f2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 14 }}>f</div>
         <div>
           <div style={{ fontWeight: 600, fontSize: 12, color: '#0f172a' }}>Follow Me Travel</div>
-          <div style={{ fontSize: 10, color: '#64748b' }}>Sponsorisé · 🌍</div>
+          <div style={{ fontSize: 11, color: '#64748b' }}>Sponsorisé · 🌍</div>
         </div>
       </div>
       {/* Text */}

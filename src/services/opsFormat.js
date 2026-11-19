@@ -135,7 +135,7 @@ body.adm .adm-link.mid { font-weight: 500; }
 .ops-fill-n { font-size: 12.5px; font-variant-numeric: tabular-nums; color: var(--adm-ink); }
 
 /* ── Divers ── */
-.ops-link { background: none; border: none; color: var(--adm-brand); font-weight: 700; cursor: pointer; font-family: inherit; font-size: inherit; padding: 0; text-decoration: none; }
+.ops-link { background: none; border: none; color: var(--adm-brand-text); font-weight: 700; cursor: pointer; font-family: inherit; font-size: inherit; padding: 0; text-decoration: none; }
 .ops-link:hover { text-decoration: underline; }
 .ops-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
 .ops-form label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 700; color: var(--adm-muted); text-transform: uppercase; letter-spacing: .04em; }

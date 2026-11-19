@@ -19,12 +19,15 @@
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* Marque : l'orange sert aux repères (élément actif, badges, liens),
-     les actions principales sont en encre (--adm-primary). */
+  /* Marque : l'orange sert aux repères (élément actif, barres, points),
+     les actions principales sont en encre (--adm-primary). Tout TEXTE orange,
+     et tout fond orange portant du texte blanc, utilise --adm-brand-text
+     (#ff750e ne fait que 2,69:1 sur blanc). */
   --adm-brand: #ff750e;
   --adm-brand-hover: #ea6a08;
   --adm-brand-soft: #fff1e6;
   --adm-brand-fg: #9a3412;   /* texte sur fond orange clair */
+  --adm-brand-text: #c2410c; /* texte orange sur blanc (5,18:1) et fond des pastilles à texte blanc */
   --adm-brand-line: rgba(255, 117, 14, 0.3);
 
   /* Action principale */
@@ -36,8 +39,8 @@
   --adm-ink: #18181b;        /* titres */
   --adm-text: #18181b;       /* texte courant */
   --adm-text-2: #3f3f46;     /* texte secondaire */
-  --adm-muted: #71717a;      /* libellés */
-  --adm-subtle: #a1a1aa;     /* aides, placeholders */
+  --adm-muted: #52525b;      /* libellés (7,7:1) */
+  --adm-subtle: #71717a;     /* aides, placeholders (4,8:1) */
   --adm-line: #e4e4e7;       /* bordures */
   --adm-line-soft: #f4f4f5;  /* séparateurs de lignes */
   --adm-line-strong: #d4d4d8;

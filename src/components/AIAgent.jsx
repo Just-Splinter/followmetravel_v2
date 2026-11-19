@@ -248,7 +248,7 @@ export function AIAgentPanel({ pkg, onUpdate }) {
                     textTransform: "uppercase", color: T.editorAccent,
                 }}>Agent IA</span>
                 <span style={{
-                    marginLeft: "auto", fontSize: 9, color: T.editorMuted,
+                    marginLeft: "auto", fontSize: 11, color: T.editorMuted,
                     letterSpacing: 1, textTransform: "uppercase",
                 }}>
                     {pkg?.destination}{pkg?.destinationAccent}
@@ -267,12 +267,12 @@ export function AIAgentPanel({ pkg, onUpdate }) {
                 {messages.map((m, i) => <MessageBubble key={i} msg={m} />)}
                 {loading && <TypingIndicator />}
                 {!available && (
-                    <div style={{ fontSize: 10, color: T.editorMuted, textAlign: "center", padding: "4px 8px" }}>
+                    <div style={{ fontSize: 11, color: T.editorMuted, textAlign: "center", padding: "4px 8px" }}>
                         Assistant IA indisponible — DEEPSEEK_API_KEY n'est pas configurée dans l'API.
                     </div>
                 )}
                 {error && (
-                    <div style={{ fontSize: 10, color: T.red, textAlign: "center", padding: "4px 8px" }}>
+                    <div style={{ fontSize: 11, color: T.red, textAlign: "center", padding: "4px 8px" }}>
                         {error}
                     </div>
                 )}
@@ -300,7 +300,7 @@ export function AIAgentPanel({ pkg, onUpdate }) {
                             border: `1px solid ${T.editorBorder}`,
                             borderRadius: 20,
                             color: T.editorMuted,
-                            fontSize: 10,
+                            fontSize: 11,
                             padding: "3px 9px",
                             cursor: "pointer",
                             transition: "all 0.15s",

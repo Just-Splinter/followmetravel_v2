@@ -32,8 +32,8 @@ body.adm .wa-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; 
 .wa-conv-last { font-size: 12.5px; color: var(--adm-text-2); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .wa-conv-tags { display: flex; gap: 4px; flex-wrap: wrap; }
 .wa-conv-tags .ops-badge { height: 18px; font-size: 11px; padding: 0 6px; }
-.wa-unread { min-width: 18px; height: 18px; border-radius: 999px; background: var(--adm-brand); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 5px; }
-.wa-chan { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #fff; font-size: 9px; font-weight: 700; flex-shrink: 0; }
+.wa-unread { min-width: 18px; height: 18px; border-radius: 999px; background: var(--adm-brand-text); color: #fff; font-size: 11px; font-weight: 700; display: inline-grid; place-items: center; padding: 0 5px; }
+.wa-chan { display: inline-grid; place-items: center; width: 18px; height: 18px; border-radius: 5px; color: #fff; font-size: 11px; font-weight: 700; flex-shrink: 0; }
 .wa-chan.whatsapp { background: #25d366; }
 .wa-chan.web { background: var(--adm-brand); }
 
