@@ -12,9 +12,14 @@ import { PushService } from "../push/push.service";
 import { computeServerPrice, parseJSON, parsePrice, ROOM_TYPES, type PackageData } from "../reservations/pricing";
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
-import { travelPeriod, todayIso } from "../reservations/travel-dates";
-import { bookingUrl, cleanText, normalizePhone, type Channel, type ToolName } from "./chat.core";
+import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
+import { hotelMediaOf } from "../booking/hotel-media";
+import { MOOD_ANY, bookingUrl, cleanText, normalizePhone, type Channel, type ConciergeSettings, type ToolName } from "./chat.core";
 import { ChatStore, type ContactRow, type ConversationRow } from "./chat.store";
+import {
+  TRAVELERS, ages as cleanAges, bandFor, briefSufficient, featuredEntries, isMonth, nextSlot, offerCard, words as briefWords,
+  type Brief, type CatalogEntry, type OfferCard, type Travelers,
+} from "./concierge";
 
 /**
  * Outils de l'agent conversationnel. Chacun réutilise le code existant (prix
@@ -33,6 +38,9 @@ export interface ToolContext {
   contact: ContactRow | null;
   /** Simulation (dashboard) : aucun effet de bord (pas de prospect créé, pas de rappel). */
   dryRun: boolean;
+  /** Concierge du site : brief de la conversation (mis à jour sur place par update_brief) et réglages. */
+  brief?: Brief;
+  concierge?: ConciergeSettings;
 }
 
 export interface ToolEffect {
@@ -57,7 +65,7 @@ const fn = (name: ToolName, description: string, properties: Json, required: str
 
 /** Définitions envoyées au modèle (format OpenAI tools). */
 export const TOOL_DEFS: Record<ToolName, Json> = {
-  search_catalog: fn("search_catalog", "Cherche des voyages publiés du catalogue (hors Omra). Renvoie id, titre, pays, durée, prix « à partir de » et prochains départs.", {
+  search_catalog: fn("search_catalog", "Cherche des voyages publiés du catalogue (hors Omra). Renvoie id, titre, pays, durée, accroche, image, mode (séjour / circuit), tarif enfant, prix « à partir de » et prochains départs.", {
     query: { type: "string", description: "Destination, pays, type de voyage (ex. « Turquie », « Bali », « circuit »)." },
     month: { type: "integer", description: "Mois de départ souhaité (1-12), facultatif." },
     budget_max: { type: "number", description: "Budget maximum par personne en DH, facultatif." },
@@ -85,6 +93,8 @@ export const TOOL_DEFS: Record<ToolName, Json> = {
   }),
   send_booking_link: fn("send_booking_link", "Lien de réservation pré-rempli d'un voyage (le client finalise lui-même sur le site).", {
     package_id: { type: "string" }, adults: { type: "integer" }, departure_index: { type: "integer" },
+    date: { type: "string", description: "Date de départ AAAA-MM-JJ renvoyée par un outil (facultatif)." },
+    children_ages: { type: "array", items: { type: "integer" }, description: "Âge de chaque enfant (0-17), facultatif." },
   }, ["package_id"]),
   get_my_bookings: fn("get_my_bookings", "Dossiers du client (seulement si son numéro correspond au dossier).", {}),
   get_balance: fn("get_balance", "Reste à payer et prochaine échéance d'un dossier du client.", { ref: { type: "string", description: "Référence du dossier (FMT-…)." } }, ["ref"]),
@@ -95,6 +105,19 @@ export const TOOL_DEFS: Record<ToolName, Json> = {
     reason: { type: "string", description: "Pourquoi (ex. « demande de remise », « réclamation », « Omra », « dossier »)." },
     summary: { type: "string", description: "Résumé de la demande pour le conseiller." },
   }, ["reason", "summary"]),
+  update_brief: fn("update_brief", "Enregistre ce que le client a dit de son projet (chat du site) : envie, destination, mois, voyageurs, âges des enfants, budget par personne. Seulement ce qu'il a dit.", {
+    mood: { type: "string", description: "Clé d'une envie proposée (voir le prompt), facultatif." },
+    destination: { type: "string", description: "Destination ou pays cité par le client." },
+    month: { type: "string", description: "Mois de départ « AAAA-MM », ou « flex » si le client est flexible." },
+    travelers: { type: "string", enum: [...TRAVELERS] },
+    adults: { type: "integer" },
+    children_ages: { type: "array", items: { type: "integer" }, description: "Âge de chaque enfant (0-17)." },
+    budget_max: { type: "number", description: "Budget maximum par personne en DH cité par le client." },
+  }),
+  show_offers: fn("show_offers", "Affiche au client (chat du site) des cartes de voyages construites par le serveur : photo, prix « à partir de », départs, liens. Ne passe que des package_id renvoyés par un outil pendant CE tour.", {
+    package_ids: { type: "array", items: { type: "string" }, description: "1 à 4 identifiants de voyages." },
+    reason: { type: "string", description: "Raison courte (ex. « août + enfants + budget »)." },
+  }, ["package_ids"]),
 };
 
 /** Outil de fin de tour : la réponse consolidée, son intention et sa langue. */
@@ -117,6 +140,7 @@ export const REPLY_TOOL = {
 };
 
 const MAX_RESULT_CHARS = 6_000;
+const CATALOG_TTL_MS = 30_000;
 
 const blobOf = (row: Row): PackageData & Json => parseJSON<PackageData & Json>(row.data.data, {});
 const visible = (row: Row, today: string) =>
@@ -128,10 +152,22 @@ const int = (v: unknown, min: number, max: number) => {
   const n = Math.floor(Number(v));
   return Number.isFinite(n) ? Math.min(max, Math.max(min, n)) : null;
 };
+/** Image de carte : http(s) ou chemin du site, jamais javascript:/data:. */
+const cardImage = (v: unknown) => {
+  const t = typeof v === "string" ? v.trim().slice(0, 1000) : "";
+  return /^https?:\/\/[^\s"'<>]+$/i.test(t) || /^\/[^/\s"'<>][^\s"'<>]*$/.test(t) ? t : null;
+};
+/** Mois 1-12 cité → prochain « AAAA-MM » (ce mois-ci compris). */
+const monthFromNumber = (m: number, today: string) => {
+  const y = Number(today.slice(0, 4));
+  const cur = Number(today.slice(5, 7));
+  return `${m >= cur ? y : y + 1}-${String(m).padStart(2, "0")}`;
+};
 
 @Injectable()
 export class AgentTools {
   private readonly logger = new Logger(AgentTools.name);
+  private catalogCache: { at: number; rows: Row[]; entries: CatalogEntry[] } | null = null;
 
   constructor(
     private readonly docs: DocumentsService,
@@ -142,7 +178,7 @@ export class AgentTools {
     @Optional() private readonly push?: PushService,
   ) {}
 
-  private site() {
+  site() {
     return this.config.seo?.siteUrl || "https://www.followmetravel.ma";
   }
 
@@ -168,6 +204,9 @@ export class AgentTools {
         case "get_my_bookings": return { data: await this.myBookings(ctx) };
         case "get_balance": return { data: await this.balance(args, ctx) };
         case "schedule_callback": return await this.callback(args, ctx);
+        case "update_brief": return await this.updateBrief(args, ctx);
+        // show_offers est traité par la boucle de l'agent (identifiants vérifiés contre les résultats du tour).
+        case "show_offers": return { data: { error: "outil réservé au chat du site" } };
         case "handoff_to_human": {
           const reason = cleanText(args.reason, 200) || "demande du client";
           const summary = cleanText(args.summary, 1500);
@@ -210,12 +249,136 @@ export class AgentTools {
     return base > 0 ? base : null;
   }
 
+  /* ── Concierge : catalogue lu une fois (cache court), cartes ───────── */
+
+  /** Voyages publiés (hors Omra) et leur vue « carte » : photo (heroBg, sinon couverture de la fiche hôtel), départs ouverts. */
+  async catalog(): Promise<{ rows: Row[]; entries: CatalogEntry[] }> {
+    if (this.catalogCache && Date.now() - this.catalogCache.at < CATALOG_TTL_MS) return this.catalogCache;
+    const rows = await this.publishedPackages();
+    const blobs = new Map(rows.map((r) => [r.id, blobOf(r)]));
+    // Couvertures des fiches hôtel, pour les voyages sans photo de couverture.
+    const wanted = new Set<string>();
+    for (const blob of blobs.values()) {
+      if (cardImage(blob.heroBg)) continue;
+      for (const c of blob.hotelCategories || []) for (const h of c.hotels || []) if ((h as Json).hotelId) wanted.add(String((h as Json).hotelId));
+    }
+    const hotelIds = [...wanted].slice(0, 200);
+    const covers = new Map<string, string>();
+    if (hotelIds.length) {
+      for (const h of await this.docs.allRows("hotels", "id = ANY($2::text[])", [hotelIds]).catch(() => [] as Row[])) {
+        const photo = hotelMediaOf(h.data as never).photo;
+        if (photo) covers.set(h.id, photo);
+      }
+    }
+    const entries = rows.map((r) => this.entryOf(r, blobs.get(r.id)!, covers));
+    this.catalogCache = { at: Date.now(), rows, entries };
+    return this.catalogCache;
+  }
+
+  private entryOf(row: Row, blob: PackageData & Json, covers: Map<string, string>): CatalogEntry {
+    const cats = blob.hotelCategories || [];
+    const hotels = cats.flatMap((c) => c.hotels || []);
+    const modes = new Set(cats.map((c) => formuleMode(c)));
+    const departures = this.nextDepartures(blob, 60).map((d) => String(d.start));
+    const first = (blob.departureDates || [])[0];
+    const period = first ? travelPeriod(first.from, first.to, new Date()) : null;
+    const days = period ? daysBetween(period.travelStart, period.travelEnd) + 1 : 0;
+    const title = String(row.data.title ?? "");
+    const country = String(row.data.country ?? blob.country ?? "");
+    const tagline = cleanText(blob.tagline || blob.subtitleItalic || "", 160) || null;
+    const stars = hotels.map((h) => Number(h.stars) || 0).filter((n) => n > 0);
+    return {
+      id: row.id,
+      title,
+      country,
+      duration: String(blob.durationLabel ?? "").trim() || (days > 1 ? `${days} jours` : ""),
+      tagline,
+      image: cardImage(blob.heroBg) ?? hotels.map((h) => covers.get(String((h as Json).hotelId ?? ""))).find(Boolean) ?? null,
+      fromPrice: this.fromPrice(row, blob),
+      departures,
+      featured: !!row.data.featured,
+      childRate: hotels.some((h) => parsePrice(h.cols?.[3]) > 0),
+      mode: modes.size === 0 ? null : modes.size > 1 ? "mixte" : [...modes][0],
+      maxStars: stars.length ? Math.max(...stars) : null,
+      words: briefWords([title, country, blob.country, blob.destination, blob.subtitle, tagline, Array.isArray((row.data as Json).tags) ? (row.data as Json).tags.join(" ") : (row.data as Json).tags].filter(Boolean).join(" ")),
+    };
+  }
+
+  async catalogEntries(): Promise<CatalogEntry[]> {
+    return (await this.catalog()).entries;
+  }
+
+  /**
+   * Cartes des voyages choisis (identifiants seulement) : tout vient de la
+   * base. Un identifiant inconnu, non publié ou Omra est ignoré.
+   */
+  async offerCards(ids: string[], o: { brief?: Brief | null; conversationId?: string | null } = {}): Promise<OfferCard[]> {
+    const byId = new Map((await this.catalogEntries()).map((e) => [e.id, e]));
+    return [...new Set(ids)].map((id) => byId.get(id)).filter((e): e is CatalogEntry => !!e).slice(0, 4).map((e) => offerCard(e, o));
+  }
+
+  /** Sélection d'accueil du Concierge : « À la une » avec départ ouvert, complétés par les prochains départs. */
+  async featuredCards(): Promise<OfferCard[]> {
+    return featuredEntries(await this.catalogEntries(), 3).map((e) => offerCard(e));
+  }
+
+  /** Voyage consulté par le visiteur (contexte de page) : publié, vérifié en base. */
+  async verifiedPackage(id: unknown): Promise<{ id: string; title: string; omra: boolean } | null> {
+    if (typeof id !== "string" || !/^[A-Za-z0-9_-]{1,40}$/.test(id)) return null;
+    try {
+      const row = await this.packageRow(id);
+      const blob = blobOf(row);
+      const omra = isOmraData(blob);
+      const text = omra ? (((blob as Json).text?.fr || {}) as Json) : {};
+      return { id: row.id, title: cleanText(String(text.title || row.data.title || ""), 120), omra };
+    } catch {
+      return null;
+    }
+  }
+
+  /** Brief du client (chat du site) : seulement ce qu'il a dit ; jamais un nombre renvoyé au modèle. */
+  async updateBrief(args: Json, ctx: ToolContext): Promise<ToolResult> {
+    if (ctx.channel !== "web" || !ctx.brief) return { data: { error: "outil réservé au chat du site" } };
+    const b = ctx.brief;
+    const saved: string[] = [];
+    const set = <K extends keyof Brief>(key: K, value: Brief[K], name: string) => {
+      b[key] = value;
+      saved.push(name);
+    };
+    const moods = new Set([MOOD_ANY, ...(ctx.concierge?.inspirations ?? []).map((i) => i.value)]);
+    const mood = String(args.mood ?? "").trim().toLowerCase();
+    if (mood && moods.has(mood)) set("mood", mood, "mood");
+    const dest = cleanText(args.destination, 80);
+    if (dest) set("destination", dest, "destination");
+    const m = typeof args.month === "number" ? int(args.month, 1, 12) : null;
+    const month = m ? monthFromNumber(m, todayIso()) : String(args.month ?? "").trim().toLowerCase();
+    if (isMonth(month)) set("month", month, "month");
+    const kids = cleanAges(args.children_ages);
+    if (TRAVELERS.includes(args.travelers)) set("travelers", args.travelers as Travelers, "travelers");
+    else if (kids.length && !b.travelers) b.travelers = "family";
+    const adults = int(args.adults, 1, 60);
+    if (adults) set("adults", adults, "adults");
+    else if (b.adults === null && b.travelers) b.adults = b.travelers === "solo" ? 1 : b.travelers === "group" ? null : 2;
+    if (kids.length) set("childrenAges", kids, "children_ages");
+    const max = Number(args.budget_max);
+    if (args.budget_max !== undefined && Number.isFinite(max) && max >= 100 && max <= 10_000_000) {
+      b.budgetMax = Math.round(max);
+      b.budget = ctx.concierge ? bandFor(b.budgetMax, ctx.concierge.budgetBands)?.value ?? null : null;
+      saved.push("budget");
+    }
+    b.updatedAt = new Date().toISOString();
+    if (!ctx.dryRun && ctx.conversation && saved.length) await this.store.updateConversation(ctx.conversation.id, { brief: b });
+    return { data: { ok: true, saved, sufficient: briefSufficient(b), next_question: nextSlot(b) } };
+  }
+
   async searchCatalog(args: Json) {
     const q = words(String(args.query ?? ""));
     const month = int(args.month, 1, 12);
     const budget = Number(args.budget_max) > 0 ? Number(args.budget_max) : null;
     const out = [];
-    for (const row of await this.publishedPackages()) {
+    const { rows, entries } = await this.catalog();
+    const byId = new Map(entries.map((e) => [e.id, e]));
+    for (const row of rows) {
       const blob = blobOf(row);
       const hay = words([row.data.title, row.data.country, blob.country, blob.destination, blob.destinationAccent, blob.durationLabel, blob.subtitle, (row.data as Json).tags].join(" "));
       const score = q.length ? q.filter((w) => hay.some((h) => h.startsWith(w) || w.startsWith(h))).length : 1;
@@ -230,6 +393,11 @@ export class AgentTools {
         title: String(row.data.title ?? ""),
         country: String(row.data.country ?? blob.country ?? ""),
         duration: String(blob.durationLabel ?? ""),
+        tagline: byId.get(row.id)?.tagline ?? null,
+        image: byId.get(row.id)?.image ?? null,
+        mode: byId.get(row.id)?.mode ?? null,
+        child_rate: !!byId.get(row.id)?.childRate,
+        featured: !!row.data.featured,
         from_price_dh: price,
         next_departures: departures.slice(0, 3).map((d) => ({ index: d.index, start: d.start })),
         url: `${this.site()}${packagePath(row.id, String(row.data.title ?? ""))}`,
@@ -358,6 +526,9 @@ export class AgentTools {
           id: f.id,
           makkah: f.makkah?.nameLatin || f.makkah?.name,
           madinah: f.madinah?.nameLatin || f.madinah?.name,
+          // Distance saisie dans l'éditeur Omra (texte libre, ex. « 300 m du Haram »).
+          makkah_distance: cleanText(f.makkah?.distance, 80) || null,
+          madinah_distance: cleanText(f.madinah?.distance, 80) || null,
           price_per_person_dh: f.prices,
         })),
         child_price_dh: Number(d.childPrice) || null,
@@ -407,7 +578,14 @@ export class AgentTools {
     const name = clip(args.name, 120) || ctx.contact?.profile_name || "";
     if (!phone && !email) return { data: { error: "il faut un numéro de téléphone ou un email pour être recontacté" } };
     if (ctx.dryRun) return { data: { ok: true, simulated: true } };
-    const details = [["Destination", args.destination], ["Période", args.period], ["Voyageurs", args.travelers], ["Budget", args.budget]]
+    const b = ctx.brief;
+    const fromBrief = {
+      destination: b?.destination ?? null,
+      period: b?.month ?? null,
+      travelers: b ? [b.adults ? `${b.adults} adulte(s)` : "", b.childrenAges.length ? `enfants ${b.childrenAges.join(", ")} ans` : ""].filter(Boolean).join(", ") || b.travelers : null,
+      budget: b?.budgetMax ? `${b.budgetMax} DH / pers. au plus` : (ctx.concierge?.budgetBands.find((x) => x.value === b?.budget)?.label ?? null),
+    };
+    const details = [["Destination", args.destination || fromBrief.destination], ["Période", args.period || fromBrief.period], ["Voyageurs", args.travelers || fromBrief.travelers], ["Budget", args.budget || fromBrief.budget]]
       .map(([l, v]) => [l, clip(v, 120)])
       .filter(([, v]) => v)
       .map(([l, v]) => `${l} : ${v}`)
@@ -446,12 +624,22 @@ export class AgentTools {
       const url = `${this.site()}/omra/reserver/${encodeURIComponent(row.id)}?conv=${encodeURIComponent(ctx.conversation?.id ?? "")}&utm_source=${ctx.channel === "web" ? "chat" : "whatsapp"}&utm_medium=assistant&utm_campaign=conversation`;
       return { data: { url, note: "Lien de réservation Omra : la demande est confirmée par un conseiller." }, effect: { bookingLink: url, omraQuoted: true } };
     }
+    // Date ISO : celle demandée si c'est un départ ouvert du voyage, sinon celle du rang de départ.
+    const blob = blobOf(row);
+    const di = int(args.departure_index, 0, 200);
+    const open = this.nextDepartures(blob, 60);
+    const wanted = typeof args.date === "string" && open.some((d) => d.start === args.date) ? args.date : null;
+    const date = wanted ?? (di !== null ? open.find((d) => d.index === di)?.start ?? null : null);
+    const brief = ctx.channel === "web" ? ctx.brief : undefined;
+    const kids = cleanAges(args.children_ages);
     const url = bookingUrl(this.site(), {
       packageId: row.id,
       channel: ctx.channel,
       conversationId: ctx.conversation?.id ?? "simulation",
-      adults: int(args.adults, 1, 50),
-      departureIndex: int(args.departure_index, 0, 200),
+      adults: int(args.adults, 1, 50) ?? brief?.adults ?? null,
+      departureIndex: di,
+      date,
+      ages: kids.length ? kids : brief?.childrenAges ?? null,
     });
     return { data: { url, note: "Le client choisit ses options et envoie sa demande sur le site ; aucun paiement n'est demandé dans la conversation." }, effect: { bookingLink: url, packageId: row.id } };
   }

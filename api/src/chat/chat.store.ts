@@ -75,6 +75,8 @@ export interface ConversationRow {
   first_agent_response_at: Date | null;
   first_human_response_at: Date | null;
   sla_notified_for: Date | null;
+  /** Concierge du site : envie, période, voyageurs, budget, cartes montrées, pages vues (migration 017). */
+  brief?: unknown;
   created_at: Date;
   updated_at: Date;
 }
@@ -101,6 +103,9 @@ export interface MessageRow {
   author_id: string | null;
   author_name: string | null;
   agent_run_id: string | null;
+  /** Cartes d'offres construites par le serveur (jamais par l'IA) et question à puces (migration 017). */
+  cards?: unknown;
+  ask?: unknown;
   created_at: Date;
   sent_at: Date | null;
   delivered_at: Date | null;
@@ -207,13 +212,13 @@ const CONV_COLS = new Set([
   "kapso_id", "status", "owner", "assigned_to", "agent_paused_until", "agent_disabled", "agent_due_at", "agent_running_since", "csw_expires_at",
   "source", "ref_code", "package_id", "web_session_id", "page", "reservation_id", "intent", "summary", "handoff_reason", "handoff_at", "callback_at",
   "lead_client_id", "booking_links", "unread", "last_message_at", "last_inbound_at", "last_outbound_at", "first_response_at",
-  "first_agent_response_at", "first_human_response_at", "sla_notified_for", "contact_id",
+  "first_agent_response_at", "first_human_response_at", "sla_notified_for", "contact_id", "brief",
 ]);
 const RUN_COLS = new Set([
   "tool_calls", "proposed_reply", "final_reply", "intent", "lang", "decision", "decided_by", "decided_at", "validator", "handoff_reason",
   "provider", "model", "tokens_in", "tokens_out", "cost_usd", "latency_ms", "error", "input",
 ]);
-const JSONB = new Set(["interests", "tags", "tool_calls", "validator", "input", "payload", "components", "mapping"]);
+const JSONB = new Set(["interests", "tags", "tool_calls", "validator", "input", "payload", "components", "mapping", "brief"]);
 
 function setClause(patch: Record<string, unknown>, allowed: Set<string>, start = 2) {
   const keys = Object.keys(patch).filter((k) => allowed.has(k));
@@ -477,13 +482,14 @@ export class ChatStore {
     const id = m.id ?? uniqueId();
     const { rows } = await this.db.query<MessageRow>(
       `INSERT INTO chat_messages (id, conversation_id, channel, wamid, client_msg_id, direction, type, body, media_url, media_key, media_type, transcript,
-         template_name, category, status, error_code, error_title, origin, author_id, author_name, agent_run_id, created_at, sent_at)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, coalesce($22, now()), $23)
+         template_name, category, status, error_code, error_title, origin, author_id, author_name, agent_run_id, created_at, sent_at, cards, ask)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, coalesce($22, now()), $23, $24::jsonb, $25::jsonb)
        ON CONFLICT DO NOTHING RETURNING *`,
       [
         id, m.conversation_id, m.channel, m.wamid ?? null, m.client_msg_id ?? null, m.direction, m.type ?? "text", m.body ?? "", m.media_url ?? null,
         m.media_key ?? null, m.media_type ?? null, m.transcript ?? null, m.template_name ?? null, m.category ?? null, m.status ?? "received",
         m.error_code ?? null, m.error_title ?? null, m.origin, m.author_id ?? null, m.author_name ?? null, m.agent_run_id ?? null, m.created_at ?? null, m.sent_at ?? null,
+        m.cards ? json(m.cards) : null, m.ask ? json(m.ask) : null,
       ],
     );
     if (rows[0]) return { message: rows[0], inserted: true };

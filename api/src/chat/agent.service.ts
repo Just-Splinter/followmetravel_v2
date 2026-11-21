@@ -5,10 +5,11 @@ import { todayIso } from "../reservations/travel-dates";
 import { DISCLOSURE, agentSystemPrompt, guessIntent, guessLang } from "./agent.prompt";
 import { AgentTools, REPLY_TOOL, TOOL_DEFS, type ToolContext, type ToolEffect } from "./agent.tools";
 import {
-  TOOL_NAMES, estimateCost, factsFrom, isBusinessOpen, isIntent, parseAgentSettings, validateReply,
+  TOOL_NAMES, cleanText, estimateCost, factsFrom, isBusinessOpen, isIntent, nextOpening, parseAgentSettings, parseWebchat, validateReply,
   type AgentSettings, type Channel, type ToolName, type ValidationResult,
 } from "./chat.core";
 import { ChatStore, type ContactRow, type ConversationRow, type MessageRow } from "./chat.store";
+import { MAX_CARDS, askFor, departureMonths, followUpAsk, langOf, nextSlot, parseBrief, type Ask, type Brief, type OfferCard } from "./concierge";
 
 /**
  * Agent conversationnel (FollowmeAgent), le même pour WhatsApp et le chat du
@@ -50,6 +51,10 @@ export interface AgentOutcome {
   costUsd: number | null;
   latencyMs: number;
   error: string | null;
+  /** Chat du site : cartes construites par le serveur (show_offers), question à puces, brief à la fin du tour. */
+  cards: OfferCard[];
+  ask: Ask | null;
+  brief: Brief | null;
 }
 
 export interface AgentInput {
@@ -78,6 +83,20 @@ export function historyMessages(history: AgentInput["history"]): Json[] {
     .filter((m) => m.content);
 }
 
+/** Identifiants de voyages présents dans un résultat d'outil (seuls ceux-là peuvent devenir des cartes). */
+export function collectPackageIds(v: unknown, out: Set<string>, depth = 0): Set<string> {
+  if (depth > 6 || !v || typeof v !== "object") return out;
+  if (Array.isArray(v)) {
+    for (const x of v.slice(0, 200)) collectPackageIds(x, out, depth + 1);
+    return out;
+  }
+  for (const [k, x] of Object.entries(v as Json)) {
+    if (k === "package_id" && typeof x === "string" && x) out.add(x);
+    else collectPackageIds(x, out, depth + 1);
+  }
+  return out;
+}
+
 /** Arguments de l'outil reply. */
 function parseReply(call: ToolCall): { text: string; intent: string; lang: string } {
   try {
@@ -104,33 +123,47 @@ export class ChatAgentService {
     return parseAgentSettings((await this.store.settings()).agent);
   }
 
-  /** Outils proposés au modèle. Site : pas d'accès aux dossiers (visiteur anonyme, numéro non vérifié). */
+  /**
+   * Outils proposés au modèle. Site : pas d'accès aux dossiers (visiteur
+   * anonyme, numéro non vérifié). WhatsApp : pas de cartes ni de brief (texte
+   * seulement, chaque réponse validée par un conseiller).
+   */
   enabledTools(s: AgentSettings, channel: Channel): ToolName[] {
-    return TOOL_NAMES.filter((t) => s.tools[t] && !(channel === "web" && (t === "get_my_bookings" || t === "get_balance")));
+    return TOOL_NAMES.filter(
+      (t) => s.tools[t] && !(channel === "web" && (t === "get_my_bookings" || t === "get_balance")) && !(channel === "whatsapp" && (t === "update_brief" || t === "show_offers")),
+    );
   }
 
   async run(input: AgentInput): Promise<AgentOutcome> {
     const started = this.now();
-    const s = await this.settings();
+    const raw = await this.store.settings();
+    const s = parseAgentSettings(raw.agent);
+    const web = input.channel === "web";
+    const concierge = web ? parseWebchat(raw.webchat).concierge : undefined;
+    const brief = web ? parseBrief(input.conversation?.brief) : undefined;
     const names = this.enabledTools(s, input.channel);
     const agency = await this.agency.get();
     const lastInbound = [...input.history].reverse().find((m) => m.direction === "in");
     const lastText = String(lastInbound?.body || lastInbound?.transcript || "");
     const firstReply = !input.history.some((m) => m.direction === "out" && m.origin === "agent");
+    const runInput: Json = { messages: historyMessages(input.history).slice(-8) };
     const run = await this.store.insertRun({
       conversation_id: input.mode === "simulation" ? null : (input.conversation?.id ?? null),
       channel: input.channel,
       mode: input.mode,
-      input: { messages: historyMessages(input.history).slice(-8) },
+      input: runInput,
     });
 
-    const ctx: ToolContext = { channel: input.channel, conversation: input.conversation, contact: input.contact, dryRun: input.mode === "simulation" };
+    const ctx: ToolContext = { channel: input.channel, conversation: input.conversation, contact: input.contact, dryRun: input.mode === "simulation", brief, concierge };
+    const at = new Date(this.now());
+    const open = isBusinessOpen(s.hours, at);
     const messages: Json[] = [
       {
         role: "system",
         content: agentSystemPrompt({
-          settings: s, channel: input.channel, agencyName: agency.tradeName, today: todayIso(), open: isBusinessOpen(s.hours, new Date(this.now())),
+          settings: s, channel: input.channel, agencyName: agency.tradeName, today: todayIso(), open,
           contactName: input.contact?.profile_name?.split(/\s+/)[0] ?? null, firstReply, tools: names,
+          opening: open ? null : nextOpening(s.hours, at)?.label ?? null, concierge, brief, siteUrl: this.tools.site(),
         }),
       },
       ...historyMessages(input.history),
@@ -140,6 +173,9 @@ export class ChatAgentService {
     const traces: ToolTrace[] = [];
     const results: unknown[] = [];
     const effects: ToolEffect = {};
+    // Voyages renvoyés par les outils de CE tour : seuls candidats aux cartes.
+    const seenIds = new Set<string>();
+    let offerIds: string[] = [];
     let reply = "";
     let intent = "";
     let lang = "";
@@ -178,13 +214,26 @@ export class ChatAgentService {
           }
           const t0 = this.now();
           const allowed = (names as string[]).includes(call.name);
-          const res = allowed ? await this.tools.run(call.name, call.arguments, ctx) : { data: { error: "outil non disponible" } };
           let args: unknown = call.arguments;
           try {
             args = JSON.parse(call.arguments || "{}");
           } catch {
             /* trace brute */
           }
+          if (allowed && call.name === "show_offers") {
+            // L'IA ne passe que des identifiants ; un identifiant absent des résultats de ce tour est ignoré (et noté).
+            const asked = Array.isArray((args as Json)?.package_ids) ? (args as Json).package_ids.filter((x: unknown) => typeof x === "string").slice(0, 8) : [];
+            const kept = [...new Set<string>(asked)].filter((id) => seenIds.has(id));
+            const ignored = asked.filter((id: string) => !seenIds.has(id));
+            if (ignored.length) this.logger.warn(`show_offers : identifiants hors résultats du tour ignorés (${ignored.slice(0, 4).join(", ")})`);
+            offerIds = [...new Set([...offerIds, ...kept])].slice(0, MAX_CARDS);
+            const data = { ok: true, shown: kept.length, ignored: ignored.length, reason: cleanText((args as Json)?.reason, 200), note: "Le site affiche les cartes (photo, prix « à partir de », départs) ; ne recopie ni prix ni dates." };
+            traces.push({ name: call.name, args, result: data, ms: this.now() - t0 });
+            messages.push({ role: "tool", tool_call_id: call.id, content: JSON.stringify({ data }) });
+            continue;
+          }
+          const res = allowed ? await this.tools.run(call.name, call.arguments, ctx) : { data: { error: "outil non disponible" } };
+          collectPackageIds(res.data, seenIds);
           traces.push({ name: call.name, args, result: bounded(res.data, 8_000), ms: this.now() - t0, ...(res.data?.error ? { error: true } : {}) });
           results.push(res.data);
           Object.assign(effects, res.effect ?? {});
@@ -210,9 +259,29 @@ export class ChatAgentService {
       maxAmount: s.thresholds.maxAmount, maxPax: s.thresholds.maxPax, omraAlwaysHuman: s.thresholds.omraAlwaysHuman,
       intent, pax: effects.pax ?? null, omraQuoted: !!effects.omraQuoted,
     });
+    // Chat du site : cartes construites par le serveur depuis le catalogue (jamais par l'IA), puis la puce de la suite.
+    let cards: OfferCard[] = [];
+    let ask: Ask | null = null;
+    if (web && concierge && brief && reply && !effects.handoff && !error) {
+      try {
+        if (offerIds.length) cards = await this.tools.offerCards(offerIds, { brief, conversationId: input.conversation?.id ?? null });
+        const months = departureMonths(await this.tools.catalogEntries(), todayIso());
+        const l = langOf(lang === "darija" ? "fr" : lang);
+        if (cards.length) ask = followUpAsk(brief, concierge, months, l);
+        else {
+          const slot = nextSlot(brief);
+          if (slot && /[?؟]/.test(reply)) ask = askFor(slot, concierge, months, l);
+        }
+      } catch (e) {
+        this.logger.warn(`cartes du Concierge indisponibles : ${(e as Error).message}`);
+      }
+    }
+    if (cards.length || ask) runInput.concierge = { cards, ask };
+
     const latencyMs = this.now() - started;
     const costUsd = model ? estimateCost(model, tokensIn, tokensOut) : null;
     await this.store.updateRun(run.id, {
+      ...(runInput.concierge ? { input: runInput } : {}),
       tool_calls: traces,
       proposed_reply: reply || null,
       intent,
@@ -231,7 +300,7 @@ export class ChatAgentService {
 
     return {
       runId: run.id, reply, intent, lang, handoff: effects.handoff ?? null, validation, effects, tools: traces,
-      model, provider, tokensIn, tokensOut, costUsd, latencyMs, error,
+      model, provider, tokensIn, tokensOut, costUsd, latencyMs, error, cards, ask, brief: brief ?? null,
     };
   }
 }

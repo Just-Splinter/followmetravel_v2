@@ -13,10 +13,14 @@ import { HANDOFF_NOTICE } from "./agent.prompt";
 import { ChatAgentService, type AgentOutcome } from "./agent.service";
 import { AgentTools } from "./agent.tools";
 import {
-  cleanText, effectiveMode, escalationKeyword, isBusinessOpen, isCswOpen, normalizePhone, parseAgentSettings, parseRouting, parseWebchat,
-  type AgentSettings, type Channel, type Origin,
+  cleanText, effectiveMode, escalationKeyword, isBusinessOpen, isCswOpen, nextOpening, normalizePhone, parseAgentSettings, parseRouting, parseWebchat,
+  type AgentSettings, type Channel, type ConciergeSettings, type Origin,
 } from "./chat.core";
 import { ChatStore, type ContactRow, type ConversationRow, type MessageRow, type RunRow } from "./chat.store";
+import {
+  MAX_CARDS, MONTH_FLEX, answerLabel, applyAnswer, askFor, briefDigest, cleanPage, departureMonths, followUpAsk, isSlot, langOf, monthLabel, offerCard, parseBrief,
+  planAfterAnswer, rankOffers, resultsText, texts, withPage, withShown, type Ask, type Brief, type OfferCard, type Slot,
+} from "./concierge";
 
 /**
  * Conversations (WhatsApp et chat du site) : ce qui arrive (messages du
@@ -52,11 +56,32 @@ export function agentBlocked(s: AgentSettings, conv: ConversationRow, contact: C
   return null;
 }
 
+const isObj = (v: unknown): v is Record<string, any> => !!v && typeof v === "object" && !Array.isArray(v);
+
+/** Cartes et question à puces gardées avec un message (contrat additif : absentes si vides). */
+export function messageExtras(m: Pick<MessageRow, "cards" | "ask">): { cards?: OfferCard[]; ask?: Ask } {
+  const cards = Array.isArray(m.cards) && m.cards.length ? (m.cards.slice(0, MAX_CARDS) as OfferCard[]) : null;
+  const ask = isObj(m.ask) && isSlot(m.ask.slot) ? (m.ask as Ask) : null;
+  return { ...(cards ? { cards } : {}), ...(ask ? { ask } : {}) };
+}
+
 /** Vue publique d'un message du chat du site (jamais d'auteur interne ni de note). */
 export function publicMessage(m: MessageRow) {
   const from = m.direction === "in" ? "visitor" : m.origin === "agent" ? "agent" : m.origin === "system" ? "system" : "human";
-  return { id: m.id, from, text: m.body, at: m.created_at.toISOString(), ...(from === "human" && m.author_name ? { author: m.author_name.split(/\s+/)[0] } : {}) };
+  return {
+    id: m.id, from, text: m.body, at: m.created_at.toISOString(),
+    ...(from === "human" && m.author_name ? { author: m.author_name.split(/\s+/)[0] } : {}),
+    // Cartes et puces : jointes par le serveur à une réponse de l'agent (ou validée par un conseiller).
+    ...(from === "agent" || from === "human" ? messageExtras(m) : {}),
+  };
 }
+
+/** Cartes et puce préparées par un tour de l'agent (gardées dans la trace pour l'envoi après validation). */
+const runConcierge = (r: RunRow): { cards: OfferCard[]; ask: Ask | null } => {
+  const c = isObj(r.input) && isObj(r.input.concierge) ? r.input.concierge : {};
+  const x = messageExtras({ cards: c.cards, ask: c.ask });
+  return { cards: x.cards ?? [], ask: x.ask ?? null };
+};
 
 @Injectable()
 export class ChatService implements OnApplicationBootstrap, BeforeApplicationShutdown {
@@ -117,7 +142,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
    * de 24 h, non lus) et un tour de l'agent est programmé après un court
    * délai — plusieurs messages d'affilée → une seule réponse.
    */
-  async afterInbound(conv: ConversationRow, contact: ContactRow, message: MessageRow, o: { isNew?: boolean } = {}): Promise<ConversationRow> {
+  async afterInbound(conv: ConversationRow, contact: ContactRow, message: MessageRow, o: { isNew?: boolean; noAgent?: boolean } = {}): Promise<ConversationRow> {
     const s = await this.settings();
     const at = message.created_at ?? new Date();
     const patch: Record<string, unknown> = {
@@ -128,7 +153,8 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     };
     if (conv.channel === "whatsapp") patch.csw_expires_at = new Date(new Date(at).getTime() + 24 * 3_600_000);
     const blocked = agentBlocked(s.agent, { ...conv, status: "open" }, contact, new Date(this.now()));
-    if (!blocked) patch.agent_due_at = new Date(this.now() + s.agent.debounceSeconds[conv.channel] * 1000);
+    // Réponse par puce (Concierge) : traitée sans IA, aucun tour programmé.
+    if (!blocked && !o.noAgent) patch.agent_due_at = new Date(this.now() + s.agent.debounceSeconds[conv.channel] * 1000);
     const updated = await this.store.updateConversation(conv.id, patch);
     await this.store.updateContact(contact.id, { last_inbound_at: at });
 
@@ -207,8 +233,9 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     }
 
     if (decision === "auto_sent") {
-      await this.deliver(conv, contact!, o.reply, { origin: "agent", runId: o.runId });
+      await this.deliver(conv, contact!, o.reply, { origin: "agent", runId: o.runId, cards: o.cards, ask: o.ask });
       await this.store.updateRun(o.runId, { decision, final_reply: o.reply, decided_at: new Date() });
+      await this.noteShown(conv, o.cards, o.ask);
       return;
     }
     await this.store.updateRun(o.runId, { decision, ...(reason ? { handoff_reason: reason } : {}) });
@@ -225,14 +252,34 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     return null;
   }
 
+  /** Cartes montrées et question posée (Concierge) : notées dans le brief, pour le conseiller et pour varier les propositions. */
+  private async noteShown(conv: ConversationRow, cards: OfferCard[], ask: Ask | null) {
+    if (conv.channel !== "web" || (!cards.length && !ask)) return;
+    const fresh = (await this.store.conversation(conv.id)) ?? conv;
+    let b = parseBrief(fresh.brief);
+    if (cards.length) b = withShown(b, cards, new Date(this.now()));
+    else if (ask && !b.shown.length) b = { ...b, asked: b.asked + 1 };
+    await this.store.updateConversation(conv.id, { brief: { ...b, updatedAt: new Date(this.now()).toISOString() } });
+  }
+
+  /** Brief du Concierge (envie, période, voyageurs, budget, cartes montrées, pages vues) en clair pour le conseiller. */
+  private async conciergeDigest(conv: ConversationRow): Promise<string> {
+    if (conv.channel !== "web") return "";
+    const fresh = (await this.store.conversation(conv.id)) ?? conv;
+    return briefDigest(parseBrief(fresh.brief), (await this.settings()).webchat.concierge);
+  }
+
   /** Un conseiller prend le relais : alerte à l'équipe ; sur le site, le visiteur en est informé. */
   async handoff(conv: ConversationRow, reason: string, summary: string, lang = "fr") {
     const already = conv.owner === "human" && conv.handoff_at;
+    // Le conseiller reprend sans reposer de questions : brief et cartes montrées joints au résumé.
+    const digest = await this.conciergeDigest(conv).catch(() => "");
+    const full = [summary.slice(0, 900), digest && `Concierge — ${digest}`].filter(Boolean).join("\n");
     await this.store.updateConversation(conv.id, {
       owner: "human",
       handoff_at: conv.handoff_at ?? new Date(),
       handoff_reason: reason.slice(0, 300),
-      ...(summary ? { summary: summary.slice(0, 1500) } : {}),
+      ...(full ? { summary: full.slice(0, 1500) } : {}),
     });
     if (already) return;
     if (conv.channel === "web") {
@@ -242,13 +289,20 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
   }
 
   /** Envoi d'un message dans la conversation (site : direct ; WhatsApp : via Kapso, fenêtre de 24 h). */
-  async deliver(conv: ConversationRow, contact: ContactRow, text: string, meta: { origin: Origin; authorId?: string | null; authorName?: string | null; runId?: string | null }): Promise<MessageRow> {
+  async deliver(
+    conv: ConversationRow,
+    contact: ContactRow,
+    text: string,
+    meta: { origin: Origin; authorId?: string | null; authorName?: string | null; runId?: string | null; cards?: OfferCard[]; ask?: Ask | null },
+  ): Promise<MessageRow> {
     const body = cleanText(text, 4000);
     if (!body) throw badRequest("Message vide.");
+    // WhatsApp : texte seulement (pas de cartes ni de puces).
     if (conv.channel === "whatsapp") return this.sender.sendText(conv, contact, body, meta);
     const { message } = await this.store.insertMessage({
       conversation_id: conv.id, channel: "web", direction: "out", origin: meta.origin, status: "sent", body,
       author_id: meta.authorId ?? null, author_name: meta.authorName ?? null, agent_run_id: meta.runId ?? null, sent_at: new Date(),
+      cards: meta.cards?.length ? meta.cards.slice(0, MAX_CARDS) : null, ask: meta.ask ?? null,
     });
     const now = new Date();
     await this.store.updateConversation(conv.id, {
@@ -341,16 +395,30 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
       view = { ...view, provider: "wweb", windowOpen: can.ok, freeReply: can.ok };
     }
     return {
-      conversation: view,
+      conversation: { ...view, concierge: await this.conciergeView(conv) },
       contact: contact && this.viewContact(contact),
       messages: messages.map((m) => ({
         id: m.id, direction: m.direction, type: m.type, body: m.body, transcript: m.transcript, mediaUrl: m.media_url, mediaType: m.media_type,
         templateName: m.template_name, status: m.status, error: m.error_title, origin: m.origin, author: m.author_name, runId: m.agent_run_id,
-        at: m.created_at.toISOString(),
+        at: m.created_at.toISOString(), ...messageExtras(m),
       })),
       suggestion: pending && this.viewRun(pending, caller, false),
       runs: runs.map((r) => this.viewRun(r, caller, caller.isAdmin)),
       client: contact ? await this.clientPanel(contact, conv) : null,
+    };
+  }
+
+  /** Concierge (chat du site) pour l'inbox du dashboard et de l'app : brief, résumé en clair, cartes montrées, pages vues. */
+  private async conciergeView(c: ConversationRow) {
+    if (c.channel !== "web" || !c.brief) return null;
+    const b = parseBrief(c.brief);
+    const { concierge } = (await this.settings()).webchat;
+    return {
+      brief: { mood: b.mood, destination: b.destination, month: b.month, travelers: b.travelers, adults: b.adults, childrenAges: b.childrenAges, budget: b.budget, budgetMax: b.budgetMax },
+      digest: briefDigest(b, concierge),
+      cardsShown: b.shown,
+      pages: b.pages,
+      updatedAt: b.updatedAt,
     };
   }
 
@@ -460,8 +528,11 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
       ? await this.store.decideRun(runId, { decision: changed ? "edited" : "sent", decided_by: caller.id, decided_at: new Date(), final_reply: text })
       : await this.store.updateRun(runId, { decision: "edited", decided_by: caller.id, decided_at: new Date(), final_reply: text });
     if (!claimed) throw badRequest("Cette suggestion vient d'être traitée par un autre membre.");
-    const msg = await this.deliver(conv, contact, text, { origin: changed ? "human_dashboard" : "agent", authorId: caller.id, authorName: caller.name, runId });
+    // Chat du site : les cartes préparées par le tour partent avec la réponse validée.
+    const extra = conv.channel === "web" ? runConcierge(run) : { cards: [], ask: null };
+    const msg = await this.deliver(conv, contact, text, { origin: changed ? "human_dashboard" : "agent", authorId: caller.id, authorName: caller.name, runId, ...extra });
     await this.store.updateConversation(conv.id, { unread: 0, ...(!conv.assigned_to ? { assigned_to: caller.id } : {}) });
+    await this.noteShown(conv, extra.cards, extra.ask);
     return { message: { id: msg.id, status: msg.status }, decision: changed ? "edited" : "sent" };
   }
 
@@ -580,14 +651,89 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     return { conv, contact };
   }
 
-  async webPost(visitorId: string, text: string, clientMsgId: string | null) {
-    const body = cleanText(text, 1500);
-    if (!body) throw badRequest("Message vide.");
-    const { conv, contact } = await this.webConversation(visitorId);
+  /**
+   * Message du visiteur. `answer` (puce du Concierge) : traité sans IA et
+   * hors compteur de tours — le brief est mis à jour, puis la question
+   * suivante ou les cartes partent tout de suite (`reply`). `context` : page
+   * et voyage consultés, le voyage est vérifié en base avant d'aller au prompt.
+   */
+  async webPost(visitorId: string, text: string, clientMsgId: string | null, extra: { answer?: unknown; context?: unknown } = {}) {
+    const { conv: conv0, contact } = await this.webConversation(visitorId);
     if (contact.blocked) throw forbidden("Conversation indisponible.");
-    const { message, inserted } = await this.store.insertMessage({ conversation_id: conv.id, channel: "web", direction: "in", origin: "contact", status: "received", body, client_msg_id: clientMsgId });
-    if (inserted) await this.afterInbound(conv, contact, message, { isNew: !conv.last_inbound_at });
-    return publicMessage(message);
+    const s = await this.settings();
+    const concierge = s.webchat.concierge;
+    const lang = langOf(contact.lang);
+    let brief = parseBrief(conv0.brief);
+    const a = isObj(extra.answer) ? extra.answer : null;
+    const slot: Slot | null = a && isSlot(a.slot) ? a.slot : null;
+    // Valeur inconnue (réglages changés depuis l'affichage…) : traité comme du texte libre.
+    const answered = slot ? applyAnswer(brief, slot, a!.value, concierge) : null;
+    const body = cleanText(text, 1500) || (answered && slot ? answerLabel(slot, String(a!.value), concierge, lang) : "");
+    if (!body) throw badRequest("Message vide.");
+    const { message, inserted } = await this.store.insertMessage({ conversation_id: conv0.id, channel: "web", direction: "in", origin: "contact", status: "received", body, client_msg_id: clientMsgId });
+    if (!inserted) return { message: publicMessage(message) };
+
+    let conv = conv0;
+    const page = await this.pageContext(extra.context);
+    if (page) brief = withPage(brief, page, new Date(this.now()));
+    if (answered) brief = { ...answered, context: brief.context, pages: brief.pages };
+    if (page || answered) conv = await this.store.updateConversation(conv.id, { brief: { ...brief, updatedAt: new Date(this.now()).toISOString() } });
+    const auto = !!answered && !agentBlocked(s.agent, { ...conv, status: "open" }, contact, new Date(this.now()));
+    conv = await this.afterInbound(conv, contact, message, { isNew: !conv0.last_inbound_at, noAgent: auto });
+    if (!auto) return { message: publicMessage(message) };
+    const reply = await this.conciergeReply(conv, contact, brief, slot!, lang);
+    return { message: publicMessage(message), reply: publicMessage(reply) };
+  }
+
+  /** Page consultée envoyée par le navigateur : chemin du site, voyage vérifié en base (jamais de texte libre au prompt). */
+  private async pageContext(raw: unknown): Promise<{ page: string | null; packageId: string | null; title: string | null } | null> {
+    if (!isObj(raw)) return null;
+    const page = cleanPage(raw.page);
+    const pkg = raw.packageId ? await this.tools.verifiedPackage(raw.packageId) : null;
+    if (!page && !pkg) return null;
+    return { page, packageId: pkg?.id ?? null, title: pkg?.title ?? null };
+  }
+
+  /**
+   * Réponse du Concierge à une puce, sans IA : question suivante (au plus
+   * trois avant les premières cartes), ou recherche dans le catalogue et
+   * cartes construites par le serveur. Omra : page Omra et conseiller, sans prix.
+   */
+  private async conciergeReply(conv: ConversationRow, contact: ContactRow, brief: Brief, slot: Slot, lang: ReturnType<typeof langOf>): Promise<MessageRow> {
+    const { webchat, agent } = await this.settings();
+    const c: ConciergeSettings = webchat.concierge;
+    const t = texts(lang);
+    const now = new Date(this.now());
+    const entries = await this.tools.catalogEntries();
+    const months = departureMonths(entries, todayIso());
+    let text: string;
+    let cards: OfferCard[] = [];
+    let ask: Ask | null = null;
+    let b = brief;
+    const patch: Record<string, unknown> = {};
+    if (slot === "mood" && b.mood === "omra") {
+      const open = isBusinessOpen(agent.hours, now);
+      text = t.omra(`${this.tools.site()}/omra`, open, open || lang !== "fr" ? null : nextOpening(agent.hours, now)?.label ?? null);
+      if (!conv.intent) patch.intent = "omra";
+    } else {
+      const plan = planAfterAnswer(b);
+      // Famille : l'âge des enfants peut venir en texte libre (lien de réservation pré-rempli).
+      const hint = slot === "travelers" && b.travelers === "family" && !b.childrenAges.length ? t.familyHint : "";
+      if ("ask" in plan) {
+        ask = askFor(plan.ask, c, months, lang);
+        text = [b.asked ? t.noted : t.ack, hint, ask.question].filter(Boolean).join(" ");
+        b = { ...b, asked: b.asked + 1 };
+      } else {
+        const moodLabel = c.inspirations.find((i) => i.value === b.mood)?.label;
+        cards = rankOffers(entries, b, { moodLabel }).map((e) => offerCard(e, { brief: b, conversationId: conv.id }));
+        const month = b.month && b.month !== MONTH_FLEX ? monthLabel(b.month, lang) : null;
+        text = [hint, cards.length ? resultsText(cards, b, lang) : t.none(month)].filter(Boolean).join(" ");
+        ask = followUpAsk(b, c, months, lang);
+        if (cards.length) b = withShown(b, cards, now);
+      }
+    }
+    await this.store.updateConversation(conv.id, { ...patch, brief: { ...b, updatedAt: now.toISOString() } });
+    return this.deliver(conv, contact, text, { origin: "agent", cards, ask });
   }
 
   /**
@@ -601,7 +747,11 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const email = /^[^s@]+@[^s@]+.[^s@]+$/.test(String(body.email ?? "")) ? String(body.email).trim().toLowerCase().slice(0, 200) : null;
     if (!phone && !email) throw badRequest("Indiquez un numéro de téléphone ou un email.");
     const updated = await this.store.updateContact(contact.id, { ...(name ? { profile_name: name } : {}), ...(phone ? { phone_e164: phone } : {}), ...(email ? { email } : {}) });
-    const lead = await this.tools.createLead({ name, phone: phone ?? "", email: email ?? "", message: cleanText(body.message, 500) }, { channel: "web", conversation: conv, contact: updated, dryRun: false });
+    const lead = await this.tools.createLead(
+      { name, phone: phone ?? "", email: email ?? "", message: cleanText(body.message, 500) },
+      // Le brief du Concierge (destination, période, voyageurs, budget) complète la fiche prospect.
+      { channel: "web", conversation: conv, contact: updated, dryRun: false, brief: parseBrief(conv.brief), concierge: (await this.settings()).webchat.concierge },
+    );
     if (lead.effect?.leadClientId) await this.store.updateConversation(conv.id, { lead_client_id: lead.effect.leadClientId });
     const wa = (body.consent ?? {}) as Record<string, unknown>;
     if (phone && (wa.utility === true || wa.marketing === true)) {

@@ -89,6 +89,8 @@ const MODES: AgentMode[] = ["off", "suggestion", "auto"];
 export const TOOL_NAMES = [
   "search_catalog", "get_package", "get_availability", "quote_price", "omra_programs", "faq_search",
   "create_lead", "send_booking_link", "get_my_bookings", "get_balance", "schedule_callback", "handoff_to_human",
+  // Concierge (chat du site seulement) : brief du client, cartes construites par le serveur.
+  "update_brief", "show_offers",
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 
@@ -136,11 +138,32 @@ export interface QuietHours {
   to: string;
 }
 
+export interface ConciergeOption {
+  value: string;
+  label: string;
+}
+
+/** Tranche de budget par personne (DH) ; max null = sans plafond (dernière tranche). */
+export interface BudgetBand extends ConciergeOption {
+  max: number | null;
+}
+
+/** Façade « Concierge » du chat du site : nom, promesse, puces d'inspiration, tranches de budget. */
+export interface ConciergeSettings {
+  name: string;
+  promise: string;
+  /** Image de l'assistant ; null = le site affiche le logo (pas de mascotte). */
+  avatarUrl: string | null;
+  inspirations: ConciergeOption[];
+  budgetBands: BudgetBand[];
+}
+
 export interface WebchatSettings {
   enabled: boolean;
   greeting: { fr: string; en: string; ar: string };
   askContact: boolean;
   offerWhatsapp: boolean;
+  concierge: ConciergeSettings;
 }
 
 const DEFAULT_SLOTS: TimeSlot[] = [{ from: "09:00", to: "19:00" }];
@@ -165,6 +188,25 @@ export const DEFAULT_AGENT: AgentSettings = {
 
 export const DEFAULT_ROUTING: RoutingSettings = { pauseMinutesAfterHuman: 720, slaMinutes: 30 };
 export const DEFAULT_QUIET: QuietHours = { enabled: true, from: "21:30", to: "08:30" };
+export const DEFAULT_CONCIERGE: ConciergeSettings = {
+  name: "Votre assistant voyage Follow Me",
+  promise: "Réponses immédiates · conseillers aux heures d'ouverture",
+  avatarUrl: null,
+  inspirations: [
+    { value: "soleil", label: "Vacances au soleil" },
+    { value: "famille", label: "Voyage en famille" },
+    { value: "omra", label: "Omra" },
+    { value: "luxe", label: "Séjour de luxe" },
+    { value: "culture", label: "Culture & découverte" },
+  ],
+  budgetBands: [
+    { value: "lt7000", label: "Moins de 7 000 DH", max: 7000 },
+    { value: "7000-10000", label: "7 000 à 10 000 DH", max: 10000 },
+    { value: "10000-15000", label: "10 000 à 15 000 DH", max: 15000 },
+    { value: "gt15000", label: "Plus de 15 000 DH", max: null },
+  ],
+};
+
 export const DEFAULT_WEBCHAT: WebchatSettings = {
   enabled: false,
   greeting: {
@@ -174,6 +216,7 @@ export const DEFAULT_WEBCHAT: WebchatSettings = {
   },
   askContact: true,
   offerWhatsapp: true,
+  concierge: DEFAULT_CONCIERGE,
 };
 
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -261,6 +304,59 @@ export function parseQuietHours(raw: unknown): QuietHours {
   };
 }
 
+const SLUG = /^[a-z0-9][a-z0-9_-]{0,23}$/;
+/** Valeur réservée de la puce « Je ne sais pas encore » (ajoutée par le serveur). */
+export const MOOD_ANY = "any";
+/** La promesse ne dit jamais « 24h/24 » : les conseillers travaillent aux horaires de l'agence. */
+const ROUND_THE_CLOCK = /24\s*h?\s*(?:\/|sur)\s*24|24\s*\/\s*7|\bh24\b/i;
+/** Image affichable telle quelle : https ou chemin du site (jamais javascript:, data:…). */
+export const safeImageUrl = (v: unknown): string | null => {
+  const s = typeof v === "string" ? v.trim().slice(0, 500) : "";
+  return /^https:\/\/[^\s"'<>]+$/i.test(s) || /^\/[^/\s"'<>][^\s"'<>]*$/.test(s) ? s : null;
+};
+
+/** Réglages du Concierge envoyés par le dashboard → valeur complète, bornée (valeurs par défaut du gérant sinon). */
+export function parseConcierge(raw: unknown): ConciergeSettings {
+  const r = isObj(raw) ? raw : {};
+  const d = DEFAULT_CONCIERGE;
+  const seen = new Set<string>([MOOD_ANY]);
+  const inspirations: ConciergeOption[] = [];
+  for (const o of Array.isArray(r.inspirations) ? r.inspirations.slice(0, 8) : []) {
+    if (!isObj(o)) continue;
+    const value = str(o.value, 24).toLowerCase();
+    const label = str(o.label, 40);
+    if (!SLUG.test(value) || !label || seen.has(value)) continue;
+    seen.add(value);
+    inspirations.push({ value, label });
+  }
+  const values = new Set<string>();
+  let open = false;
+  const bands: BudgetBand[] = [];
+  for (const o of Array.isArray(r.budgetBands) ? r.budgetBands.slice(0, 6) : []) {
+    if (!isObj(o)) continue;
+    const value = str(o.value, 24).toLowerCase();
+    const label = str(o.label, 40);
+    // Plafond en DH par personne : entier de 100 à 10 000 000, ou vide (sans plafond) ; sinon tranche refusée.
+    const raw = Number(o.max);
+    const max = o.max === null || o.max === undefined || o.max === "" ? null : Number.isFinite(raw) && raw >= 100 && raw <= 10_000_000 ? Math.round(raw) : NaN;
+    if (!SLUG.test(value) || !label || Number.isNaN(max) || values.has(value)) continue;
+    // Une seule tranche sans plafond (la dernière).
+    if (max === null && open) continue;
+    if (max === null) open = true;
+    values.add(value);
+    bands.push({ value, label, max });
+  }
+  bands.sort((a, b) => (a.max ?? Infinity) - (b.max ?? Infinity));
+  const promise = str(r.promise, 140);
+  return {
+    name: str(r.name, 60) || d.name,
+    promise: promise && !ROUND_THE_CLOCK.test(promise) ? promise : d.promise,
+    avatarUrl: safeImageUrl(r.avatarUrl),
+    inspirations: inspirations.length ? inspirations : d.inspirations,
+    budgetBands: bands.length >= 2 ? bands : d.budgetBands,
+  };
+}
+
 export function parseWebchat(raw: unknown): WebchatSettings {
   const r = isObj(raw) ? raw : {};
   const g = isObj(r.greeting) ? r.greeting : {};
@@ -273,6 +369,7 @@ export function parseWebchat(raw: unknown): WebchatSettings {
     },
     askContact: bool(r.askContact, DEFAULT_WEBCHAT.askContact),
     offerWhatsapp: bool(r.offerWhatsapp, DEFAULT_WEBCHAT.offerWhatsapp),
+    concierge: parseConcierge(r.concierge),
   };
 }
 
@@ -311,6 +408,28 @@ export function isBusinessOpen(h: HoursSettings, d = new Date()): boolean {
   // Ramadan : horaires réduits les jours ouverts ; un jour fermé le reste.
   const list = ramadan ? (week.length ? h.ramadan.slots : []) : week;
   return list.some((s) => c.time >= s.from && c.time < s.to);
+}
+
+const DAY_NAMES = ["dimanche", "lundi", "mardi", "mercredi", "jeudi", "vendredi", "samedi"];
+
+/**
+ * Prochaine ouverture de l'agence après `d` (heure du Maroc), pour dire la
+ * nuit « un conseiller vous répond lundi à partir de 09:00 ». null si
+ * l'agence n'a aucun créneau dans les 8 jours.
+ */
+export function nextOpening(h: HoursSettings, d = new Date()): { date: string; day: string; time: string; label: string } | null {
+  const now = moroccoClock(d);
+  for (let k = 0; k <= 8; k++) {
+    const c = moroccoClock(new Date(d.getTime() + k * 86_400_000));
+    const ramadan = h.ramadan.enabled && h.ramadan.from && h.ramadan.to && c.date >= h.ramadan.from && c.date <= h.ramadan.to;
+    const week = h.week[String(c.day)] || [];
+    const list = (ramadan ? (week.length ? h.ramadan.slots : []) : week).filter((s) => k > 0 || s.from > now.time);
+    const first = [...list].sort((a, b) => a.from.localeCompare(b.from))[0];
+    if (!first) continue;
+    const day = k === 0 ? "aujourd'hui" : k === 1 ? "demain" : DAY_NAMES[c.day];
+    return { date: c.date, day, time: first.from, label: `${day} à partir de ${first.from}` };
+  }
+  return null;
 }
 
 const minutes = (hhmm: string) => Number(hhmm.slice(0, 2)) * 60 + Number(hhmm.slice(3, 5));
@@ -510,16 +629,38 @@ export function parseRef(text: string): string | null {
 export const REF_ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 export const isRefCode = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9]{4,12}$/.test(v);
 
+export interface BookingLink {
+  packageId: string;
+  channel: Channel;
+  /** Conversation à laquelle la pré-réservation sera reliée (?conv=) ; absente pour la sélection d'accueil. */
+  conversationId?: string | null;
+  adults?: number | null;
+  departureIndex?: number | null;
+  /** Date de départ ISO (AAAA-MM-JJ) : lue par prefill.js (?date=). */
+  date?: string | null;
+  /** Âge de chaque enfant (0-17) : lu par prefill.js (?ages=4,9). */
+  ages?: number[] | null;
+  campaign?: string;
+}
+
+/** Chemin (et paramètres) de la page de réservation pré-remplie : mêmes noms que src/marketing/booking/prefill.js. */
+export function bookingPath(o: BookingLink): string {
+  const q = new URLSearchParams();
+  if (o.date && ISO_DAY.test(o.date)) q.set("date", o.date);
+  if (o.adults && o.adults > 0) q.set("adults", String(Math.min(50, Math.floor(o.adults))));
+  const ages = (o.ages ?? []).filter((a) => Number.isInteger(a) && a >= 0 && a <= 17).slice(0, 10);
+  if (ages.length) q.set("ages", ages.join(","));
+  if (o.departureIndex !== null && o.departureIndex !== undefined && o.departureIndex >= 0) q.set("depart", String(o.departureIndex));
+  if (o.conversationId) q.set("conv", o.conversationId);
+  q.set("utm_source", o.channel === "web" ? "chat" : "whatsapp");
+  q.set("utm_medium", "assistant");
+  q.set("utm_campaign", o.campaign ?? "conversation");
+  return `/reserver/${encodeURIComponent(o.packageId)}?${q.toString()}`;
+}
+
 /** Lien de réservation pré-rempli (jamais d'état payé : le client finalise sur le site). */
-export function bookingUrl(siteUrl: string, o: { packageId: string; channel: Channel; conversationId: string; adults?: number | null; departureIndex?: number | null }): string {
-  const u = new URL(`${siteUrl.replace(/\/$/, "")}/reserver/${encodeURIComponent(o.packageId)}`);
-  if (o.adults && o.adults > 0) u.searchParams.set("adults", String(Math.min(50, Math.floor(o.adults))));
-  if (o.departureIndex !== null && o.departureIndex !== undefined && o.departureIndex >= 0) u.searchParams.set("depart", String(o.departureIndex));
-  u.searchParams.set("conv", o.conversationId);
-  u.searchParams.set("utm_source", o.channel === "web" ? "chat" : "whatsapp");
-  u.searchParams.set("utm_medium", "assistant");
-  u.searchParams.set("utm_campaign", "conversation");
-  return u.toString();
+export function bookingUrl(siteUrl: string, o: BookingLink & { conversationId: string }): string {
+  return new URL(bookingPath(o), `${siteUrl.replace(/\/$/, "")}/`).toString();
 }
 
 /** Tarifs indicatifs (USD par million de tokens, entrée / sortie) pour estimer le coût d'un tour. */

@@ -7,14 +7,16 @@ import { AuditService } from "../audit/audit.service";
 import { ApiError, badRequest, forbidden, unauthorized } from "../common/errors";
 import { CONFIG, type Config } from "../config";
 import { REF_ALPHABET, cleanText, isRefCode, newVisitorId, normalizePhone, parseAgentSettings, parseWebchat, signVisitor, verifyVisitor } from "./chat.core";
+import { AgentTools } from "./agent.tools";
 import { ChatService } from "./chat.service";
 import { ChatStore } from "./chat.store";
 
 /**
  * Chat du site (« FollowmeAgent ») — routes publiques, sans secret :
- *   GET  /v1/chat/config     le chat est-il ouvert, accueil, nom de l'assistant
+ *   GET  /v1/chat/config     le chat est-il ouvert, accueil, nom de l'assistant, Concierge (puces, tranches)
+ *   GET  /v1/chat/featured-offers  sélection d'accueil du Concierge (cartes du catalogue, sans session)
  *   POST /v1/chat/session    visiteur anonyme → jeton signé (gardé par le navigateur)
- *   POST /v1/chat/messages   message du visiteur
+ *   POST /v1/chat/messages   message du visiteur (texte, ou réponse par puce traitée sans IA)
  *   GET  /v1/chat/messages   nouvelles réponses (sondage), « en train d'écrire », conseiller
  *   POST /v1/chat/profile    nom / téléphone / email facultatifs → prospect, consentements
  *   POST /v1/chat/refs       code [ref:…] du bouton WhatsApp (voyage consulté)
@@ -36,6 +38,7 @@ export class WebchatController {
     private readonly agency: AgencyService,
     private readonly audit: AuditService,
     @Inject(CONFIG) private readonly config: Config,
+    private readonly tools: AgentTools,
   ) {
     this.key = Buffer.from(hkdfSync("sha256", config.cookie.secret, "followmetravel/chat", "chat visitor token v1", 32));
   }
@@ -64,7 +67,16 @@ export class WebchatController {
       askContact: webchat.askContact,
       whatsapp: webchat.offerWhatsapp ? agency.whatsapp || null : null,
       recaptcha: !!this.config.recaptcha.secret && !this.config.recaptcha.disabled,
+      concierge: webchat.concierge,
     };
+  }
+
+  /** Cartes de la barre du Concierge (3 au plus) : même constructeur que dans la conversation, sans session ni reCAPTCHA. */
+  @Get("featured-offers")
+  @Header("Cache-Control", "public, max-age=120")
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  async featuredOffers() {
+    return { cards: await this.tools.featuredCards() };
   }
 
   private async verifyCaptcha(token: unknown) {
@@ -119,7 +131,8 @@ export class WebchatController {
     );
     if (Number(recent.rows[0]?.n ?? 0) >= VISITOR_MSGS_PER_10_MIN) throw new ApiError(429, "chat_rate_limited", "Trop de messages : patientez quelques minutes.");
     const clientMsgId = typeof body.clientMsgId === "string" && /^[A-Za-z0-9_-]{6,40}$/.test(body.clientMsgId) ? body.clientMsgId : null;
-    return { message: await this.chat.webPost(id, String(body.text ?? ""), clientMsgId) };
+    // { message, reply? } : `reply` = réponse immédiate du Concierge à une puce (aussi renvoyée par le sondage).
+    return this.chat.webPost(id, String(body.text ?? ""), clientMsgId, { answer: body.answer, context: body.context });
   }
 
   @Get("messages")
