@@ -1,6 +1,6 @@
-import { Body, Controller, Get, HttpCode, Logger, Optional, Post, Put, Req } from "@nestjs/common";
+import { Body, Controller, Get, HttpCode, Logger, Optional, Post, Put, Query, Req, Res } from "@nestjs/common";
 import { Throttle } from "@nestjs/throttler";
-import type { Request } from "express";
+import type { Request, Response } from "express";
 import { AgencyService } from "../agency/agency";
 import { escapeHtml } from "../auth/auth.service";
 import { badRequest, unauthorized } from "../common/errors";
@@ -11,6 +11,7 @@ import { PushService } from "../push/push.service";
 import { DocumentsService } from "./documents.service";
 import { AuditService } from "../audit/audit.service";
 import { ChatStore } from "../chat/chat.store";
+import { LaunchNoticeService } from "../mail/launch-notice.service";
 
 const EMAIL = /^[^\s@<>",;]+@[^\s@<>",;]+\.[^\s@<>",;]+$/;
 const SOURCES = ["newsletter", "contact", "quote"];
@@ -40,6 +41,7 @@ export class LeadsController {
     @Optional() private readonly push?: PushService,
     @Optional() private readonly chat?: ChatStore,
     @Optional() private readonly audit?: AuditService,
+    @Optional() private readonly launch?: LaunchNoticeService,
   ) {}
 
   @Post()
@@ -135,6 +137,18 @@ export class LeadsController {
       });
     }
     return { subscribed };
+  }
+
+  /**
+   * Lien « Ne plus recevoir nos e-mails » des envois aux inscrits : ?e=<email>&t=<jeton HMAC>.
+   * Jeton valide → newsletter: false sur les fiches de l'adresse ; petite page de confirmation.
+   */
+  @Get("unsubscribe")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  async unsubscribe(@Query("e") email: unknown, @Query("t") token: unknown, @Res() res: Response) {
+    if (!this.launch) throw badRequest("Désinscription indisponible.");
+    const { ok, html } = await this.launch.unsubscribe(email, token);
+    res.status(ok ? 200 : 400).set({ "Content-Type": "text/html; charset=utf-8", "Cache-Control": "no-store", "X-Robots-Tag": "noindex" }).send(html);
   }
 
   private async clientByEmail(email: string) {

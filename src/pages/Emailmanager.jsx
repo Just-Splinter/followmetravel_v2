@@ -1116,7 +1116,10 @@ export default function EmailManager() {
     });
   }, [templates, search, categoryFilter]);
 
-  const requestedId = requestedTrigger ? settings?.triggers?.[requestedTrigger]?.templateId : null;
+  // Template réglé pour ce déclencheur, sinon son modèle par défaut (champ `trigger`, ex. site_launch).
+  const requestedId = requestedTrigger
+    ? settings?.triggers?.[requestedTrigger]?.templateId || templates.find((t) => t.trigger === requestedTrigger)?.$id || null
+    : null;
   const selectedId =
     pickedId ??
     (requestedId && templates.some((t) => t.$id === requestedId) ? requestedId : null) ??

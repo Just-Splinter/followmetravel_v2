@@ -1,6 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { Link } from "react-router-dom";
 import { listUsers } from "../services/operations";
+import { confirmMatches, getLaunchNoticePreview, launchProgress, sendLaunchNotice } from "../services/launchNotice";
 import { useTravelData } from "../context/TravelDataContext";
+import { useAuth } from "../context/AuthContext";
+import { isAdmin } from "../services/roles";
 import { DEFAULT_AGENCY, DEFAULT_OPENING_HOURS, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, weeklyOpenMinutes, whatsappLink } from "../services/agency";
 import RequiredDocsEditor from "./RequiredDocsEditor";
 
@@ -79,6 +83,120 @@ function FooterPreview({ form }) {
       </div>
       <p className="cms-help">Un champ vide est masqué sur le site plutôt qu'affiché vide.</p>
     </section>
+  );
+}
+
+/**
+ * « Prévenir les inscrits » : e-mail « Le site est en ligne » aux visiteurs inscrits sur la page
+ * d'attente. Envoi en tâche de fond côté API (un e-mail toutes les quelques secondes) ; l'aperçu
+ * est relu toutes les 3 s tant que l'envoi tourne.
+ */
+function LaunchNoticeCard() {
+  const [preview, setPreview] = useState(null);
+  const [loadErr, setLoadErr] = useState(null);
+  const [confirming, setConfirming] = useState(false);
+  const [typed, setTyped] = useState("");
+  const [sending, setSending] = useState(false);
+  const [sendErr, setSendErr] = useState(null);
+  const [started, setStarted] = useState(null);
+
+  const load = useCallback(() => getLaunchNoticePreview().then((p) => { setPreview(p); setLoadErr(null); }).catch((e) => setLoadErr(e?.message || String(e))), []);
+  useEffect(() => { load(); }, [load]);
+  const running = !!preview?.running;
+  useEffect(() => {
+    if (!running) return undefined;
+    const t = setInterval(load, 3000);
+    return () => clearInterval(t);
+  }, [running, load]);
+
+  const n = preview?.recipients || 0;
+  const send = async () => {
+    setSending(true);
+    setSendErr(null);
+    try {
+      const r = await sendLaunchNotice();
+      setStarted(r?.queued ?? 0);
+      setConfirming(false);
+      setTyped("");
+      await load();
+    } catch (e) {
+      setSendErr(e?.message || String(e));
+    } finally {
+      setSending(false);
+    }
+  };
+
+  const blocked = !preview || running || n === 0 || preview.comingSoon || !preview.template?.enabled || !preview.smtpConfigured;
+  return (
+    <Card
+      title="Prévenir les inscrits"
+      desc="Envoie l'e-mail « Le site est en ligne » aux visiteurs qui ont laissé leur adresse sur la page d'attente. Chaque adresse ne le reçoit qu'une fois, avec un lien pour se désinscrire."
+      aside={running ? <span className="cms-pill warn">Envoi en cours</span> : null}
+    >
+      {loadErr && <p className="cms-status-bar error">{loadErr}</p>}
+      {!preview && !loadErr && <p className="cms-help">Chargement…</p>}
+      {preview && (
+        <>
+          <div className="cms-grid">
+            <div>
+              <span className="cms-field-label">À prévenir</span>
+              <div style={{ fontSize: 24, fontWeight: 700 }}>{n.toLocaleString("fr-FR")}</div>
+              {preview.sample?.length > 0 && <span className="cms-help">{preview.sample.join(", ")}{n > preview.sample.length ? "…" : ""}</span>}
+            </div>
+            <div>
+              <span className="cms-field-label">Déjà prévenus</span>
+              <div style={{ fontSize: 24, fontWeight: 700 }}>{(preview.alreadyNotified || 0).toLocaleString("fr-FR")}</div>
+              {preview.errors > 0 && <span className="cms-help" style={{ color: "var(--adm-danger-fg)" }}>{preview.errors} échec{preview.errors > 1 ? "s" : ""} : renvoyé{preview.errors > 1 ? "s" : ""} au prochain envoi</span>}
+            </div>
+          </div>
+
+          {preview.comingSoon && (
+            <p className="cms-help" role="alert" style={{ marginTop: 12, padding: "10px 12px", borderRadius: 8, background: "var(--adm-warning-bg)", color: "var(--adm-warning-fg)" }}>
+              Le site est encore fermé : ouvrez-le avant de prévenir les inscrits (page « Bientôt en ligne » désactivée, puis Enregistrer).
+            </p>
+          )}
+          {!preview.smtpConfigured && <p className="cms-status-bar error" style={{ marginTop: 12 }}>Envoi d'e-mails non configuré sur le serveur.</p>}
+          {!preview.template?.enabled && <p className="cms-status-bar error" style={{ marginTop: 12 }}>L'e-mail « Le site est en ligne » est désactivé dans Paramètres → Notifications.</p>}
+          {preview.includesTestAccounts && <p className="cms-help" style={{ marginTop: 12 }}>Recette : les comptes de test sont inclus.</p>}
+
+          <p className="cms-help" style={{ marginTop: 12 }}>
+            E-mail : « {preview.subject} »{preview.template?.fromName ? `, de ${preview.template.fromName}` : ""}, un envoi toutes les {preview.intervalSeconds} s.{" "}
+            <Link to={preview.template?.editPath || "/console/emails"}>Modifier l'e-mail</Link>
+          </p>
+
+          {running && <p className="cms-status-bar info" aria-live="polite" style={{ marginTop: 12 }}>Envoi en cours : {launchProgress(preview)}.</p>}
+          {!running && started !== null && <p className="cms-status-bar ok" aria-live="polite" style={{ marginTop: 12 }}>{started ? `Envoi terminé : ${launchProgress(preview)}.` : "Aucun inscrit à prévenir."}</p>}
+          {preview.errorSample?.length > 0 && !running && (
+            <ul className="cms-help" style={{ margin: "8px 0 0", paddingLeft: 18 }}>
+              {preview.errorSample.map((e) => <li key={e.email + e.message}>{e.email} : {e.message}</li>)}
+            </ul>
+          )}
+          {sendErr && <p className="cms-status-bar error" style={{ marginTop: 12 }}>{sendErr}</p>}
+
+          {!confirming ? (
+            <div style={{ marginTop: 14 }}>
+              <button type="button" className="em-primary-btn" disabled={blocked} onClick={() => { setConfirming(true); setSendErr(null); }}>
+                Prévenir {n.toLocaleString("fr-FR")} inscrit{n > 1 ? "s" : ""}
+              </button>
+            </div>
+          ) : (
+            <div style={{ marginTop: 14, display: "grid", gap: 8, maxWidth: 420 }}>
+              <label className="cms-field">
+                <span className="cms-field-label">Pour confirmer, tapez le nombre d'inscrits ({n.toLocaleString("fr-FR")})</span>
+                <input className="cms-input" inputMode="numeric" autoFocus value={typed} onChange={(e) => setTyped(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && confirmMatches(typed, n) && !sending) send(); }} />
+                <span className="cms-help">L'envoi part aussitôt et ne peut pas être annulé.</span>
+              </label>
+              <div style={{ display: "flex", gap: 8, flexWrap: "wrap" }}>
+                <button type="button" className="em-primary-btn" disabled={sending || blocked || !confirmMatches(typed, n)} onClick={send}>
+                  {sending ? "Lancement…" : `Envoyer à ${n.toLocaleString("fr-FR")} inscrit${n > 1 ? "s" : ""}`}
+                </button>
+                <button type="button" className="em-btn-secondary" disabled={sending} onClick={() => { setConfirming(false); setTyped(""); }}>Annuler</button>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </Card>
   );
 }
 
@@ -161,6 +279,7 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
   // Panneaux de la Console : fiche agence, réservation et paiement, application mobile.
   const tabs = only ? TABS.filter((t) => only.includes(t.id)) : TABS;
   const { packages, packageActions } = useTravelData();
+  const { user } = useAuth();
   const existing = useMemo(() => agencyFromPackages(packages), [packages]);
   // Dernière version enregistrée : base du compteur de modifications et de « Annuler ».
   const [initial, setInitial] = useState(() => ({ ...DEFAULT_AGENCY, ...existing }));
@@ -332,6 +451,7 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
               <a href="/?apercu" target="_blank" rel="noreferrer">Revenir au site complet</a>
             </p>
           </Card>)}
+          {tab === "launch" && isAdmin(user) && <LaunchNoticeCard />}
 
           {tab === "legal" && (
           <Card title="Mentions légales" desc="Obligatoires sur les factures et contrats. Elles apparaissent en pied de page de chaque document PDF.">

@@ -9,11 +9,13 @@ export interface DefaultTemplate {
   subject: string;
   preheader: string;
   html: string;
+  /** Étiquettes de l'éditeur (défaut : « parcours de réservation »). */
+  tags?: string[];
 }
 
 const BRAND = "#8a6326";
 
-const layout = (title: string, body: string, cta: { label: string; url: string } | null) => `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e7dfd3;border-radius:12px;overflow:hidden">
+const layout = (title: string, body: string, cta: { label: string; url: string } | null, footer = "") => `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e7dfd3;border-radius:12px;overflow:hidden">
   <div style="background:${BRAND};padding:22px 30px;color:#ffffff">
     <div style="font-size:13px;letter-spacing:1px;opacity:.85">{{agency_name}}</div>
     <h1 style="margin:6px 0 0;font-size:21px">${title}</h1>
@@ -23,7 +25,7 @@ const layout = (title: string, body: string, cta: { label: string; url: string }
     ${cta ? `<p style="margin:26px 0 6px"><a href="${cta.url}" style="background:${BRAND};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:999px;display:inline-block;font-weight:600">${cta.label}</a></p>` : ""}
     <p style="margin:24px 0 0">À très bientôt,<br>L'équipe {{agency_name}}</p>
   </div>
-  <div style="background:#faf6f0;padding:14px 30px;color:#8c7d68;font-size:12px">{{agency_name}} · {{agency_phone}} · {{agency_email}}</div>
+  <div style="background:#faf6f0;padding:14px 30px;color:#8c7d68;font-size:12px">{{agency_name}} · {{agency_phone}} · {{agency_email}}${footer}</div>
 </div>`;
 
 const recap = `<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:14px">
@@ -166,7 +168,22 @@ export const DEFAULT_TEMPLATES: Record<string, DefaultTemplate> = {
     <p>Pour votre voyage <b>{{package_title}}</b> (départ le {{reservation_travel_start}}), l'échéance <b>{{installment_label}}</b> de <b>{{installment_amount}} DH</b> est attendue pour le <b>{{installment_due_date}}</b>.</p>
     <p>Règlement en agence ou par virement ({{agency_rib}}) avec la référence <b>{{reservation_ref}}</b>. Si vous avez déjà réglé, merci de ne pas tenir compte de ce message.</p>`, null),
   },
+  // Hors dossier : envoyé à la main aux inscrits de la page « Bientôt en ligne »
+  // (Console › Agence › Lancement, « Prévenir les inscrits » — launch-notice.service.ts).
+  site_launch: {
+    name: "Le site est en ligne (inscrits)", category: "Marketing",
+    subject: "{{agency_name}} est en ligne",
+    preheader: "Vous nous aviez demandé de vous prévenir : c'est le grand jour.",
+    html: layout("Notre site est en ligne !", `<p>Bonjour,</p>
+    <p>Vous nous aviez laissé votre adresse pour être prévenu du lancement de notre site : c'est chose faite. Nos voyages, nos prochains départs et la réservation en ligne vous attendent.</p>
+    <p>Merci pour votre patience et votre confiance. Une question, une envie de voyage ? Répondez simplement à cet e-mail ou appelez-nous au {{agency_phone}}.</p>`, { label: "Découvrir le site", url: "{{site_url}}" },
+      `<br><a href="{{unsubscribe_url}}" style="color:#8c7d68">Ne plus recevoir nos e-mails</a>`),
+    tags: ["lancement du site"],
+  },
 };
+
+/** Déclencheur de l'e-mail « Le site est en ligne » (hors dossier, pas dans EMAIL_TRIGGERS des réservations). */
+export const SITE_LAUNCH_TRIGGER = "site_launch";
 
 export const defaultTemplateId = (trigger: string) => `tpl-default-${trigger.replace(/_/g, "-")}`;
 
@@ -181,6 +198,6 @@ export function defaultTemplateDocument(trigger: string, senderName: string) {
     name: t.name, category: t.category, subject: t.subject, preheader: t.preheader, html: t.html,
     fromName: senderName, fromEmail: "", replyTo: "", ccEmails: "", bccEmails: "",
     variables: JSON.stringify(templateVariables(t).map((key) => ({ key, default: "" }))),
-    tags: JSON.stringify(["parcours de réservation"]), trigger, createdAt: today, updatedAt: today,
+    tags: JSON.stringify(t.tags ?? ["parcours de réservation"]), trigger, createdAt: today, updatedAt: today,
   };
 }
