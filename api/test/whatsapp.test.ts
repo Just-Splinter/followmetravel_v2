@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 import { DEFAULT_AGENCY } from "../src/agency/agency";
 import { AgentTools } from "../src/chat/agent.tools";
 import { ChatAgentService } from "../src/chat/agent.service";
+import { HANDOFF_NOTICE } from "../src/chat/agent.prompt";
 import { ChatService } from "../src/chat/chat.service";
 import type { Config } from "../src/config";
 import {
@@ -483,6 +484,62 @@ describe("agent (phase 2) : boucle d'outils, validateur, suggestion, transfert",
     expect(full).toHaveProperty("costUsd");
     expect(partial).not.toHaveProperty("toolCalls");
     expect(partial).not.toHaveProperty("costUsd");
+  });
+
+  it("prix repris de l'historique sans outil → une relance avec consigne ; l'agent rappelle quote_price et sa réponse passe", async () => {
+    const t = setup({
+      steps: [
+        reply("Comme indiqué, c'est 10 000 DH par personne.", "pricing"),
+        { calls: [{ name: "quote_price", args: { package_id: "pkg1", adults: 2 } }] },
+        reply("Pour 2 personnes : 20 000 DH au total (10 000 DH par personne).", "pricing"),
+      ],
+    });
+    const conv = await conversation(t, "Et le prix pour 2 déjà ?");
+    const outcome = await t.chat.processTurn(conv);
+    expect(outcome!.validation.ok).toBe(true);
+    expect(outcome!.tools.map((x) => x.name)).toEqual(["quote_price"]);
+    const notice = (t.seen[1] as { role: string; content: string }[]).filter((m) => m.role === "system").pop()!;
+    expect(notice.content).toMatch(/CONTRÔLE AUTOMATIQUE/);
+    expect(notice.content).toMatch(/montant 10000/);
+    expect(t.store.runRows[0]).toMatchObject({ decision: "pending" });
+    expect(t.store.runRows[0].proposed_reply).toContain("20 000 DH");
+  });
+
+  it("relance unique : le même prix non vérifié reste refusé (deux appels au modèle, pas plus)", async () => {
+    const t = setup({ steps: [reply("C'est 15 000 DH par personne.", "pricing")] });
+    const conv = await conversation(t, "Combien ?");
+    await t.chat.processTurn(conv);
+    expect(t.ai.toolTurn).toHaveBeenCalledTimes(2);
+    expect(t.store.runRows[0].decision).toBe("blocked");
+  });
+
+  it("site : conversation suivie par un conseiller → « un conseiller vous répond » au plus une fois par demi-heure", async () => {
+    const t = setup({ agent: { web: { mode: "auto" } }, settings: { webchat: { enabled: true } } });
+    const { conv } = await t.chat.webSession("visitor-hum12345", { lang: "fr", page: "/", sessionId: null });
+    Object.assign(t.store.convs.find((c) => c.id === conv.id)!, { owner: "human", handoff_at: new Date(Date.now() - 2 * 86_400_000), handoff_reason: "client qui demande un humain" });
+    for (const m of t.store.msgs) m.created_at = new Date(Date.now() - 2 * 86_400_000); // accueil d'il y a deux jours
+    const notices = () => t.store.msgs.filter((m) => m.conversation_id === conv.id && m.origin === "system" && m.body === HANDOFF_NOTICE.fr);
+    await t.chat.webPost("visitor-hum12345", "VOYAGE ISTANBUL", "cm-hum001");
+    expect(notices()).toHaveLength(1);
+    await t.chat.webPost("visitor-hum12345", "BONJOUR", "cm-hum002");
+    expect(notices()).toHaveLength(1);
+    notices()[0].created_at = new Date(Date.now() - 31 * 60_000);
+    await t.chat.webPost("visitor-hum12345", "ALLO ?", "cm-hum003");
+    expect(notices()).toHaveLength(2);
+    const c = t.store.convs.find((x) => x.id === conv.id)!;
+    expect(c).toMatchObject({ owner: "human", handoff_reason: "client qui demande un humain", agent_due_at: null });
+    expect(c.last_outbound_at).toBeNull(); // l'alerte SLA attend une vraie réponse
+  });
+
+  it("site : agent en pause après une réponse humaine → message d'attente, sans transfert ni faux motif", async () => {
+    const t = setup({ agent: { web: { mode: "auto" } }, settings: { webchat: { enabled: true } } });
+    const { conv } = await t.chat.webSession("visitor-pau12345", { lang: "fr", page: "/", sessionId: null });
+    Object.assign(t.store.convs.find((c) => c.id === conv.id)!, { agent_paused_until: new Date(Date.now() + 3_600_000) });
+    for (const m of t.store.msgs) m.created_at = new Date(Date.now() - 3_600_000);
+    await t.chat.webPost("visitor-pau12345", "Toujours là ?", "cm-pau001");
+    const c = t.store.convs.find((x) => x.id === conv.id)!;
+    expect(c).toMatchObject({ owner: "agent", handoff_at: null, handoff_reason: null });
+    expect(t.store.msgs.filter((m) => m.conversation_id === conv.id && m.body === HANDOFF_NOTICE.fr)).toHaveLength(1);
   });
 
   it("dossiers : seulement si le numéro du contact correspond au dossier", async () => {

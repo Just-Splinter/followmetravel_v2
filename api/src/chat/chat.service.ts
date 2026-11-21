@@ -38,6 +38,9 @@ import {
  */
 
 export const TICK_MS = 2_000;
+/** Site : intervalle minimal entre deux « un conseiller vous répond » sans autre message sortant. */
+export const NOTICE_EVERY_MS = 30 * 60_000;
+const PAUSED = "agent en pause (réponse humaine récente)";
 const SLA_EVERY_MS = 60_000;
 
 export function chatSchedulerEnabled(env: NodeJS.ProcessEnv = process.env): boolean {
@@ -49,7 +52,7 @@ export function agentBlocked(s: AgentSettings, conv: ConversationRow, contact: C
   if (!s.enabled) return "agent désactivé";
   if (conv.agent_disabled) return "agent coupé pour cette conversation";
   if (conv.owner !== "agent") return "conversation reprise par un conseiller";
-  if (conv.agent_paused_until && new Date(conv.agent_paused_until) > now) return "agent en pause (réponse humaine récente)";
+  if (conv.agent_paused_until && new Date(conv.agent_paused_until) > now) return PAUSED;
   if (contact?.blocked) return "contact bloqué";
   if (conv.status !== "open") return "conversation fermée";
   if (conv.channel === "web" && s.web.mode === "off") return "agent désactivé sur le site";
@@ -169,14 +172,29 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const updated = await this.store.updateConversation(conv.id, patch);
     await this.store.updateContact(contact.id, { last_inbound_at: at });
 
-    // Site, agent désactivé : le visiteur sait qu'un conseiller répond.
-    if (conv.channel === "web" && blocked && !conv.handoff_at && conv.owner === "agent") {
-      await this.handoff(updated, "agent désactivé sur le site", "", guessLangOf(message.body));
+    // Site, agent qui ne répondra pas : le visiteur sait qu'un conseiller répond (jamais de silence).
+    if (conv.channel === "web" && blocked && !contact.blocked) {
+      const lang = guessLangOf(message.body);
+      if (blocked !== PAUSED && !conv.handoff_at && conv.owner === "agent") await this.handoff(updated, blocked, "", lang);
+      else await this.waitingNotice(updated, lang, at);
     }
     const payload = { conversationId: conv.id, channel: conv.channel, reservationId: conv.reservation_id, assignedTo: conv.assigned_to, dedupeKey: `chat-in:${conv.id}:${Math.floor(this.now() / 600_000)}` };
     if (conv.reservation_id || contact.user_id) void this.push?.notifyStaff("client_message", payload);
     else if (o.isNew || blocked) void this.push?.notifyStaff("wa_message_new", payload);
     return updated;
+  }
+
+  /**
+   * Site : conversation suivie par un conseiller (ou agent en pause) — le
+   * visiteur qui réécrit reçoit « un conseiller vous répond », au plus une
+   * fois par NOTICE_EVERY_MS sans message sortant. N'avance pas
+   * last_outbound_at : l'alerte SLA attend toujours une vraie réponse.
+   */
+  private async waitingNotice(conv: ConversationRow, lang: string, at: Date) {
+    const recent = await this.store.messages(conv.id, { limit: 20 });
+    const lastOut = [...recent].reverse().find((m) => m.direction === "out");
+    if (lastOut && new Date(at).getTime() - new Date(lastOut.created_at).getTime() < NOTICE_EVERY_MS) return;
+    await this.store.insertMessage({ conversation_id: conv.id, channel: "web", direction: "out", origin: "system", status: "sent", body: HANDOFF_NOTICE[lang] ?? HANDOFF_NOTICE.fr });
   }
 
   /* ── Tour de l'agent ──────────────────────────────────────────────── */

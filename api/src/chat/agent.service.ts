@@ -24,6 +24,14 @@ import { MAX_CARDS, askFor, departureMonths, followUpAsk, langOf, nextSlot, pars
 type Json = Record<string, any>;
 
 export const MAX_STEPS = 6;
+
+/** Refus du validateur qu'une relance avec les outils peut corriger (données non vérifiées). */
+const RETRY_CODES = new Set(["amount_not_in_tools", "date_not_in_tools", "url_not_in_tools"]);
+
+/** Consigne de relance (message système, jamais montré au client). */
+export function retryNotice(details: string[]): string {
+  return `CONTRÔLE AUTOMATIQUE (pas un message du client) : ta réponse n'a pas été envoyée. Elle contient des données qu'aucun outil n'a renvoyées pendant CE tour (${details.slice(0, 4).join(" ; ")}). Les prix, dates et liens déjà écrits plus haut dans la conversation ne comptent pas : ils ont pu changer. Rappelle maintenant les outils (get_package, get_availability, quote_price, send_booking_link…) puis réponds avec reply, ou retire ces données de ta réponse.`;
+}
 const HISTORY = 24;
 const MSG_CHARS = 2_000;
 
@@ -184,6 +192,25 @@ export class ChatAgentService {
     let tokensIn = 0;
     let tokensOut = 0;
     let error: string | null = null;
+    let retried = false;
+    const opts = { maxAmount: s.thresholds.maxAmount, maxPax: s.thresholds.maxPax, omraAlwaysHuman: s.thresholds.omraAlwaysHuman };
+    /**
+     * Réponse avec un prix, une date ou un lien qu'aucun outil de CE tour n'a
+     * renvoyé (souvent repris de l'historique) : une seule relance, avec la
+     * consigne de vérifier par les outils. Le validateur final reste juge.
+     */
+    const retryUnverified = (): boolean => {
+      if (retried || !reply) return false;
+      const v = validateReply(reply, factsFrom(results), { ...opts, intent: intent || null, pax: effects.pax ?? null, omraQuoted: !!effects.omraQuoted });
+      const unverified = v.issues.filter((i) => RETRY_CODES.has(i.code));
+      if (!unverified.length) return false;
+      retried = true;
+      messages.push({ role: "system", content: retryNotice(unverified.map((i) => i.detail)) });
+      reply = "";
+      intent = "";
+      lang = "";
+      return true;
+    };
 
     try {
       for (let step = 0; step < MAX_STEPS; step++) {
@@ -194,6 +221,10 @@ export class ChatAgentService {
         tokensOut += turn.usage.completion;
         if (!turn.toolCalls.length) {
           reply = turn.content.trim();
+          if (step < MAX_STEPS - 1 && reply) {
+            messages.push({ role: "assistant", content: reply });
+            if (retryUnverified()) continue;
+          }
           break;
         }
         messages.push({
@@ -239,7 +270,11 @@ export class ChatAgentService {
           Object.assign(effects, res.effect ?? {});
           messages.push({ role: "tool", tool_call_id: call.id, content: AgentTools.serialize(res) });
         }
-        if (done || effects.handoff) break;
+        if (effects.handoff) break;
+        if (done) {
+          if (step < MAX_STEPS - 1 && retryUnverified()) continue;
+          break;
+        }
       }
     } catch (e) {
       error = (e as Error).message?.slice(0, 500) || "erreur de l'agent";
@@ -255,10 +290,7 @@ export class ChatAgentService {
       reply = `${DISCLOSURE[lang] ?? DISCLOSURE.fr}\n\n${reply}`;
     }
 
-    const validation = validateReply(reply, factsFrom(results), {
-      maxAmount: s.thresholds.maxAmount, maxPax: s.thresholds.maxPax, omraAlwaysHuman: s.thresholds.omraAlwaysHuman,
-      intent, pax: effects.pax ?? null, omraQuoted: !!effects.omraQuoted,
-    });
+    const validation = validateReply(reply, factsFrom(results), { ...opts, intent, pax: effects.pax ?? null, omraQuoted: !!effects.omraQuoted });
     // Chat du site : cartes construites par le serveur depuis le catalogue (jamais par l'IA), puis la puce de la suite.
     let cards: OfferCard[] = [];
     let ask: Ask | null = null;
