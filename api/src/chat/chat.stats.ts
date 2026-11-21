@@ -45,7 +45,7 @@ export class ChatStatsService {
 
   async summary(from: Date, to: Date, withCost: boolean) {
     const p = [from, to];
-    const [totals, daily, opens, intents, handoffs, packages, wa, origins, reservations, agentRuns] = await Promise.all([
+    const [totals, daily, opens, intents, handoffs, packages, wa, origins, reservations, agentRuns, concierge] = await Promise.all([
       this.one(
         `SELECT
            count(*) AS conversations,
@@ -137,6 +137,15 @@ export class ChatStatsService {
          FROM chat_agent_runs WHERE created_at >= $1 AND created_at < $2 AND mode <> 'simulation'`,
         p,
       ),
+      // Concierge du site : messages avec cartes, cartes montrées, questions à puces posées.
+      this.one(
+        `SELECT count(*) FILTER (WHERE jsonb_typeof(cards) = 'array' AND jsonb_array_length(cards) > 0) AS with_cards,
+                coalesce(sum(jsonb_array_length(cards)) FILTER (WHERE jsonb_typeof(cards) = 'array'), 0) AS cards,
+                count(DISTINCT conversation_id) FILTER (WHERE jsonb_typeof(cards) = 'array' AND jsonb_array_length(cards) > 0) AS conversations,
+                count(*) FILTER (WHERE ask IS NOT NULL) AS asks
+         FROM chat_messages WHERE channel = 'web' AND direction = 'out' AND created_at >= $1 AND created_at < $2`,
+        p,
+      ),
     ]);
     const conversations = n(totals.conversations);
     const out = origins as { channel: string; origin: string; count: number }[];
@@ -167,6 +176,7 @@ export class ChatStatsService {
         humanFirstResponseMedianS: totals.human_first_median_s === null ? null : Math.round(n(totals.human_first_median_s)),
       },
       chatWidget: { opened: n(opens.opened), messagesSent: n(opens.sent), toWhatsapp: n(opens.to_whatsapp) },
+      concierge: { messagesWithCards: n(concierge.with_cards), cardsShown: n(concierge.cards), conversationsWithCards: n(concierge.conversations), questionsAsked: n(concierge.asks) },
       messages: { byOrigin: out, agent: agentMsgs, human: humanMsgs, agentShare: agentMsgs + humanMsgs ? agentMsgs / (agentMsgs + humanMsgs) : null },
       daily,
       intents,
