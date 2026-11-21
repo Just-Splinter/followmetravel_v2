@@ -3,6 +3,8 @@ import { Modal } from "../components/UI";
 import { usePackages } from "../context/PackagesContext";
 import { useTravelData } from "../context/TravelDataContext";
 import { toast } from "react-toastify";
+import BrochureField from "./BrochureField";
+import { brochureDraft, brochureFileError, resolveBrochure } from "../services/brochure";
 // Icônes (ex-police Tabler, retirée du back-office) : lucide, comme le reste du dashboard.
 import { MapPin as TiMapPin, Route as TiRoute, Mountain as TiMountain, Package as TiPackage, AlertTriangle as TiAlertTriangle, Check as TiCheck, CheckCircle2 as TiCheckCircle2, ChevronDown as TiChevronDown, Circle as TiCircle, FileText as TiFileText, Info as TiInfo, ListChecks as TiListChecks, Save as TiSave, X as TiX } from "lucide-react";
 import {
@@ -217,6 +219,8 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   const [importState, setImportState] = useState({ stage: "idle", missing: [] });
   const [importedData, setImportedData] = useState(null); // full editor blob from the PDF
   const [extraOptions, setExtraOptions] = useState({ country: [], continent: [] });
+  // Brochure source : le PDF importé est gardé (bucket privé) ; envoyé aux clients seulement si coché.
+  const [brochure, setBrochure] = useState(() => brochureDraft(pkg?.brochure));
   const importRef = useRef({});
 
   const set = (key, val) => {
@@ -229,6 +233,8 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   const startImport = async (file) => {
     setImportedData(null);
     setImportState({ stage: "extract", missing: [], fileName: file.name, scanned: false });
+    // Fichier trop lourd pour WhatsApp : l'import continue, la brochure n'est simplement pas proposée.
+    if (!brochureFileError(file)) setBrochure(brochureDraft(null, file));
     try {
       const content = await extractPdfContent(file);
       patchImport({ stage: "analyze", scanned: content.images.length > 0 });
@@ -323,6 +329,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
     reset: () => {
       setImportState({ stage: "idle", missing: [] });
       setImportedData(null);
+      setBrochure(brochureDraft(null));
     },
   };
 
@@ -341,6 +348,8 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
     if (!validate()) return;
     setSaving(true);
     try {
+      // Brochure : envoyée au bucket privé avant l'enregistrement (undefined = inchangée, "" = retirée).
+      const brochureValue = await resolveBrochure(brochure);
       // PDF import: same creation path, only the data blob is prefilled
       const dataBlob = importedData
         ? {
@@ -364,6 +373,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
         unpublishAt: form.unpublishAt || "",
         featured: !!form.featured,
         data: JSON.stringify(dataBlob),
+        ...(brochureValue ? { brochure: brochureValue } : {}),
       };
       if (pkg?.$id) {
         const result = await updatePackage(pkg.$id, {
@@ -381,6 +391,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
           publishAt: form.publishAt || "",
           unpublishAt: form.unpublishAt || "",
           featured: !!form.featured,
+          ...(brochureValue !== undefined ? { brochure: brochureValue } : {}),
           data: undefined, // on ne met pas à jour la data lors de l'édition rapide, pour éviter d'écraser les changements faits dans l'éditeur complet
         });
         toast.success("Package mis à jour avec succès.");
@@ -430,6 +441,11 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
 
           {/* Import PDF (création uniquement) */}
           {!pkg && <PdfImportSection importer={importer} />}
+
+          {/* Brochure source (envoyée sur WhatsApp si partageable) */}
+          <div style={{ marginBottom: 14 }}>
+            <BrochureField draft={brochure} onChange={setBrochure} disabled={saving} />
+          </div>
 
           {/* Title */}
           <Field label="Titre *" error={errors.title} hint={errors.title ? "Ce champ est obligatoire" : null}>

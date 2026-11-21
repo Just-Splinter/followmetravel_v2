@@ -20,6 +20,8 @@ export const replyConversation = (id, text) => request("POST", `/v1/conversation
 export const addNote = (id, text) => request("POST", `/v1/conversations/${enc(id)}/notes`, { body: { text } });
 /** body : { assignedTo }, { action: "takeover" | "handback" }, { agentDisabled }, { status: "open" | "closed" }, { read: true } */
 export const updateConversation = (id, body) => request("PATCH", `/v1/conversations/${enc(id)}`, { body });
+/** Programme d'un voyage ou d'une Omra en fichier (WhatsApp Web) : brochure partageable, sinon le PDF de l'agence. */
+export const sendProgramme = (id, packageId, caption) => request("POST", `/v1/conversations/${enc(id)}/programme`, { body: caption ? { packageId, caption } : { packageId } });
 export const sendTemplate = (id, { name, language, values }) => request("POST", `/v1/conversations/${enc(id)}/template`, { body: { name, language, values } });
 export const regenerateSuggestion = (id) => request("POST", `/v1/conversations/${enc(id)}/regenerate`);
 export const approveSuggestion = (runId, text) => request("POST", `/v1/agent-runs/${enc(runId)}/approve`, { body: text === undefined ? {} : { text } });
@@ -133,8 +135,41 @@ export const TOOL_LABELS = {
   get_my_bookings: "Dossiers du client",
   get_balance: "Solde d'un dossier",
   schedule_callback: "Programmer un rappel",
+  send_programme: "Envoyer le programme (WhatsApp)",
   handoff_to_human: "Passer la main (toujours actif)",
 };
+
+const SITE_KINDS = ["hero-slide", "site-contact", "email-settings", "agency"];
+
+/** Objet JSON (texte ou objet déjà lu), ou null. */
+function jsonOf(v) {
+  if (v && typeof v === "object") return v;
+  if (typeof v !== "string" || !v) return null;
+  try {
+    return JSON.parse(v);
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Voyages et programmes Omra proposables dans « Envoyer le programme » :
+ * ni brouillon ni inactif, ni réglage du site. `brochure` : la fiche importée
+ * part si elle est partageable, sinon le programme PDF de l'agence.
+ */
+export function programmeChoices(docs) {
+  const out = [];
+  for (const d of docs || []) {
+    if (["draft", "inactive"].includes(String(d?.status ?? ""))) continue;
+    const blob = jsonOf(d.data) || {};
+    if (SITE_KINDS.includes(blob?.kind)) continue;
+    const omra = blob?.kind === "omra";
+    const label = String((omra ? blob.text?.fr?.title || blob.text?.ar?.title : null) || d.title || blob.destination || "Sans titre").trim();
+    const b = jsonOf(d.brochure);
+    out.push({ id: d.$id, label, group: omra ? "Omra" : "Voyages", brochure: b?.fileId ? (b.shareable === true ? "shareable" : "private") : null });
+  }
+  return out.sort((a, b) => a.group.localeCompare(b.group) || a.label.localeCompare(b.label, "fr"));
+}
 
 export const CONSENT_SOURCES = {
   booking_form: "Formulaire de réservation",

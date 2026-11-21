@@ -91,6 +91,7 @@ import { KapsoClient } from "./whatsapp/kapso.client";
 import { WhatsappController } from "./whatsapp/whatsapp.controller";
 import { WhatsappSender } from "./whatsapp/whatsapp.sender";
 import { WhatsappService } from "./whatsapp/whatsapp.service";
+import { ProgrammeFiles } from "./whatsapp/programme-files";
 import { WwebAdminController } from "./whatsapp/wweb.controller";
 import { WwebTransport } from "./whatsapp/wweb.transport";
 import { BookingController } from "./booking/booking.controller";
@@ -227,6 +228,7 @@ class HealthController {
     ChatService,
     ChatStatsService,
     WhatsappService,
+    ProgrammeFiles,
   ],
 })
 export class AppModule implements NestModule {

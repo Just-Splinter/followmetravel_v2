@@ -5,6 +5,7 @@ import { isCswOpen, waRecipient, type Origin } from "../chat/chat.core";
 import { ChatStore, type ContactRow, type ConversationRow, type MessageRow } from "../chat/chat.store";
 import { KapsoClient, type KapsoApi, type KapsoConfig, type SendResult } from "./kapso.client";
 import { parseProvider, wwebWamid, type Provider } from "./wweb.core";
+import type { WwebMedia } from "./wweb.client";
 import { WwebTransport } from "./wweb.transport";
 
 /**
@@ -190,19 +191,43 @@ export class WhatsappSender implements OnModuleInit {
     text: string,
     meta: SendMeta,
     idempotencyKey: string,
-    extra: { category?: string | null } = {},
+    extra: { category?: string | null; media?: WwebMedia | null } = {},
   ): Promise<{ message: MessageRow; result: SendResult }> {
     const to = wwebRecipient(contact);
     const failed = (code: string, message: string): SendResult => ({ ok: false, status: 0, code, message });
+    const media = extra.media ?? null;
+    // Fichier joint : un seul message WhatsApp (le texte devient la légende), noté avec le nom du fichier.
+    const row: Partial<MessageRow> = media
+      ? { type: media.mimetype === "application/pdf" ? "document" : "image", body: text, media_type: media.mimetype, media_name: media.filename, category: extra.category ?? null }
+      : { type: "text", body: text, category: extra.category ?? null };
     if (!to || !this.wweb) {
       const result = failed(to ? "config" : "no_recipient", to ? "WhatsApp Web non configuré" : "contact sans numéro");
-      return { message: await this.record(conv, { type: "text", body: text, category: extra.category ?? null }, meta, result), result };
+      return { message: await this.record(conv, row, meta, result), result };
     }
-    const r = await this.wweb.send(to, text, idempotencyKey);
+    const r = await this.wweb.send(to, text, idempotencyKey, media);
     const result: SendResult = r.ok ? { ok: true, wamid: wwebWamid(r.id), status: "sent" } : { ok: false, status: r.status, code: r.code, message: r.message };
     // Un renvoi idempotent déjà enregistré : même message (wamid unique).
-    const message = await this.record(conv, { type: "text", body: text, category: extra.category ?? null }, meta, result);
+    const message = await this.record(conv, row, meta, result);
     return { message, result };
+  }
+
+  /**
+   * Fichier envoyé dans une conversation (programme, document du dossier) :
+   * PDF en document, image en photo, `caption` en légende. WhatsApp Web
+   * seulement : avec Kapso, un fichier hors fenêtre de 24 h demande un modèle
+   * à en-tête document validé par Meta (pas encore pris en charge).
+   */
+  async sendFile(conv: ConversationRow, contact: ContactRow, file: WwebMedia, caption: string, meta: SendMeta): Promise<MessageRow> {
+    const can = await this.canReplyFreely(conv, contact);
+    if (can.provider !== "wweb") throw badRequest("Envoi de fichiers : disponible avec WhatsApp Web seulement pour le moment.", "wa_files_wweb_only");
+    if (!can.ok) throw badRequest(can.message!, can.code);
+    if (contact.blocked) throw badRequest("Contact bloqué.");
+    const ready = await this.ready();
+    if (!ready.ok) throw badRequest(`WhatsApp indisponible : ${ready.reason}.`, "wa_unavailable");
+    const key = `file:${conv.id}:${Date.now()}:${Math.random().toString(36).slice(2, 8)}`;
+    const { message, result } = await this.sendWweb(conv, contact, caption.trim().slice(0, 1000), meta, key, { media: file });
+    if (!result.ok) throw badRequest(`Fichier non envoyé : ${result.message}`, "wa_send_failed");
+    return message;
   }
 
   /** Modèle approuvé (hors fenêtre, notifications, relances). `preview` : texte rempli affiché dans le fil. */

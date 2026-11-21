@@ -132,7 +132,11 @@ export class DocumentsService {
     if (policy.privateFields && !hasFullAccess(policy.read, caller, policy.privileged)) {
       for (const f of policy.privateFields) delete doc[f];
     }
-    if (row.collection === "products" && !hasRole(caller, STAFF)) doc.data = publicAgencyBlob(doc.data);
+    if (row.collection === "products" && !hasRole(caller, STAFF)) {
+      doc.data = publicAgencyBlob(doc.data);
+      // Brochure source (bucket privé, souvent d'un fournisseur) : équipe seulement.
+      delete doc.brochure;
+    }
     return doc;
   }
 

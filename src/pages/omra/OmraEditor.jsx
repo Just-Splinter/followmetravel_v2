@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import BrochureField from "../../components/BrochureField";
+import { brochureDraft, brochureFileError } from "../../services/brochure";
 import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Languages, Plus, Sparkles, Trash2, X } from "lucide-react";
 import { Badge } from "../../components/ops/OpsUI";
 import { OMRA_CITIES, OMRA_LANGS, OMRA_MEALS, OMRA_ROOMS, omraId } from "../../services/omra";
@@ -545,8 +547,10 @@ function TextsTab({ form, setText, lang, setLang, rev }) {
  * n'est enregistré avant « Enregistrer » : un import IA reste un brouillon local.
  * `source` : "new" | "edit" | "duplicate" | "import".
  */
-export default function OmraEditor({ initial, source, importModel, onSave, onClose }) {
+export default function OmraEditor({ initial, source, importModel, brochure: brochureInitial = null, importFile = null, onSave, onClose }) {
   const [form, setForm] = useState(initial);
+  // Brochure : le flyer importé (s'il passe sur WhatsApp), ou celle déjà rangée avec le programme.
+  const [brochure, setBrochure] = useState(() => brochureDraft(brochureInitial, importFile && !brochureFileError(importFile) ? importFile : null));
   const [tab, setTab] = useState("general");
   const [lang, setLang] = useState("ar");
   const [showErrors, setShowErrors] = useState(false);
@@ -559,7 +563,8 @@ export default function OmraEditor({ initial, source, importModel, onSave, onClo
 
   const errors = useMemo(() => validateOmra(form), [form]);
   const warnings = useMemo(() => omraWarnings(form), [form]);
-  const dirty = source === "import" || source === "duplicate" || JSON.stringify(form) !== initialJson;
+  const brochureChanged = !!brochure.file || brochure.removed || (!!brochure.existing && brochure.existing.shareable !== !!brochure.shareable);
+  const dirty = source === "import" || source === "duplicate" || brochureChanged || JSON.stringify(form) !== initialJson;
 
   const update = (fn) => setForm(fn);
   const set = (patch) => setForm((f) => ({ ...f, ...patch }));
@@ -585,7 +590,7 @@ export default function OmraEditor({ initial, source, importModel, onSave, onClo
     setBusy("save");
     setNote(null);
     try {
-      await onSave(form);
+      await onSave(form, brochure);
       onClose();
     } catch (e) {
       setNote({ tone: "danger", text: e?.message || "Enregistrement impossible." });
@@ -657,6 +662,11 @@ export default function OmraEditor({ initial, source, importModel, onSave, onClo
 
         <fieldset id="oa-panel" role="tabpanel" aria-labelledby={`oa-tab-${tab}`} className="oa-sheet-body" disabled={busy === "translate"}>
           {tab === "general" && <GeneralTab {...tabProps} />}
+          {tab === "general" && (
+            <div style={{ marginTop: 16 }}>
+              <BrochureField draft={brochure} onChange={setBrochure} disabled={!!busy} />
+            </div>
+          )}
           {tab === "departures" && <DeparturesTab {...tabProps} errors={showErrors ? errors.departures : null} warnings={warnings.departures} />}
           {tab === "flights" && <FlightsTab {...tabProps} />}
           {tab === "formulas" && <FormulasTab {...tabProps} errors={showErrors ? errors.formulas : null} warnings={warnings.formulas} />}

@@ -1,4 +1,5 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
+import type { DocumentType } from "../pdf/pdf.service";
 
 /**
  * WhatsApp (Kapso.ai) — fonctions pures, testées dans api/test/whatsapp.test.ts :
@@ -211,6 +212,25 @@ export interface TriggerDef {
   /** Envoyé à la main depuis le dashboard (relance), pas par un événement. */
   manual?: boolean;
 }
+
+/**
+ * Document du dossier joint à la notification (WhatsApp Web) : le PDF part
+ * en pièce jointe, le texte (avec le lien du dossier) en légende. Mêmes
+ * documents que les e-mails (api/src/mail/emails.service.ts ATTACHMENTS),
+ * un seul par message pour ne pas multiplier les envois.
+ */
+export const WA_TRIGGER_DOCUMENTS: Partial<Record<string, DocumentType>> = {
+  reservation_created: "reservation",
+  offer_sent: "reservation",
+  reservation_confirmed: "reservation",
+  // Proforma : utile pour régler par virement.
+  offer_accepted: "facture",
+  payment_recorded: "facture",
+  reservation_paid: "facture",
+  payment_upcoming: "echeancier",
+  payment_overdue: "echeancier",
+  payment_reminder_deadline: "echeancier",
+};
 
 export const WA_TRIGGERS: TriggerDef[] = [
   { key: "reservation_created", label: "Demande de réservation reçue", description: "Le client vient de réserver sur le site.", category: "UTILITY", email: "reservation_created_client" },

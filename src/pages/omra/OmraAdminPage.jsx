@@ -5,6 +5,7 @@ import { Badge, Card, Empty, Loading, Page } from "../../components/ops/OpsUI";
 import { useTravelData } from "../../context/TravelDataContext";
 import { omraDocumentAttrs } from "../../services/omra";
 import { OMRA_IMPORT_ACCEPT, importOmraFlyer } from "../../services/omraImport";
+import { resolveBrochure } from "../../services/brochure";
 import { duplicateOmra, newOmra, omraRows, omraSummary } from "./omraForm";
 import OmraEditor from "./OmraEditor";
 import "./omra-admin.css";
@@ -43,7 +44,7 @@ export default function OmraAdminPage() {
     setNotice(null);
     try {
       const { omra, model } = await importOmraFlyer(file);
-      setEditing({ initial: omra, source: "import", model });
+      setEditing({ initial: omra, source: "import", model, file });
     } catch (err) {
       setNotice({ tone: "danger", text: err?.message || "Analyse du flyer impossible." });
     } finally {
@@ -51,8 +52,11 @@ export default function OmraAdminPage() {
     }
   };
 
-  const save = async (form) => {
+  const save = async (form, brochure) => {
     const attrs = omraDocumentAttrs(form);
+    // Brochure source (bucket privé) : undefined = inchangée, "" = retirée.
+    const value = await resolveBrochure(brochure);
+    if (value !== undefined) attrs.brochure = value;
     if (editing.source === "edit" && editing.$id) await packageActions.update(editing.$id, attrs);
     else await packageActions.create(attrs);
     setNotice({ tone: "ok", text: attrs.status === "draft" ? "Programme enregistré en brouillon." : "Programme enregistré et publié sur la page Omra." });
@@ -150,6 +154,8 @@ export default function OmraAdminPage() {
           initial={editing.initial}
           source={editing.source}
           importModel={editing.model}
+          importFile={editing.file ?? null}
+          brochure={editing.$id ? packages.find((p) => p.$id === editing.$id)?.brochure ?? null : null}
           onSave={save}
           onClose={() => setEditing(null)}
         />

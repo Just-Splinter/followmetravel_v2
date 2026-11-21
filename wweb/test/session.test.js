@@ -218,6 +218,31 @@ describe("session : messages", () => {
     expect(() => validateSend({ to: "212612345678", text: "", idempotencyKey: "k-0000001" })).toThrow(/vide/);
   });
 
+  it("pièce jointe : PDF envoyé en document (légende = texte), image en photo, types et tailles contrôlés", async () => {
+    const t = setup({ makeMedia: (m) => ({ media: m }) });
+    await t.session.start();
+    const c = t.last();
+    c.emit("ready");
+    await t.tick();
+    const pdf = Buffer.from("%PDF-1.7 test").toString("base64");
+    await t.session.send({ to: "212612345678", text: "Votre programme", idempotencyKey: "k-media-01", media: { data: pdf, mimetype: "application/pdf", filename: "Programme Istanbul" } });
+    expect(c.sendMessage).toHaveBeenLastCalledWith(
+      "212612345678@c.us",
+      { media: { data: pdf, mimetype: "application/pdf", filename: "Programme Istanbul.pdf" } },
+      { sendSeen: false, caption: "Votre programme", sendMediaAsDocument: true },
+    );
+    // Image sans texte : photo sans légende.
+    await t.session.send({ to: "212612345678", idempotencyKey: "k-media-02", media: { data: "aGVsbG8=", mimetype: "image/jpeg", filename: "flyer.jpg" } });
+    expect(c.sendMessage).toHaveBeenLastCalledWith("212612345678@c.us", { media: { data: "aGVsbG8=", mimetype: "image/jpeg", filename: "flyer.jpg" } }, { sendSeen: false });
+
+    const base = { to: "212612345678", idempotencyKey: "k-media-03" };
+    expect(() => validateSend({ ...base, media: { data: "aGVsbG8=", mimetype: "text/html" } })).toThrow(/refusée/);
+    expect(() => validateSend({ ...base, media: { data: "pas du base64 !", mimetype: "application/pdf" } })).toThrow(/base64/);
+    expect(() => validateSend({ ...base, media: { data: "A".repeat(22 * 1024 * 1024), mimetype: "application/pdf" } })).toThrow(/16 Mo/);
+    expect(validateSend({ ...base, media: { data: "aGVsbG8=", mimetype: "application/pdf", filename: "../../etc/pa:ss" } }).media.filename).toBe(".. .. etc pa ss.pdf");
+    expect(validateSend({ ...base, media: { data: "aGVsbG8=", mimetype: "image/png" } }).media.filename).toBe("document.png");
+  });
+
   it("déconnexion volontaire : logout WhatsApp, session effacée, API prévenue", async () => {
     const t = setup();
     await t.session.start();

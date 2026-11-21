@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { cancellationLines, AgencyService, type Agency } from "../agency/agency";
 import { DocumentsService, type Row } from "../collections/documents.service";
-import { PUBLIC_PACKAGE_STATUSES, todayUtc } from "../collections/policies";
+import { HIDDEN_STATUSES, PUBLIC_PACKAGE_STATUSES, todayUtc } from "../collections/policies";
 import { uniqueId } from "../common/ids";
 import { packagePath } from "../common/slug";
 import { CONFIG, type Config } from "../config";
@@ -9,6 +9,7 @@ import { FinanceService, isPackageRow } from "../finance/finance.service";
 import { financeOf, reservationTravel } from "../finance/schedule";
 import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
+import { ProgrammeFiles } from "../whatsapp/programme-files";
 import { computeServerPrice, parseJSON, parsePrice, ROOM_TYPES, type PackageData } from "../reservations/pricing";
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
@@ -48,6 +49,8 @@ export interface ToolEffect {
   leadClientId?: string;
   bookingLink?: string;
   omraQuoted?: boolean;
+  /** WhatsApp : programme à joindre à la réponse (un par tour). */
+  programme?: { packageId: string; title: string };
   pax?: number;
   packageId?: string;
   callbackAt?: string;
@@ -114,6 +117,9 @@ export const TOOL_DEFS: Record<ToolName, Json> = {
     children_ages: { type: "array", items: { type: "integer" }, description: "Âge de chaque enfant (0-17)." },
     budget_max: { type: "number", description: "Budget maximum par personne en DH cité par le client." },
   }),
+  send_programme: fn("send_programme", "WhatsApp : joint à ta réponse le programme d'un voyage ou d'une Omra (brochure ou PDF du programme), quand le client le demande. Ne passe qu'un package_id renvoyé par un outil.", {
+    package_id: { type: "string", description: "Identifiant du voyage ou du programme Omra." },
+  }, ["package_id"]),
   show_offers: fn("show_offers", "Affiche au client (chat du site) des cartes de voyages construites par le serveur : photo, prix « à partir de », départs, liens. Ne passe que des package_id renvoyés par un outil pendant CE tour.", {
     package_ids: { type: "array", items: { type: "string" }, description: "1 à 4 identifiants de voyages." },
     reason: { type: "string", description: "Raison courte (ex. « août + enfants + budget »)." },
@@ -205,6 +211,7 @@ export class AgentTools {
         case "get_balance": return { data: await this.balance(args, ctx) };
         case "schedule_callback": return await this.callback(args, ctx);
         case "update_brief": return await this.updateBrief(args, ctx);
+        case "send_programme": return await this.programme(args, ctx);
         // show_offers est traité par la boucle de l'agent (identifiants vérifiés contre les résultats du tour).
         case "show_offers": return { data: { error: "outil réservé au chat du site" } };
         case "handoff_to_human": {
@@ -224,6 +231,23 @@ export class AgentTools {
   static serialize(result: ToolResult): string {
     const text = JSON.stringify({ data: result.data });
     return text.length > MAX_RESULT_CHARS ? `${text.slice(0, MAX_RESULT_CHARS)}…(tronqué)` : text;
+  }
+
+  /** Programme joint à la réponse WhatsApp : le voyage doit être publié (ou un programme Omra visible). */
+  private async programme(args: Json, ctx: ToolContext): Promise<ToolResult> {
+    if (ctx.channel !== "whatsapp") return { data: { error: "outil réservé à WhatsApp" } };
+    const id = cleanText(args.package_id, 60);
+    const row = id ? await this.docs.findRow("products", id).catch(() => null) : null;
+    const today = todayUtc();
+    const omra = !!row && isOmraData(blobOf(row));
+    // Omra : programmes non brouillons (comme omra_programs) ; voyages : publiés et dans leur fenêtre de publication.
+    const ok = !!row && (omra ? !HIDDEN_STATUSES.includes(String(row.data.status ?? "")) : isPackageRow(row) && visible(row, today));
+    if (!row || !ok) return { data: { error: "voyage introuvable : utilise un package_id renvoyé par search_catalog, get_package ou omra_programs" } };
+    const title = ProgrammeFiles.titleOf(row.data);
+    return {
+      data: { ok: true, title, note: "Le programme partira en fichier avec ta réponse. Annonce-le en une phrase, sans lien." },
+      effect: { programme: { packageId: row.id, title }, packageId: row.id },
+    };
   }
 
   /* ── Catalogue ────────────────────────────────────────────────────── */

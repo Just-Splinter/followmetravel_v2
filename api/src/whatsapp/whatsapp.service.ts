@@ -16,10 +16,11 @@ import { ChatService, chatSchedulerEnabled } from "../chat/chat.service";
 import { firstName, inQuietHours, nextSendTime, normalizePhone, parseQuietHours, parseRef } from "../chat/chat.core";
 import { ChatStore, type ContactRow, type OutboxRow, type TemplateRow } from "../chat/chat.store";
 import {
-  WA_TRIGGERS, buildComponents, classifySendError, fmtAmount, fmtDate, normalizeTemplate, parseMapping, parseTriggers, parseWebhook,
+  WA_TRIGGERS, WA_TRIGGER_DOCUMENTS, buildComponents, classifySendError, fmtAmount, fmtDate, normalizeTemplate, parseMapping, parseTriggers, parseWebhook,
   renderPreview, statusAdvances, templateSlots, triggerDef, verifySignature, type WaEvent, type WaMessage,
 } from "./whatsapp.core";
 import { WhatsappSender, parseConnection } from "./whatsapp.sender";
+import type { WwebMedia } from "./wweb.client";
 import {
   WWEB_SKIP_LABELS, parseWorkerState, parseWwebEvent, randomDelayMs, recipientError, recipientIssue, renderText, textFor, wwebEventKey, wwebVerify,
 } from "./wweb.core";
@@ -72,6 +73,7 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     @Optional() private readonly emails?: EmailsService,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly pdf?: PdfService,
   ) {}
 
   onModuleInit() {
@@ -616,7 +618,8 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     const rendered = renderText(text, values);
     if (rendered.missing.length) return this.skip(job, `variables sans valeur : ${rendered.missing.join(", ")}`).then(() => false);
     const { conv } = await this.store.openConversation(contact.id, "whatsapp", { source: "notification" });
-    const { message, result } = await this.sender.sendWweb(conv, contact, rendered.text, { origin: category === "MARKETING" ? "campaign" : "system" }, `outbox:${job.id}`, { category });
+    const media = await this.notificationDocument(job);
+    const { message, result } = await this.sender.sendWweb(conv, contact, rendered.text, { origin: category === "MARKETING" ? "campaign" : "system" }, `outbox:${job.id}`, { category, media });
     const label = triggerDef(job.trigger ?? "")?.label ?? job.trigger;
     if (result.ok) {
       await this.store.finishOutbox(job.id, { status: "sent", wamid: result.wamid, message_id: message?.id ?? null });
@@ -636,6 +639,19 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
     await this.store.finishOutbox(job.id, { status: "failed", last_error: result.message });
     await this.audit?.record({ caller: null, collection: job.reservation_id ? "reservations" : "chat_contacts", documentId: job.reservation_id ?? contact.id, action: "whatsapp", message: `WhatsApp « ${label} » en échec (WhatsApp Web) : ${result.message.slice(0, 200)}` });
     return true;
+  }
+
+  /** PDF du dossier joint à la notification (WA_TRIGGER_DOCUMENTS) ; un échec de génération n'empêche pas l'envoi du texte. */
+  private async notificationDocument(job: OutboxRow): Promise<WwebMedia | null> {
+    const type = WA_TRIGGER_DOCUMENTS[job.trigger ?? ""];
+    if (!type || !job.reservation_id || !this.pdf) return null;
+    try {
+      const doc = await this.pdf.render(type, job.reservation_id);
+      return { buffer: doc.buffer, mimetype: "application/pdf", filename: doc.filename };
+    } catch (e) {
+      this.logger.warn(`document ${type} non joint à la notification ${job.id} : ${(e as Error).message}`);
+      return null;
+    }
   }
 
   private async skip(job: OutboxRow, reason: string) {

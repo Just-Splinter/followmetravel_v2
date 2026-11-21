@@ -94,6 +94,12 @@ export class ChatController {
     return this.chat.reply(id, sales(req), String(body.text ?? ""));
   }
 
+  /** Programme d'un voyage en fichier (WhatsApp Web) : brochure partageable, sinon le PDF généré. */
+  @Post("conversations/:id/programme")
+  sendProgramme(@Req() req: Request, @Param("id") id: string, @Body() body: Record<string, unknown>) {
+    return this.chat.sendProgramme(id, sales(req), String(body?.packageId ?? ""), typeof body?.caption === "string" ? body.caption : undefined);
+  }
+
   @Post("conversations/:id/notes")
   note(@Req() req: Request, @Param("id") id: string, @Body() body: Record<string, unknown>) {
     return this.chat.note(id, sales(req), String(body.text ?? ""));

@@ -25,14 +25,33 @@ export const typingMs = (len) => Math.min(4000, 800 + 25 * Math.max(0, len));
 
 const TO = /^(\d{8,15}|lid:\d{5,25})$/;
 
+/** Fichiers acceptés en pièce jointe : PDF (envoyé comme document) et images (envoyées comme photo). */
+export const MEDIA_TYPES = new Set(["application/pdf", "image/jpeg", "image/png", "image/webp"]);
+/** Taille maximale d'une pièce jointe (octets, avant base64) : limite des photos WhatsApp. */
+export const MAX_MEDIA_BYTES = 16 * 1024 * 1024;
+
 export function validateSend(body) {
   const to = String(body?.to ?? "").replace(/^\+/, "");
   const text = typeof body?.text === "string" ? body.text.trim() : "";
   const key = typeof body?.idempotencyKey === "string" ? body.idempotencyKey.trim() : "";
   if (!TO.test(to)) throw new HttpError(400, "bad_recipient", "Destinataire invalide (numéro international, chiffres seuls).");
-  if (!text || text.length > 4096) throw new HttpError(400, "bad_text", "Texte vide ou trop long (4 096 caractères au plus).");
+  const media = body?.media == null ? null : validateMedia(body.media);
+  if ((!text && !media) || text.length > 4096) throw new HttpError(400, "bad_text", "Texte vide ou trop long (4 096 caractères au plus).");
   if (!/^[\w:.-]{8,200}$/.test(key)) throw new HttpError(400, "bad_key", "Clé d'idempotence invalide.");
-  return { to, text, key };
+  return { to, text, key, media };
+}
+
+/** Pièce jointe { data (base64), mimetype, filename } : type autorisé, taille bornée, nom de fichier nettoyé. */
+export function validateMedia(m) {
+  const mimetype = String(m?.mimetype ?? "").toLowerCase();
+  const data = typeof m?.data === "string" ? m.data.replace(/\s+/g, "") : "";
+  if (!MEDIA_TYPES.has(mimetype)) throw new HttpError(400, "bad_media", "Pièce jointe refusée (PDF, JPEG, PNG ou WebP).");
+  if (!data || !/^[A-Za-z0-9+/]+={0,2}$/.test(data)) throw new HttpError(400, "bad_media", "Pièce jointe vide ou mal encodée (base64).");
+  if (Math.floor((data.length * 3) / 4) > MAX_MEDIA_BYTES) throw new HttpError(413, "media_too_large", "Pièce jointe trop lourde (16 Mo au plus).");
+  const ext = mimetype === "application/pdf" ? "pdf" : mimetype.slice(6).replace("jpeg", "jpg");
+  const base = String(m?.filename ?? "").replace(/[\\/:*?"<>|\u0000-\u001f]+/g, " ").replace(/\s+/g, " ").trim().slice(0, 120);
+  const filename = base ? (base.toLowerCase().endsWith(`.${ext}`) ? base : `${base}.${ext}`) : `document.${ext}`;
+  return { mimetype, data, filename };
 }
 
 /** Résultats d'envoi gardés 24 h par clé d'idempotence (un renvoi de l'API ne double pas le message). */
@@ -88,8 +107,9 @@ export class WaSession {
   constructor({
     createClient, toDataUrl, forwarder, log, clearSession = async () => {}, clearLocks = async () => {}, now = () => Date.now(), timers = { setTimeout, clearTimeout },
     sleep = (ms) => new Promise((r) => setTimeout(r, ms)), qrTtlMs = 20_000, outgoingDelayMs = 3000, typing = typingMs,
+    makeMedia = (m) => ({ ...m }),
   }) {
-    Object.assign(this, { createClient, toDataUrl, forwarder, log, clearSession, clearLocks, now, timers, sleep, qrTtlMs, outgoingDelayMs, typing });
+    Object.assign(this, { createClient, toDataUrl, forwarder, log, clearSession, clearLocks, now, timers, sleep, qrTtlMs, outgoingDelayMs, typing, makeMedia });
     this.client = null;
     this.generation = 0;
     this.reconnectAttempt = 0;
@@ -302,13 +322,13 @@ export class WaSession {
   /* ── Commandes de l'API ────────────────────────────────────────────── */
 
   async send(body) {
-    const { to, text, key } = validateSend(body);
+    const { to, text, key, media } = validateSend(body);
     const cached = this.idem.get(key);
     if (cached) return { ...cached, duplicate: true };
     const pending = this.idem.inflight(key);
     if (pending) return { ...(await pending), duplicate: true };
     if (this.st.state !== "ready" || !this.client) throw new HttpError(409, "not_ready", "WhatsApp Web n'est pas connecté.");
-    const p = this.deliver(this.client, to, text).then((r) => {
+    const p = this.deliver(this.client, to, text, media).then((r) => {
       this.idem.set(key, r);
       return r;
     });
@@ -316,7 +336,7 @@ export class WaSession {
     return p;
   }
 
-  async deliver(client, to, text) {
+  async deliver(client, to, text, media = null) {
     let chatId;
     if (to.startsWith("lid:")) chatId = `${to.slice(4)}@lid`;
     else {
@@ -341,7 +361,11 @@ export class WaSession {
     let msg;
     try {
       // sendSeen: false — contourne une erreur connue de WhatsApp Web (markedUnread) et ne marque rien comme lu.
-      msg = await client.sendMessage(chatId, text, { sendSeen: false });
+      if (media) {
+        // PDF → document (nom de fichier gardé) ; image → photo. Le texte devient la légende.
+        const opts = { sendSeen: false, ...(text ? { caption: text } : {}), ...(media.mimetype === "application/pdf" ? { sendMediaAsDocument: true } : {}) };
+        msg = await client.sendMessage(chatId, this.makeMedia(media), opts);
+      } else msg = await client.sendMessage(chatId, text, { sendSeen: false });
     } catch (e) {
       this.failed(e);
       throw new HttpError(502, "send_failed", "Envoi refusé par WhatsApp Web.");

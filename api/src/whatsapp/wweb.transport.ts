@@ -4,7 +4,7 @@ import type { Caller } from "../collections/policies";
 import { CONFIG, type Config } from "../config";
 import { PushService } from "../push/push.service";
 import { ChatStore } from "../chat/chat.store";
-import { WwebClient, type WwebApi, type WwebSendResult, type WwebStatus } from "./wweb.client";
+import { WwebClient, type WwebApi, type WwebMedia, type WwebSendResult, type WwebStatus } from "./wweb.client";
 import {
   WWEB_MIN_SECRET, capReached, parseWwebSettings, parseWwebState, recipientError, type WwebSettings, type WwebState, type WwebWorkerState,
 } from "./wweb.core";
@@ -75,9 +75,9 @@ export class WwebTransport {
   }
 
   /** Envoi par le worker ; le résultat alimente le disjoncteur. */
-  async send(to: string, text: string, idempotencyKey: string): Promise<WwebSendResult> {
+  async send(to: string, text: string, idempotencyKey: string, media: WwebMedia | null = null): Promise<WwebSendResult> {
     if (!this.configured()) return { ok: false, status: 0, code: "config", message: "WhatsApp Web non configuré (WWEB_URL, WWEB_SHARED_SECRET)." };
-    const result = await this.client.send(to, text, idempotencyKey);
+    const result = await this.client.send(to, text, idempotencyKey, media);
     await this.recordResult(result).catch((e) => this.logger.warn(`état WhatsApp Web non enregistré : ${(e as Error).message}`));
     return result;
   }
