@@ -9,10 +9,12 @@ const MEDIA_URL = (import.meta.env.VITE_MEDIA_URL || "").replace(/\/$/, "");
 class StorageService {
 
   /** @returns {Promise<{ $id: string, name: string, mimeType: string, sizeOriginal: number, url: string }>} */
-  async upload(file) {
+  async upload(file, { purpose } = {}) {
     try {
       const form = new FormData();
       form.append("fileId", ID.unique());
+      // purpose « brochure », « passport »… : bucket privé (lien signé), jamais d'URL publique.
+      if (purpose) form.append("purpose", purpose);
       form.append("file", file);
       return await request("POST", "/v1/storage/files", { body: form });
     } catch (e) {

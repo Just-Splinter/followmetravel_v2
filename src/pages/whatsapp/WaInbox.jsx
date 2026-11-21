@@ -1,11 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, MessageCircle, RefreshCw, Send, StickyNote, UserCheck } from "lucide-react";
+import { ArrowLeft, Bot, FileText, MessageCircle, Paperclip, RefreshCw, Send, StickyNote, UserCheck } from "lucide-react";
+import db, { Collections } from "../../services/database";
 import { Badge, Chips, Empty, ErrorNote, SearchField } from "../../components/ops/OpsUI";
 import { dateFr, money } from "../../services/opsFormat";
 import {
   CHANNEL_LABELS, MESSAGE_STATUS, ORIGIN_LABELS, VIEWS, addNote, approveSuggestion, decisionMeta, getConversation, listConversations,
-  mappingRows, msgTime, regenerateSuggestion, rejectSuggestion, replyConversation, sendTemplate, slotLabel, updateConversation, windowState,
+  mappingRows, msgTime, programmeChoices, regenerateSuggestion, rejectSuggestion, replyConversation, sendProgramme, sendTemplate, slotLabel, updateConversation, windowState,
 } from "../../services/whatsapp";
 import { Msg, Switch } from "./WaShared";
 import { AdminListSkeleton, AdminThreadSkeleton } from "../../components/skeleton/AdminSkeletons";
@@ -50,6 +51,11 @@ function MessageBubble({ m }) {
     <div className={`wa-msg ${cls} ${m.status === "failed" ? "failed" : ""}`}>
       {m.direction === "note" && <b>Note interne · </b>}
       {m.templateName && <b>[Modèle {m.templateName}] </b>}
+      {m.mediaName && (
+        <span className="wa-msg-file">
+          <FileText size={13} aria-hidden="true" /> {m.mediaName}
+        </span>
+      )}
       {m.body ? <Linkified text={m.body} /> : m.type !== "text" ? <i>[{m.type}]</i> : null}
       {m.transcript && m.transcript !== m.body && <span className="wa-msg-transcript">Transcription : {m.transcript}</span>}
       {/* Concierge du site : cartes d'offres et puces montrées au visiteur (aperçu compact). */}
@@ -93,6 +99,11 @@ function Suggestion({ run, windowOpen, onSend, onEdit, onReject, onRegenerate, b
           {issues.map((i, k) => <li key={k}>{i.detail}</li>)}
         </ul>
       )}
+      {(run.attachments || []).map((a) => (
+        <p key={a.packageId} className="wa-muted wa-suggest-file" style={{ margin: 0 }}>
+          <Paperclip size={13} aria-hidden="true" /> Programme « {a.title || a.packageId} » : part en fichier juste après la réponse.
+        </p>
+      ))}
       {blocked && run.proposedReply && <p className="wa-muted" style={{ margin: 0 }}>Modifiez la réponse (vérifiez prix, dates et liens) avant de l'envoyer.</p>}
       <div className="wa-row">
         <button type="button" className="res-btn primary small" disabled={busy || blocked || !run.proposedReply || !windowOpen} onClick={onSend} title={!windowOpen ? "Fenêtre de 24 h fermée : envoyez un modèle" : undefined}>
@@ -103,6 +114,82 @@ function Suggestion({ run, windowOpen, onSend, onEdit, onReject, onRegenerate, b
         <span className="soc-spacer" />
         <button type="button" className="res-btn ghost small" disabled={busy} onClick={onRegenerate} title="Demander une nouvelle proposition"><RefreshCw size={13} /> Nouvelle proposition</button>
       </div>
+    </div>
+  );
+}
+
+/**
+ * « Envoyer le programme » (WhatsApp Web) : voyage ou programme Omra, envoyé
+ * en fichier. Brochure partageable si elle existe, sinon le programme PDF
+ * de l'agence. Catalogue chargé à la première ouverture.
+ */
+function ProgrammeSender({ onSend, busy, suggestedId }) {
+  const [open, setOpen] = useState(false);
+  const [choices, setChoices] = useState(null);
+  const [error, setError] = useState(null);
+  const [id, setId] = useState("");
+  const [caption, setCaption] = useState("");
+
+  const toggle = async () => {
+    const next = !open;
+    setOpen(next);
+    if (!next || choices) return;
+    try {
+      const res = await db.listAll(Collections.PRODUCTS);
+      const list = programmeChoices(res.documents ?? res);
+      setChoices(list);
+      setId((cur) => cur || (list.some((c) => c.id === suggestedId) ? suggestedId : ""));
+    } catch (e) {
+      setError(e?.message || "Catalogue indisponible.");
+    }
+  };
+
+  const picked = choices?.find((c) => c.id === id);
+  const groups = choices ? [...new Set(choices.map((c) => c.group))] : [];
+  return (
+    <div className="wa-programme">
+      <button type="button" className="res-btn ghost small" onClick={toggle} aria-expanded={open} disabled={busy}>
+        <Paperclip size={13} /> Envoyer le programme
+      </button>
+      {open && (
+        <div className="wa-programme-box">
+          {error && <p className="soc-inline-msg danger">{error}</p>}
+          {!choices && !error && <span className="wa-muted">Chargement du catalogue…</span>}
+          {choices && (
+            <>
+              <select className="soc-input" value={id} onChange={(e) => setId(e.target.value)} aria-label="Voyage ou programme Omra">
+                <option value="">Choisir un voyage ou une Omra…</option>
+                {groups.map((g) => (
+                  <optgroup key={g} label={g}>
+                    {choices.filter((c) => c.group === g).map((c) => <option key={c.id} value={c.id}>{c.label}</option>)}
+                  </optgroup>
+                ))}
+              </select>
+              {picked && (
+                <span className="wa-muted">
+                  {picked.brochure === "shareable" ? "Fichier envoyé : la brochure du programme." : picked.brochure === "private" ? "Brochure non partageable : le programme PDF de l'agence sera envoyé." : "Pas de brochure : le programme PDF de l'agence sera envoyé."}
+                </span>
+              )}
+              <input className="soc-input" value={caption} onChange={(e) => setCaption(e.target.value)} placeholder={picked ? `Légende (par défaut : « Programme : ${picked.label} »)` : "Légende (facultative)"} aria-label="Légende du fichier" maxLength={1000} />
+              <div className="wa-row">
+                <button
+                  type="button"
+                  className="res-btn primary small"
+                  disabled={busy || !id}
+                  onClick={async () => {
+                    if (await onSend(id, caption.trim())) {
+                      setOpen(false);
+                      setCaption("");
+                    }
+                  }}
+                >
+                  <Send size={13} /> Envoyer le fichier
+                </button>
+              </div>
+            </>
+          )}
+        </div>
+      )}
     </div>
   );
 }
@@ -287,8 +374,10 @@ export default function WaInbox({ overview, userId }) {
     setBusy(true);
     setMsg(null);
     try {
-      await fn();
-      if (ok) setMsg({ tone: "ok", text: ok });
+      const res = await fn();
+      // `ok` : texte, ou fonction du résultat → texte ou { tone, text }.
+      const note = typeof ok === "function" ? ok(res) : ok;
+      if (note) setMsg(typeof note === "string" ? { tone: "ok", text: note } : note);
       await Promise.all([loadDetail(), loadList()]);
       return true;
     } catch (e) {
@@ -397,7 +486,11 @@ export default function WaInbox({ overview, userId }) {
                 run={run}
                 windowOpen={win.open}
                 busy={busy}
-                onSend={() => act(() => approveSuggestion(run.id), "Réponse envoyée.")}
+                onSend={() => act(() => approveSuggestion(run.id), (r) => {
+                  const failed = (r?.files || []).filter((f) => !f.ok);
+                  if (failed.length) return { tone: "danger", text: `Réponse envoyée, mais le programme n'est pas parti : ${failed[0].error || "erreur"}. Réessayez avec « Envoyer le programme ».` };
+                  return r?.files?.length ? "Réponse et programme envoyés." : "Réponse envoyée.";
+                })}
                 onEdit={() => {
                   setMode("edit");
                   setEditRun(run.id);
@@ -434,6 +527,13 @@ export default function WaInbox({ overview, userId }) {
                     onKeyDown={(e) => (e.key === "Enter" && (e.ctrlKey || e.metaKey) ? submit() : null)}
                     aria-label={mode === "note" ? "Note interne" : "Réponse"}
                   />
+                  {mode !== "note" && conv.channel === "whatsapp" && win.wweb && (
+                    <ProgrammeSender
+                      busy={busy}
+                      suggestedId={conv.packageId || null}
+                      onSend={(packageId, caption) => act(() => sendProgramme(current, packageId, caption || undefined), (r) => (r?.source === "brochure" ? "Brochure envoyée." : "Programme PDF envoyé."))}
+                    />
+                  )}
                   <div className="wa-row">
                     <button type="button" className="res-btn primary small" disabled={busy || !text.trim()} onClick={submit}>
                       {mode === "note" ? "Ajouter la note" : mode === "edit" ? "Envoyer la réponse modifiée" : "Envoyer"}
