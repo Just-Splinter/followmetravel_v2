@@ -1,5 +1,6 @@
 import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from "@nestjs/common";
 import { AgencyService, type Agency } from "../agency/agency";
+import { depositPercentOf } from "../finance/schedule";
 import { autoStatus } from "../reservations/status-sync";
 import { AuditService } from "../audit/audit.service";
 import type { UserRow } from "../auth/users";
@@ -225,7 +226,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         total,
       },
       supplements: supplementOffers(pkg).map(({ id, label, pricePerPerson, mandatory }) => ({ id, label, pricePerPerson, mandatory })),
-      deposit: { percent: agency.depositPercent },
+      deposit: { percent: depositPercentOf(pkg) ?? agency.depositPercent },
       balanceDaysBeforeDeparture: this.balanceDays(pkg, agency),
       requiredDocuments: this.requiredDocuments(pkg, agency, isOmra).map((d) => d.kind),
     };
@@ -331,6 +332,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         ...(origin ? { source: origin.channel, conversationId: origin.conversationId } : {}),
         ...(consent ? { whatsappConsent: { utility: true, marketing: false, at: now.toISOString() } } : {}),
         balanceDaysBeforeDeparture: this.balanceDays(pkg, agency),
+        // Acompte du voyage (sinon celui de l'agence au moment du calcul).
+        ...(depositPercentOf(pkg) !== null ? { depositPercent: depositPercentOf(pkg) } : {}),
         requiredDocuments: this.requiredDocuments(pkg, agency, isOmra),
         reviewDueAt: addOpeningMinutes(now, agency.reviewAlertHours * 60, this.schedule(agency)).toISOString(),
       };

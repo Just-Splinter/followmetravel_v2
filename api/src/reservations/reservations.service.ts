@@ -7,7 +7,7 @@ import { uniqueId } from "../common/ids";
 import { DocumentsService, toDocument, type Row } from "../collections/documents.service";
 import { DbService } from "../db/db.service";
 import { ACTIVE_STATUSES } from "../finance/finance.service";
-import { reservationTravel } from "../finance/schedule";
+import { reservationTravel, depositPercentOf } from "../finance/schedule";
 import { EmailsService } from "../mail/emails.service";
 import { reservationPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
@@ -139,6 +139,8 @@ export class ReservationsService {
       departureSupplement: priceCheck.departureSupplement ?? 0,
       // Prix unitaires du jour : devis et factures ne bougent plus si le catalogue change.
       unitPrices: unitPricesOf(pkgData),
+      // Conditions de paiement du voyage (acompte, solde J-x), comme pour une réservation en ligne.
+      ...(depositPercentOf(pkgData) !== null ? { depositPercent: depositPercentOf(pkgData) } : {}),
       totalEstimate,
       clientEstimate: Number(body.totalEstimate) || 0,
       priceVerified: priceCheck.verified,

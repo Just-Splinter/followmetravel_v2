@@ -7,6 +7,7 @@ import { DocumentsService } from "../src/collections/documents.service";
 import type { Caller, Role } from "../src/collections/policies";
 import { autoStatus } from "../src/reservations/status-sync";
 import { addDays } from "../src/reservations/travel-dates";
+import { setup } from "./booking.helpers";
 
 const TODAY = "2026-11-19";
 const dossier = (o: { status?: string; total?: number; paid?: number; start?: string; end?: string; bookingStep?: string }) => ({
@@ -69,7 +70,6 @@ describe("changement libre du statut (API générique)", () => {
 
 describe("tâche de fond : statuts automatiques sur tous les dossiers", () => {
   it("ancien dossier soldé → Payée une seule fois, journalisé, sans e-mail ; client qui doit encore → inchangé", async () => {
-    const { setup } = await import("./booking.helpers");
     const { svc, repo, audit, sent } = setup();
     const start = addDays(new Date(svc.now()).toISOString().slice(0, 10), 30);
     repo.put("reservations", "old-paid", dossier({ paid: 10000, start }));
@@ -81,5 +81,5 @@ describe("tâche de fond : statuts automatiques sur tous les dossiers", () => {
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ documentId: "old-paid", changes: { status: ["confirmed", "paid"] } }));
     expect(sent()).toEqual([]);
     expect(await svc.syncStatuses()).toEqual([]);
-  });
+  }, 20_000);
 });

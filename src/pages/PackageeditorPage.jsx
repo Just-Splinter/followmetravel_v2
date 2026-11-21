@@ -1478,7 +1478,22 @@ function BookingRulesEditor({ pkg, update }) {
   return (
     <Accordion title="Réservation en ligne" icon={<Calendar size={14} />}>
       <div className="ed-gallery-hint">
-        Par défaut, ce voyage suit la fiche agence (Paramètres → Agence → Réservation en ligne).
+        Par défaut, ce voyage suit la fiche agence (Console → Réservation et paiement). Un champ vide
+        reprend le réglage de l'agence.
+      </div>
+      <div className="ed-field">
+        <label className="ed-field-label" htmlFor="ed-deposit">Acompte demandé (% du total)</label>
+        <input
+          id="ed-deposit"
+          className="ed-input"
+          type="number"
+          min="1"
+          max="100"
+          placeholder="Réglage de l'agence"
+          value={pkg.depositPercent ?? ""}
+          onChange={(e) => update("depositPercent", e.target.value === "" ? undefined : Math.min(100, Math.max(1, Math.round(Number(e.target.value) || 1))))}
+        />
+        <span className="ed-dates-sold">Affiché au client dans son récapitulatif et appliqué à l'échéancier de ses dossiers. 100 % : paiement total à l'acceptation.</span>
       </div>
       <div className="ed-field">
         <label className="ed-field-label" htmlFor="ed-balance-days">Solde exigé avant le départ (jours)</label>
@@ -1553,7 +1568,7 @@ const RUBRIQUES = [
     },
   },
   { id: "Conditions d'annulation", state: (d) => (Array.isArray(d.cancellationPolicy) && d.cancellationPolicy.length ? "ok" : "empty") },
-  { id: "Réservation en ligne", state: (d) => (Array.isArray(d.requiredDocuments) || d.balanceDaysBeforeDeparture !== undefined ? "ok" : "empty") },
+  { id: "Réservation en ligne", state: (d) => (Array.isArray(d.requiredDocuments) || d.balanceDaysBeforeDeparture !== undefined || d.depositPercent !== undefined ? "ok" : "empty") },
   { id: "Onglets & Footer", state: (d) => (d.tabs?.length ? "ok" : "empty") },
 ];
 const STATE_LABEL = { ok: "Renseigné", warn: "À compléter", empty: "Vide (facultatif)" };

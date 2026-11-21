@@ -95,7 +95,7 @@ export const RES_COMPACT_FIELDS = [
   // Demandes d'avis après le retour (une seule par client).
   "reviewRequestedAt",
   // Parcours de réservation (docs/parcours-reservation.md).
-  "bookingFlow", "bookingStep", "reviewDueAt", "paymentDueAt", "balanceDaysBeforeDeparture", "offer", "paymentProofs", "cancellation",
+  "bookingFlow", "bookingStep", "reviewDueAt", "paymentDueAt", "balanceDaysBeforeDeparture", "depositPercent", "offer", "paymentProofs", "cancellation",
 ] as const;
 
 /** Même forme que la projection SQL : chaque champ présent, `null` quand le dossier ne l'a pas. */

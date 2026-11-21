@@ -57,6 +57,8 @@ export function reservationTravel(r: Record<string, unknown>, createdAt: Date) {
  */
 export interface ScheduleOverrides {
   depositDue?: string | null;
+  /** Acompte propre au voyage (% du total), sinon celui de l'agence. */
+  depositPercent?: number | null;
   balanceDaysBeforeDeparture?: number | null;
   /** Pré-réservation à l'étude ou en offre : la première échéance attend l'acceptation. */
   awaitingAcceptance?: boolean;
@@ -67,14 +69,15 @@ export function defaultSchedule(total: number, createdIso: string, travelStart: 
   const depositDue = o.depositDue || addDays(createdIso, agency.depositDueDays);
   const balanceDays = o.balanceDaysBeforeDeparture ?? agency.balanceDaysBeforeDeparture;
   const balanceDue = travelStart ? addDays(travelStart, -balanceDays) : null;
-  const deposit = round((total * agency.depositPercent) / 100);
+  const pct = o.depositPercent ?? agency.depositPercent;
+  const deposit = round((total * pct) / 100);
   // Départ trop proche (ou acompte à 100 %) : un seul règlement.
   if (!balanceDue || balanceDue <= depositDue || deposit >= total || deposit <= 0) {
     const due = travelStart && travelStart < depositDue ? travelStart : depositDue;
     return [{ id: "total", label: o.awaitingAcceptance ? "Règlement total (après acceptation de l'offre)" : "Règlement total", dueDate: due, amount: round(total), ...(o.awaitingAcceptance ? { awaitingAcceptance: true } : {}) }];
   }
   return [
-    { id: "deposit", label: `Acompte ${agency.depositPercent} %${o.awaitingAcceptance ? " (après acceptation de l'offre)" : ""}`, dueDate: depositDue, amount: deposit, ...(o.awaitingAcceptance ? { awaitingAcceptance: true } : {}) },
+    { id: "deposit", label: `Acompte ${pct} %${o.awaitingAcceptance ? " (après acceptation de l'offre)" : ""}`, dueDate: depositDue, amount: deposit, ...(o.awaitingAcceptance ? { awaitingAcceptance: true } : {}) },
     { id: "balance", label: "Solde", dueDate: balanceDue, amount: round(total) - deposit },
   ];
 }
@@ -107,6 +110,17 @@ export function scheduleOf(r: Record<string, unknown>, createdAt: Date, agency: 
   };
 }
 
+/**
+ * Acompte propre à un voyage ou à un dossier : pourcentage entier de 1 à 100, sinon null (celui de
+ * l'agence s'applique). Écrit sur le package (éditeur › Réservation en ligne), recopié sur le dossier.
+ */
+export function depositPercentOf(x: object | null | undefined): number | null {
+  const raw = (x as { depositPercent?: unknown } | null | undefined)?.depositPercent;
+  if (raw === undefined || raw === null || raw === "") return null;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 1 && n <= 100 ? Math.round(n) : null;
+}
+
 /** Acompte et solde propres au dossier (parcours de réservation) ; rien pour les anciens dossiers. */
 export function scheduleOverrides(r: Record<string, unknown>): ScheduleOverrides {
   const days = Number(r.balanceDaysBeforeDeparture);
@@ -114,6 +128,7 @@ export function scheduleOverrides(r: Record<string, unknown>): ScheduleOverrides
   const step = String(r.bookingStep ?? "");
   return {
     depositDue: due,
+    depositPercent: depositPercentOf(r),
     awaitingAcceptance: r.bookingFlow === "prereservation" && String(r.status ?? "pending") === "pending" && !due && (step === "review" || step === "offer"),
     balanceDaysBeforeDeparture: r.balanceDaysBeforeDeparture !== undefined && r.balanceDaysBeforeDeparture !== null && Number.isFinite(days) && days >= 0 ? days : null,
   };
