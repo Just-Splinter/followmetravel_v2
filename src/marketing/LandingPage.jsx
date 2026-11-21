@@ -7,7 +7,7 @@ import { useAgency } from "../services/useAgency";
 import { OmraTeaser } from "./OmraPage";
 import Header from "./Header";
 import Hero from "./Hero";
-import HeroSearch from "./HeroSearch";
+import HeroConcierge from "./concierge/HeroConcierge";
 import { Values, Testimonials, CtaBand, Footer } from "./Sections";
 import { UpcomingDepartures, TripsShowcase, HowItWorks, AgencyStats, DestinationsBand, CustomTrip } from "./HomeSections";
 import { packageCards, packageHeroSlides } from "./homeData";
@@ -78,7 +78,8 @@ export default function LandingPage() {
       <main>
         <div className="mk-hero-zone">
           <Hero slides={heroSlides} />
-          <HeroSearch destinations={destinations} heroSlides={cmsSlides.length ? cmsSlides : fallbackHeroSlides()} />
+          {/* Concierge (barre, puces, sélection) ou recherche classique, au choix du visiteur. */}
+          <HeroConcierge destinations={destinations} heroSlides={cmsSlides.length ? cmsSlides : fallbackHeroSlides()} homeCards={cards} />
         </div>
         <UpcomingDepartures departures={departures} />
         <TripsShowcase cards={cards} />

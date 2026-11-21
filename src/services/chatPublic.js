@@ -128,6 +128,17 @@ export function loadChatConfig(now = Date.now()) {
   return configPromise;
 }
 
+/** Réglages mémorisés encore valides (lecture synchrone, sans appel) : évite un changement d'affichage à l'accueil. */
+export function cachedChatConfig(now = Date.now()) {
+  try {
+    const cached = JSON.parse(sessionStorage.getItem(CONFIG_KEY) || "null");
+    if (cached && cached.at && now - cached.at < CONFIG_TTL_MS && cached.config) return cached.config;
+  } catch {
+    /* stockage indisponible */
+  }
+  return null;
+}
+
 /** Enregistre le code [ref:…] au clic, sans attendre (keepalive : le visiteur quitte souvent la page). */
 export function registerRef(ref) {
   try {
@@ -144,7 +155,22 @@ export function registerRef(ref) {
 }
 
 export const openSession = (body) => request("POST", "/v1/chat/session", { body });
-export const sendMessage = (token, text, id) => request("POST", "/v1/chat/messages", { body: { token, text, clientMsgId: id } });
+/**
+ * Corps de POST /v1/chat/messages. `answer` : réponse par puce { slot, value }
+ * (le texte affiché est le libellé de la puce) ; `context` : page et voyage
+ * consultés. Champs facultatifs, omis quand ils sont vides.
+ */
+export function messageBody({ token, text, clientMsgId: id, answer, context }) {
+  const body = { token, text, clientMsgId: id };
+  if (answer && answer.slot && answer.value) body.answer = { slot: answer.slot, value: answer.value };
+  if (context && context.page) body.context = context.packageId ? { page: context.page, packageId: context.packageId } : { page: context.page };
+  return body;
+}
+
+export const sendMessage = (token, text, id, extra = {}) =>
+  request("POST", "/v1/chat/messages", { body: messageBody({ token, text, clientMsgId: id, ...extra }) });
+/** Sélection de voyages du Concierge avant toute question (public, sans session). */
+export const fetchFeaturedOffers = () => request("GET", "/v1/chat/featured-offers");
 export const fetchMessages = (token, after) => request("GET", "/v1/chat/messages", { query: { token, ...(after ? { after } : {}) } });
 export const sendProfile = (body) => request("POST", "/v1/chat/profile", { body });
 export const getMyConsent = () => request("GET", "/v1/chat/me/consent");

@@ -1,27 +1,26 @@
-import { Suspense, lazy, useEffect, useState, useSyncExternalStore } from "react";
+import { Suspense, lazy, useEffect, useState } from "react";
 import { useEvents } from "../context/EventsContext";
 import { whatsappLink } from "../services/agency";
 import { analyticsSessionId, loadChatConfig, prefilledText, refCode, registerRef } from "../services/chatPublic";
 import { useAgency } from "../services/useAgency";
+import { closeConcierge, openConcierge, useConcierge, useConciergePage } from "./concierge/conciergeStore";
 import { useLocale } from "./i18n";
 
-// Panneau du chat : chargé seulement quand le visiteur ouvre le chat (jamais
+// Panneau du chat : chargé seulement quand le visiteur ouvre le Concierge (jamais
 // dans le bundle d'entrée — voir src/styles/publicPages.js).
 const ChatPanel = lazy(() => import("./chat/ChatPanel.jsx"));
 
-const STYLE = {
+const BASE = {
   // --mk-wa-bottom : relevé au-dessus de la barre d'onglets mobile (marketing.css).
-  position: "fixed", right: 20, bottom: "var(--mk-wa-bottom, 20px)", zIndex: 900, display: "flex", alignItems: "center", gap: 10,
-  background: "#25D366", color: "#fff", borderRadius: 999, padding: "12px 18px 12px 14px",
-  boxShadow: "0 10px 28px rgba(37,211,102,.35), 0 2px 6px rgba(0,0,0,.15)", fontWeight: 700, fontSize: 14,
-  textDecoration: "none", fontFamily: "inherit", border: 0, cursor: "pointer",
+  position: "fixed", insetInlineEnd: 20, bottom: "var(--mk-wa-bottom, 20px)", zIndex: 900, display: "flex", alignItems: "center", gap: 10,
+  borderRadius: 999, padding: "12px 18px 12px 14px", fontWeight: 600, fontSize: 14, textDecoration: "none",
+  fontFamily: "\"Instrument Sans\", \"Helvetica Neue\", sans-serif", border: 0, cursor: "pointer", minHeight: 48,
 };
-const LAUNCHER = { ...STYLE, background: "#1f1a14", boxShadow: "0 10px 28px rgba(31,26,20,.3), 0 2px 6px rgba(0,0,0,.15)" };
-const MENU = {
-  position: "fixed", right: 20, bottom: "calc(var(--mk-wa-bottom, 20px) + 60px)", zIndex: 901, display: "grid", gap: 8,
-  background: "#fff", borderRadius: 16, padding: 8, boxShadow: "0 16px 40px rgba(0,0,0,.18)", minWidth: 230,
-};
-const ITEM = { display: "flex", alignItems: "center", gap: 10, padding: "11px 14px", borderRadius: 12, border: 0, background: "#f6f1ea", color: "#1f1a14", fontWeight: 600, fontSize: 14, textDecoration: "none", cursor: "pointer", fontFamily: "inherit", textAlign: "start" };
+// Repli quand le chat est fermé : WhatsApp, vert foncé (texte blanc lisible).
+const WA_STYLE = { ...BASE, background: "#128C4A", color: "#fff", boxShadow: "0 10px 28px rgba(18,140,74,.3), 0 2px 6px rgba(0,0,0,.15)" };
+// Concierge : pastille encre, icône sur pastille orange (charte).
+const LAUNCHER = { ...BASE, background: "#1B1713", color: "#fff", padding: "8px 18px 8px 8px", boxShadow: "0 10px 28px rgba(27,23,19,.3), 0 2px 6px rgba(0,0,0,.15)" };
+const ICON_DOT = { width: 34, height: 34, borderRadius: "50%", background: "#E8630A", color: "#1B1713", display: "grid", placeItems: "center", flex: "none" };
 
 const WA_ICON = (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -29,80 +28,90 @@ const WA_ICON = (
   </svg>
 );
 const CHAT_ICON = (
-  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
     <path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z" />
   </svg>
 );
 
-/* Un bouton contextuel (page voyage) masque le bouton général du site : un seul lanceur à l'écran. */
-let contextual = 0;
-const listeners = new Set();
-const subscribe = (fn) => {
-  listeners.add(fn);
-  return () => listeners.delete(fn);
-};
-const setContextual = (delta) => {
-  contextual += delta;
-  listeners.forEach((fn) => fn());
-};
-
-/** Réglages du chat lus après le premier affichage (temps mort du navigateur) : rien sur le chemin critique. */
-function useChatConfig() {
+/**
+ * Réglages du chat lus après le premier affichage (temps mort du navigateur) :
+ * rien sur le chemin critique — sauf si le visiteur ouvre le Concierge avant.
+ */
+function useChatConfig(wanted) {
   const [config, setConfig] = useState(null);
   useEffect(() => {
     let alive = true;
     const run = () => loadChatConfig().then((c) => alive && setConfig(c));
+    if (wanted) {
+      run();
+      return () => {
+        alive = false;
+      };
+    }
     const idle = window.requestIdleCallback ? window.requestIdleCallback(run, { timeout: 4000 }) : setTimeout(run, 2500);
     return () => {
       alive = false;
       if (window.cancelIdleCallback && window.requestIdleCallback) window.cancelIdleCallback(idle);
       else clearTimeout(idle);
     };
-  }, []);
+  }, [wanted]);
   return config;
 }
 
 /**
- * Bouton flottant du site — WhatsApp (principal canal de vente au Maroc) et,
- * quand il est ouvert dans le dashboard, le chat du site (FollowmeAgent) :
- * un seul lanceur qui propose « Chat » et « WhatsApp ». Le message WhatsApp
- * est pré-rempli avec le voyage consulté et un code [ref:…] qui relie la
- * conversation au voyage et à la visite.
+ * Entrée unique du Concierge (FollowmeAgent) : pastille « Discutez avec nous »
+ * qui ouvre le panneau (même conversation, même jeton que la barre de
+ * l'accueil). Montée dans PublicShell et, avec le voyage consulté, par la fiche
+ * voyage (hors PublicShell) : l'état ouvert/fermé est partagé, la conversation
+ * suit le visiteur d'une page à l'autre. WhatsApp reste dans le panneau
+ * (« Continuer sur WhatsApp », code [ref:…] qui relie la conversation au voyage
+ * et à la visite). Chat fermé dans le dashboard : bouton WhatsApp seul.
  */
 export default function WhatsAppButton({ packageTitle, packageId, departure, pax }) {
+  useConciergePage({ packageId, packageTitle });
+  const { page } = useConcierge();
+  // Un seul lanceur à l'écran : l'instance d'une fiche voyage prime sur celle du site.
+  if (!packageTitle && !packageId && page.packageId) return null;
+  return <ConciergeLauncher departure={departure} pax={pax} />;
+}
+
+function ConciergeLauncher({ departure, pax }) {
   const agency = useAgency();
   const { t } = useLocale();
   const { track, flush } = useEvents();
-  const config = useChatConfig();
+  const { open, page, heroInView } = useConcierge();
+  const config = useChatConfig(open);
   const [code] = useState(() => refCode());
-  const [menu, setMenu] = useState(false);
-  const [chat, setChat] = useState(false);
-  const isContextual = !!packageTitle;
-  const others = useSyncExternalStore(subscribe, () => contextual, () => 0);
-
-  useEffect(() => {
-    if (!isContextual) return undefined;
-    setContextual(1);
-    return () => setContextual(-1);
-  }, [isContextual]);
+  const { packageTitle, packageId } = page;
 
   const href = whatsappLink(agency, prefilledText({ packageTitle, departure, pax, code }));
-  if (!isContextual && others > 0) return null;
-  if (!href && !config?.enabled) return null;
 
   const onWhatsapp = () => {
     registerRef({ code, packageId: packageId || null, sessionId: analyticsSessionId(), page: window.location.pathname, departure: departure || null, pax: pax || null });
-    setMenu(false);
   };
   const label = packageTitle ? `Bouton flottant — ${packageTitle}` : "Bouton flottant";
 
+  // Ouvert depuis la barre de l'accueil : le panneau s'affiche même si les réglages ne sont pas encore lus
+  // (chat fermé → le panneau le dit et propose WhatsApp).
+  if (open) {
+    return (
+      <Suspense fallback={null}>
+        <ChatPanel config={config} packageId={packageId || null} packageTitle={packageTitle || null} whatsappHref={href} onWhatsapp={onWhatsapp} onClose={closeConcierge} />
+      </Suspense>
+    );
+  }
+
+  // Barre de l'accueil visible : elle est l'entrée du Concierge, pas de seconde pastille par-dessus.
+  if (heroInView) return null;
+
   if (!config?.enabled) {
+    if (!href) return null;
     return (
       <a
         href={href}
         target="_blank"
         rel="noreferrer"
-        style={STYLE}
+        style={WA_STYLE}
         aria-label="Discuter avec un conseiller sur WhatsApp"
         onClick={onWhatsapp}
         // Suivi automatique des liens WhatsApp (EventsContext) : ce libellé précise le contexte.
@@ -114,40 +123,16 @@ export default function WhatsAppButton({ packageTitle, packageId, departure, pax
     );
   }
 
-  const openChat = () => {
-    setMenu(false);
-    setChat(true);
-    track({ event: "chat", category: "chat", action: "open", label: packageTitle || "site", targetId: packageId || null });
+  const openChat = (e) => {
+    openConcierge({ focusBack: e.currentTarget });
+    track({ event: "chat", category: "chat", action: "open", label: packageTitle || "site", targetId: packageId || null, data: { from: "launcher" } });
     flush?.();
   };
 
   return (
-    <>
-      {!chat && (
-        <button type="button" style={LAUNCHER} aria-expanded={menu} aria-label={t("chat_open")} onClick={() => setMenu((m) => !m)}>
-          {menu ? <span aria-hidden="true" style={{ fontSize: 20, lineHeight: 1, width: 22, textAlign: "center" }}>×</span> : CHAT_ICON}
-          <span className="mk-wa-label">{menu ? t("chat_close") : t("chat_open")}</span>
-        </button>
-      )}
-      {menu && !chat && (
-        <div style={MENU} role="menu">
-          <button type="button" role="menuitem" style={ITEM} onClick={openChat}>
-            {CHAT_ICON}
-            {t("chat_menu_chat")}
-          </button>
-          {href && (
-            <a role="menuitem" style={{ ...ITEM, background: "#25D366", color: "#fff" }} href={href} target="_blank" rel="noreferrer" onClick={onWhatsapp} data-track-label={label}>
-              {WA_ICON}
-              {t("chat_menu_wa")}
-            </a>
-          )}
-        </div>
-      )}
-      {chat && (
-        <Suspense fallback={null}>
-          <ChatPanel config={config} packageId={packageId || null} packageTitle={packageTitle || null} whatsappHref={href} onWhatsapp={onWhatsapp} onClose={() => setChat(false)} />
-        </Suspense>
-      )}
-    </>
+    <button type="button" className="mk-cg-launcher" style={LAUNCHER} aria-haspopup="dialog" aria-label={t("chat_open")} onClick={openChat}>
+      <span style={ICON_DOT}>{CHAT_ICON}</span>
+      <span className="mk-wa-label">{t("chat_open")}</span>
+    </button>
   );
 }
