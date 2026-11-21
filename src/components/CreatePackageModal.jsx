@@ -373,7 +373,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
           status: form.status,
           country: form.country,
           continent: form.continent,
-          tags: [],
+          // tags : non envoyés (mise à jour partielle) — les ambiances déjà saisies sont conservées.
           destinations: form.destinations,
           tours: form.tours,
           adventures: form.adventures,

@@ -146,3 +146,22 @@ body.adm .wa-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; 
 @media (max-width: 760px) {
   .wa-wweb-qr { width: 100%; max-width: 280px; }
 }
+
+/* ── Console › Chat du site : aperçu du Concierge (couleurs et polices du site public) ── */
+.wa-cg-layout { display: grid; grid-template-columns: minmax(0, 1fr) minmax(260px, 340px); gap: 16px; align-items: start; }
+@media (max-width: 1100px) { .wa-cg-layout { grid-template-columns: minmax(0, 1fr); } }
+.wa-cg-preview { position: sticky; top: 12px; padding: 16px; border-radius: 16px; background: #fff; color: #1b1713; border: 1px solid rgba(27, 23, 19, 0.12); box-shadow: 0 12px 32px rgba(15, 12, 9, 0.08); font-family: "Instrument Sans", "Helvetica Neue", sans-serif; font-size: 13px; }
+.wa-cg-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.wa-cg-head b { display: block; font-size: 14px; font-weight: 600; }
+.wa-cg-head small { display: block; font-size: 11.5px; color: #6b6259; }
+.wa-cg-avatar { width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(27, 23, 19, 0.14); overflow: hidden; display: grid; place-items: center; flex: none; background: #fff; }
+.wa-cg-avatar img { width: 100%; height: 100%; display: block; }
+.wa-cg-avatar img.is-photo { object-fit: cover; }
+.wa-cg-avatar img.is-logo { object-fit: contain; padding: 6px; }
+.wa-cg-hello { margin: 0 0 2px; font-family: "Fraunces", "Times New Roman", serif; font-size: 20px; line-height: 1.2; }
+.wa-cg-promise { margin: 0 0 10px; color: #6b6259; font-size: 12px; }
+.wa-cg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 42px; padding: 0 4px 0 14px; border-radius: 999px; border: 1px solid rgba(27, 23, 19, 0.2); color: #857a6e; font-size: 12.5px; }
+.wa-cg-bar span { width: 34px; height: 34px; border-radius: 50%; background: #e8630a; flex: none; }
+.wa-cg-label { margin: 10px 0 6px; font-size: 12px; font-weight: 600; }
+.wa-cg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
+.wa-cg-chips span { padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(27, 23, 19, 0.18); font-size: 12px; }
