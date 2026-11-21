@@ -7,7 +7,8 @@ import { badRequest, notFound } from "../common/errors";
 import { Limiter } from "../common/limiter";
 import { financeOf } from "../finance/schedule";
 import { PackageData, lineItems, parseJSON } from "../reservations/pricing";
-import { addDays, todayIso } from "../reservations/travel-dates";
+import { omraProgram, type OmraData } from "../reservations/omra";
+import { addDays, todayIso, travelPeriod } from "../reservations/travel-dates";
 import { GOLD, Layout, clean, frDate, money } from "./layout";
 import { renderCgv } from "./cgv";
 import { departureDetails, departureHotelIds, renderDepartureSections, reservationDeparture, type CatalogueHotel, type DepartureDetails } from "./departure";
@@ -499,6 +500,99 @@ export class PdfService {
       const buffer = await this.devis(c);
       const filename = `Devis ${clean(r.ref)}.pdf`.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9 ._-]/g, "").replace(/\s+/g, "-");
       return { buffer, filename };
+    });
+  }
+
+  /**
+   * Programme d'un voyage ou d'une Omra du catalogue, sans dossier (envoyé sur
+   * WhatsApp à un prospect quand aucune brochure partageable n'est rangée) :
+   * itinéraire, inclus, hébergement, prochains départs. Aucun prix : ils se
+   * calculent au devis (dates, voyageurs, formule).
+   */
+  renderPackageProgramme(packageId: string) {
+    return this.renders.run(async () => {
+      const row = await this.docs.findRow("products", packageId);
+      const agency = await this.agencyService.get();
+      const top = row.data as Record<string, any>;
+      const blob = parseJSON<Record<string, any>>(top.data, {});
+      const today = todayIso();
+      const omra = blob.kind === "omra";
+      const text = omra ? ((blob.text?.fr || blob.text?.ar || {}) as Record<string, any>) : {};
+      const title = String((omra ? text.title : null) || top.title || blob.destination || "Programme").trim();
+      const l = new Layout(agency, "Programme du voyage", [{ label: omra ? "Omra" : "Voyage", value: title }]);
+      l.paragraph(title, { bold: true, size: 14 });
+      const sub = omra ? [text.subtitle] : [blob.tagline, blob.durationLabel];
+      if (sub.filter(Boolean).length) l.paragraph(sub.filter(Boolean).join(" — "), { muted: true });
+
+      if (omra) {
+        const prog = omraProgram(blob as OmraData);
+        const next = prog.departures.filter((d) => d.start >= today && !d.closed).slice(0, 8);
+        if (next.length) {
+          l.section("Prochains départs");
+          l.table(
+            [{ header: "Départ", width: 30 }, { header: "Retour", width: 30 }, { header: "Séjours", width: 40 }],
+            next.map((d) => [frDate(d.start), frDate(d.end), d.stays.map((s) => `${s.city} ${s.nights} n.`).join(" · ")]),
+          );
+        }
+        const formulas = prog.formulas.filter((f) => !f.closed);
+        if (formulas.length) {
+          l.section("Hébergement");
+          l.table(
+            [{ header: "Makkah", width: 50 }, { header: "Madinah", width: 50 }],
+            formulas.map((f) => [`${f.makkah.name}${f.makkah.stars ? ` (${f.makkah.stars}*)` : ""}`, `${f.madinah.name}${f.madinah.stars ? ` (${f.madinah.stars}*)` : ""}`]),
+          );
+        }
+        const includes: string[] = (Array.isArray(text.includes) ? text.includes : []).map((x: unknown) => String(x ?? "").trim()).filter(Boolean);
+        if (includes.length) {
+          l.section("Inclus");
+          l.paragraph(includes.map((x) => `• ${x}`).join("\n"));
+        }
+      } else {
+        const p = blob as PackageData & Record<string, any>;
+        // Dates JJ/MM du catalogue résolues comme ailleurs (année du prochain passage).
+        const now = new Date();
+        const next = (p.departureDates || [])
+          .filter((d) => !d.closed)
+          .map((d) => travelPeriod(d.from, d.to, now)?.travelStart ?? "")
+          .filter((d) => d && d >= today)
+          .sort()
+          .slice(0, 8);
+        if (next.length || p.durationLabel) {
+          l.section("En bref");
+          l.keyValues([
+            ["Durée", p.durationLabel || "—"],
+            ["Prochains départs", next.length ? next.map(frDate).join(" · ") : "sur demande"],
+          ]);
+        }
+        const days: { num?: string; title?: string; theme?: string; activities?: { label?: string; optional?: boolean }[] }[] = Array.isArray(p.days) ? p.days : [];
+        if (days.length) {
+          l.section(p.itineraryTitle ? `Itinéraire — ${p.itineraryTitle}` : "Itinéraire");
+          for (const d of days) {
+            l.paragraph(`Jour ${d.num ?? ""} · ${d.title ?? ""}${d.theme ? ` — ${d.theme}` : ""}`, { bold: true });
+            const acts = (d.activities || []).map((x) => `${x.label ?? ""}${x.optional ? " (en option)" : ""}`).filter((x) => x.trim());
+            if (acts.length) l.paragraph(acts.map((x) => `• ${x}`).join("\n"));
+          }
+        }
+        const sections: { title?: string; badge?: string; items?: { text?: string }[] }[] = Array.isArray(p.sections) ? p.sections : [];
+        for (const s of sections) {
+          if (!s.items?.length) continue;
+          l.section(s.title || "Inclus");
+          if (s.badge) l.paragraph(s.badge, { muted: true });
+          l.paragraph(s.items.map((i) => `• ${i.text ?? ""}`).join("\n"));
+        }
+        for (const cat of (p.hotelCategories || []).filter((c) => c?.hotels?.length)) {
+          l.section(`Hébergement — formule ${cat.label}`);
+          l.table(
+            [{ header: "Hôtel", width: 50 }, { header: "Ville", width: 25 }, { header: "Nuits", width: 12, align: "center" }, { header: "Catégorie", width: 13, align: "center" }],
+            (cat.hotels ?? []).map((h) => [h.name || "", h.city || "", String(h.nights ?? ""), h.stars ? `${h.stars}*` : ""]),
+          );
+        }
+      }
+      l.paragraph("Prix et disponibilités : sur devis selon les dates, le nombre de voyageurs et la formule choisie.", { muted: true });
+      l.paragraph(`Contact : ${(agency.phones || []).join(" · ")}${agency.whatsapp ? ` · WhatsApp ${agency.whatsapp}` : ""}`, { muted: true });
+      const buffer = await l.finish();
+      const filename = `Programme ${clean(title)}.pdf`.normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[^a-zA-Z0-9 ._-]/g, "").replace(/\s+/g, "-").slice(0, 120);
+      return { buffer, filename, title };
     });
   }
 

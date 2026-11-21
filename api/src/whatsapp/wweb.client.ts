@@ -21,11 +21,18 @@ export interface WwebStatus {
   consecutiveFailures?: number;
 }
 
+/** Pièce jointe : PDF (document) ou image (photo), contenu en base64 côté worker. */
+export interface WwebMedia {
+  buffer: Buffer;
+  mimetype: string;
+  filename: string;
+}
+
 export type WwebSendResult = { ok: true; id: string; duplicate?: boolean } | { ok: false; status: number; code: string; message: string };
 
 export interface WwebApi {
   status(): Promise<WwebStatus>;
-  send(to: string, text: string, idempotencyKey: string): Promise<WwebSendResult>;
+  send(to: string, text: string, idempotencyKey: string, media?: WwebMedia | null): Promise<WwebSendResult>;
   logout(): Promise<{ ok: boolean }>;
   restart(): Promise<{ ok: boolean }>;
 }
@@ -68,10 +75,13 @@ export class WwebClient implements WwebApi {
     return json as WwebStatus;
   }
 
-  async send(to: string, text: string, idempotencyKey: string): Promise<WwebSendResult> {
+  async send(to: string, text: string, idempotencyKey: string, media: WwebMedia | null = null): Promise<WwebSendResult> {
     try {
-      // Frappe simulée côté worker (4 s au plus) + WhatsApp : délai large.
-      const { status, json } = await this.call("POST", "/send", { to, text, idempotencyKey }, 45_000);
+      // Frappe simulée côté worker (4 s au plus) + WhatsApp (+ envoi du fichier) : délai large.
+      const body = media
+        ? { to, text, idempotencyKey, media: { data: media.buffer.toString("base64"), mimetype: media.mimetype, filename: media.filename } }
+        : { to, text, idempotencyKey };
+      const { status, json } = await this.call("POST", "/send", body, media ? 120_000 : 45_000);
       if (status === 200 && typeof json.id === "string" && json.id) return { ok: true, id: json.id, ...(json.duplicate ? { duplicate: true } : {}) };
       return { ok: false, status, code: String(json.error ?? (status === 200 ? "no_id" : status)), message: String(json.message ?? `HTTP ${status}`).slice(0, 300) };
     } catch (e) {

@@ -8,6 +8,7 @@ import { financeOf, reservationTravel } from "../finance/schedule";
 import { PushService } from "../push/push.service";
 import { parseJSON } from "../reservations/pricing";
 import { todayIso } from "../reservations/travel-dates";
+import { ProgrammeFiles } from "../whatsapp/programme-files";
 import { WhatsappSender } from "../whatsapp/whatsapp.sender";
 import { HANDOFF_NOTICE } from "./agent.prompt";
 import { ChatAgentService, type AgentOutcome } from "./agent.service";
@@ -83,6 +84,15 @@ const runConcierge = (r: RunRow): { cards: OfferCard[]; ask: Ask | null } => {
   return { cards: x.cards ?? [], ask: x.ask ?? null };
 };
 
+/** Programmes à joindre préparés par un tour de l'agent (WhatsApp, outil send_programme). */
+export const runAttachments = (r: RunRow): { kind: "programme"; packageId: string; title: string }[] => {
+  const list = isObj(r.input) && Array.isArray(r.input.attachments) ? r.input.attachments : [];
+  return list
+    .filter((a: unknown) => isObj(a) && a.kind === "programme" && typeof a.packageId === "string" && a.packageId)
+    .slice(0, 2)
+    .map((a: Record<string, unknown>) => ({ kind: "programme" as const, packageId: String(a.packageId).slice(0, 60), title: String(a.title ?? "").slice(0, 120) }));
+};
+
 @Injectable()
 export class ChatService implements OnApplicationBootstrap, BeforeApplicationShutdown {
   private readonly logger = new Logger(ChatService.name);
@@ -100,6 +110,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     private readonly tools: AgentTools,
     @Optional() private readonly audit?: AuditService,
     @Optional() private readonly push?: PushService,
+    @Optional() private readonly programmes?: ProgrammeFiles,
   ) {}
 
   onApplicationBootstrap() {
@@ -398,7 +409,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
       conversation: { ...view, concierge: await this.conciergeView(conv) },
       contact: contact && this.viewContact(contact),
       messages: messages.map((m) => ({
-        id: m.id, direction: m.direction, type: m.type, body: m.body, transcript: m.transcript, mediaUrl: m.media_url, mediaType: m.media_type,
+        id: m.id, direction: m.direction, type: m.type, body: m.body, transcript: m.transcript, mediaUrl: m.media_url, mediaType: m.media_type, mediaName: m.media_name ?? null,
         templateName: m.template_name, status: m.status, error: m.error_title, origin: m.origin, author: m.author_name, runId: m.agent_run_id,
         at: m.created_at.toISOString(), ...messageExtras(m),
       })),
@@ -450,6 +461,7 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
       id: r.id, conversationId: r.conversation_id, channel: r.channel, mode: r.mode, decision: r.decision, proposedReply: r.proposed_reply, finalReply: r.final_reply,
       intent: r.intent, lang: r.lang, handoffReason: r.handoff_reason, validator: { ok: validator.ok !== false, issues: validator.issues ?? [] },
       decidedBy: r.decided_by, decidedAt: r.decided_at?.toISOString?.() ?? null, createdAt: r.created_at.toISOString(), error: r.error,
+      attachments: runAttachments(r),
       ...(full && caller.isAdmin
         ? { toolCalls: r.tool_calls, input: r.input, model: r.model, provider: r.provider, tokensIn: r.tokens_in, tokensOut: r.tokens_out, costUsd: r.cost_usd === null ? null : Number(r.cost_usd), latencyMs: r.latency_ms }
         : {}),
@@ -490,6 +502,30 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const msg = await this.deliver(conv, contact, text, { origin: "human_dashboard", authorId: caller.id, authorName: caller.name });
     await this.pauseAfterHuman(conv, caller);
     return { message: { id: msg.id, status: msg.status } };
+  }
+
+  /** Bouton « Envoyer le programme » de l'inbox : brochure partageable du voyage, sinon le programme PDF généré. */
+  async sendProgramme(id: string, caller: Caller, packageId: string, caption?: string) {
+    const conv = await this.conv(id);
+    if (conv.channel !== "whatsapp") throw badRequest("Envoi de fichier : conversations WhatsApp seulement.");
+    const contact = await this.store.contact(conv.contact_id);
+    if (!contact) throw notFound("contact_not_found", "Contact introuvable.");
+    const { message, source, title } = await this.deliverProgramme(conv, contact, packageId, { origin: "human_dashboard", authorId: caller.id, authorName: caller.name }, caption);
+    await this.pauseAfterHuman(conv, caller);
+    await this.audit?.record({ caller, collection: "chat_conversations", documentId: conv.id, action: "whatsapp", message: `Programme « ${title} » envoyé sur WhatsApp (${source === "brochure" ? "brochure" : "PDF généré"})` });
+    return { message: { id: message.id, status: message.status }, source };
+  }
+
+  /** Programme en fichier dans une conversation WhatsApp (conseiller, ou suggestion validée). */
+  private async deliverProgramme(conv: ConversationRow, contact: ContactRow, packageId: string, meta: { origin: Origin; authorId?: string | null; authorName?: string | null; runId?: string | null }, caption?: string) {
+    if (!this.programmes) throw badRequest("Envoi de programme indisponible.");
+    const id = cleanText(packageId, 60);
+    if (!id) throw badRequest("Voyage manquant.");
+    const p = await this.programmes.forPackage(id);
+    const text = cleanText(caption, 1000) || `Programme : ${p.title}`;
+    const message = await this.sender.sendFile(conv, contact, p.file, text, meta);
+    if (!conv.package_id) await this.store.updateConversation(conv.id, { package_id: id });
+    return { message, source: p.source, title: p.title };
   }
 
   private async pauseAfterHuman(conv: ConversationRow, caller: Caller | null) {
@@ -533,7 +569,20 @@ export class ChatService implements OnApplicationBootstrap, BeforeApplicationShu
     const msg = await this.deliver(conv, contact, text, { origin: changed ? "human_dashboard" : "agent", authorId: caller.id, authorName: caller.name, runId, ...extra });
     await this.store.updateConversation(conv.id, { unread: 0, ...(!conv.assigned_to ? { assigned_to: caller.id } : {}) });
     await this.noteShown(conv, extra.cards, extra.ask);
-    return { message: { id: msg.id, status: msg.status }, decision: changed ? "edited" : "sent" };
+    // WhatsApp : programme(s) préparé(s) par l'agent, envoyés après la réponse. Un échec ne revient pas sur la réponse déjà partie.
+    const files: { packageId: string; ok: boolean; error?: string }[] = [];
+    if (conv.channel === "whatsapp") {
+      for (const a of runAttachments(run)) {
+        try {
+          await this.deliverProgramme(conv, contact, a.packageId, { origin: "agent", authorId: caller.id, authorName: caller.name, runId });
+          files.push({ packageId: a.packageId, ok: true });
+        } catch (e) {
+          this.logger.warn(`programme ${a.packageId} non envoyé (suggestion ${runId}) : ${(e as Error).message}`);
+          files.push({ packageId: a.packageId, ok: false, error: (e as Error).message.slice(0, 200) });
+        }
+      }
+    }
+    return { message: { id: msg.id, status: msg.status }, decision: changed ? "edited" : "sent", ...(files.length ? { files } : {}) };
   }
 
   async rejectSuggestion(runId: string, caller: Caller, reason?: string) {

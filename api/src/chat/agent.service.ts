@@ -130,7 +130,7 @@ export class ChatAgentService {
    */
   enabledTools(s: AgentSettings, channel: Channel): ToolName[] {
     return TOOL_NAMES.filter(
-      (t) => s.tools[t] && !(channel === "web" && (t === "get_my_bookings" || t === "get_balance")) && !(channel === "whatsapp" && (t === "update_brief" || t === "show_offers")),
+      (t) => s.tools[t] && !(channel === "web" && (t === "get_my_bookings" || t === "get_balance")) && !(channel === "whatsapp" && (t === "update_brief" || t === "show_offers")) && !(channel === "web" && t === "send_programme"),
     );
   }
 
@@ -277,11 +277,13 @@ export class ChatAgentService {
       }
     }
     if (cards.length || ask) runInput.concierge = { cards, ask };
+    // WhatsApp : programme à joindre quand le conseiller validera la suggestion.
+    if (!web && effects.programme && reply && !effects.handoff && !error) runInput.attachments = [{ kind: "programme", ...effects.programme }];
 
     const latencyMs = this.now() - started;
     const costUsd = model ? estimateCost(model, tokensIn, tokensOut) : null;
     await this.store.updateRun(run.id, {
-      ...(runInput.concierge ? { input: runInput } : {}),
+      ...(runInput.concierge || runInput.attachments ? { input: runInput } : {}),
       tool_calls: traces,
       proposed_reply: reply || null,
       intent,

@@ -91,6 +91,8 @@ export const TOOL_NAMES = [
   "create_lead", "send_booking_link", "get_my_bookings", "get_balance", "schedule_callback", "handoff_to_human",
   // Concierge (chat du site seulement) : brief du client, cartes construites par le serveur.
   "update_brief", "show_offers",
+  // WhatsApp : programme (brochure partageable ou PDF généré) joint à la réponse validée.
+  "send_programme",
 ] as const;
 export type ToolName = (typeof TOOL_NAMES)[number];
 

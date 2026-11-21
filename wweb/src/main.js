@@ -14,7 +14,7 @@ import { createLogger } from "./log.js";
 import { startServer } from "./server.js";
 import { WaSession } from "./session.js";
 
-const { Client, LocalAuth } = wweb;
+const { Client, LocalAuth, MessageMedia } = wweb;
 const cfg = loadConfig();
 const log = createLogger({ level: cfg.logLevel });
 
@@ -40,6 +40,7 @@ const session = new WaSession({
   toDataUrl: (qr) => QRCode.toDataURL(qr, { margin: 1, width: 288, errorCorrectionLevel: "M" }),
   forwarder,
   log,
+  makeMedia: ({ mimetype, data, filename }) => new MessageMedia(mimetype, data, filename),
   clearSession: () => rm(join(cfg.sessionDir, `session-${cfg.clientId}`), { recursive: true, force: true }).catch(() => {}),
   clearLocks: () =>
     Promise.all(

@@ -4,7 +4,8 @@
 //
 //   GET  /health   sonde Kubernetes (sans signature, sans donnée)
 //   GET  /status   état, QR code (data URL + expiration), numéro connecté, dernière erreur
-//   POST /send     { to, text, idempotencyKey } → { id, timestamp }
+//   POST /send     { to, text, idempotencyKey, media? } → { id, timestamp }
+//                  media = { data (base64), mimetype, filename } : PDF en document, image en photo
 //   POST /logout   déconnecte l'appareil et efface la session
 //   POST /restart  relance le navigateur (QR code si aucune session)
 import { createServer } from "node:http";
@@ -12,14 +13,16 @@ import { HttpError } from "./session.js";
 import { MAX_SKEW_MS, verify } from "./signing.js";
 
 const MAX_BODY = 64 * 1024;
+/** /send peut porter une pièce jointe (16 Mo en base64 ≈ 21,4 Mo). */
+const MAX_SEND_BODY = 23 * 1024 * 1024;
 
-function readBody(req) {
+function readBody(req, max = MAX_BODY) {
   return new Promise((resolve, reject) => {
     const chunks = [];
     let size = 0;
     req.on("data", (c) => {
       size += c.length;
-      if (size > MAX_BODY) {
+      if (size > max) {
         reject(new HttpError(413, "too_large", "Corps trop volumineux."));
         req.destroy();
         return;
@@ -65,7 +68,7 @@ export function createHandler({ session, secret, log, now = () => Date.now() }) 
       }
       const routes = { "GET /status": true, "POST /send": true, "POST /logout": true, "POST /restart": true };
       if (!routes[`${method} ${path}`]) throw new HttpError(404, "not_found", "Route inconnue.");
-      const body = method === "POST" ? await readBody(req) : "";
+      const body = method === "POST" ? await readBody(req, path === "/send" ? MAX_SEND_BODY : MAX_BODY) : "";
       const v = verify(secret, req.headers, method, path, body, now());
       if (!v.ok) {
         log?.warn("requête refusée (signature)", { reason: v.reason, path });

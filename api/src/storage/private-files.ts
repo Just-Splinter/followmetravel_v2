@@ -19,7 +19,8 @@ import { StorageService } from "./storage.service";
  */
 
 /** `purpose` d'un envoi qui range le fichier dans le bucket privé. */
-export const PRIVATE_PURPOSES = ["payment_receipt", "passport", "document", "vaccine", "expense_receipt", "photo", "visa"] as const;
+// « brochure » : PDF ou flyer source d'un voyage / d'une Omra (souvent d'un fournisseur : logo, prix nets).
+export const PRIVATE_PURPOSES = ["payment_receipt", "passport", "document", "vaccine", "expense_receipt", "photo", "visa", "brochure"] as const;
 export const isPrivatePurpose = (v: unknown) => PRIVATE_PURPOSES.includes(v as (typeof PRIVATE_PURPOSES)[number]);
 export const SIGNED_URL_TTL_S = 10 * 60;
 const FILE_ID = /^[a-zA-Z0-9][a-zA-Z0-9._-]{0,35}$/;

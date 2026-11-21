@@ -93,6 +93,8 @@ export interface MessageRow {
   media_url: string | null;
   media_key: string | null;
   media_type: string | null;
+  /** Nom du fichier envoyé (programme, document du dossier). */
+  media_name: string | null;
   transcript: string | null;
   template_name: string | null;
   category: string | null;
@@ -482,14 +484,14 @@ export class ChatStore {
     const id = m.id ?? uniqueId();
     const { rows } = await this.db.query<MessageRow>(
       `INSERT INTO chat_messages (id, conversation_id, channel, wamid, client_msg_id, direction, type, body, media_url, media_key, media_type, transcript,
-         template_name, category, status, error_code, error_title, origin, author_id, author_name, agent_run_id, created_at, sent_at, cards, ask)
-       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, coalesce($22, now()), $23, $24::jsonb, $25::jsonb)
+         template_name, category, status, error_code, error_title, origin, author_id, author_name, agent_run_id, created_at, sent_at, cards, ask, media_name)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $16, $17, $18, $19, $20, $21, coalesce($22, now()), $23, $24::jsonb, $25::jsonb, $26)
        ON CONFLICT DO NOTHING RETURNING *`,
       [
         id, m.conversation_id, m.channel, m.wamid ?? null, m.client_msg_id ?? null, m.direction, m.type ?? "text", m.body ?? "", m.media_url ?? null,
         m.media_key ?? null, m.media_type ?? null, m.transcript ?? null, m.template_name ?? null, m.category ?? null, m.status ?? "received",
         m.error_code ?? null, m.error_title ?? null, m.origin, m.author_id ?? null, m.author_name ?? null, m.agent_run_id ?? null, m.created_at ?? null, m.sent_at ?? null,
-        m.cards ? json(m.cards) : null, m.ask ? json(m.ask) : null,
+        m.cards ? json(m.cards) : null, m.ask ? json(m.ask) : null, m.media_name ?? null,
       ],
     );
     if (rows[0]) return { message: rows[0], inserted: true };
