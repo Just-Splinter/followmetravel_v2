@@ -1009,3 +1009,5 @@ select.ed-input { cursor: pointer; }
 /* Places : la mention « vendues » passe sous le champ. */
 .ed-dates-cell:has(.ed-dates-sold) { flex-wrap: wrap; row-gap: 2px; }
 .ed-dates-cell .ed-dates-sold { flex-basis: 100%; margin-top: 0; }
+.ed-ops-hint { margin: 2px 0 6px; font-size: 12.5px; line-height: 1.45; color: var(--adm-text-2); max-width: 72ch; }
+.ed-dates-ops .ed-dates-label { display: block; font-weight: 600; color: var(--adm-ink); font-size: 13px; }

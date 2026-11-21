@@ -1196,6 +1196,12 @@ function PeriodPicker({ from, to, onPick }) {
 
 // Opérations d'un départ (application de l'agence : voyage en cours, rentabilité) :
 // vols, hôtels par étape, coûts fournisseurs. Volontairement simple : une ligne par élément.
+const OPS_HINTS = {
+  flights: "Vols du groupe : aller, retour et correspondances. Repris dans l'app de l'équipe (voyage en cours) et dans les documents du client.",
+  stays: "Où dort le groupe, ville par ville (un circuit = plusieurs lignes). Choisissez l'hôtel dans le catalogue : l'app montre l'hôtel du jour, avec adresse et téléphone ; les documents du client aussi.",
+  supplierCosts: "Ce que l'agence paie pour ce départ : billets, hôtel, guide, bus… « Par voyageur » coché = montant × voyageurs vendus (billet, visa) ; décoché = coût fixe du départ (guide, bus). Sert à la marge, au seuil de rentabilité et aux fournisseurs à payer.",
+};
+
 const OPS_LISTS = {
   flights: { label: "Vols", empty: { number: "", route: "", date: "", dep: "", arr: "" }, fields: [["number", "N° de vol", "TK 617"], ["route", "Trajet", "CMN → IST"], ["date", "Date (JJ/MM)", "05/12"], ["dep", "Départ", "10:30"], ["arr", "Arrivée", "16:45"]] },
   stays: { label: "Hôtels par étape", empty: { city: "", hotel: "", from: "", to: "" }, fields: [["city", "Ville", "Istanbul"], ["hotel", "Hôtel", "Hôtel Bosphore"], ["from", "Du (JJ/MM)", "05/12"], ["to", "Au (JJ/MM)", "12/12"]] },
@@ -1254,7 +1260,7 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
   };
   return (
     <details className="ed-dates-ops" style={{ gridColumn: "1 / -1" }}>
-      <summary>Vols, hôtels et coûts fournisseurs{count ? ` (${count})` : ""}</summary>
+      <summary>Organisation du départ : vols, hôtels et coûts fournisseurs{count ? ` (${count})` : ""}</summary>
       {sources.length > 0 && (
         <div className="ed-ops-copy">
           <select className="ed-input" value="" aria-label="Copier depuis un autre départ" onChange={(e) => copyFrom(e.target.value)}>
@@ -1271,6 +1277,7 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
         return (
           <div key={key} style={{ margin: "8px 0" }}>
             <div className="ed-dates-label">{def.label}</div>
+            <p className="ed-ops-hint">{OPS_HINTS[key]}</p>
             {list.map((item, i) => (
               <div key={i} style={{ display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center", margin: "4px 0" }}>
                 {def.fields.map(([f, label, placeholder]) => {
