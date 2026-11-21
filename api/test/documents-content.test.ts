@@ -244,3 +244,34 @@ describe("vols et hôtels par étape du départ", () => {
     expect(out.sections).not.toContain("Vols");
   });
 });
+
+/* ── Programme d'un voyage du catalogue, sans dossier (WhatsApp) ─────── */
+
+describe("programme du voyage sans dossier (envoyé sur WhatsApp)", () => {
+  it("voyage : en bref, hébergement par formule, sans prix ; Omra : départs à venir, hôtels Makkah / Madinah", async () => {
+    const days = [{ num: "1", title: "Arrivée à Istanbul", activities: [{ label: "Transfert à l'hôtel" }, { label: "Croisière", optional: true }] }];
+    const rows = {
+      "products/p1": { title: "Istanbul & Cappadoce", status: "active", data: JSON.stringify({ ...PKG, durationLabel: "8 jours", days, sections: [{ title: "Inclus", items: [{ text: "Vols" }] }] }) },
+      "products/o1": { title: "Omra", status: "active", data: JSON.stringify({ ...NOV, departures: [...NOV.departures, { id: "d3", from: "2099-03-01", to: "2099-03-12", stays: [{ city: "makkah", nights: 6 }, { city: "madinah", nights: 5 }] }], text: { fr: { title: "Omra de printemps", includes: ["Visa", "Vols"] } } }) },
+    };
+    let out = capture();
+    const trip = await pdfService(rows).renderPackageProgramme("p1");
+    expect(trip.buffer.subarray(0, 4).toString()).toBe("%PDF");
+    expect(trip.filename).toBe("Programme-Istanbul-Cappadoce.pdf");
+    expect(out.sections).toEqual(expect.arrayContaining(["En bref", "Itinéraire", "Inclus", "Hébergement — formule Confort"]));
+    expect(out.tables.flat()).toEqual(expect.arrayContaining([["Hôtel Bosphore", "Istanbul", "4", "4*"]]));
+    expect(JSON.stringify(out.tables)).not.toMatch(/1000|1500/);
+    vi.restoreAllMocks();
+
+    out = capture();
+    const omra = await pdfService(rows).renderPackageProgramme("o1");
+    expect(omra.buffer.subarray(0, 4).toString()).toBe("%PDF");
+    expect(omra.title).toBe("Omra de printemps");
+    expect(out.sections).toEqual(expect.arrayContaining(["Prochains départs", "Hébergement", "Inclus"]));
+    // Départs à venir triés (aucun antérieur à aujourd'hui), prix absents.
+    expect(out.tables[0].at(-1)).toEqual(["01/03/2099", "12/03/2099", expect.stringContaining("6 n.")]);
+    const today = new Date().toISOString().slice(0, 10);
+    for (const [start] of out.tables[0]) expect(start.split("/").reverse().join("-") >= today).toBe(true);
+    expect(JSON.stringify(out.tables)).not.toMatch(/14700|15500/);
+  });
+});
