@@ -52,6 +52,15 @@ function MessageBubble({ m }) {
       {m.templateName && <b>[Modèle {m.templateName}] </b>}
       {m.body ? <Linkified text={m.body} /> : m.type !== "text" ? <i>[{m.type}]</i> : null}
       {m.transcript && m.transcript !== m.body && <span className="wa-msg-transcript">Transcription : {m.transcript}</span>}
+      {/* Concierge du site : cartes d'offres et puces montrées au visiteur (aperçu compact). */}
+      {Array.isArray(m.cards) && m.cards.length > 0 && (
+        <span className="wa-msg-transcript">
+          {m.cards.length > 1 ? `${m.cards.length} cartes montrées` : "1 carte montrée"} : {m.cards.map((c) => `${c.title}${c.fromPrice ? ` (dès ${Number(c.fromPrice).toLocaleString("fr-FR")} DH)` : ""}`).join(" · ")}
+        </span>
+      )}
+      {m.ask && Array.isArray(m.ask.options) && m.ask.options.length > 0 && (
+        <span className="wa-msg-transcript">Puces : {m.ask.options.map((o) => o.label).join(" · ")}</span>
+      )}
       {m.mediaUrl && (
         <span className="wa-msg-transcript">
           <a href={m.mediaUrl} target="_blank" rel="noreferrer noopener">Ouvrir le média{m.mediaType ? ` (${m.mediaType})` : ""}</a>
