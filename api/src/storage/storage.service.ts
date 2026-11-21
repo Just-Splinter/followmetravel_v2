@@ -1,7 +1,7 @@
 import { Inject, Injectable, Logger, OnModuleInit } from "@nestjs/common";
 import { Client } from "minio";
 import { CONFIG, Config } from "../config";
-import { badRequest, notFound } from "../common/errors";
+import { ApiError, badRequest, notFound } from "../common/errors";
 import { VARIANT_WIDTHS, isOptimizableImage, isVariantKey, renderVariants, variantKey } from "./image-variants";
 
 /**
@@ -38,11 +38,19 @@ export class StorageService implements OnModuleInit {
 
   /** Pièce sensible d'un dossier : bucket privé, jamais en cache public, pas de copies pour le site. */
   async putPrivate(id: string, file: { buffer: Buffer; mimetype: string; originalname: string; size: number }) {
-    await this.client.putObject(this.privateBucket, id, file.buffer, file.size, {
-      "Content-Type": file.mimetype,
-      "Cache-Control": "private, no-store",
-      "X-Amz-Meta-Original-Name": encodeURIComponent(file.originalname),
-    });
+    try {
+      await this.client.putObject(this.privateBucket, id, file.buffer, file.size, {
+        "Content-Type": file.mimetype,
+        "Cache-Control": "private, no-store",
+        "X-Amz-Meta-Original-Name": encodeURIComponent(file.originalname),
+      });
+    } catch (e) {
+      // Bucket privé absent ou droits manquants (Job minio-bucket-init) : l'équipe le voit dans les
+      // journaux, le client lit quoi faire au lieu d'un « Internal server error ».
+      const err = e as { code?: string; message?: string };
+      this.logger.error(`dépôt privé refusé (${this.privateBucket}) : ${err.code ?? ""} ${err.message ?? e}`);
+      throw new ApiError(503, "storage_unavailable", "Le dépôt du fichier est momentanément impossible. Réessayez dans quelques minutes, ou envoyez-le à l'agence par WhatsApp.");
+    }
   }
 
   async statPrivate(id: string) {
