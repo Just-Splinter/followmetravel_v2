@@ -54,6 +54,9 @@ import { EmailsService } from "./mail/emails.service";
 import { InboxController } from "./mail/inbox.controller";
 import { InboxService } from "./mail/inbox.service";
 import { MailerService } from "./mail/mailer.service";
+import { LaunchNoticeController } from "./mail/launch-notice.controller";
+import { LaunchNoticeService } from "./mail/launch-notice.service";
+import { LaunchNoticeStore } from "./mail/launch-notice.store";
 import { ReservationsController } from "./reservations/reservations.controller";
 import { GoogleReviewsService } from "./reviews/google-reviews.service";
 import { ReviewsController } from "./reviews/reviews.controller";
@@ -126,6 +129,7 @@ class HealthController {
     AuditController,
     OperationsController,
     LeadsController,
+    LaunchNoticeController,
     AnalyticsController,
     InboxController,
     ReviewsController,
@@ -184,6 +188,8 @@ class HealthController {
     StorageService,
     PrivateFilesService,
     EmailsService,
+    LaunchNoticeStore,
+    LaunchNoticeService,
     InboxService,
     ReservationsService,
     BookingRepo,

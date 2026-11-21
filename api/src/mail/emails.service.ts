@@ -7,7 +7,7 @@ import { DocumentsService, toDocument } from "../collections/documents.service";
 import type { Caller } from "../collections/policies";
 import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationTravel } from "../finance/schedule";
-import { DEFAULT_TEMPLATES, defaultTemplateDocument, defaultTemplateId } from "./default-templates";
+import { DEFAULT_TEMPLATES, SITE_LAUNCH_TRIGGER, defaultTemplateDocument, defaultTemplateId } from "./default-templates";
 import { MailerService, type OutgoingMail } from "./mailer.service";
 import { InboxService } from "./inbox.service";
 import { PushService } from "../push/push.service";
@@ -377,6 +377,51 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
       { kind: o.kind, reservationId: o.reservationId ?? null, userId: o.userId ?? null, audit: null },
     );
     return { sent: true, to: o.to, messageId };
+  }
+
+  /**
+   * E-mail « Le site est en ligne » (déclencheur site_launch, hors dossier) : modèle choisi dans
+   * Paramètres → Notifications, sinon le modèle par défaut (modifiable dans Modèles d'e-mails).
+   * `extra` : site_url, unsubscribe_url… Sert à l'aperçu de la Console et à l'envoi.
+   */
+  async renderSiteLaunch(extra: Record<string, string> = {}) {
+    const cfg = triggerConfig(await this.settings(), SITE_LAUNCH_TRIGGER);
+    // Activé sans template choisi (« Modèle par défaut » dans Notifications) : le modèle par défaut.
+    const templateId = cfg.templateId || (cfg.enabled ? defaultTemplateId(SITE_LAUNCH_TRIGGER) : "");
+    const template = templateId ? await this.templateFor(SITE_LAUNCH_TRIGGER, templateId) : null;
+    const agency = await this.agency.get();
+    const data = (template ?? {}) as Record<string, string>;
+    const { subject, html } = renderTemplate(data, { ...agencyParams(agency), ...extra });
+    const { fromName, replyTo } = templateEnvelope(data, this.mailer.senderAddress);
+    return {
+      enabled: !!cfg.enabled && !!template,
+      templateId,
+      templateName: String(data.name ?? ""),
+      subject,
+      html,
+      // Expéditeur : nom choisi dans le modèle, sinon le nom commercial de l'agence.
+      fromName: fromName || agency.tradeName || undefined,
+      replyTo: replyTo || agency.email || undefined,
+    };
+  }
+
+  /**
+   * Envoi de l'e-mail « Le site est en ligne » à un inscrit, tracé comme les autres (copie dans sa
+   * boîte, statut, identifiant du message). Sans Cc/Cci du modèle : un envoi de masse ne copie
+   * personne. Le lien de désinscription est ajouté si le modèle modifié l'a retiré.
+   */
+  async sendSiteLaunch(to: string, extra: Record<string, string> & { unsubscribe_url: string }) {
+    const r = await this.renderSiteLaunch(extra);
+    if (!r.enabled) throw badRequest("L'e-mail « Le site est en ligne » est désactivé (Paramètres → Notifications).", "launch_notice_disabled");
+    const unsubscribe = escapeHtml(extra.unsubscribe_url);
+    const html = r.html.includes(unsubscribe)
+      ? r.html
+      : `${r.html}<p style="font-family:Arial,sans-serif;font-size:12px;color:#8c7d68;text-align:center"><a href="${unsubscribe}" style="color:#8c7d68">Ne plus recevoir nos e-mails</a></p>`;
+    const headers = { "List-Unsubscribe": `<${extra.unsubscribe_url}>` };
+    return this.deliver(
+      { to, subject: r.subject, html, fromName: r.fromName, replyTo: r.replyTo, headers },
+      { kind: SITE_LAUNCH_TRIGGER, audit: null },
+    );
   }
 
   /** Alerte à l'agence : le client a validé sa fiche (au mieux, sans bloquer). */

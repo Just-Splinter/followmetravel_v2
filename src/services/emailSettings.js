@@ -150,6 +150,13 @@ export const EMAIL_TRIGGERS = [
     hint: "Envoyé automatiquement chaque matin avant une échéance, puis en cas de retard (réglages dans Paramètres → Agence). Échéancier PDF joint.",
   },
   {
+    key: "site_launch",
+    label: "Le site est en ligne (inscrits)",
+    audience: "client",
+    defaultOn: true,
+    hint: "Envoyé à la main depuis Console › Agence › Lancement (« Prévenir les inscrits ») aux visiteurs inscrits sur la page d'attente, une fois par adresse, avec un lien de désinscription.",
+  },
+  {
     key: "booking_abandoned",
     label: "Réservation non finalisée",
     audience: "client",

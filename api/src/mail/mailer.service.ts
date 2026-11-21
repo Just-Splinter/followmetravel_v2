@@ -14,6 +14,8 @@ export interface OutgoingMail {
   cc?: string[];
   bcc?: string[];
   attachments?: { filename: string; content: Buffer }[];
+  /** En-têtes supplémentaires (List-Unsubscribe des envois aux inscrits). */
+  headers?: Record<string, string>;
 }
 
 /**
