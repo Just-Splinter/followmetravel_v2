@@ -218,7 +218,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const common = {
       packageId,
       kind: isOmra ? "omra" : "trip",
-      departure: { date: dep.date, to: dep.to, remaining, supplement: dep.supplement, guaranteed: dep.guaranteed, closed: remaining === 0, label: dep.label || null },
+      departure: { date: dep.date, to: dep.to, remaining, supplement: dep.supplement, guaranteed: dep.guaranteed, closed: remaining === 0, label: (pkg as { showDepartureLabels?: boolean }).showDepartureLabels ? dep.label || null : null },
       pax: {
         ...(isOmra ? { men: party.men, women: party.women } : { adults: party.adults }),
         children: bands.filter((b) => b.band !== "bébé"),
