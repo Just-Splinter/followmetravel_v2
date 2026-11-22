@@ -71,7 +71,7 @@ export const BG_SCALE = 1.5;
 export const TEXT_LIMITS = { title: 70, subtitle: 90, price: 40, dates: 90, cta: 60, perImage: 60 } as const;
 
 export const BRAND = {
-  orange: "#F54900",
+  orange: "#F9871D",
   gold: "#C9A24A",
   cream: "#FFF7EF",
   ink: "#1F1A14",

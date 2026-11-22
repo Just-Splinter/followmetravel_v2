@@ -22,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #fff1e6;
+  background: #fff2e5;
   color: var(--accent-deep);
 }
 .mk-push-body h3 { margin: 0; font-family: var(--sans); font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }

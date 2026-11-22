@@ -175,7 +175,7 @@ export class LeadsController {
         replyTo: who.email,
         fromName: agency.tradeName || undefined,
         subject: `${kind} — ${who.name || who.email}`,
-        html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a"><h2 style="font-size:17px">${kind} depuis le site</h2><table>${rows}</table>${message ? `<p style="white-space:pre-wrap;border-left:3px solid #e8630a;padding-left:12px">${escapeHtml(message)}</p>` : ""}<p style="color:#64748b;font-size:12px">Répondez directement à cet email pour écrire au client. La demande est aussi enregistrée dans Clients.</p></div>`,
+        html: `<div style="font-family:Arial,sans-serif;font-size:14px;color:#0f172a"><h2 style="font-size:17px">${kind} depuis le site</h2><table>${rows}</table>${message ? `<p style="white-space:pre-wrap;border-left:3px solid #f9871d;padding-left:12px">${escapeHtml(message)}</p>` : ""}<p style="color:#64748b;font-size:12px">Répondez directement à cet email pour écrire au client. La demande est aussi enregistrée dans Clients.</p></div>`,
       });
     } catch (e) {
       this.logger.warn(`Notification de demande ${source} non envoyée : ${(e as Error).message}`);

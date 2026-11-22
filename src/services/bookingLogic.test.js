@@ -138,6 +138,13 @@ describe("départs", () => {
     expect(list.map((d) => d.date)).toEqual(["2026-12-01", "2026-12-13"]);
     expect(list[1]).toMatchObject({ remaining: 4, supplement: 200, guaranteed: true, label: "13/12 → 22/12" });
   });
+  it("prix « dès » et libellé du départ (tarifs par départ), absents si l'API ne les donne pas", () => {
+    const trip = [{ from: "20/12", to: "27/12", when: new Date(2026, 11, 20) }];
+    const withPrice = departureOptions({ trip, availability: [{ from: "20/12", to: "27/12", start: "2026-12-20", end: "2026-12-27", fromPrice: 8900, label: "Haute saison · Noël" }] }, "2026-11-19");
+    expect(withPrice[0]).toMatchObject({ fromPrice: 8900, season: "Haute saison · Noël" });
+    const without = departureOptions({ trip, availability: [] }, "2026-11-19");
+    expect(without[0]).toMatchObject({ fromPrice: null, season: "" });
+  });
   it("départ ouvert le plus proche", () => {
     const opts = [{ date: "2026-12-01", closed: true }, { date: "2026-12-20" }, { date: "2027-02-01" }];
     expect(nearestDeparture(opts, "2026-12-02")).toBe("2026-12-20");

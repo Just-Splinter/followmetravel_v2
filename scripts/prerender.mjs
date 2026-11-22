@@ -233,6 +233,41 @@ await write(
 );
 pages.push(["/contact", "0.5", "monthly"]);
 
+// L'agence (mêmes textes que AgencyPage : i18n ag_meta_title / ag_meta_desc / ag_intro)
+{
+  const legal = agency.legalName && !/\[à compléter\]/i.test(agency.legalName) ? String(agency.legalName).trim() : "";
+  await write(
+    "agence.html",
+    render({
+      path: "/agence",
+      title: "L'agence Follow Me Travel à Casablanca",
+      description: "Follow Me Travel, agence de voyages à Casablanca : circuits, séjours et Omra au départ du Maroc, voyages sur mesure, et des conseillers à votre écoute avant, pendant et après le voyage.",
+      image: "/office/office-1.jpg",
+      body: `<h1>Follow Me Travel, votre agence de voyages à Casablanca</h1>${legal ? `<p>Follow Me Travel est une marque de l'agence ${esc(legal)}.</p>` : ""}<p>Nous organisons des circuits et des séjours au départ du Maroc, l'Omra, et des voyages sur mesure pour les familles, les groupes et les entreprises.</p>${footerInfo()}`,
+      jsonLd: [agencyJsonLd(agency), breadcrumbJsonLd([["Accueil", "/"], ["L'agence", "/agence"]])],
+    }),
+  );
+  pages.push(["/agence", "0.5", "monthly"]);
+}
+
+// Visiter le Maroc : seulement avec au moins un voyage au Maroc (sinon l'entrée du menu est cachée et la page non indexée).
+{
+  const maroc = packages.filter((p) => /^(maroc|morocco|المغرب)$/i.test(String(p.country || "").trim()));
+  if (maroc.length) {
+    await write(
+      "maroc.html",
+      render({
+        path: "/maroc",
+        title: "Visiter le Maroc : circuits et séjours avec une agence locale",
+        description: "Circuits et séjours au Maroc organisés par Follow Me Travel, agence de voyages à Casablanca : itinéraires, hôtels, transferts et voyages sur mesure.",
+        body: `<h1>Le Maroc, organisé par une agence locale</h1>${packageList(maroc)}${footerInfo()}`,
+        jsonLd: [breadcrumbJsonLd([["Accueil", "/"], ["Visiter le Maroc", "/maroc"]])],
+      }),
+    );
+    pages.push(["/maroc", "0.7", "weekly"]);
+  }
+}
+
 // Pages légales
 for (const [slug, title] of [["cgv", "Conditions générales de vente"], ["confidentialite", "Politique de confidentialité"], ["cookies", "Politique des cookies"]]) {
   await write(`legal/${slug}.html`, render({ path: `/legal/${slug}`, title, body: `<h1>${esc(title)}</h1>${footerInfo()}` }));

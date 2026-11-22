@@ -3,6 +3,7 @@ import { useLocation, useNavigate, useParams, useSearchParams } from "react-rout
 import { usePackages } from "../context/PackageViewerContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
+import { isChapterSection, sectionGroups, travelDocuments } from "./packageChapters";
 import { travelersLabel } from "./travelersLabel";
 import Header from "./Header";
 import { Footer } from "./Sections";
@@ -11,7 +12,9 @@ import WhatsAppButton from "./WhatsAppButton";
 import { useAgency } from "../services/useAgency";
 import { getAvailability } from "../services/operations";
 import { cancellationLines, whatsappLink } from "../services/agency";
-import { upcomingDepartures } from "./dates";
+import { departureEndIso, upcomingDepartures } from "./dates";
+import { dayLabel } from "./homeData";
+import DepartureCard from "./DepartureCard";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc } from "./packageDoc";
@@ -27,7 +30,8 @@ import { destinationInterest } from "../services/pushOffer";
 import db, { Collections } from "../services/database";
 import { catalogHotelIds, hotelCards } from "./packageHotels";
 import { SiteTripSkeleton } from "../components/skeleton/SiteSkeletons";
-import HotelCover from "./HotelGallery";
+import HotelCover from "./HotelGallery";
+import MediaImg from "./MediaImg";
 import "./marketing.css";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -115,6 +119,47 @@ function DescModal({ title, text, closeLabel, onClose }) {
   );
 }
 
+/**
+ * Chapitre « Formules & hôtels » (fiche des prix par hôtel) : masqué pour le
+ * moment, dans la page et dans la barre d'onglets ; les numéros des chapitres
+ * suivants se décalent d'eux-mêmes. Remettre à true pour le réafficher.
+ */
+const SHOW_HOTELS_CHAPTER = false;
+
+/* ─── Onglets des chapitres (barre collante) ───────────────────────────────
+   Garde lui-même le chapitre visible : en changer pendant le défilement ne
+   ré-affiche que cette barre, plus toute la fiche (défilement fluide). */
+function ChapterTabs({ chapters, label }) {
+  const [active, setActive] = useState(null);
+  const ids = chapters.map((c) => c.id).join(",");
+  useEffect(() => {
+    const els = [...document.querySelectorAll("[data-chapter]")];
+    if (!els.length) return undefined;
+    const io = new IntersectionObserver(
+      (entries) => entries.forEach((e) => { if (e.isIntersecting) setActive(e.target.id); }),
+      { rootMargin: "-30% 0px -60% 0px" }
+    );
+    els.forEach((el) => io.observe(el));
+    return () => io.disconnect();
+  }, [ids]);
+  const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  return (
+    <nav className="mk-pk-tabs" aria-label={label}>
+      {chapters.map((c) => (
+        <a
+          key={c.id}
+          href={`#${c.id}`}
+          className={active === c.id ? "is-active" : ""}
+          aria-current={active === c.id ? "true" : undefined}
+          onClick={(e) => { e.preventDefault(); go(c.id); }}
+        >
+          {c.label}
+        </a>
+      ))}
+    </nav>
+  );
+}
+
 /* ─── Chapter header ─────────────────────────────────────────────────────── */
 function ChapHead({ n, title, badge }) {
   return (
@@ -147,7 +192,6 @@ export default function PackagePage({ previewDoc = null }) {
   const [lb, setLb] = useState(null);
   const [descModal, setDescModal] = useState(null); // {title, text} | null
   const [catTab, setCatTab] = useState(0);
-  const [activeCh, setActiveCh] = useState(null);
   // Carte de réservation : départ et voyageurs choisis avant d'ouvrir la page de réservation.
   const [selDate, setSelDate] = useState(null);
   const [selPax, setSelPax] = useState(2);
@@ -216,52 +260,83 @@ export default function PackagePage({ previewDoc = null }) {
     const legs = Array.from(route.querySelectorAll(".mk-pk-leg"));
     if (!legs.length) return;
 
+    // Défilement fluide : les positions des jours (relatives à la route) sont
+    // mesurées une fois, puis seulement quand leur taille change (images
+    // chargées, largeur d'écran). Pendant le défilement : une seule lecture
+    // (le haut de la route) par image, et l'animation s'arrête dès que le
+    // repère est arrivé — plus de boucle permanente ni de mesure à chaque
+    // événement de défilement de la page.
     let paths = [];
     let lens = [];
+    let boxes = [];
     const measure = () => {
       const desk = window.matchMedia("(min-width: 760px)").matches;
       paths = legs.map((l) => l.querySelector(desk ? ".mk-pk-leg-track.is-desk" : ".mk-pk-leg-track.is-mob"));
       lens = paths.map((p) => p.getTotalLength());
+      const rr = route.getBoundingClientRect();
+      boxes = legs.map((l) => {
+        const r = l.getBoundingClientRect();
+        return { top: r.top - rr.top, left: r.left - rr.left, width: r.width, height: r.height };
+      });
     };
 
     const pos = { x: 0, y: 0, cx: 0, cy: 0 };
     const calc = () => {
-      const anchor = window.innerHeight * 0.42;
+      const anchor = window.innerHeight * 0.42 - route.getBoundingClientRect().top;
       let li = 0;
       let p = 0;
-      for (let i = 0; i < legs.length; i++) {
-        const r = legs[i].getBoundingClientRect();
-        if (anchor >= r.top) { li = i; p = Math.min(1, (anchor - r.top) / r.height); }
+      for (let i = 0; i < boxes.length; i++) {
+        if (anchor >= boxes[i].top) { li = i; p = Math.min(1, (anchor - boxes[i].top) / boxes[i].height); }
       }
-      const r = legs[li].getBoundingClientRect();
-      const rr = route.getBoundingClientRect();
+      const b = boxes[li];
       const pt = paths[li].getPointAtLength(p * lens[li]);
-      pos.x = r.left - rr.left + (pt.x / 100) * r.width;
-      pos.y = r.top - rr.top + (pt.y / 100) * r.height;
+      pos.x = b.left + (pt.x / 100) * b.width;
+      pos.y = b.top + (pt.y / 100) * b.height;
+    };
+    const place = () => {
+      marker.style.transform = `translate3d(${pos.cx}px, ${pos.cy}px, 0) translate(-50%, -50%)`;
     };
     measure();
     calc();
     pos.cx = pos.x;
     pos.cy = pos.y;
+    place();
 
     let raf = 0;
-    const tick = () => {
-      raf = requestAnimationFrame(tick);
-      pos.cx += (pos.x - pos.cx) * 0.12;
-      pos.cy += (pos.y - pos.cy) * 0.12;
-      marker.style.transform = `translate3d(${pos.cx}px, ${pos.cy}px, 0) translate(-50%, -50%)`;
+    let near = true;
+    const step = () => {
+      raf = 0;
+      calc(); // lecture d'abord, écriture ensuite : pas de recalcul forcé
+      pos.cx += (pos.x - pos.cx) * 0.18;
+      pos.cy += (pos.y - pos.cy) * 0.18;
+      const done = Math.abs(pos.x - pos.cx) < 0.4 && Math.abs(pos.y - pos.cy) < 0.4;
+      if (done) { pos.cx = pos.x; pos.cy = pos.y; }
+      place();
+      if (!done) raf = requestAnimationFrame(step);
     };
-    raf = requestAnimationFrame(tick);
+    const kick = () => { if (near && !raf) raf = requestAnimationFrame(step); };
 
-    const onScroll = () => calc();
-    const onResize = () => { measure(); calc(); };
-    window.addEventListener("scroll", onScroll, { passive: true, capture: true });
-    window.addEventListener("resize", onResize);
+    // Seulement quand la route est à l'écran (ou presque).
+    const io = new IntersectionObserver(([e]) => { near = e.isIntersecting; kick(); }, { rootMargin: "300px 0px" });
+    io.observe(route);
+    // Tailles des jours : re-mesure quand une image se charge ou que la largeur change.
+    let measureRaf = 0;
+    const remeasure = () => {
+      cancelAnimationFrame(measureRaf);
+      measureRaf = requestAnimationFrame(() => { measure(); kick(); });
+    };
+    const ro = new ResizeObserver(remeasure);
+    legs.forEach((l) => ro.observe(l));
+    window.addEventListener("scroll", kick, { passive: true });
+    window.addEventListener("resize", remeasure);
     marker.style.opacity = "1";
     return () => {
       cancelAnimationFrame(raf);
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("resize", onResize);
+      cancelAnimationFrame(measureRaf);
+      io.disconnect();
+      ro.disconnect();
+      window.removeEventListener("scroll", kick);
+      window.removeEventListener("resize", remeasure);
     };
   }, [pkg]);
 
@@ -312,29 +387,23 @@ export default function PackagePage({ previewDoc = null }) {
   const chapters = useMemo(() => {
     if (!pkg) return [];
     const list = [];
-    (pkg.sections || []).forEach((s, i) => list.push({ id: `ch-s${i}`, label: s.title }));
-    if ((pkg.days || []).length) list.push({ id: "ch-days", label: pkg.itineraryTitle || t("pk_days") });
-    if (cats.length) list.push({ id: "ch-hotels", label: t("pk_formules") });
+    // Programme, Offre comprend, Activités & Sorties (toutes les sections créées
+    // au Catalogue), Documents de voyage (packageChapters).
+    if ((pkg.days || []).length) list.push({ id: "ch-days", label: t("pk_days") }); // « Programme », comme les autres chapitres (pas le titre saisi au Catalogue)
+    const groups = sectionGroups(pkg.sections);
+    groups.included.forEach(({ section: s, index: i }) => list.push({ id: `ch-s${i}`, label: s.title }));
+    if (groups.activities.length) list.push({ id: "ch-activities", label: t("pk_activities") });
+    if (travelDocuments(pkg, agency).docs.length) list.push({ id: "ch-docs", label: t("pk_docs") });
+    if (SHOW_HOTELS_CHAPTER && cats.length) list.push({ id: "ch-hotels", label: t("pk_formules") });
     if (dates.length) list.push({ id: "ch-dates", label: t("pk_dates") });
     list.push({ id: "ch-terms", label: "Conditions & garanties" });
     if (place) list.push({ id: "ch-map", label: t("pk_map") });
     // La galerie est en haut de fiche (mosaïque + visionneuse) : pas de chapitre.
     return list;
 
-  }, [pkg, cats.length, dates.length, place, t]);
+  }, [pkg, cats.length, dates.length, place, t, agency]);
 
-  /* scrollspy for the chapter rail */
-  useEffect(() => {
-    if (!pkg) return;
-    const els = [...document.querySelectorAll("[data-chapter]")];
-    if (!els.length) return;
-    const io = new IntersectionObserver(
-      (entries) => entries.forEach((e) => { if (e.isIntersecting) setActiveCh(e.target.id); }),
-      { rootMargin: "-30% 0px -60% 0px" }
-    );
-    els.forEach((el) => io.observe(el));
-    return () => io.disconnect();
-  }, [pkg, chapters.length]);
+  /* Chapitre visible (onglets) : géré par <ChapterTabs>. */
 
   // Date ISO d'un départ « JJ/MM » : celle résolue par l'API, sinon la prochaine occurrence.
   const isoOf = (d) => (d ? availOf(d)?.start || toIsoDay(d.when) : "");
@@ -351,7 +420,6 @@ export default function PackagePage({ previewDoc = null }) {
       hotelId: opts.hotelId,
     }));
   };
-  const goCh = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
 
   const flat = new URLSearchParams(window.location.search).has("flat");
 
@@ -376,6 +444,7 @@ export default function PackagePage({ previewDoc = null }) {
   }
 
   const priceFrom = pkg.basePrice || parsePrice(cats[0]?.basePrice);
+  const travelDocs = travelDocuments(pkg, agency);
   // Same derivation the booking wizard uses, so the price sheet and the
   // steppers can never show a different set of room columns.
   const formula = hotelCards(cats[catTab], { catalog: hotelDocs });
@@ -432,7 +501,7 @@ export default function PackagePage({ previewDoc = null }) {
               <div className={`mk-pk-mosaic mk-pk-mosaic--${Math.min(images.length, 5)}`}>
                 {images.slice(0, 5).map((src, i) => (
                   <button key={src} onClick={() => setLb(i)} aria-label={`${t("pk_gallery")} ${i + 1}`}>
-                    <img src={src} alt="" fetchPriority={i === 0 ? "high" : undefined} loading={i > 0 ? "lazy" : undefined} />
+                    <MediaImg src={src} alt="" sizes={i === 0 ? "(min-width: 900px) 60vw, 100vw" : "(min-width: 900px) 25vw, 50vw"} fetchPriority={i === 0 ? "high" : undefined} loading={i > 0 ? "lazy" : undefined} decoding={i > 0 ? "async" : undefined} />
                   </button>
                 ))}
                 {images.length > 1 && (
@@ -468,38 +537,12 @@ export default function PackagePage({ previewDoc = null }) {
                 </div>
               )}
 
-              {chapters.length > 1 && (
-                <nav className="mk-pk-tabs" aria-label={t("pk_toc")}>
-                  {chapters.map((c) => (
-                    <a
-                      key={c.id}
-                      href={`#${c.id}`}
-                      className={activeCh === c.id ? "is-active" : ""}
-                      aria-current={activeCh === c.id ? "true" : undefined}
-                      onClick={(e) => { e.preventDefault(); goCh(c.id); }}
-                    >
-                      {c.label}
-                    </a>
-                  ))}
-                </nav>
-              )}
-
-              {/* CMS sections */}
-              {(pkg.sections || []).map((s, i) => (
-                <Reveal as="section" key={s.id ?? i} id={`ch-s${i}`} data-chapter="" className="mk-pk-chap">
-                  <ChapHead n={++chapN} title={s.title} badge={s.badge} />
-                  <ul className="mk-pk-items">
-                    {(s.items || []).map((it) => (
-                      <li key={it.id ?? it.text}>{it.text}</li>
-                    ))}
-                  </ul>
-                </Reveal>
-              ))}
+              {chapters.length > 1 && <ChapterTabs chapters={chapters} label={t("pk_toc")} />}
 
               {/* Itinerary — "la route": dotted travel route with day stations */}
               {(pkg.days || []).length > 0 && (
                 <section className="mk-pk-chap" id="ch-days" data-chapter="">
-                  <ChapHead n={++chapN} title={pkg.itineraryTitle || t("pk_days")} />
+                  <ChapHead n={++chapN} title={t("pk_days")} />
                   <div className="mk-pk-route" ref={routeRef}>
                     <div className="mk-pk-route-cap" aria-hidden="true">
                       <i /><span>{t("pk_route_start")}</span>
@@ -516,7 +559,6 @@ export default function PackagePage({ previewDoc = null }) {
                             <div className="mk-pk-leg-station" aria-hidden="true"><i>{num}</i></div>
                             <Reveal className="mk-pk-leg-grid" delay={60}>
                               <div className="mk-pk-leg-body">
-                                <span className="mk-pk-leg-ghost" aria-hidden="true">{num}</span>
                                 {/* Short themes are true kickers ("ARRIVÉE & INSTALLATION");
                                     longer text is a day DESCRIPTION and renders LAST,
                                     clamped, with the full text in the modal. */}
@@ -553,7 +595,7 @@ export default function PackagePage({ previewDoc = null }) {
                               </div>
                               {d.image && (
                                 <figure className="mk-pk-leg-fig">
-                                  <img src={d.image} alt="" loading="lazy" />
+                                  <MediaImg src={d.image} alt="" sizes="(min-width: 760px) 380px, 90vw" loading="lazy" decoding="async" />
                                 </figure>
                               )}
                             </Reveal>
@@ -569,8 +611,71 @@ export default function PackagePage({ previewDoc = null }) {
                 </section>
               )}
 
-              {/* Formules & hotels — price sheet */}
-              {cats.length > 0 && (
+              {/* Offre comprend (et variantes) : son propre chapitre, juste après le Programme. */}
+              {sectionGroups(pkg.sections).included.map(({ section: s, index: i }) => (
+                <Reveal as="section" key={s.id ?? i} id={`ch-s${i}`} data-chapter="" className="mk-pk-chap">
+                  <ChapHead n={++chapN} title={s.title} badge={s.badge} />
+                  <ul className="mk-pk-items">
+                    {(s.items || []).map((it) => (
+                      <li key={it.id ?? it.text}>{it.text}</li>
+                    ))}
+                  </ul>
+                </Reveal>
+              ))}
+
+              {/* Activités & Sorties : toutes les sections créées au Catalogue, chacune comme un élément du chapitre. */}
+              {sectionGroups(pkg.sections).activities.length > 0 && (
+                <Reveal as="section" id="ch-activities" data-chapter="" className="mk-pk-chap">
+                  <ChapHead n={++chapN} title={t("pk_activities")} />
+                  <div className="mk-pk-acts">
+                    {sectionGroups(pkg.sections).activities.map(({ section: s, index: i }) => {
+                      // La section qui porte déjà le nom du chapitre : ses éléments sans sous-titre répété.
+                      const own = isChapterSection(s, "Activités & Sorties") || isChapterSection(s, t("pk_activities"));
+                      const list = (s.items || []).filter((it) => String(it?.text || "").trim());
+                      return (
+                        <div key={s.id ?? i} id={`ch-s${i}`} className="mk-pk-act">
+                          {own ? (
+                            s.badge && <p className="mk-pk-act-note"><span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span></p>
+                          ) : (
+                            <h3 className="mk-pk-act-head">
+                              {s.title}
+                              {s.badge && <span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span>}
+                            </h3>
+                          )}
+                          {list.length > 0 && (
+                            <ul className="mk-pk-items">
+                              {list.map((it) => (
+                                <li key={it.id ?? it.text}>{it.text}</li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </Reveal>
+              )}
+
+              {/* Documents de voyage : pièces demandées (voyage, sinon agence), validité du passeport, visa. */}
+              {travelDocs.docs.length > 0 && (
+                <Reveal as="section" id="ch-docs" data-chapter="" className="mk-pk-chap">
+                  <ChapHead n={++chapN} title={t("pk_docs")} />
+                  <p className="mk-pk-docs-intro">{t("pk_docs_intro")}</p>
+                  <ul className="mk-pk-items">
+                    {travelDocs.docs.map((d, i) => (
+                      <li key={`${d.kind}-${i}`}>{d.kind === "other" ? d.label || t("ds_doc_other") : t(`ds_doc_${d.kind}`)}</li>
+                    ))}
+                  </ul>
+                  <ul className="mk-pk-docs-notes">
+                    {travelDocs.passportMonths > 0 && <li>{t("pk_docs_passport").replace("{n}", String(travelDocs.passportMonths))}</li>}
+                    <li>{t("pk_docs_visa")}</li>
+                    <li>{t("pk_docs_upload")}</li>
+                  </ul>
+                </Reveal>
+              )}
+
+              {/* Formules & hotels — price sheet (masqué : SHOW_HOTELS_CHAPTER) */}
+              {SHOW_HOTELS_CHAPTER && cats.length > 0 && (
                 <section className="mk-pk-chap" id="ch-hotels" data-chapter="">
                   <ChapHead n={++chapN} title={t("pk_formules")} />
                   {cats.length > 1 && (
@@ -644,26 +749,51 @@ export default function PackagePage({ previewDoc = null }) {
               {dates.length > 0 && (
                 <section className="mk-pk-chap" id="ch-dates" data-chapter="">
                   <ChapHead n={++chapN} title={t("pk_dates")} />
-                  <div className="mk-pk-tickets">
+                  {/* Choix du départ : une carte = une date ; la date choisie est la même
+                      que celle de la carte de réservation et de la barre mobile (selDate). */}
+                  <p className="mk-pk-dates-hint">{t("pk_dates_hint")}</p>
+                  <div className="mk-pk-tickets" role="group" aria-label={t("pk_dates")}>
                     {dates.map((d, i) => {
                       const a = availOf(d);
                       const full = !!a?.closed;
+                      const start = isoOf(d);
                       return (
-                        <Reveal as="button" key={d.id ?? i} delay={(i % 4) * 50} className={`mk-pk-ticket${full ? " is-full" : ""}`} disabled={full} onClick={() => !full && openBooking(i, { adults: selPax, children: selKids })}>
-                          <em>{t("pk_departure")}</em>
-                          <b>{d.from} → {d.to}</b>
-                          {a && (
-                            <small className="mk-pk-ticket-meta">
-                              {full ? <i className="is-full">Complet</i> : a.remaining !== null && a.remaining <= 6 ? <i className="is-low">Plus que {a.remaining} place{a.remaining > 1 ? "s" : ""}</i> : null}
-                              {a.guaranteed && !full && <i className="is-ok">Départ garanti</i>}
-                              {a.supplement !== 0 && <i>{a.supplement > 0 ? "+" : "−"}{nf.format(Math.abs(a.supplement))} DH / pers.</i>}
-                            </small>
-                          )}
-                          <span><Arrow size={13} /></span>
-                        </Reveal>
+                        <DepartureCard
+                          key={d.id ?? i}
+                          startIso={start}
+                          endIso={departureEndIso(start, d.to)}
+                          fallback={`${d.from} → ${d.to}`}
+                          remaining={a ? a.remaining : null}
+                          guaranteed={!!a?.guaranteed}
+                          closed={full}
+                          supplement={a && a.supplement && !(a.fromPrice > 0) ? `${a.supplement > 0 ? "+" : "−"}${nf.format(Math.abs(a.supplement))} DH / pers.` : ""}
+                          fromPrice={a && a.fromPrice > 0 ? a.fromPrice : null}
+                          season={a?.label || ""}
+                          on={!full && i === dateValue}
+                          onClick={() => setSelDate(i)}
+                        />
                       );
                     })}
                   </div>
+                  {/* Départ choisi + action : ouvre la réservation sur cette date. */}
+                  {dateValue !== null && dates[dateValue] && !availOf(dates[dateValue])?.closed && (() => {
+                    const start = isoOf(dates[dateValue]);
+                    const end = departureEndIso(start, dates[dateValue].to);
+                    const long = { weekday: "long", day: "numeric", month: "long" };
+                    const label = start && end ? `${dayLabel(start, locale, long)} → ${dayLabel(end, locale, { ...long, year: "numeric" })}` : `${dates[dateValue].from} → ${dates[dateValue].to}`;
+                    return (
+                      <div className="mk-pk-datebar">
+                        <p aria-live="polite">
+                          <span>{t("pk_date_selected")}</span>
+                          <b>{label}</b>
+                        </p>
+                        <button type="button" className="mk-btn mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>
+                          {t("pk_see_rooms")}
+                          <span className="mk-btn-arrow"><Arrow size={14} /></span>
+                        </button>
+                      </div>
+                    );
+                  })()}
                 </section>
               )}
 
@@ -777,7 +907,7 @@ export default function PackagePage({ previewDoc = null }) {
                     ))}
                   </select>
                 </label>
-                <button className="mk-btn" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>
+                <button className="mk-btn mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>
                   {t("pk_see_rooms")}
                   <span className="mk-btn-arrow"><Arrow size={14} /></span>
                 </button>
@@ -803,7 +933,7 @@ export default function PackagePage({ previewDoc = null }) {
             <span>{t("trips_from")}</span>
             <b>{nf.format(priceFrom || 0)} DH</b>
           </div>
-          <button className="mk-btn mk-btn--sm" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>{t("pk_book")}</button>
+          <button className="mk-btn mk-btn--sm mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>{t("pk_book")}</button>
         </div>
       </main>
       {!preview && <Footer />}

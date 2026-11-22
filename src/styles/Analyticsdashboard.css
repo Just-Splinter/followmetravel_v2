@@ -119,7 +119,7 @@
 .em-search:focus-within {
   border-color: var(--adm-brand);
   background: #fff;
-  box-shadow: 0 0 0 3px rgba(255, 117, 14, 0.1);
+  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.1);
 }
 
 .em-search-icon {
@@ -170,13 +170,13 @@
   cursor: pointer;
   font-family: inherit;
   transition: all 0.25s cubic-bezier(0.22, 1, 0.36, 1);
-  box-shadow: 0 4px 12px rgba(255, 117, 14, 0.3);
+  box-shadow: 0 4px 12px rgba(249, 135, 29, 0.3);
   white-space: nowrap;
 }
 
 .em-primary-btn:hover {
   transform: translateY(-2px);
-  box-shadow: 0 8px 20px rgba(255, 117, 14, 0.4);
+  box-shadow: 0 8px 20px rgba(249, 135, 29, 0.4);
 }
 
 .em-primary-btn:active {
@@ -233,7 +233,7 @@
 }
 
 .em-category-tab.active .em-category-count {
-  background: rgba(255, 117, 14, 0.1);
+  background: rgba(249, 135, 29, 0.1);
   color: var(--adm-brand-text);
 }
 
@@ -280,7 +280,7 @@
   flex-shrink: 0;
 }
 
-.em-stat-icon.orange { background: rgba(255, 117, 14, 0.1); color: var(--adm-brand-text); }
+.em-stat-icon.orange { background: rgba(249, 135, 29, 0.1); color: var(--adm-brand-text); }
 .em-stat-icon.teal { background: rgba(15, 118, 110, 0.1); color: var(--adm-chart-5); }
 .em-stat-icon.purple { background: rgba(109, 40, 217, 0.1); color: #6d28d9; }
 .em-stat-icon.blue { background: rgba(29, 78, 216, 0.1); color: var(--adm-info-fg); }
@@ -337,7 +337,7 @@
 .em-card:hover {
   transform: translateY(-4px);
   box-shadow: 0 16px 40px rgba(0, 0, 0, 0.08);
-  border-color: rgba(255, 117, 14, 0.3);
+  border-color: rgba(249, 135, 29, 0.3);
 }
 
 .em-card:hover::before {
@@ -435,7 +435,7 @@
 }
 
 .em-tag:hover {
-  background: rgba(255, 117, 14, 0.1);
+  background: rgba(249, 135, 29, 0.1);
   color: var(--adm-brand-text);
 }
 
@@ -694,7 +694,7 @@
 
 .em-input:focus, .em-select:focus, .em-textarea:focus {
   border-color: var(--adm-brand);
-  box-shadow: 0 0 0 3px rgba(255, 117, 14, 0.1);
+  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.1);
 }
 
 .em-textarea {
@@ -716,7 +716,7 @@
 
 .em-code-editor:focus-within {
   border-color: var(--adm-brand);
-  box-shadow: 0 0 0 3px rgba(255, 117, 14, 0.1);
+  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.1);
 }
 
 .em-code-editor .cm-editor {
@@ -747,7 +747,7 @@
 
 .em-rich-editor-wrap:focus-within {
   border-color: var(--adm-brand);
-  box-shadow: 0 0 0 3px rgba(255, 117, 14, 0.1);
+  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.1);
 }
 
 .em-rich-toolbar {

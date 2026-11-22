@@ -31,10 +31,12 @@ import {
   wholeRoomType,
 } from "../../services/bookingLogic";
 import { fill } from "./bookingI18n";
+import { NO_FILTERS, SORTS, effectiveFilters, filterSortHotels, hasFilters, hotelFacets } from "./hotelFilters";
 import { Notice, Stepper } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
 import "./booking.css";
 import HotelCover from "../HotelGallery";
+import DepartureCard from "../DepartureCard";
 import MediaImg from "../MediaImg";
 import { useHotelMediaText } from "../hotelMediaText";
 
@@ -100,6 +102,9 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const [ages, setAges] = useState(() => (Array.isArray(prefill.ages) ? prefill.ages.slice(0, 10) : []));
   const [formulaId, setFormulaId] = useState(() => prefill.formulaId || (formulas.length === 1 ? formulas[0].id : ""));
   const [selection, setSelection] = useState(null); // voyage : { hotelId, optionKey }
+  // Liste des hôtels : filtres (formule, étoiles, ville, confirmation immédiate) et tri.
+  const [hotelFilters, setHotelFilters] = useState(NO_FILTERS);
+  const [hotelSort, setHotelSort] = useState("reco");
   const [placeChoice, setPlaceChoice] = useState({}); // Omra : { pèlerin: type }
   const [wholeRoom, setWholeRoom] = useState(false);
   const [extras, setExtras] = useState({});
@@ -171,6 +176,26 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const choiceOk = omra ? !!stay && pilgrims.length > 0 && placedCount === pilgrims.length : !!sel;
   const canContinue = ready && !loading && choiceOk && !seatsShort && !stay?.departure.closed;
   const onRequest = omra ? places.some((p) => placeTypes.find((x) => x.type === p.type)?.onRequest) : !!sel?.option.onRequest;
+
+  const facets = hotelFacets(stay?.hotels || []);
+  const activeFilters = effectiveFilters(hotelFilters, facets);
+  const shownHotels = stay ? filterSortHotels(stay.hotels, activeFilters, hotelSort, { pinnedId: sel?.hotel.hotelId || null, preferredId: prefill.hotelId || null }) : [];
+  const showTools = !!stay && stay.hotels.length > 1;
+  const setFilter = (key, value) => setHotelFilters((f) => ({ ...f, [key]: value }));
+  const SORT_LABELS = { reco: "pr_sort_reco", price_asc: "pr_sort_price_asc", price_desc: "pr_sort_price_desc", stars_desc: "pr_sort_stars" };
+  const chipGroup = (key, label, values, empty) => (
+    <div className="bk2-chipgroup" role="group" aria-label={label}>
+      <span className="bk2-chipgroup-l" aria-hidden="true">{label}</span>
+      <button type="button" className={`bk2-chip${activeFilters[key] === empty ? " is-on" : ""}`} aria-pressed={activeFilters[key] === empty} onClick={() => setFilter(key, empty)}>
+        {t("pr_f_all")}
+      </button>
+      {values.map(([value, text]) => (
+        <button key={value} type="button" className={`bk2-chip${activeFilters[key] === value ? " is-on" : ""}`} aria-pressed={activeFilters[key] === value} onClick={() => setFilter(key, activeFilters[key] === value ? empty : value)}>
+          {text}
+        </button>
+      ))}
+    </div>
+  );
 
   /* ── Coordonnées ────────────────────────────────────────────────── */
   const errors = validateContact(contact);
@@ -255,24 +280,26 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
 
   /* ── Rendu ──────────────────────────────────────────────────────── */
   const otherDates = openDates.filter((d) => d.date !== date).slice(0, 4);
+  // Choix du départ : mêmes cartes que la fiche voyage (DepartureCard), en choix exclusif.
   const datePills = (list) => (
-    <div className="bk2-dates" role="radiogroup" aria-label={t("pr_departure")}>
-      {list.map((d) => {
-        const meta = d.closed
-          ? t("pr_full")
-          : [
-              d.remaining !== null && d.remaining <= 6 ? (d.remaining === 1 ? t("pr_seat") : fill(t("pr_seats"), { n: d.remaining })) : "",
-              d.supplement ? `${d.supplement > 0 ? "+" : "−"}${money(Math.abs(d.supplement))} ${t("pr_per_pers")}` : "",
-              d.guaranteed ? t("pr_guaranteed") : "",
-            ].filter(Boolean).join(" · ");
-        return (
-          <button key={d.date} type="button" role="radio" aria-checked={d.date === date} disabled={d.closed} className={`bk2-date${d.date === date ? " is-on" : ""}${d.guaranteed ? " is-sure" : ""}`} onClick={() => pickDate(d.date)}>
-            <b>{day(d.date)}</b>
-            {d.to && <span>→ {day(d.to)}</span>}
-            {meta && <small>{meta}</small>}
-          </button>
-        );
-      })}
+    <div className="mk-pk-tickets bk2-tickets" role="radiogroup" aria-label={t("pr_departure")}>
+      {list.map((d) => (
+        <DepartureCard
+          key={d.date}
+          asRadio
+          startIso={d.date}
+          endIso={d.to || ""}
+          fallback={d.label || d.date}
+          remaining={d.remaining}
+          guaranteed={!!d.guaranteed}
+          closed={!!d.closed}
+          supplement={d.supplement && !d.fromPrice ? `${d.supplement > 0 ? "+" : "−"}${money(Math.abs(d.supplement))} ${t("pr_per_pers")}` : ""}
+          fromPrice={d.fromPrice}
+          season={d.season || ""}
+          on={d.date === date}
+          onClick={() => pickDate(d.date)}
+        />
+      ))}
     </div>
   );
 
@@ -353,10 +380,39 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           )}
         </div>
       )}
-      {stay && stay.hotels.length > 0 && (
+      {showTools && (
+        <div className="bk2-tools" role="group" aria-label={t("pr_f_label")}>
+          <label className="bk2-sort">
+            <span>{t("pr_sort")}</span>
+            <select value={hotelSort} onChange={(e) => setHotelSort(e.target.value)}>
+              {SORTS.map((k) => <option key={k} value={k}>{t(SORT_LABELS[k])}</option>)}
+            </select>
+          </label>
+          {facets.formulas.length > 0 && chipGroup("formula", t("pr_f_formula"), facets.formulas.map((v) => [v, v]), "")}
+          {facets.stars.length > 0 && chipGroup("stars", t("pr_f_stars"), facets.stars.map((v) => [v, `${v} ★`]), 0)}
+          {facets.cities.length > 0 && chipGroup("city", t("pr_f_city"), facets.cities.map((v) => [v, v]), "")}
+          {facets.instant && (
+            <button type="button" className={`bk2-chip${activeFilters.instant ? " is-on" : ""}`} aria-pressed={activeFilters.instant} onClick={() => setFilter("instant", !activeFilters.instant)}>
+              {t("pr_f_instant")}
+            </button>
+          )}
+          <p className="bk2-tools-count" role="status">
+            {fill(t("pr_f_count"), { n: shownHotels.length, total: stay.hotels.length })}
+            {hasFilters(activeFilters) && (
+              <button type="button" className="bk2-link" onClick={() => setHotelFilters(NO_FILTERS)}>{t("pr_f_reset")}</button>
+            )}
+          </p>
+        </div>
+      )}
+      {stay && stay.hotels.length > 0 && shownHotels.length === 0 && (
+        <div className="bk2-empty" role="status">
+          <b>{t("pr_f_none")}</b>
+          <button type="button" className="bk2-link" onClick={() => setHotelFilters(NO_FILTERS)}>{t("pr_f_reset")}</button>
+        </div>
+      )}
+      {stay && shownHotels.length > 0 && (
         <div className="bk2-hotels">
-          {[...stay.hotels]
-            .sort((a, b) => (a.hotelId === prefill.hotelId ? -1 : b.hotelId === prefill.hotelId ? 1 : 0))
+          {shownHotels
             .map((h, hi) => {
               const from = cheapestPerPerson(h);
               return (
@@ -365,10 +421,16 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                     <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
                   </div>
                   <div className="bk2-hotel-body">
-                    {h.stars > 0 && <span className="bk2-stars" aria-label={`${h.stars} ★`}>{"★".repeat(h.stars)}</span>}
+                    {(h.stars > 0 || h.formula) && (
+                      <div className="bk2-hotel-top">
+                        {h.stars > 0 ? <span className="bk2-stars" aria-label={`${h.stars} ★`}>{"★".repeat(h.stars)}</span> : <span />}
+                        {/* Formule (package) de l'hôtel, en tag en haut à droite. */}
+                        {h.formula && <span className="bk2-hotel-tag">{h.formula}</span>}
+                      </div>
+                    )}
                     <h4 id={`bk2-h-${h.hotelId}`}>{h.name}</h4>
                     <p className="bk2-meta">
-                      {[h.city, h.nights ? (h.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: h.nights })) : "", h.formula].filter(Boolean).join(" · ")}
+                      {[h.city, h.nights ? (h.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: h.nights })) : ""].filter(Boolean).join(" · ")}
                       {from !== null && <> · {t("pr_from")} <b>{money(from)}</b> {t("pr_per_pers")}</>}
                     </p>
                     {h.itinerary.length > 1 && (
@@ -579,7 +641,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {submitError && <Notice tone={submitError.kind === "preview" ? "info" : "error"}>{errorText(submitError)}</Notice>}
           <div className="bk2-actions">
             <button type="button" className="mk-btn mk-btn--ghost mk-btn--sm" onClick={() => goStep("stay")}>{t("pr_back")}</button>
-            <button type="submit" className="mk-btn" disabled={sending}>{sending ? t("pr_sending") : t("pr_submit")}</button>
+            <button type="submit" className="mk-btn mk-btn--action" disabled={sending}>{sending ? t("pr_sending") : t("pr_submit")}</button>
           </div>
         </form>
         {recapAside(null)}
@@ -589,7 +651,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
     const cta = (
       <>
         {!canContinue && ready && !loading && stay && <p className="bk2-hint">{t(omra ? "pr_choose_places" : "pr_choose_first")}</p>}
-        <button type="button" className="mk-btn bk2-next" disabled={!canContinue} onClick={() => goStep("contact")}>
+        <button type="button" className="mk-btn mk-btn--action bk2-next" disabled={!canContinue} onClick={() => goStep("contact")}>
           {t("pr_continue")} <span className="mk-btn-arrow"><Arrow size={14} /></span>
         </button>
       </>
@@ -613,7 +675,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         {canContinue && (
           <div className="bk2-bar">
             <div><span>{t("pr_total")}</span><b>{money(recap.total)}</b></div>
-            <button type="button" className="mk-btn mk-btn--sm" onClick={() => goStep("contact")}>{t("pr_continue")}</button>
+            <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={() => goStep("contact")}>{t("pr_continue")}</button>
           </div>
         )}
       </div>

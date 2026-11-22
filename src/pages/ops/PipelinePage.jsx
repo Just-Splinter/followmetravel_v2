@@ -40,7 +40,7 @@ const STAGES = [
   { key: "lead", label: "Prospects", hint: "Clients enregistrés sans réservation", color: "#a1a1aa" },
   { key: "request", label: "Demandes", hint: "À rappeler / confirmer", color: "#f59e0b" },
   { key: "confirmed", label: "Confirmées", hint: "Acompte attendu", color: "#3b82f6" },
-  { key: "deposit", label: "Acompte versé", hint: "Solde à encaisser", color: "#ff750e" },
+  { key: "deposit", label: "Acompte versé", hint: "Solde à encaisser", color: "#f9871d" },
   { key: "settled", label: "Soldées", hint: "Prêtes au départ", color: "#22c55e" },
   { key: "travelling", label: "En voyage / rentrés", hint: "À clôturer (avis client)", color: "#8b5cf6" },
   { key: "done", label: "Terminées", hint: "30 derniers jours", color: "#52525b" },

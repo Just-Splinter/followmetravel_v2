@@ -140,7 +140,7 @@ body.adm .adm-link.mid { font-weight: 500; }
 .ops-form { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 12px 16px; }
 .ops-form label { display: flex; flex-direction: column; gap: 5px; font-size: 11px; font-weight: 700; color: var(--adm-muted); text-transform: uppercase; letter-spacing: .04em; }
 .ops-form input, .ops-form select, .ops-form textarea { font: inherit; font-size: 13px; text-transform: none; letter-spacing: 0; font-weight: 500; color: var(--adm-text); border: 1.5px solid var(--adm-line); border-radius: 9px; padding: 9px 11px; background: #fff; outline: none; }
-.ops-form input:focus, .ops-form select:focus, .ops-form textarea:focus { border-color: var(--adm-brand); box-shadow: 0 0 0 3px rgba(255,117,14,.1); }
+.ops-form input:focus, .ops-form select:focus, .ops-form textarea:focus { border-color: var(--adm-brand); box-shadow: 0 0 0 3px rgba(249,135,29,.1); }
 .ops-form .full { grid-column: 1 / -1; }
 .ops-section { font-size: 12px; font-weight: 800; color: var(--adm-ink); text-transform: uppercase; letter-spacing: .06em; margin: 22px 0 10px; }
 .ops-timeline { list-style: none; padding: 0; margin: 0; }

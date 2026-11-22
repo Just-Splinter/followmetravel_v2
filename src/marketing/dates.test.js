@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { upcomingDepartures, parseDDMM, daysInMonth, formatDDMM } from "./dates";
+import { upcomingDepartures, parseDDMM, daysInMonth, formatDDMM, departureEndIso } from "./dates";
 
 describe("daysInMonth", () => {
   it("caps February at 28 (evergreen dates have no year, so no leap-year case)", () => {
@@ -131,5 +131,16 @@ describe("upcomingDepartures", () => {
     ]);
 
     expect(result.map((r) => r.id)).toEqual(["good"]);
+  });
+});
+
+describe("departureEndIso", () => {
+  it("rapporte le retour à l'année du départ, ou à la suivante au passage d'année", () => {
+    expect(departureEndIso("2026-12-05", "12/12")).toBe("2026-12-12");
+    expect(departureEndIso("2026-12-27", "04/01")).toBe("2027-01-04");
+  });
+  it("valeurs invalides : chaîne vide", () => {
+    expect(departureEndIso("", "12/12")).toBe("");
+    expect(departureEndIso("2026-12-05", "")).toBe("");
   });
 });

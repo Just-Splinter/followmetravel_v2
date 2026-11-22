@@ -63,8 +63,8 @@ function useFeaturedOffers(enabled) {
 function ModeSwitch({ mode, onChange, t }) {
   return (
     <div className="mk-cg-switch" role="group" aria-label={t("cg_mode_label")}>
-      <button type="button" aria-pressed={mode === "assistant"} onClick={() => onChange("assistant")}>{t("cg_mode_assistant")}</button>
       <button type="button" aria-pressed={mode === "search"} onClick={() => onChange("search")}>{t("cg_mode_search")}</button>
+      <button type="button" aria-pressed={mode === "assistant"} onClick={() => onChange("assistant")}>{t("cg_mode_assistant")}</button>
     </div>
   );
 }
@@ -93,7 +93,7 @@ export default function HeroConcierge({ destinations, heroSlides, homeCards }) {
   const { track, flush } = useEvents();
   const config = useChatConfigLite();
   const available = config ? config.enabled !== false : true; // optimiste tant que les réglages ne sont pas lus
-  const [mode, setMode] = useState("assistant");
+  const [mode, setMode] = useState("search"); // recherche par défaut, l'agent IA au choix du visiteur
   const showAssistant = available && mode === "assistant";
   const featured = useFeaturedOffers(showAssistant);
   const { open, cards: conversation } = useConcierge();

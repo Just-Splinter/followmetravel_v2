@@ -316,6 +316,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         onRequest: stay.onRequest,
         supplements,
         departureSupplement: stay.departureSupplement,
+        ...(dep.label ? { departureLabel: dep.label } : {}),
         infants: bands.filter((b) => b.band === "bébé").length,
         infantPrice: agency.infantPrice,
         // Prix unitaires du jour : devis et factures ne bougent plus si le catalogue change.

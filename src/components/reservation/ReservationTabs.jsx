@@ -300,7 +300,7 @@ export function ScheduleTab({ res, onSave, notify }) {
 function DocRow({ label, sub, href, extra }) {
   return (
   <div style={{ display: "flex", alignItems: "center", gap: 12, padding: "11px 14px", border: "1px solid #e2e8f0", borderRadius: 10, marginBottom: 8, background: "#fff" }}>
-    <FileText size={18} style={{ color: "#ff750e" }} />
+    <FileText size={18} style={{ color: "#f9871d" }} />
     <div style={{ flex: 1 }}>
       <div style={{ fontWeight: 700, fontSize: 13 }}>{label}</div>
       {sub && <div className="ops-muted">{sub}</div>}
@@ -601,7 +601,7 @@ export function CostsTab({ res, onSave, notify }) {
 // ── Historique & notes ─────────────────────────────────────────────
 const ACTION_META = {
   create: ["#16a34a", "Création"], update: ["#2563eb", "Modification"], delete: ["#dc2626", "Suppression"],
-  note: ["#ff750e", "Note"], email: ["#7c3aed", "Email"], document: ["#0891b2", "Document"],
+  note: ["#f9871d", "Note"], email: ["#7c3aed", "Email"], document: ["#0891b2", "Document"],
 };
 
 export function HistoryTab({ res }) {

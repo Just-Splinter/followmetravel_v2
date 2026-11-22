@@ -103,7 +103,7 @@ function OfferPanel({ d, token, onChanged, t }) {
         <span><b>{t("ds_accept_check")}</b></span>
       </label>
       <Notice>{error}</Notice>
-      <button type="button" className="mk-btn" disabled={!checked || busy || expired} onClick={accept}>
+      <button type="button" className="mk-btn mk-btn--action" disabled={!checked || busy || expired} onClick={accept}>
         {busy ? t("ds_accepting") : t("ds_accept_btn")}
       </button>
       {expired && <p className="ds-muted" role="status">{t("ds_accept_expired")}</p>}
@@ -168,7 +168,7 @@ function PaymentPanel({ d, token, onChanged, t }) {
           </label>
         </div>
         <Notice>{error}</Notice>
-        <button type="submit" className="mk-btn mk-btn--sm" disabled={!file || busy}>{busy ? t("ds_doc_uploading") : t("ds_proof_send")}</button>
+        <button type="submit" className="mk-btn mk-btn--sm mk-btn--action" disabled={!file || busy}>{busy ? t("ds_doc_uploading") : t("ds_proof_send")}</button>
       </form>
     </section>
   );
@@ -364,9 +364,9 @@ export default function DossierPage() {
         <h3>{errKind === "network" ? t("pr_err_network") : t("ds_not_found")}</h3>
         <p className="ds-muted">{t("ds_not_found_d")}</p>
         {errKind === "network" ? (
-          <button type="button" className="mk-btn mk-btn--sm" onClick={reload}>{t("pr_retry")}</button>
+          <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={reload}>{t("pr_retry")}</button>
         ) : (
-          !user && <button type="button" className="mk-btn mk-btn--sm" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
+          !user && <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
         )}
       </section>
     );

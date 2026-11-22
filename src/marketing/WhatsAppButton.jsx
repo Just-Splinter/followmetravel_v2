@@ -20,7 +20,7 @@ const BASE = {
 const WA_STYLE = { ...BASE, background: "#128C4A", color: "#fff", boxShadow: "0 10px 28px rgba(18,140,74,.3), 0 2px 6px rgba(0,0,0,.15)" };
 // Concierge : pastille encre, icône sur pastille orange (charte).
 const LAUNCHER = { ...BASE, background: "#1B1713", color: "#fff", padding: "8px 18px 8px 8px", boxShadow: "0 10px 28px rgba(27,23,19,.3), 0 2px 6px rgba(0,0,0,.15)" };
-const ICON_DOT = { width: 34, height: 34, borderRadius: "50%", background: "#E8630A", color: "#1B1713", display: "grid", placeItems: "center", flex: "none" };
+const ICON_DOT = { width: 34, height: 34, borderRadius: "50%", background: "#F9871D", color: "#1B1713", display: "grid", placeItems: "center", flex: "none" };
 
 const WA_ICON = (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">

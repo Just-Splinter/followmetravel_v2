@@ -9,7 +9,7 @@ import Header from "./Header";
 import Hero from "./Hero";
 import HeroConcierge from "./concierge/HeroConcierge";
 import { Values, Testimonials, CtaBand, Footer } from "./Sections";
-import { UpcomingDepartures, TripsShowcase, HowItWorks, AgencyStats, DestinationsBand, CustomTrip } from "./HomeSections";
+import { UpcomingDepartures, TripsShowcase, HowItWorks, AgencyStats, CustomTrip } from "./HomeSections";
 import { packageCards, packageHeroSlides } from "./homeData";
 import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
@@ -88,7 +88,7 @@ export default function LandingPage() {
         <Values />
         <AgencyStats agency={agency} />
         <Testimonials testimonials={testimonials} agency={agency} />
-        <DestinationsBand destinations={destinations} cards={cards} />
+        {/* « Explorer par destination » masqué pour le moment : les destinations sont dans le menu du haut (Header). */}
         <CustomTrip agency={agency} />
         <FaqSection faq={faq} />
         <CtaBand />

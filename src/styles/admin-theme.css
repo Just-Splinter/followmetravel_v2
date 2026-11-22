@@ -22,13 +22,13 @@
   /* Marque : l'orange sert aux repères (élément actif, barres, points),
      les actions principales sont en encre (--adm-primary). Tout TEXTE orange,
      et tout fond orange portant du texte blanc, utilise --adm-brand-text
-     (#ff750e ne fait que 2,69:1 sur blanc). */
-  --adm-brand: #ff750e;
-  --adm-brand-hover: #ea6a08;
-  --adm-brand-soft: #fff1e6;
-  --adm-brand-fg: #9a3412;   /* texte sur fond orange clair */
-  --adm-brand-text: #c2410c; /* texte orange sur blanc (5,18:1) et fond des pastilles à texte blanc */
-  --adm-brand-line: rgba(255, 117, 14, 0.3);
+     (#f9871d ne fait que 2,47:1 sur blanc). */
+  --adm-brand: #f9871d;
+  --adm-brand-hover: #f47906;
+  --adm-brand-soft: #fff2e5;
+  --adm-brand-fg: #834307;   /* texte sur fond orange clair */
+  --adm-brand-text: #b85b05; /* texte orange sur blanc (4,63:1) et fond des pastilles à texte blanc */
+  --adm-brand-line: rgba(249, 135, 29, 0.3);
 
   /* Action principale */
   --adm-primary: #18181b;
@@ -56,7 +56,7 @@
   --adm-info: #2563eb;     --adm-info-fg: #1d4ed8;     --adm-info-bg: #eff6ff;     --adm-info-line: #bfdbfe;
 
   /* Graphiques (ordre d'usage) */
-  --adm-chart-1: #ff750e;
+  --adm-chart-1: #f9871d;
   --adm-chart-2: #2563eb;
   --adm-chart-3: #16a34a;
   --adm-chart-4: #7c3aed;

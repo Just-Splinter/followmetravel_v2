@@ -39,6 +39,8 @@ import {
   NotFoundPage,
   PushManagePage,
   DossierPage,
+  AgencyPage,
+  MoroccoPage,
 } from "./publicPages";
 import ComingSoonGate from "../marketing/ComingSoonGate.jsx";
 import { reloadIfOutdated } from "../services/appVersion";
@@ -263,6 +265,9 @@ export default function Starter() {
             <Route element={<PublicShell />}>
               <Route path="/" element={<LandingPage />} />
               <Route path="/contact" element={<MarketingContactPage />} />
+              <Route path="/agence" element={<AgencyPage />} />
+              {/* Visiter le Maroc : voyages au Maroc pour les visiteurs venus de l'étranger. */}
+              <Route path="/maroc" element={<MoroccoPage />} />
               <Route path="/omra" element={<OmraPage />} />
               <Route path="/omra/reserver/:id" element={<OmraBookingPage />} />
               <Route path="/search" element={<SearchPage />} />

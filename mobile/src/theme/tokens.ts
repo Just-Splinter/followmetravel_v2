@@ -24,12 +24,12 @@ export const light = {
   onInk: '#FFFFFF',
   onInkSoft: '#F2EDE3',
   /** Orange fill: + button, progress, "new" dots, active tab. Never small text. */
-  brand: '#E8630A',
-  /** Orange for links, key figures, badges (white text on it: 5.6:1). */
-  brandText: '#C25105',
+  brand: '#F9871D',
+  /** Orange for links, key figures, badges (white text on it: 4.6:1). */
+  brandText: '#B85B05',
   onBrandText: '#FFFFFF',
   /** Background of what is new or waits for someone. */
-  brandSoft: '#FFF1E6',
+  brandSoft: '#FFF2E5',
   green: '#15803D',
   greenSoft: '#F0FDF4',
   amber: '#92400E',

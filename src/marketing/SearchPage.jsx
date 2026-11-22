@@ -386,7 +386,7 @@ export default function SearchPage() {
         </div>
         <Specs it={it} />
         <div className="mk-sr-actions">
-          <button className="mk-btn mk-btn--sm" onClick={() => go(it)}>{t("card_book")}</button>
+          <button className="mk-btn mk-btn--sm mk-btn--action" onClick={() => go(it)}>{t("card_book")}</button>
           <QuickPrice pkgId={it.id} title={it.title} price={it.price} departureDates={it.departureDates} compact />
         </div>
       </div>

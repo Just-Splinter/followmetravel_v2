@@ -1011,3 +1011,23 @@ select.ed-input { cursor: pointer; }
 .ed-dates-cell .ed-dates-sold { flex-basis: 100%; margin-top: 0; }
 .ed-ops-hint { margin: 2px 0 6px; font-size: 12.5px; line-height: 1.45; color: var(--adm-text-2); max-width: 72ch; }
 .ed-dates-ops .ed-dates-label { display: block; font-weight: 600; color: var(--adm-ink); font-size: 13px; }
+
+/* ── Tarifs des hôtels par départ (docs/tarifs-par-depart.md) ── */
+.ed-rates-top { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 16px; margin: 8px 0 12px; }
+.ed-rates-label { display: flex; flex-direction: column; gap: 4px; flex: 1 1 260px; max-width: 360px; }
+.ed-rates-top select.ed-input { max-width: 320px; }
+.ed-rates-cat { margin: 10px 0 14px; }
+.ed-rates-scroll { overflow-x: auto; margin-top: 6px; border: 1px solid var(--adm-line); border-radius: 10px; }
+.ed-rates-table { width: 100%; border-collapse: collapse; font-size: 13px; }
+.ed-rates-table th, .ed-rates-table td { padding: 8px 10px; border-bottom: 1px solid var(--adm-line-soft); text-align: start; vertical-align: top; }
+.ed-rates-table thead th { background: var(--adm-surface-2, #fafafa); font-weight: 600; color: var(--adm-text-2); white-space: nowrap; }
+.ed-rates-table tbody th { font-weight: 600; color: var(--adm-ink); min-width: 160px; }
+.ed-rates-table tr:last-child th, .ed-rates-table tr:last-child td { border-bottom: 0; }
+.ed-rates-table td .ed-input { width: 110px; }
+.ed-rates-table td small { display: block; margin-top: 4px; font-size: 11.5px; color: var(--adm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.ed-rates-table td small.is-set { color: var(--adm-brand-fg); font-weight: 600; }
+.ed-rates-table td.is-off { color: var(--adm-muted); }
+.ed-rates-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--adm-line); }
+.ed-rates-targets { display: flex; flex-wrap: wrap; gap: 6px 14px; }
+.ed-rates-targets label { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; }
+.ed-rates-show { margin-top: 12px; gap: 10px; font-size: 13px; color: var(--adm-text-2); }

@@ -9,16 +9,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { formuleMode, formuleNights } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
-import {
-  categoryRoomTypes,
-  computeServerPrice,
-  normLabel,
-  parsePrice,
-  supplementList,
-  type CategoryRoomType,
-  type PackageData,
-  type SupplementLine,
-} from "../reservations/pricing";
+import { categoryRoomTypes, computeServerPrice, normLabel, parsePrice, supplementList, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
 
@@ -49,6 +40,8 @@ export interface DepartureInfo {
   closed: boolean;
   guaranteed: boolean;
   stays: { city: string; nights: number }[];
+  /** Libellé du départ (« Haute saison · Noël »), enregistré sur le dossier pour le devis. */
+  label?: string;
 }
 
 /** Départs du voyage ou du programme Omra, année résolue au jour de l'agence `today`. */
@@ -61,7 +54,7 @@ export function departuresOf(pkg: Pkg, today: string): DepartureInfo[] {
     const period = travelPeriod(d.from, d.to, ref);
     if (!period) return [];
     const capacity = Number(d.capacity) > 0 ? Number(d.capacity) : null;
-    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(d.supplement) || 0, capacity, closed: !!d.closed, guaranteed: !!d.guaranteed, stays: [] }];
+    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(d.supplement) || 0, capacity, closed: !!d.closed, guaranteed: !!d.guaranteed, stays: [], label: departureLabel(d) }];
   });
 }
 
@@ -217,7 +210,7 @@ export interface StayOption {
   /** Interne : combinaison, épuisement d'un contingent bloquant, hébergement à enregistrer. */
   combination: Combination;
   blocked: boolean;
-  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number }[]; subtotal: number; pax: number }[];
+  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number }[]; subtotal: number; pax: number; seasonSupplement?: number }[];
   pax: number;
   departureSupplement: number;
 }
@@ -339,7 +332,8 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
       perPerson: paying ? Math.round(total / paying) : total,
       total,
       combination: c,
-      hotels: stages.map((h) => ({ hotelId: h.hotelId ? String(h.hotelId) : null, name: String(h.name ?? ""), rooms: lines, subtotal: stageSubtotal(h, lines, types), pax: paying })),
+      // Sous-total au prix de la grille ; supplément de saison de l'hôtel à part (ligne du devis).
+      hotels: withSeasonSupplements(stages.map((h) => ({ hotelId: h.hotelId ? String(h.hotelId) : null, name: String(h.name ?? ""), rooms: lines, subtotal: stageSubtotal(h, lines, types), pax: paying })), price.hotelSupplements),
       pax: paying,
       departureSupplement: price.departureSupplement ?? 0,
     });

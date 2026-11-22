@@ -14,7 +14,16 @@ import { PushService } from "../push/push.service";
 import type { UserRow } from "../auth/users";
 import type { Caller } from "../collections/policies";
 import { assertPassports } from "./passport";
-import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, unitPricesOf, type PackageData } from "./pricing";
+import { computeServerPrice, findDeparture, normalizeSupplements, parseJSON, unitPricesOf, withSeasonSupplements, type HotelSupplementLine, type PackageData } from "./pricing";
+
+/** Hébergement envoyé (JSON ou tableau) avec le supplément de saison de chaque hôtel, même format en sortie. */
+function seasonHotels(raw: unknown, lines: HotelSupplementLine[] | undefined): unknown {
+  if (!lines?.some((l) => l.amount)) return raw;
+  const list = parseJSON<Record<string, unknown>[]>(raw, []);
+  if (!Array.isArray(list) || !list.length) return raw;
+  const merged = withSeasonSupplements(list, lines);
+  return typeof raw === "string" ? JSON.stringify(merged) : merged;
+}
 import { travelPeriod } from "./travel-dates";
 import { verifyRecaptcha } from "./recaptcha";
 import { isOmraData, omraServerPrice } from "./omra";
@@ -128,7 +137,8 @@ export class ReservationsService {
     const data = {
       packageId: body.packageId,
       packageTitle: body.packageTitle,
-      hotels: omra?.hotels ?? body.hotels,
+      // Supplément de saison de chaque hôtel figé sur l'hébergement (ligne à part du devis).
+      hotels: omra?.hotels ?? seasonHotels(body.hotels, omra ? undefined : (priceCheck as ReturnType<typeof computeServerPrice>).hotelSupplements),
       category: body.category,
       dateFrom: body.dateFrom,
       dateTo: body.dateTo,
@@ -137,6 +147,7 @@ export class ReservationsService {
       participants: body.participants,
       supplements,
       departureSupplement: priceCheck.departureSupplement ?? 0,
+      ...(!omra && (priceCheck as ReturnType<typeof computeServerPrice>).departureLabel ? { departureLabel: (priceCheck as ReturnType<typeof computeServerPrice>).departureLabel } : {}),
       // Prix unitaires du jour : devis et factures ne bougent plus si le catalogue change.
       unitPrices: unitPricesOf(pkgData),
       // Conditions de paiement du voyage (acompte, solde J-x), comme pour une réservation en ligne.

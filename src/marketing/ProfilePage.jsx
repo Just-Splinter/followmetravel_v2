@@ -267,7 +267,7 @@ export default function ProfilePage() {
           ) : !user ? (
             <div className="mk-pf-gate">
               <p className="mk-lead">{t("bk_auth_d")}</p>
-              <button className="mk-btn" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
+              <button className="mk-btn mk-btn--action" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
             </div>
           ) : (
             <div className="mk-pf-layout">

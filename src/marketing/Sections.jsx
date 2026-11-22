@@ -15,7 +15,7 @@ import { useEvents } from "../context/EventsContext";
 import InstallApp from "./InstallApp";
 import { pushT } from "./pushI18n";
 
-/* ─── Values / the house ──────────────────────────────────────────────────── */
+/* ─── Nos engagements (id « house » gardé : anciens liens /#house) ─────────── */
 export function Values() {
   const { t } = useLocale();
   const items = [
@@ -266,7 +266,7 @@ export function Footer() {
           <div className="mk-footer-row">
             <h4>{t("footer_house")}</h4>
             <ul>
-              <li><a href="/#house" onClick={(e) => { e.preventDefault(); document.querySelector("#house")?.scrollIntoView({ behavior: "smooth" }); }}>{t("footer_about")}</a></li>
+              <li><a href="/agence" onClick={(e) => { e.preventDefault(); navigate("/agence"); }}>{t("footer_about")}</a></li>
               <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigate("/contact"); }}>{t("footer_contact")}</a></li>
               <li><a href="/legal/cgv" onClick={(e) => { e.preventDefault(); navigate("/legal/cgv"); }}>{t("footer_terms")}</a></li>
               <li><a href="/legal/confidentialite" onClick={(e) => { e.preventDefault(); navigate("/legal/confidentialite"); }}>{t("footer_privacy")}</a></li>

@@ -41,3 +41,16 @@ export function upcomingDepartures(dates) {
     .filter(Boolean)
     .sort((a, b) => a.when - b.when);
 }
+
+/**
+ * Date ISO du retour d'un départ : « JJ/MM » de fin rapporté à l'année du
+ * départ (`startIso`), ou à l'année suivante s'il tombe avant (27/12 → 04/01).
+ */
+export function departureEndIso(startIso, to) {
+  const m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(String(startIso || ""));
+  const end = parseDDMM(to);
+  if (!m || !end) return "";
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])];
+  const year = end.month < mo || (end.month === mo && end.day < d) ? y + 1 : y;
+  return `${year}-${String(end.month).padStart(2, "0")}-${String(end.day).padStart(2, "0")}`;
+}

@@ -58,7 +58,7 @@ export default function WhatsAppPrefs() {
       </label>
       <WhatsAppConsent value={consent} onChange={setConsent} compact />
       {state.stopped && <p style={{ fontSize: 13, opacity: 0.8 }}>{t("pf_wa_stopped")}</p>}
-      <button type="submit" className="mk-btn mk-btn--sm" disabled={busy || !phone.trim()} style={{ marginTop: 8 }}>{t("pf_wa_save")}</button>
+      <button type="submit" className="mk-btn mk-btn--sm mk-btn--action" disabled={busy || !phone.trim()} style={{ marginTop: 8 }}>{t("pf_wa_save")}</button>
       {msg && <p style={{ fontSize: 13, marginTop: 8 }} role="status">{msg}</p>}
     </form>
   );

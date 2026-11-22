@@ -9,7 +9,8 @@ import HotelPicker from "../components/HotelPicker";
 import RequiredDocsEditor from "../components/RequiredDocsEditor";
 import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
-import { normLabel, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
+import { normLabel, parsePriceCell, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
+import { copyRates, getHotelRate, hotelRatesCount, setHotelRate } from "../services/departureRates";
 import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
@@ -1315,6 +1316,119 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
   );
 }
 
+/**
+ * Tarifs des hôtels pour un départ (docs/tarifs-par-depart.md) : libellé du
+ * départ et supplément (ou réduction) par hôtel et par type de chambre, en DH
+ * par personne. Prix affiché = grille (Hôtels & Formules) + supplément de
+ * l'hôtel ; le supplément du départ (colonne de la ligne) s'ajoute à tous.
+ */
+function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo }) {
+  const count = hotelRatesCount(d);
+  const label = String(d.label ?? "");
+  const [targets, setTargets] = useState([]);
+  const categories = (pkg.hotelCategories || []).filter((c) => (c.hotels || []).length);
+  const sources = others.filter((o) => o.id !== d.id && (hotelRatesCount(o) > 0 || String(o.label ?? "").trim()));
+  const fmt = (n) => Number(n).toLocaleString("fr-FR");
+  const copyFrom = (id) => {
+    const src = others.find((o) => String(o.id) === String(id));
+    if (!src) return;
+    if ((count > 0 || label) && !window.confirm(`Remplacer le libellé et les tarifs des hôtels de ce départ par ceux du ${src.from} → ${src.to} ?`)) return;
+    onChange(copyRates(src));
+    toast.success(`Tarifs repris du départ ${src.from} → ${src.to}.`);
+  };
+  const applyTo = () => {
+    if (!targets.length) return;
+    onApplyTo(targets, copyRates(d));
+    toast.success(`Libellé et tarifs appliqués à ${targets.length} autre${targets.length > 1 ? "s" : ""} départ${targets.length > 1 ? "s" : ""}.`);
+    setTargets([]);
+  };
+  return (
+    <details className="ed-dates-ops ed-rates" style={{ gridColumn: "1 / -1" }}>
+      <summary>
+        Tarifs des hôtels pour ce départ
+        {label.trim() ? ` — ${label.trim()}` : ""}
+        {count ? ` (${count} hôtel${count > 1 ? "s" : ""})` : ""}
+      </summary>
+      <p className="ed-ops-hint">
+        Supplément par personne (ou réduction, montant négatif) de chaque hôtel pour ce départ, par type de chambre. Case vide = prix de la grille.
+        Le supplément du départ (colonne ci-dessus) s'ajoute à tous les hôtels.
+      </p>
+      <div className="ed-rates-top">
+        <label className="ed-rates-label">
+          <span className="ed-dates-label">Libellé du départ (facultatif)</span>
+          <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={label} onChange={(e) => onChange({ label: e.target.value })} />
+        </label>
+        {sources.length > 0 && (
+          <select className="ed-input" value="" aria-label="Copier depuis un autre départ" onChange={(e) => copyFrom(e.target.value)}>
+            <option value="">Copier depuis le départ…</option>
+            {sources.map((o) => <option key={o.id} value={o.id}>{o.from} → {o.to}{String(o.label ?? "").trim() ? ` · ${o.label}` : ""} ({hotelRatesCount(o)} hôtel{hotelRatesCount(o) > 1 ? "s" : ""})</option>)}
+          </select>
+        )}
+      </div>
+      {categories.length === 0 && <p className="ed-ops-hint">Ajoutez d'abord les hôtels et leurs prix dans « Hôtels & Formules ».</p>}
+      {categories.map((cat, ci) => {
+        const types = roomTypesFor(cat).filter((rt) => (cat.hotels || []).some((h) => parsePriceCell(h?.cols?.[rt.colIdx]) > 0));
+        if (!types.length) return null;
+        return (
+          <div key={ci} className="ed-rates-cat">
+            <div className="ed-dates-label">{cat.label || `Formule ${ci + 1}`}</div>
+            <div className="ed-rates-scroll">
+              <table className="ed-rates-table">
+                <thead>
+                  <tr>
+                    <th scope="col">Hôtel</th>
+                    {types.map((rt) => <th key={rt.key} scope="col">{rt.label}</th>)}
+                  </tr>
+                </thead>
+                <tbody>
+                  {(cat.hotels || []).map((h, hi) => (
+                    <tr key={h.hotelId || hi}>
+                      <th scope="row">{h.name || `Hôtel ${hi + 1}`}</th>
+                      {types.map((rt) => {
+                        const base = parsePriceCell(h?.cols?.[rt.colIdx]);
+                        if (!(base > 0)) return <td key={rt.key} className="is-off">—</td>;
+                        const v = getHotelRate(d, cat.label, h, rt.label);
+                        return (
+                          <td key={rt.key}>
+                            <input
+                              className="ed-input"
+                              type="number"
+                              step="50"
+                              placeholder="0"
+                              aria-label={`Supplément ${h.name || ""} — ${rt.label} (DH / pers.)`}
+                              value={v}
+                              onChange={(e) => onChange({ hotelSupplements: setHotelRate(d, cat.label, h, rt.label, e.target.value) })}
+                            />
+                            <small className={v ? "is-set" : ""}>{v ? `${fmt(base)} → ${fmt(Math.max(0, base + Number(v)))}` : fmt(base)}</small>
+                          </td>
+                        );
+                      })}
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        );
+      })}
+      {others.length > 1 && (count > 0 || label.trim()) && (
+        <div className="ed-rates-apply">
+          <span className="ed-dates-label">Appliquer aussi ce libellé et ces tarifs à :</span>
+          <div className="ed-rates-targets">
+            {others.filter((o) => o.id !== d.id && o.from).map((o) => (
+              <label key={o.id}>
+                <input type="checkbox" checked={targets.includes(o.id)} onChange={(e) => setTargets((t) => (e.target.checked ? [...t, o.id] : t.filter((x) => x !== o.id)))} />
+                {o.from} → {o.to}
+              </label>
+            ))}
+          </div>
+          <button type="button" className="res-btn ghost small" disabled={!targets.length} onClick={applyTo}>Appliquer</button>
+        </div>
+      )}
+    </details>
+  );
+}
+
 function DatesEditor({ pkg, packageId, update }) {
   const dates = pkg.departureDates || [];
   const { hotels: catalog } = useHotels();
@@ -1339,6 +1453,10 @@ function DatesEditor({ pkg, packageId, update }) {
 
   const addDate = () =>
     update("departureDates", [...dates, { id: uid(), from: "", to: "" }]);
+
+  // « Appliquer aussi à… » : même libellé et mêmes tarifs des hôtels sur plusieurs départs.
+  const applyRatesTo = (ids, fields) =>
+    update("departureDates", dates.map((x) => (ids.includes(x.id) ? { ...x, ...fields } : x)));
 
   const removeDate = (id) => {
     const d = dates.find((x) => x.id === id);
@@ -1420,6 +1538,7 @@ function DatesEditor({ pkg, packageId, update }) {
               <div className="ed-dates-cell ed-dates-remove">
                 <RemoveBtn onClick={() => removeDate(d.id)} />
               </div>
+              <DepartureRatesEditor d={d} pkg={pkg} others={dates} onChange={(fields) => updateDateFields(d.id, fields)} onApplyTo={applyRatesTo} />
               <DepartureOpsEditor d={d} others={dates} catalog={catalog} onChange={(fields) => updateDateFields(d.id, fields)} />
               {incomplete && (
                 <div className="ed-date-warning error">
@@ -1437,6 +1556,11 @@ function DatesEditor({ pkg, packageId, update }) {
         <div className="ed-dates-foot">
           <AddBtn label="Ajouter une période" onClick={addDate} />
         </div>
+        {/* Libellé des départs (« Haute saison · Noël ») sur les cartes de départ du site ; toujours sur le devis. */}
+        <label className="ed-dates-cell ed-switch-cell ed-rates-show">
+          <input type="checkbox" className="ed-switch" checked={!!pkg.showDepartureLabels} onChange={(e) => update("showDepartureLabels", e.target.checked)} />
+          <span>Afficher le libellé des départs sur le site (« Haute saison · Noël »). Il figure toujours sur le devis et la facture.</span>
+        </label>
       </div>
     </Accordion>
   );

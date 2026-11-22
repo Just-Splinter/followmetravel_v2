@@ -282,3 +282,29 @@ describe("groupe et compléments", () => {
     expect(chosenSupplements(PKG, [{ id: "zz", persons: 1 }], 3)).toMatchObject({ error: expect.stringContaining("inconnu") });
   });
 });
+
+describe("tarifs des hôtels par départ (docs/tarifs-par-depart.md)", () => {
+  const noel: Pkg = {
+    ...PKG,
+    departureDates: [{ id: "d1", from: "13/12", to: "20/12", supplement: 500, label: "Haute saison · Noël", hotelSupplements: [{ category: "Confort", hotelId: "h1", name: "Hôtel A", rooms: { Double: 1000, Single: 2000 } }] }],
+  };
+  const d = departureOn(noel, "2026-12-13", TODAY)!;
+
+  it("le départ porte son libellé (enregistré sur le dossier)", () => {
+    expect(d.label).toBe("Haute saison · Noël");
+    expect(departureOn(PKG, "2026-12-13", TODAY)!.label).toBe("");
+  });
+
+  it("packages disponibles : prix du départ, supplément de l'hôtel à part dans l'hébergement", () => {
+    const a = tripCards({ ...ctx(), pkg: noel, departure: d }).find((h) => h.hotelId === "h1")!;
+    const dbl = a.options.find((o) => o.rooms.length === 1 && o.rooms[0].type === "Double" && o.rooms[0].qty === 1)!;
+    // 2 × 10 000 + 2 × 1 000 (hôtel) + 2 × 500 (départ)
+    expect(dbl.total).toBe(23000);
+    expect(dbl.hotels[0]).toMatchObject({ subtotal: 20000, seasonSupplement: 2000 });
+    // Hôtel B : pas de supplément propre, seulement celui du départ.
+    const b = tripCards({ ...ctx(), pkg: noel, departure: d }).find((h) => h.hotelId === "h2")!;
+    const bDbl = b.options.find((o) => o.rooms.length === 1 && o.rooms[0].type === "Double")!;
+    expect(bDbl.total).toBe(25000);
+    expect(bDbl.hotels[0].seasonSupplement).toBeUndefined();
+  });
+});

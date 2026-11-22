@@ -32,6 +32,13 @@ export function priceChange(
       const s = Number(d.supplement) || 0;
       // Seules les dates avec un supplément bougent ; une remise (négatif) suit le même %.
       if (s) d.supplement = s > 0 ? adjust(s) : -adjust(-s);
+      // Suppléments par hôtel et par type de chambre (docs/tarifs-par-depart.md) : même règle.
+      for (const h of d.hotelSupplements || []) {
+        for (const [k, v] of Object.entries(h.rooms || {})) {
+          const n = Number(v) || 0;
+          if (n && h.rooms) h.rooms[k] = n > 0 ? adjust(n) : -adjust(-n);
+        }
+      }
     }
   }
   return { patch: { ...top, data: JSON.stringify(blob) }, top, before, after };

@@ -130,7 +130,7 @@
 }
 .mk-cg-bar:focus-within {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(232, 99, 10, 0.18);
+  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.18);
 }
 .mk .mk-cg-bar input {
   flex: 1;
@@ -151,14 +151,14 @@
   flex: none;
   border-radius: 50%;
   border: 0;
-  background: var(--accent);
-  color: var(--ink);
+  background: var(--action);
+  color: var(--on-action);
   display: grid;
   place-items: center;
   cursor: pointer;
   transition: transform 250ms var(--ease), background 250ms;
 }
-.mk .mk-cg-bar button:hover { background: #f07a26; transform: translateX(2px); }
+.mk .mk-cg-bar button:hover { background: var(--action-hover); transform: translateX(2px); }
 [dir="rtl"] .mk-cg-bar button svg,
 [dir="rtl"] .mk-cg-all svg,
 [dir="rtl"] .mk-cg-card-go svg { transform: scaleX(-1); }
@@ -369,18 +369,165 @@
   }
 }
 
+/* Mobile et tablette : comme sur ordinateur, la carte (assistant ou recherche)
+   est posée sur la photo du hero, le tout dans le premier écran (au-dessus de
+   la barre d'onglets). La zone devient une grille : le <section> du hero passe
+   en display: contents, son fond couvre toute la zone, son texte occupe la
+   place libre au-dessus de la carte. */
+@media (max-width: 1023px) {
+  .mk .mk-hero-zone {
+    --mk-tab-h: 0px;
+    position: relative;
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: 1fr auto auto;
+    min-height: calc(100svh - var(--mk-tab-h));
+    padding-bottom: 16px;
+    background: var(--ink);
+    color: #fff;
+  }
+  .mk .mk-hero-zone > .mk-hero {
+    display: contents;
+  }
+  .mk .mk-hero-zone .mk-hero-bg {
+    z-index: 0;
+    overflow: hidden;
+  }
+  .mk .mk-hero-zone .mk-hero-in {
+    grid-row: 1;
+    height: auto;
+    min-height: 0;
+    width: 100%;
+    padding-top: 96px; /* sous l'en-tête */
+    padding-bottom: 8px;
+    justify-content: flex-end;
+  }
+  .mk .mk-hero-zone .mk-hero .mk-eyebrow,
+  .mk .mk-hero-zone .mk-hero-h1 {
+    margin-bottom: 10px;
+  }
+  .mk .mk-hero-zone .mk-hero-title {
+    margin-bottom: 10px;
+  }
+  .mk .mk-hero-zone .mk-hero-desc {
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+    margin-bottom: 16px;
+  }
+  .mk .mk-hero-zone .mk-hero-meta {
+    margin-bottom: 16px;
+  }
+  .mk .mk-hero-zone .mk-alink {
+    height: 44px;
+  }
+  /* Diapositives : traits de progression seulement, entre le texte et la carte (le glissé reste actif). */
+  .mk .mk-hero-zone .mk-hero-bar {
+    grid-row: 2;
+    position: relative;
+    bottom: auto;
+    border-top: 0;
+  }
+  .mk .mk-hero-zone .mk-hero-bar-in {
+    height: 24px;
+    margin-bottom: 10px;
+  }
+  .mk .mk-hero-zone .mk-hero-count,
+  .mk .mk-hero-zone .mk-hero-arrows {
+    display: none;
+  }
+  /* La carte, en bas de la zone. */
+  .mk .mk-hero-zone > .mk-cg,
+  .mk .mk-hero-zone > .mk-hsearch {
+    grid-row: 3;
+    margin: 0 16px;
+    color: var(--ink);
+  }
+  .mk-cg,
+  .mk .mk-hero-zone > .mk-hsearch {
+    padding: 16px;
+  }
+  .mk-cg > .mk-cg-switch,
+  .mk-hsearch .mk-cg-switch {
+    margin-bottom: 12px;
+  }
+  /* Recherche plus compacte : tout le formulaire et son bouton dans le premier écran. */
+  .mk .mk-hero-zone .mk-hsearch-title {
+    font-size: 19px;
+    margin-bottom: 10px;
+  }
+  .mk .mk-hero-zone .mk-hsearch-boxfield {
+    margin-bottom: 8px;
+  }
+  .mk .mk-hero-zone .mk-hsearch-fieldbtn {
+    padding: 8px 12px;
+  }
+  .mk .mk-hero-zone .mk-hsearch-cta {
+    height: 48px;
+    min-height: 48px;
+    margin-top: 2px;
+  }
+  .mk .mk-cg-hello { font-size: 19px; }
+  .mk .mk-cg-promise { margin-bottom: 10px; }
+  .mk .mk-cg-label { margin: 10px 0 6px; }
+  .mk-cg-chips {
+    margin-inline: -16px;
+    padding-inline: 16px;
+  }
+}
+@media (min-width: 640px) and (max-width: 1023px) {
+  .mk .mk-hero-zone > .mk-cg,
+  .mk .mk-hero-zone > .mk-hsearch {
+    width: calc(100% - 32px);
+    max-width: 560px;
+    margin-inline: auto;
+  }
+}
+@media (max-width: 899px) {
+  .mk .mk-hero-zone {
+    --mk-tab-h: calc(60px + env(safe-area-inset-bottom));
+  }
+}
+/* Téléphones : sans description, le titre et le bouton gardent leur place au-dessus de la carte. */
+@media (max-width: 1023px) and (max-height: 860px) {
+  .mk .mk-hero-zone .mk-hero-desc {
+    display: none;
+  }
+}
+@media (max-width: 1023px) and (max-height: 760px) {
+  .mk .mk-hero-zone .mk-hero-meta {
+    display: none;
+  }
+  .mk .mk-hero-zone .mk-hero-in {
+    padding-top: 84px;
+  }
+}
+@media (max-width: 1023px) and (max-height: 700px) {
+  .mk .mk-cg-promise,
+  .mk .mk-hero-zone .mk-hsearch-title {
+    display: none;
+  }
+  .mk .mk-hero-zone .mk-hero-title,
+  .mk .mk-hero-zone .mk-hero-title--pkg {
+    font-size: 32px;
+  }
+  .mk .mk-cg-hello { font-size: 18px; margin-bottom: 10px; }
+}
+
 /* Ordinateur : grand panneau vitré en deux colonnes au bas du hero. */
 @media (min-width: 1024px) {
+  /* Hauteur de l'écran (plus de minimum à 880 px) : le panneau reste dans le premier écran. */
   .mk-hero-zone:has(> .mk-cg) .mk-hero {
-    min-height: 880px;
+    min-height: 620px;
   }
   .mk-cg {
     position: absolute;
     z-index: 5;
     inset-inline: clamp(32px, 4.5vw, 88px);
-    bottom: 28px;
+    bottom: clamp(16px, 3vh, 28px);
     margin: 0;
-    padding: 30px 26px 20px;
+    padding: 28px 24px 16px;
     display: grid;
     grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.25fr);
     border-radius: 20px;
@@ -426,15 +573,28 @@
     border-inline-start: 1px solid var(--line-soft);
   }
   .mk .mk-cg-hello { font-size: 26px; }
+  /* Puces sur une ligne (défilement horizontal si besoin) et vignettes plus basses. */
+  .mk-cg-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  .mk-cg-chips::-webkit-scrollbar { display: none; }
+  .mk .mk-cg-chips button { min-height: 38px; padding: 0 14px; }
+  .mk-cg-card-img { aspect-ratio: 2 / 1; }
+  .mk .mk-cg-all { margin-top: 8px; }
 
   /* Texte du hero remonté au-dessus du panneau, voile renforcé à gauche (contraste du texte blanc). */
   .mk-hero-zone:has(> .mk-cg) .mk-hero-in {
     justify-content: flex-start;
-    padding-top: clamp(112px, 14vh, 150px);
+    padding-top: clamp(92px, 13vh, 150px);
     padding-bottom: 0;
   }
   .mk-hero-zone:has(> .mk-cg) .mk-hero-title:not(.mk-hero-title--pkg) {
-    font-size: clamp(56px, 6.6vw, 108px);
+    font-size: clamp(48px, min(6.6vw, 11vh), 108px);
+  }
+  .mk-hero-zone:has(> .mk-cg) .mk-hero-title--pkg {
+    font-size: clamp(44px, min(6.4vw, 9vh), 100px);
   }
   .mk-hero-zone:has(> .mk-cg) .mk-hero-desc {
     display: -webkit-box;
@@ -467,24 +627,20 @@
   }
 }
 
-/* Lien du hero en bouton orange quand le Concierge est affiché (texte encre : 5,3:1). */
-.mk-hero-zone:has(> .mk-cg) .mk-hero .mk-alink {
-  height: 48px;
-  padding: 0 22px;
-  border-radius: 999px;
-  background: var(--accent);
-  color: var(--ink);
-  font-weight: 600;
-  transition: background 250ms, transform 250ms var(--ease);
+/* Ordinateur à écran bas (portable 1366×680…) : on resserre encore pour garder le panneau entier. */
+@media (min-width: 1024px) and (max-height: 780px) {
+  .mk-hero-zone:has(> .mk-cg) .mk-hero-desc { display: none; }
+  .mk-hero-zone:has(> .mk-cg) .mk-hero-meta { margin-bottom: 16px; }
+  .mk-cg { padding-top: 24px; }
+  .mk-cg-head { margin-bottom: 8px; }
+  .mk .mk-cg-hello { font-size: 22px; }
+  .mk .mk-cg-promise { margin-bottom: 10px; }
+  .mk .mk-cg-label { margin: 10px 0 6px; }
+  .mk-cg-card-img { aspect-ratio: 5 / 2; }
 }
-.mk-hero-zone:has(> .mk-cg) .mk-hero .mk-alink:hover {
-  background: #f07a26;
-  transform: translateY(-1px);
-}
-.mk-hero-zone:has(> .mk-cg) .mk-hero .mk-alink::before,
-.mk-hero-zone:has(> .mk-cg) .mk-hero .mk-alink::after {
-  display: none;
-}
+
+/* Lien du hero (« Explorer — … », « Voir le voyage ») : navigation, donc lien
+   blanc souligné dans les deux onglets ; l'orange reste aux actions de la carte. */
 
 /* Pastille du lanceur : libellé court sur mobile, au-dessus de la barre d'onglets (--mk-wa-bottom). */
 @media (max-width: 640px) {

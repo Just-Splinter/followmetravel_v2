@@ -175,8 +175,8 @@ mobile/
   Changer de langue applique textes, polices et direction tout de suite (rechargement).
 - **Montants** : `formatMoney()` → `13 980 DH` avec espace fine insécable (U+202F), chiffres
   tabulaires (`fontVariant: tabular-nums`). Dates « 17/11 », « mar. 17 nov. », mois marocains en arabe.
-- **Couleurs** : orange `#E8630A` pour les remplissages et signaux, jamais pour du petit texte ;
-  `#C25105` pour liens, chiffres clés et badges (texte blanc) ; états toujours avec un libellé.
+- **Couleurs** : orange `#F9871D` pour les remplissages et signaux, jamais pour du petit texte ;
+  `#B85B05` pour liens, chiffres clés et badges (texte blanc) ; états toujours avec un libellé.
 - **Accessibilité** : chaque élément tactile a `accessibilityLabel` et une cible ≥ 44 pt
   (`hitSlop`) ; les tests d'écrans échouent si un `Pressable` n'a pas de libellé.
 - **testID** : chaque élément interactif a un `testID` `écran.élément.action`

@@ -525,6 +525,8 @@ export class AgentTools {
         travelers: pax,
         rooms: priced ? usedRooms : null,
         departure_supplement_per_person_dh: p.departureSupplement ?? 0,
+        hotel_season_supplement_dh: (p.hotelSupplements ?? []).reduce((s, h) => s + h.amount, 0),
+        departure_label: p.departureLabel || null,
         total_dh: p.total,
         per_person_dh: pax ? Math.round(p.total / pax) : null,
         verified: true,

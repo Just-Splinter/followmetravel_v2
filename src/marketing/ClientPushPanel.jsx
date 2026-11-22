@@ -107,7 +107,7 @@ export default function ClientPushPanel() {
         ) : (
           <>
             <div className="mk-push-row">
-              <button type="button" className="mk-btn mk-btn--sm" onClick={enable} disabled={!!busy}>{t("cl_enable")}</button>
+              <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={enable} disabled={!!busy}>{t("cl_enable")}</button>
             </div>
             <p className="mk-push-note" style={{ fontSize: 12 }}>
               {t("cl_consent")} <a href="/legal/confidentialite" onClick={(e) => { e.preventDefault(); navigate("/legal/confidentialite"); }}>{t("offer_privacy")}</a>

@@ -145,6 +145,7 @@ export function ArrowLink({ children, onClick, href, className = "" }) {
   );
 }
 
+/** variant : "" (noir : navigation), "action" (orange : fait une action), "paper" / "ghost" (secondaire). */
 export function Button({ children, onClick, href, variant = "", className = "" }) {
   const Tag = href ? "a" : "button";
   return (

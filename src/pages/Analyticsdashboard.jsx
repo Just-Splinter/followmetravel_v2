@@ -1342,7 +1342,7 @@ function Heatmap({ events }) {
                 const v = matrix[cat][evt] || 0;
                 // Intensité en orange de marque, texte toujours en encre (lisible).
                 const alpha = v === 0 ? 0 : 0.08 + (v / maxV) * 0.62;
-                const bg = v === 0 ? ADM.surface2 : `rgba(255, 117, 14, ${alpha.toFixed(2)})`;
+                const bg = v === 0 ? ADM.surface2 : `rgba(249, 135, 29, ${alpha.toFixed(2)})`;
                 return (
                   <td
                     key={evt}

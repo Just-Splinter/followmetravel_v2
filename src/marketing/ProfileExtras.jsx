@@ -59,7 +59,7 @@ function Validation({ r, onUpdated }) {
         <input type="checkbox" checked={accepted} onChange={(e) => setAccepted(e.target.checked)} />
         <span>{t("pf_validate_accept")}</span>
       </label>
-      <button className="mk-btn mk-btn--sm" disabled={!accepted || busy} onClick={validate}>
+      <button className="mk-btn mk-btn--sm mk-btn--action" disabled={!accepted || busy} onClick={validate}>
         {busy ? "…" : t("pf_validate_btn")}
       </button>
     </div>
@@ -130,7 +130,7 @@ function Travelers({ r, onUpdated }) {
             </fieldset>
           ))}
           <div style={{ display: "flex", gap: 8 }}>
-            <button type="button" className="mk-btn mk-btn--sm" disabled={saving} onClick={save}>{saving ? "…" : "Enregistrer"}</button>
+            <button type="button" className="mk-btn mk-btn--sm mk-btn--action" disabled={saving} onClick={save}>{saving ? "…" : "Enregistrer"}</button>
             <button type="button" className="mk-pf-link-btn" onClick={() => setEditing(false)}>Annuler</button>
           </div>
         </div>

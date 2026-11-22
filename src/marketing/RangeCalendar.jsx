@@ -89,7 +89,7 @@ export default function RangeCalendar({ mode = "free", departures = [], value, o
         </span>
         <div className="mk-cal-actions">
           <button className="mk-cal-clear" onClick={() => { onChange(null); onClear?.(); }}>{t("hs_clear")}</button>
-          <button className="mk-btn mk-btn--sm" disabled={!from} onClick={onSelect}>{t("hs_select")}</button>
+          <button className="mk-btn mk-btn--sm mk-btn--action" disabled={!from} onClick={onSelect}>{t("hs_select")}</button>
         </div>
       </div>
     </div>

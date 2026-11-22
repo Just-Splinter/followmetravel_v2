@@ -4,7 +4,7 @@ import { DocumentsService, Row, toDocument } from "../collections/documents.serv
 import { EmailsService } from "../mail/emails.service";
 import { reservationPayload, type StaffEventPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
-import { PackageData, parseJSON } from "../reservations/pricing";
+import { PackageData, departureFromPrice, departureLabel, parseJSON, parsePrice } from "../reservations/pricing";
 import { daysBetween, nextOccurrence, todayIso, travelPeriod } from "../reservations/travel-dates";
 import { financeOf, reservationTravel } from "./schedule";
 
@@ -116,6 +116,9 @@ export class FinanceService {
           remaining: capacity === null ? null : Math.max(0, capacity - sold),
           closed: !!d.closed || (capacity !== null && sold >= capacity),
           guaranteed: !!d.guaranteed,
+          // Prix « dès » par personne de ce départ (suppléments par hôtel compris) et libellé si le package l'affiche.
+          fromPrice: departureFromPrice(blob, d, Number(row.data.basePrice) || parsePrice(blob.basePrice)),
+          label: blob.showDepartureLabels ? departureLabel(d) || null : null,
         };
       }),
     };
@@ -158,7 +161,7 @@ export class FinanceService {
           to: d.to,
           start: period.travelStart,
           end: period.travelEnd,
-          price: base + (Number(d.supplement) || 0),
+          price: departureFromPrice(blob, d, base) ?? base + (Number(d.supplement) || 0),
           supplement: Number(d.supplement) || 0,
           capacity,
           remaining,

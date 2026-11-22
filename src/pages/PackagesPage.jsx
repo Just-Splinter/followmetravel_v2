@@ -1171,8 +1171,8 @@ function IncludesTab({ pkg }) {
           ))}
           {pkg.optionPackageLabel && (
             <div className="em-info-box blue" style={{ marginTop: 8, marginBottom: 0, justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: 13, fontWeight: 500, color: "#ff750e" }}>{pkg.optionPackageLabel}</span>
-              <span style={{ fontSize: 14, fontWeight: 700, color: "#ff750e" }}>{pkg.optionPackagePrice} DH {pkg.optionPackagePer}</span>
+              <span style={{ fontSize: 13, fontWeight: 500, color: "#f9871d" }}>{pkg.optionPackageLabel}</span>
+              <span style={{ fontSize: 14, fontWeight: 700, color: "#f9871d" }}>{pkg.optionPackagePrice} DH {pkg.optionPackagePer}</span>
             </div>
           )}
         </Section>
@@ -1195,7 +1195,7 @@ function DeparturesTab({ pkg }) {
                 <TiArrowRight size={13} style={{ flexShrink: 0, margin: "0 8px", color: "#94a3b8" }} aria-hidden="true" />
                 <span style={{ fontWeight: 500, fontSize: 14 }}>{d.to}</span>
               </div>
-              <TiPlaneTakeoff size={15} style={{ flexShrink: 0, color: "#ff750e" }} aria-hidden="true" />
+              <TiPlaneTakeoff size={15} style={{ flexShrink: 0, color: "#f9871d" }} aria-hidden="true" />
             </div>
           ))
         }

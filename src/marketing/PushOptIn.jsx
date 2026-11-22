@@ -109,7 +109,7 @@ export default function PushOptIn({ kind = "trip", interest, name = "", classNam
       {state !== "done" && (
         <div className="mk-push-actions">
           {state !== "ios" && state !== "denied" && (
-            <button type="button" className="mk-btn mk-btn--sm" onClick={accept} disabled={state === "asking"}>
+            <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={accept} disabled={state === "asking"}>
               {t("offer_btn")}
             </button>
           )}

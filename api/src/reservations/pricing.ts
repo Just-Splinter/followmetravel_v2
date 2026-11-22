@@ -169,12 +169,25 @@ export interface Departure {
   capacity?: unknown;
   closed?: boolean;
   guaranteed?: boolean;
+  /** Libellé du départ (« Haute saison · Noël ») : devis et facture, site si showDepartureLabels. */
+  label?: unknown;
+  /** Supplément (ou réduction) par hôtel et par type de chambre, en DH par personne (docs/tarifs-par-depart.md). */
+  hotelSupplements?: HotelSupplement[];
+}
+/** Supplément d'un hôtel d'une formule pour un départ : montant par personne par libellé de colonne. */
+export interface HotelSupplement {
+  category?: string;
+  hotelId?: string;
+  name?: string;
+  rooms?: Record<string, unknown>;
 }
 export interface PackageData {
   hotelCategories?: { label?: string; mode?: unknown; board?: string; tableHeaders?: unknown[]; hotels?: (Hotel & { name?: string; city?: string; stars?: unknown; nights?: unknown; allotment?: unknown[]; blockWhenFull?: unknown })[] }[];
   suppliments?: { id?: string; key?: string; label?: string; pricePerPax?: unknown; mandatory?: boolean }[];
   basePrice?: unknown;
   departureDates?: Departure[];
+  /** Afficher le libellé des départs sur le site (cartes de départ). */
+  showDepartureLabels?: boolean;
 }
 interface Body {
   totalPax?: unknown;
@@ -196,6 +209,40 @@ export function findDeparture(pkgData: PackageData, dateFrom: unknown, dateTo?: 
 }
 
 export const departureSupplement = (d: Departure | null) => Number(d?.supplement) || 0;
+
+/** Libellé du départ (« Haute saison · Noël »), vide si aucun. */
+export const departureLabel = (d: Departure | null | undefined) => String(d?.label ?? "").trim().slice(0, 60);
+
+/** L'hôtel du supplément : même formule, puis id du catalogue, sinon même nom (comme matchHotel). */
+function sameHotel(s: HotelSupplement, category: unknown, hotel: { hotelId?: string; name?: string }) {
+  if (normLabel(s.category) !== normLabel(category)) return false;
+  if (s.hotelId && hotel.hotelId) return String(s.hotelId) === String(hotel.hotelId);
+  return !!s.name && normLabel(s.name) === normLabel(hotel.name);
+}
+
+/**
+ * Supplément par personne d'un hôtel pour ce départ et ce type de chambre
+ * (colonne de la formule), en DH ; négatif = réduction ; 0 si rien de saisi.
+ */
+export function hotelRoomSupplement(d: Departure | null | undefined, category: unknown, hotel: { hotelId?: string; name?: string }, roomLabel: unknown): number {
+  const list = Array.isArray(d?.hotelSupplements) ? d!.hotelSupplements! : [];
+  const entry = list.find((s) => s && sameHotel(s, category, hotel));
+  if (!entry || !entry.rooms || typeof entry.rooms !== "object") return 0;
+  const hit = Object.entries(entry.rooms).find(([k]) => normLabel(k) === normLabel(roomLabel));
+  const n = hit ? Number(hit[1]) : 0;
+  return Number.isFinite(n) ? Math.round(n) : 0;
+}
+
+/** Le départ a-t-il au moins un supplément par hôtel non nul ? */
+export const hasHotelSupplements = (d: Departure | null | undefined) =>
+  (Array.isArray(d?.hotelSupplements) ? d!.hotelSupplements! : []).some((s) => Object.values(s?.rooms || {}).some((v) => Number(v)));
+
+/** Supplément de saison d'un hôtel d'une réservation (dossier), par ligne d'hébergement. */
+export interface HotelSupplementLine {
+  hotelId?: string | null;
+  name: string;
+  amount: number;
+}
 
 /**
  * Suppléments du package, avec leur libellé. Package sans suppléments : aucun,
@@ -282,21 +329,43 @@ const roomSignature = (rooms: { type?: string; qty?: unknown }[] = []) =>
 export function computeServerPrice(
   pkgData: PackageData,
   body: Body,
-): { total: number | null; verified: boolean; reason?: string; departureSupplement?: number; pax?: number; supplements?: SupplementLine[] } {
-  const base = computeBasePrice(pkgData, body);
+): {
+  total: number | null;
+  verified: boolean;
+  reason?: string;
+  departureSupplement?: number;
+  pax?: number;
+  supplements?: SupplementLine[];
+  /** Suppléments de saison par hôtel (même ordre que body.hotels), déjà compris dans `total`. */
+  hotelSupplements?: HotelSupplementLine[];
+  departureLabel?: string;
+} {
+  const departure = findDeparture(pkgData, body.dateFrom, body.dateTo);
+  const base = computeBasePrice(pkgData, body, departure);
   if (!base.verified || base.total === null) return base;
   // Suppléments : seulement ceux du catalogue, pour le nombre de voyageurs choisi.
   const supplements = normalizeSupplements(pkgData, body.supplements, base.pax, true);
   const suppTotal = supplements.reduce((a, s) => a + s.price, 0);
   // Supplément (ou remise) propre au départ choisi, par voyageur.
-  const perPax = departureSupplement(findDeparture(pkgData, body.dateFrom, body.dateTo));
-  return { total: base.total + suppTotal + perPax * base.pax, verified: true, departureSupplement: perPax, pax: base.pax, supplements };
+  const perPax = departureSupplement(departure);
+  const hotelSupplements = base.hotelSupplements ?? [];
+  const seasonTotal = hotelSupplements.reduce((a, h) => a + h.amount, 0);
+  return {
+    total: base.total + seasonTotal + suppTotal + perPax * base.pax,
+    verified: true,
+    departureSupplement: perPax,
+    pax: base.pax,
+    supplements,
+    hotelSupplements,
+    departureLabel: departureLabel(departure),
+  };
 }
 
 function computeBasePrice(
   pkgData: PackageData,
   body: Body,
-): { total: number | null; verified: boolean; reason?: string; pax: number } {
+  departure: Departure | null = null,
+): { total: number | null; verified: boolean; reason?: string; pax: number; hotelSupplements?: HotelSupplementLine[] } {
   const hotelCategories = pkgData.hotelCategories || [];
   const hasPricedRooms = hotelCategories.some((c) =>
     (c.hotels || []).some((h) => ROOM_TYPES.some((rt) => parsePrice(h.cols?.[rt.colIdx]) > 0)),
@@ -328,23 +397,71 @@ function computeBasePrice(
 
   let baseTotal = 0;
   let pax = 0;
+  const hotelSupplements: HotelSupplementLine[] = [];
   for (const [i, bh] of bodyHotels.entries()) {
     const hotel = matchHotel(category.hotels || [], bh);
     if (!hotel) return { total: null, verified: false, reason: `hôtel ${bh.hotelId ?? bh.name} absent de la catégorie`, pax: 0 };
     let hotelPax = 0;
+    let season = 0;
     for (const line of bh.rooms || []) {
       // Types classiques d'abord (prix inchangés), puis colonnes propres à la formule (Twin, tranches d'âge enfant).
       const rt = ROOM_TYPES.find((r) => r.label === line.type) ?? categoryRoomTypes(category).find((r) => normLabel(r.label) === normLabel(line.type));
       if (!rt) return { total: null, verified: false, reason: `type de chambre "${line.type}" inconnu`, pax: 0 };
       const linePax = (Number(line.qty) || 0) * rt.paxPerRoom;
-      baseTotal += parsePrice(hotel.cols?.[rt.colIdx]) * linePax;
+      const unit = parsePrice(hotel.cols?.[rt.colIdx]);
+      baseTotal += unit * linePax;
+      // Supplément de saison de cet hôtel pour ce départ (docs/tarifs-par-depart.md) : jamais sous 0.
+      const extra = departure ? Math.max(-unit, hotelRoomSupplement(departure, category.label, hotel, rt.label)) : 0;
+      season += extra * linePax;
       hotelPax += linePax;
     }
+    hotelSupplements.push({ hotelId: hotel.hotelId ?? null, name: String((hotel as { name?: string }).name ?? bh.name ?? ""), amount: season });
     // Circuit : les voyageurs sont comptés une fois (première étape).
     if (mode === "sejour" || i === 0) pax += hotelPax;
   }
 
-  return { total: baseTotal, verified: true, pax };
+  return { total: baseTotal, verified: true, pax, hotelSupplements };
+}
+
+/**
+ * Hébergement d'un dossier avec le supplément de saison de chaque hôtel
+ * (`seasonSupplement`, DH) : figé à la réservation, relu par lineItems.
+ */
+export function withSeasonSupplements<T extends Record<string, unknown>>(hotels: T[], lines: HotelSupplementLine[] | undefined): (T & { seasonSupplement?: number })[] {
+  return hotels.map((h, i) => {
+    const amount = lines?.[i]?.amount ?? 0;
+    return amount ? { ...h, seasonSupplement: amount } : h;
+  });
+}
+
+/**
+ * Prix « dès » par personne d'un départ : la chambre la moins chère (lits,
+ * hors colonnes enfant) de l'hôtel le moins cher, supplément de l'hôtel et
+ * du départ compris. Départ sans supplément par hôtel : prix « à partir de »
+ * du package + supplément du départ, comme avant (rien ne change).
+ */
+export function departureFromPrice(pkgData: PackageData, d: Departure | null, basePrice: number): number | null {
+  const depSupp = departureSupplement(d);
+  if (!hasHotelSupplements(d)) return basePrice > 0 ? basePrice + depSupp : null;
+  let best: number | null = null;
+  for (const category of pkgData.hotelCategories || []) {
+    const types = categoryRoomTypes(category).filter((t) => t.beds && !t.band);
+    const hotels = category.hotels || [];
+    const stages = formuleMode(category) === "circuit" ? [hotels] : hotels.map((h) => [h]);
+    for (const group of stages) {
+      for (const t of types) {
+        // Circuit : prix de toutes les étapes pour ce type de chambre.
+        if (!group.length || !group.every((h) => parsePrice(h.cols?.[t.colIdx]) > 0)) continue;
+        const per = group.reduce((sum, h) => {
+          const unit = parsePrice(h.cols?.[t.colIdx]);
+          return sum + unit + Math.max(-unit, hotelRoomSupplement(d, category.label, h, t.label));
+        }, 0);
+        if (best === null || per < best) best = per;
+      }
+    }
+  }
+  if (best === null) return basePrice > 0 ? basePrice + depSupp : null;
+  return Math.max(0, best + depSupp);
 }
 
 export interface LineItem {
@@ -411,6 +528,22 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
   } else if (pax) {
     const unit = stored ? stored.basePerPax : Number(pkgData.basePrice) || 0;
     items.push({ label: `Forfait ${r.packageTitle || ""}`, quantity: `${pax} pers.`, unit, amount: unit * pax });
+  }
+  // Supplément de saison par hôtel, figé à la réservation (seasonSupplement) : ligne à part.
+  if (Array.isArray(hotels) && hotels.some((h) => Number((h as { seasonSupplement?: unknown }).seasonSupplement))) {
+    const what = String(r.departureLabel || "").trim() || `départ du ${r.dateFrom}`;
+    const circuit = hotels.length > 1 && category && formuleMode(category) === "circuit";
+    const groups = circuit ? [hotels] : hotels.map((h) => [h]);
+    for (const g of groups) {
+      const amount = g.reduce((a, h) => a + (Number((h as { seasonSupplement?: unknown }).seasonSupplement) || 0), 0);
+      if (!amount) continue;
+      const rooms = (g[0].rooms || []).map((l) => `${Number(l.qty) || 0} × ${l.type}`).join(", ");
+      items.push({
+        label: `${amount > 0 ? "Supplément" : "Réduction"} ${what} — ${g.map((h) => h.name || "hôtel").join(" → ")}`,
+        quantity: rooms,
+        amount,
+      });
+    }
   }
   for (const s of normalizeSupplements(pkgData, r.supplements, pax)) {
     items.push({

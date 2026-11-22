@@ -1,4 +1,4 @@
-import { useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useLocale } from "./i18n";
 import { travelersLabel } from "./travelersLabel";
@@ -17,14 +17,40 @@ const I = {
 
 const fmtDay = (d, locale) =>
   d ? new Intl.DateTimeFormat(locale === "ar" ? "ar-MA" : locale === "en" ? "en-GB" : "fr-FR", { day: "numeric", month: "short" }).format(d) : null;
+/** Mise en page mobile / tablette (≤ 1023 px) : les sélecteurs s'ouvrent en panneau plein écran ou en bas d'écran. */
+const SHEET_MQ = "(max-width: 1023px)";
+
+const CLOSE = (
+  <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18" /></svg>
+);
+
+/**
+ * Sélecteur ouvert. Ordinateur : popover sous le champ (ou à côté de la carte).
+ * Mobile : panneau avec voile, titre et bouton Fermer, toujours affiché en entier.
+ */
+function Pop({ className = "", title, closeLabel, onClose, children }) {
+  return (
+    <>
+      <div className="mk-hsearch-scrim" onClick={onClose} aria-hidden="true" />
+      <div className={`mk-hsearch-pop ${className}`} role="dialog" aria-label={title}>
+        <div className="mk-hsearch-pophead">
+          <b>{title}</b>
+          <button type="button" onClick={onClose} aria-label={closeLabel}>{CLOSE}</button>
+        </div>
+        {children}
+      </div>
+    </>
+  );
+}
+
 const iso = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 
 /**
- * Recherche classique de l'accueil (« Je sais ce que je cherche ») :
+ * Recherche classique de l'accueil (onglet « Rechercher », affiché par défaut) :
  * destination avec suggestions, dates, voyageurs, bouton encre → /search.
  * Les anciens onglets Vols, Hôtels et Transferts (qui renvoyaient vers Contact,
  * « sur demande ») sont retirés : l'assistant prend ces demandes.
- * `top` : sélecteur Assistant / Recherche affiché en tête de la carte.
+ * `top` : sélecteur Rechercher / Notre agent IA affiché en tête de la carte.
  */
 export default function HeroSearch({ destinations, heroSlides, top = null }) {
   const { t, locale } = useLocale();
@@ -39,6 +65,37 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
 
   const boxRef = useRef(null);
   useClickOutside(boxRef, () => setPanel(null));
+
+  /** Ferme le sélecteur et rend le focus au champ qui l'a ouvert. */
+  const openerRef = useRef(null);
+  const toggle = (name, e) => {
+    openerRef.current = e.currentTarget;
+    setPanel(panel === name ? null : name);
+  };
+  const close = () => {
+    setPanel(null);
+    openerRef.current?.focus();
+  };
+
+  // Mobile : la page ne défile pas derrière le panneau ; Échap ferme partout.
+  useEffect(() => {
+    if (!panel) return undefined;
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        setPanel(null);
+        openerRef.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    const lock = window.matchMedia?.(SHEET_MQ).matches;
+    const root = document.documentElement;
+    const prev = root.style.overflow;
+    if (lock) root.style.overflow = "hidden";
+    return () => {
+      document.removeEventListener("keydown", onKey);
+      if (lock) root.style.overflow = prev;
+    };
+  }, [panel]);
 
   /* grouped suggestions: CMS destinations / countries / moods-fallback */
   const groups = useMemo(() => {
@@ -77,13 +134,13 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
   const dateLabel = (d) => fmtDay(d, locale) ?? t("hs_add_dates");
 
   return (
-    <div className="mk-hsearch" ref={boxRef}>
+    <div className={`mk-hsearch${panel ? " has-pop" : ""}`} ref={boxRef}>
       {top}
       <h2 className="mk-hsearch-title">{t("hs_title")}</h2>
 
       {/* destination */}
       <div className="mk-hsearch-boxfield" style={{ position: "relative" }}>
-        <button className="mk-hsearch-fieldbtn" onClick={() => setPanel(panel === "dest" ? null : "dest")}>
+        <button className="mk-hsearch-fieldbtn" aria-haspopup="dialog" aria-expanded={panel === "dest"} onClick={(e) => toggle("dest", e)}>
           {I.search}
           <span className="mk-hsearch-fb-main">
             <em>{t("hs_dest")}</em>
@@ -92,7 +149,7 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
           {I.chev}
         </button>
         {panel === "dest" && (
-          <div className="mk-hsearch-pop">
+          <Pop title={t("hs_dest")} closeLabel={t("bk_close")} onClose={close}>
             <input
               autoFocus
               className="mk-hsearch-popinput"
@@ -112,13 +169,13 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
                 ))}
               </div>
             ))}
-          </div>
+          </Pop>
         )}
       </div>
 
       {/* dates */}
       <div className="mk-hsearch-boxfield mk-hsearch-split" style={{ position: "relative" }}>
-        <button className="mk-hsearch-fieldbtn" onClick={() => setPanel(panel === "dates" ? null : "dates")}>
+        <button className="mk-hsearch-fieldbtn" aria-haspopup="dialog" aria-expanded={panel === "dates"} onClick={(e) => toggle("dates", e)}>
           {I.calin}
           <span className="mk-hsearch-fb-main">
             <em>{t("hs_checkin")}</em>
@@ -127,7 +184,7 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
           {I.chev}
         </button>
         <i className="mk-hsearch-vr" />
-        <button className="mk-hsearch-fieldbtn" onClick={() => setPanel(panel === "dates" ? null : "dates")}>
+        <button className="mk-hsearch-fieldbtn" aria-haspopup="dialog" aria-expanded={panel === "dates"} onClick={(e) => toggle("dates", e)}>
           {I.calout}
           <span className="mk-hsearch-fb-main">
             <em>{t("hs_checkout")}</em>
@@ -136,15 +193,15 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
           {I.chev}
         </button>
         {panel === "dates" && (
-          <div className="mk-hsearch-pop mk-hsearch-pop--cal">
-            <RangeCalendar mode="free" value={range} onChange={setRange} onSelect={() => setPanel(null)} />
-          </div>
+          <Pop className="mk-hsearch-pop--cal" title={t("hs_dates")} closeLabel={t("bk_close")} onClose={close}>
+            <RangeCalendar mode="free" value={range} onChange={setRange} onSelect={close} />
+          </Pop>
         )}
       </div>
 
       {/* guests */}
       <div className="mk-hsearch-boxfield" style={{ position: "relative" }}>
-        <button className="mk-hsearch-fieldbtn" onClick={() => setPanel(panel === "guests" ? null : "guests")}>
+        <button className="mk-hsearch-fieldbtn" aria-haspopup="dialog" aria-expanded={panel === "guests"} onClick={(e) => toggle("guests", e)}>
           {I.users}
           <span className="mk-hsearch-fb-main">
             <em>{t("hs_guests")} · {roomsList.length} {roomsList.length > 1 ? t("hs_rooms_pl") : t("hs_room").toLowerCase()}</em>
@@ -153,7 +210,7 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
           {I.chev}
         </button>
         {panel === "guests" && (
-          <div className="mk-hsearch-pop mk-hsearch-pop--guests">
+          <Pop className="mk-hsearch-pop--guests" title={t("hs_guests")} closeLabel={t("bk_close")} onClose={close}>
             {roomsList.map((r, i) => (
               <div key={i} className="mk-hsearch-roomblock">
                 <div className="mk-hsearch-roomhead">
@@ -184,14 +241,14 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
                 ))}
               </div>
             ))}
-            <button className="mk-btn mk-btn--sm" style={{ width: "100%" }} onClick={() => setPanel(null)}>
+            <button className="mk-btn mk-btn--sm mk-btn--action" style={{ width: "100%" }} onClick={close}>
               {t("hs_select")}
             </button>
-          </div>
+          </Pop>
         )}
       </div>
 
-      <button className="mk-btn mk-hsearch-cta" onClick={explore}>
+      <button className="mk-btn mk-btn--action mk-hsearch-cta" onClick={explore}>
         {t("hs_explore")}
       </button>
     </div>

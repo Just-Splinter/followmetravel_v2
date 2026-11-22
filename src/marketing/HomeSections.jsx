@@ -388,7 +388,7 @@ export function CustomTrip({ agency, destination = "" }) {
               {(status === "invalid" || status === "error") && (
                 <p className="mk-ct-err" role="alert">{t(status === "invalid" ? "ct_invalid" : "ct_err")}</p>
               )}
-              <button className="mk-btn" type="submit" disabled={status === "sending"}>
+              <button className="mk-btn mk-btn--action" type="submit" disabled={status === "sending"}>
                 {status === "sending" ? t("ct_sending") : t("ct_send")}
                 <span className="mk-btn-arrow"><Arrow size={14} /></span>
               </button>

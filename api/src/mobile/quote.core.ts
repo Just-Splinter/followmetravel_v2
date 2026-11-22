@@ -1,6 +1,6 @@
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
-import { ROOM_TYPES, computeServerPrice, lineItems, parseJSON, unitPricesOf, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
+import { ROOM_TYPES, computeServerPrice, lineItems, parseJSON, unitPricesOf, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -141,12 +141,14 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
   if (!price.verified || price.total === null) return fail(price.reason ?? "prix non vérifiable", { departure: dep.departure, departureIndex: dep.index });
   const travelers = price.pax ?? pax;
   const suppTotal = (price.supplements ?? []).reduce((s, x) => s + x.price, 0);
-  const base = price.total - suppTotal - (price.departureSupplement ?? 0) * travelers;
-  const hotelsJson = bodyHotels.map((h, i) => ({ ...h, subtotal: i === 0 ? base : 0, pax: travelers }));
+  const season = (price.hotelSupplements ?? []).reduce((s, h) => s + h.amount, 0);
+  const base = price.total - suppTotal - season - (price.departureSupplement ?? 0) * travelers;
+  // Supplément de saison de chaque hôtel à part (ligne du devis), comme le parcours du site.
+  const hotelsJson = withSeasonSupplements(bodyHotels.map((h, i) => ({ ...h, subtotal: i === 0 ? base : 0, pax: travelers })), price.hotelSupplements);
   const period = travelPeriod(dep.departure.from, dep.departure.to, reference);
   const reservation = {
     packageId: pkgRow.id, packageTitle: title, category: category?.label ?? null, hotels: JSON.stringify(hotelsJson), dateFrom: dep.departure.from, dateTo: dep.departure.to ?? dep.departure.from,
-    ...(period ?? {}), totalPax: travelers, supplements: price.supplements ?? [], departureSupplement: price.departureSupplement ?? 0, unitPrices: unitPricesOf(blob), totalEstimate: price.total, priceVerified: true,
+    ...(period ?? {}), totalPax: travelers, supplements: price.supplements ?? [], departureSupplement: price.departureSupplement ?? 0, ...(price.departureLabel ? { departureLabel: price.departureLabel } : {}), unitPrices: unitPricesOf(blob), totalEstimate: price.total, priceVerified: true,
   };
   return {
     verified: true, total: price.total, lines: lineItems(reservation, blob), omra: false, pax: travelers, adults: Math.max(0, travelers - children),

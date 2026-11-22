@@ -20,6 +20,8 @@ export const LegalPage = lazyPage(() => import("../marketing/LegalPage.jsx"));
 export const NotFoundPage = lazyPage(() => import("../marketing/NotFoundPage.jsx"));
 export const PushManagePage = lazyPage(() => import("../marketing/PushManagePage.jsx"));
 export const DossierPage = lazyPage(() => import("../marketing/booking/DossierPage.jsx"));
+export const AgencyPage = lazyPage(() => import("../marketing/AgencyPage.jsx"));
+export const MoroccoPage = lazyPage(() => import("../marketing/MoroccoPage.jsx"));
 
 /** Page publique de `pathname` (mêmes chemins que les routes de Starter.jsx), ou null. */
 export function publicPageFor(pathname) {
@@ -31,6 +33,8 @@ export function publicPageFor(pathname) {
   if (/^\/omra\/reserver\/[^/]+$/.test(p)) return OmraBookingPage;
   if (p === "/search") return SearchPage;
   if (p === "/contact") return MarketingContactPage;
+  if (p === "/agence") return AgencyPage;
+  if (p === "/maroc") return MoroccoPage;
   if (/^\/voyages-organises\/[^/]+$/.test(p)) return DestinationPage;
   if (p === "/profil") return ProfilePage;
   if (/^\/legal\/[^/]+$/.test(p)) return LegalPage;

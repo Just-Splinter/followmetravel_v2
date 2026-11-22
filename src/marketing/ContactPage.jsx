@@ -17,11 +17,12 @@ import { isFilled } from "../services/agency";
 import "./marketing.css";
 import { agencyJsonLd } from "./seo";
 import { useSeoPage, withSeo } from "../services/seoPages";
+import { DEFAULT_AGENCY_ADDRESS } from "./agencyFacts";
 
 /* Offices Center B, N° 402 Bd Mohammed V — Casablanca city centre */
 const AGENCY = { lat: 33.5941, lng: -7.61 };
 const CONTACT_LD = agencyJsonLd();
-const AGENCY_ADDR = "Offices Center B, N° 402 Bd Mohammed V — 4ᵉ étage, Casablanca 20000";
+const AGENCY_ADDR = DEFAULT_AGENCY_ADDRESS;
 const GMAPS_URL =
   "https://www.google.com/maps/search/?api=1&query=" +
   encodeURIComponent("Offices Center B, 402 Bd Mohammed V, Casablanca");
@@ -144,7 +145,7 @@ export default function ContactPage() {
                 {field("message", t("contact_message"),
                   <textarea id="c_message" rows={4} value={form.message} onChange={set("message")} />)}
                 <WhatsAppConsent value={waConsent} onChange={setWaConsent} />
-                <Button className={status === "sending" ? "is-busy" : ""} onClick={() => {}}>
+                <Button variant="action" className={status === "sending" ? "is-busy" : ""} onClick={() => {}}>
                   {status === "sending" ? t("contact_sending") : t("contact_send")}
                 </Button>
               </form>

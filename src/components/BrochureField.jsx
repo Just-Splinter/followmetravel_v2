@@ -95,7 +95,7 @@ const S = {
   row: { display: "flex", alignItems: "center", gap: 8, minWidth: 0 },
   name: { fontSize: 13, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", minWidth: 0 },
   hint: { fontSize: 11, color: "var(--adm-text-2, var(--color-text-tertiary))" },
-  badge: { fontSize: 11, padding: "1px 6px", borderRadius: 10, background: "rgba(232,99,10,.12)", color: "var(--color-orange-text, #b84d06)" },
+  badge: { fontSize: 11, padding: "1px 6px", borderRadius: 10, background: "rgba(249,135,29,.12)", color: "var(--color-orange-text, #b85b05)" },
   check: { display: "flex", gap: 8, alignItems: "flex-start", fontSize: 13, cursor: "pointer" },
   sub: { display: "block", fontSize: 11, color: "var(--adm-text-2, var(--color-text-tertiary))", marginTop: 2 },
 };

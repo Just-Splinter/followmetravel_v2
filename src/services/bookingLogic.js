@@ -64,6 +64,9 @@ export function departureOptions({ trip = [], availability = [], omra = [] } = {
       supplement: num(a ? a.supplement : d.supplement),
       guaranteed: !!(a ? a.guaranteed : d.guaranteed),
       closed: !!(a ? a.closed : d.closed),
+      // Prix « dès » par personne du départ et libellé (« Haute saison · Noël ») : API, si fournis.
+      fromPrice: a && a.fromPrice !== null && a.fromPrice !== undefined && num(a.fromPrice) > 0 ? num(a.fromPrice) : null,
+      season: a && a.label ? String(a.label) : "",
     };
   });
   const fromOmra = omra

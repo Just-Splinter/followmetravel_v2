@@ -59,7 +59,7 @@ const config: ExpoConfig = {
     ['expo-camera', { cameraPermission: CAMERA, recordAudioAndroid: false }],
     ['expo-local-authentication', { faceIDPermission: FACE_ID }],
     ['expo-localization', { supportsRTL: true }],
-    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#E8630A' }],
+    ['expo-notifications', { icon: './assets/notification-icon.png', color: '#F9871D' }],
     'expo-updates',
     ['expo-splash-screen', { image: './assets/splash.png', resizeMode: 'contain', backgroundColor: '#FFFFFF', imageWidth: 200, dark: { backgroundColor: '#14110E' } }],
   ],

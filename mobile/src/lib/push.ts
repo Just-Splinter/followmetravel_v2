@@ -21,7 +21,7 @@ export async function registerPush(): Promise<boolean> {
   if (!Device.isDevice) return false;
   if (Platform.OS === 'android') {
     // Android 13+ only shows the permission prompt once a channel exists.
-    await Notifications.setNotificationChannelAsync('default', { name: 'Follow Me Agence', importance: Notifications.AndroidImportance.HIGH, lightColor: '#E8630A' });
+    await Notifications.setNotificationChannelAsync('default', { name: 'Follow Me Agence', importance: Notifications.AndroidImportance.HIGH, lightColor: '#F9871D' });
   }
   const settings = await Notifications.getPermissionsAsync();
   const granted = settings.granted || (settings.canAskAgain !== false && (await Notifications.requestPermissionsAsync()).granted);
