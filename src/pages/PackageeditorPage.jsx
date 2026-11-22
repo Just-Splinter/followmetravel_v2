@@ -1,4 +1,4 @@
-import { useState, useCallback, useEffect, useRef, createContext, useContext } from "react";
+import { useState, useCallback, useEffect, useMemo, useRef, createContext, useContext } from "react";
 import { createPortal } from "react-dom";
 import { AIAgentPanel } from "../components/AIAgent";
 import { usePackages } from "../context/PackagesContext";
@@ -10,7 +10,7 @@ import RequiredDocsEditor from "../components/RequiredDocsEditor";
 import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
 import { normLabel, parsePriceCell, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
-import { copyRates, getHotelRate, hotelRatesCount, setHotelRate } from "../services/departureRates";
+import { copyRates, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, nextOccurrence, primaryRoomType, seriesDates, setHotelRate } from "../services/departureRates";
 import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
@@ -1235,8 +1235,9 @@ function OpsInput({ listKey, field, label, placeholder, item, onValue, width }) 
  * à la saisie ; hôtel d'étape choisi dans le catalogue (adresse et téléphone repris dans l'app et
  * les documents du client) ; copie depuis un autre départ, dates décalées.
  */
-function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
+function DepartureOpsEditor({ d, onChange, others = [], catalog = [], embedded = false }) {
   const count = opsCount(d);
+  const Wrap = embedded ? "div" : "details";
   const set = (key, list) => onChange({ [key]: list });
   const sources = others.filter((o) => o.id !== d.id && opsCount(o) > 0);
   const listId = `ed-hotels-${d.id}`;
@@ -1260,8 +1261,8 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
     }));
   };
   return (
-    <details className="ed-dates-ops" style={{ gridColumn: "1 / -1" }}>
-      <summary>Organisation du départ : vols, hôtels et coûts fournisseurs{count ? ` (${count})` : ""}</summary>
+    <Wrap className={`ed-dates-ops${embedded ? " is-embedded" : ""}`} style={embedded ? undefined : { gridColumn: "1 / -1" }}>
+      {!embedded && <summary>Organisation du départ : vols, hôtels et coûts fournisseurs{count ? ` (${count})` : ""}</summary>}
       {sources.length > 0 && (
         <div className="ed-ops-copy">
           <select className="ed-input" value="" aria-label="Copier depuis un autre départ" onChange={(e) => copyFrom(e.target.value)}>
@@ -1312,7 +1313,7 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
           </div>
         );
       })}
-    </details>
+    </Wrap>
   );
 }
 
@@ -1322,11 +1323,15 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [] }) {
  * par personne. Prix affiché = grille (Hôtels & Formules) + supplément de
  * l'hôtel ; le supplément du départ (colonne de la ligne) s'ajoute à tous.
  */
-function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo }) {
+function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo, embedded = false }) {
   const count = hotelRatesCount(d);
   const label = String(d.label ?? "");
   const [targets, setTargets] = useState([]);
   const categories = (pkg.hotelCategories || []).filter((c) => (c.hotels || []).length);
+  // Onglet du panneau : une formule à la fois (sélecteur), sinon toutes à la suite.
+  const [catIdx, setCatIdx] = useState(0);
+  const shown = embedded && categories.length > 1 ? [categories[Math.min(catIdx, categories.length - 1)]] : categories;
+  const Wrap = embedded ? "div" : "details";
   const sources = others.filter((o) => o.id !== d.id && (hotelRatesCount(o) > 0 || String(o.label ?? "").trim()));
   const fmt = (n) => Number(n).toLocaleString("fr-FR");
   const copyFrom = (id) => {
@@ -1343,21 +1348,33 @@ function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo }) {
     setTargets([]);
   };
   return (
-    <details className="ed-dates-ops ed-rates" style={{ gridColumn: "1 / -1" }}>
-      <summary>
-        Tarifs des hôtels pour ce départ
-        {label.trim() ? ` — ${label.trim()}` : ""}
-        {count ? ` (${count} hôtel${count > 1 ? "s" : ""})` : ""}
-      </summary>
+    <Wrap className={`ed-dates-ops ed-rates${embedded ? " is-embedded" : ""}`} style={embedded ? undefined : { gridColumn: "1 / -1" }}>
+      {!embedded && (
+        <summary>
+          Tarifs des hôtels pour ce départ
+          {label.trim() ? ` — ${label.trim()}` : ""}
+          {count ? ` (${count} hôtel${count > 1 ? "s" : ""})` : ""}
+        </summary>
+      )}
       <p className="ed-ops-hint">
         Supplément par personne (ou réduction, montant négatif) de chaque hôtel pour ce départ, par type de chambre. Case vide = prix de la grille.
-        Le supplément du départ (colonne ci-dessus) s'ajoute à tous les hôtels.
+        Le supplément du départ ({embedded ? "onglet Général" : "colonne ci-dessus"}) s'ajoute à tous les hôtels.
       </p>
       <div className="ed-rates-top">
-        <label className="ed-rates-label">
-          <span className="ed-dates-label">Libellé du départ (facultatif)</span>
-          <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={label} onChange={(e) => onChange({ label: e.target.value })} />
-        </label>
+        {embedded ? (
+          categories.length > 1 && (
+            <div className="ed-seg" role="group" aria-label="Formule">
+              {categories.map((c, i) => (
+                <button key={i} type="button" aria-pressed={i === Math.min(catIdx, categories.length - 1)} onClick={() => setCatIdx(i)}>{c.label || `Formule ${i + 1}`}</button>
+              ))}
+            </div>
+          )
+        ) : (
+          <label className="ed-rates-label">
+            <span className="ed-dates-label">Libellé du départ (facultatif)</span>
+            <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={label} onChange={(e) => onChange({ label: e.target.value })} />
+          </label>
+        )}
         {sources.length > 0 && (
           <select className="ed-input" value="" aria-label="Copier depuis un autre départ" onChange={(e) => copyFrom(e.target.value)}>
             <option value="">Copier depuis le départ…</option>
@@ -1366,12 +1383,12 @@ function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo }) {
         )}
       </div>
       {categories.length === 0 && <p className="ed-ops-hint">Ajoutez d'abord les hôtels et leurs prix dans « Hôtels & Formules ».</p>}
-      {categories.map((cat, ci) => {
+      {shown.map((cat, ci) => {
         const types = roomTypesFor(cat).filter((rt) => (cat.hotels || []).some((h) => parsePriceCell(h?.cols?.[rt.colIdx]) > 0));
         if (!types.length) return null;
         return (
           <div key={ci} className="ed-rates-cat">
-            <div className="ed-dates-label">{cat.label || `Formule ${ci + 1}`}</div>
+            {!(embedded && categories.length > 1) && <div className="ed-dates-label">{cat.label || `Formule ${ci + 1}`}</div>}
             <div className="ed-rates-scroll">
               <table className="ed-rates-table">
                 <thead>
@@ -1425,143 +1442,426 @@ function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo }) {
           <button type="button" className="res-btn ghost small" disabled={!targets.length} onClick={applyTo}>Appliquer</button>
         </div>
       )}
-    </details>
+    </Wrap>
+  );
+}
+
+/* ─── Dates de départ : tableau + panneau latéral à onglets ────────────────
+   Une ligne par départ (dates, libellé, prix « dès », places, statut,
+   organisation) ; le détail s'ouvre dans un panneau à côté du tableau :
+   Général, Tarifs hôtels, Organisation, Réservations. Vue « Tarifs » :
+   matrice départs × hôtels (lecture ; clic = ouvrir le départ). Actions
+   groupées et « Ajouter une série ». Maquette : docs/rapports/dates-depart-editeur.html */
+const DEP_TABS = [
+  ["gen", "Général"],
+  ["rates", "Tarifs hôtels"],
+  ["ops", "Organisation"],
+  ["res", "Réservations"],
+];
+const RES_STATUS = { pending: "À étudier", confirmed: "Confirmée", paid: "Payée", cancelled: "Annulée", completed: "Terminée", expired: "Expirée", declined: "Refusée" };
+const STATUS_CLASS = { incomplete: "warn", closed: "danger", full: "danger", guaranteed: "ok", open: "neutral" };
+const MS_DAY = 86_400_000;
+
+/** Prochaines dates (Date) d'un départ et nombre de nuits ; null si incomplet. */
+function depPeriod(d) {
+  const a = nextOccurrence(d.from);
+  const to = parseDDMM(d.to);
+  if (!a || !to) return null;
+  let b = new Date(a.getFullYear(), to.month - 1, to.day);
+  if (b < a) b = new Date(a.getFullYear() + 1, to.month - 1, to.day);
+  return { a, b, nights: Math.round((b - a) / MS_DAY) };
+}
+const fmtDay = (date, opts) => date.toLocaleDateString("fr-FR", opts);
+const fmtDh = (n) => `${Number(n).toLocaleString("fr-FR")} DH`;
+
+function SeriesForm({ onCancel, onCreate }) {
+  const [f, setF] = useState({ first: "", last: "", everyDays: 7, nights: 7 });
+  const set = (k) => (e) => setF((x) => ({ ...x, [k]: e.target.value }));
+  return (
+    <div className="ed-dep-series" role="group" aria-label="Ajouter une série de départs">
+      <div className="ed-dep-series-fields">
+        <label>Premier départ<input className="ed-input" placeholder="JJ/MM" value={f.first} onChange={set("first")} /></label>
+        <label>Dernier départ<input className="ed-input" placeholder="JJ/MM" value={f.last} onChange={set("last")} /></label>
+        <label>Tous les (jours)<input className="ed-input" type="number" min="1" value={f.everyDays} onChange={set("everyDays")} /></label>
+        <label>Durée (nuits)<input className="ed-input" type="number" min="1" value={f.nights} onChange={set("nights")} /></label>
+      </div>
+      <p className="ed-ops-hint">Exemple : du 05/12 au 30/01, tous les 7 jours, 7 nuits → un départ chaque semaine. Les dates déjà présentes sont ignorées.</p>
+      <div className="ed-dep-series-actions">
+        <button type="button" className="res-btn ghost small" onClick={onCancel}>Annuler</button>
+        <button type="button" className="res-btn primary small" onClick={() => onCreate({ ...f, everyDays: Number(f.everyDays), nights: Number(f.nights) })}>Créer les départs</button>
+      </div>
+    </div>
   );
 }
 
 function DatesEditor({ pkg, packageId, update }) {
-  const dates = pkg.departureDates || [];
+  const dates = useMemo(() => pkg.departureDates || [], [pkg.departureDates]);
   const { hotels: catalog } = useHotels();
-  // Voyageurs déjà vendus par départ : un départ vendu ne se supprime ni ne se déplace.
-  const [sold, setSold] = useState({});
+  // Dossiers du package : places vendues par départ (un départ vendu ne se supprime ni ne se déplace)
+  // et onglet « Réservations ».
+  const [resDocs, setResDocs] = useState([]);
   useEffect(() => {
     if (!packageId) return undefined;
     let alive = true;
     db.listAll(Collections.RESERVATIONS, [Query.equal("packageId", packageId)])
-      .then((r) => { if (alive) setSold(soldByDeparture(r.documents ?? r, packageId)); })
+      .then((r) => { if (alive) setResDocs(r.documents ?? r ?? []); })
       .catch(() => { /* lecture impossible : pas de garde-fou affiché, l'API contrôle les places */ });
     return () => { alive = false; };
   }, [packageId]);
+  const sold = useMemo(() => soldByDeparture(resDocs, packageId), [resDocs, packageId]);
   const soldOf = (d) => sold[normalizeDDMM(d.from)] || 0;
+
+  const [openId, setOpenId] = useState(null);
+  const [tab, setTab] = useState("gen");
+  const [view, setView] = useState("list");
+  const [picked, setPicked] = useState([]);
+  const [seriesOpen, setSeriesOpen] = useState(false);
+
+  // Ordre du tableau : prochaine occurrence (dates incomplètes à la fin).
+  const sorted = useMemo(
+    () => [...dates].sort((x, y) => (nextOccurrence(x.from)?.getTime() ?? Infinity) - (nextOccurrence(y.from)?.getTime() ?? Infinity)),
+    [dates]
+  );
+  const open = dates.find((d) => d.id === openId) || null;
+  const openAt = (id, t = "gen") => { setOpenId(id); setTab(t); };
 
   // Sets from/to together in one update — writing them via two sequential
   // single-field updates would each read the same stale `dates` closure and
   // the second call would silently drop the first's change (the exact bug
   // pattern already fixed elsewhere in this file).
   const updateDateFields = (id, fields) =>
-    update("departureDates", dates.map(d => d.id === id ? { ...d, ...fields } : d));
+    update("departureDates", dates.map((d) => (d.id === id ? { ...d, ...fields } : d)));
+  const updateMany = (ids, fields) =>
+    update("departureDates", dates.map((d) => (ids.includes(d.id) ? { ...d, ...fields } : d)));
 
-  const addDate = () =>
-    update("departureDates", [...dates, { id: uid(), from: "", to: "" }]);
-
-  // « Appliquer aussi à… » : même libellé et mêmes tarifs des hôtels sur plusieurs départs.
-  const applyRatesTo = (ids, fields) =>
-    update("departureDates", dates.map((x) => (ids.includes(x.id) ? { ...x, ...fields } : x)));
-
-  const removeDate = (id) => {
-    const d = dates.find((x) => x.id === id);
-    const n = d ? soldOf(d) : 0;
-    if (n > 0) {
-      toast.error(`Ce départ a ${n} voyageur${n > 1 ? "s" : ""} : annulez ou déplacez leurs dossiers avant de le supprimer.`);
+  const addDate = () => {
+    const id = uid();
+    update("departureDates", [...dates, { id, from: "", to: "" }]);
+    openAt(id, "gen");
+  };
+  const addSeries = (form) => {
+    const list = seriesDates(form, dates.map((d) => normalizeDDMM(d.from)));
+    if (!list.length) {
+      toast.error("Aucun départ à créer : vérifiez les dates (JJ/MM), l'intervalle et la durée.");
       return;
     }
-    update("departureDates", dates.filter(d => d.id !== id));
+    update("departureDates", [...dates, ...list.map((x) => ({ id: uid(), ...x }))]);
+    toast.success(`${list.length} départ${list.length > 1 ? "s" : ""} ajouté${list.length > 1 ? "s" : ""}.`);
+    setSeriesOpen(false);
   };
+
+  // « Appliquer aussi à… » (onglet Tarifs) et actions groupées.
+  const applyRatesTo = (ids, fields) => updateMany(ids, fields);
+  const removeIds = (ids) => {
+    const blocked = dates.filter((d) => ids.includes(d.id) && soldOf(d) > 0);
+    if (blocked.length) {
+      toast.error(`${blocked.map((d) => `${d.from} → ${d.to}`).join(", ")} : des voyageurs y sont inscrits. Annulez ou déplacez leurs dossiers avant de supprimer.`);
+      return;
+    }
+    if (ids.length > 1 && !window.confirm(`Supprimer ${ids.length} départs ?`)) return;
+    update("departureDates", dates.filter((d) => !ids.includes(d.id)));
+    setPicked((p) => p.filter((x) => !ids.includes(x)));
+    if (ids.includes(openId)) setOpenId(null);
+  };
+  const rateSources = dates.filter((d) => hotelRatesCount(d) > 0 || String(d.label ?? "").trim());
+  const applyRatesFrom = (srcId) => {
+    const src = dates.find((d) => String(d.id) === String(srcId));
+    if (!src) return;
+    const ids = picked.filter((id) => id !== src.id);
+    if (!ids.length) return;
+    updateMany(ids, copyRates(src));
+    toast.success(`Libellé et tarifs du ${src.from} → ${src.to} appliqués à ${ids.length} départ${ids.length > 1 ? "s" : ""}.`);
+  };
+
+  // Panneau : Échap ferme, flèches ← → passent au départ précédent / suivant.
+  useEffect(() => {
+    if (!open) return undefined;
+    const onKey = (e) => {
+      if (e.target.closest?.("input, textarea, select")) return;
+      if (e.key === "Escape") setOpenId(null);
+      const i = sorted.findIndex((d) => d.id === openId);
+      if (e.key === "ArrowRight" && sorted[i + 1]) setOpenId(sorted[i + 1].id);
+      if (e.key === "ArrowLeft" && sorted[i - 1]) setOpenId(sorted[i - 1].id);
+    };
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [open, openId, sorted]);
+
+  const allPicked = sorted.length > 0 && picked.length === sorted.length;
+  const togglePick = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
+  const totalSold = dates.reduce((a, d) => a + soldOf(d), 0);
+  const matrixCats = (pkg.hotelCategories || [])
+    .map((cat) => ({ cat, type: primaryRoomType(cat), hotels: (cat.hotels || []).filter((h) => h?.name || h?.hotelId) }))
+    .filter((x) => x.type && x.hotels.length);
 
   return (
     <Accordion title="Dates de départ" icon={<Calendar size={14} />}>
-      <div className="ed-gallery-hint">
-        Fenêtre de départ, jour/mois sans année (valable chaque année). Les deux
-        dates doivent être renseignées pour que l'entrée apparaisse sur le site.
-        Par date : supplément (ou réduction, négatif) par voyageur, nombre de
-        places vendables (vide = illimité), départ garanti, fermeture des ventes.
-      </div>
-      <div className="ed-dates">
-        {dates.length > 0 && (
-          <div className="ed-dates-head" aria-hidden="true">
-            <span>Période</span>
-            <span>Supplément / pers. (DH)</span>
-            <span>Places</span>
-            <span>Départ garanti</span>
-            <span>Ventes fermées</span>
-            <span />
+      <div className="ed-dep">
+        <div className="ed-dep-head">
+          <p className="ed-dep-count">
+            {dates.length} départ{dates.length > 1 ? "s" : ""}
+            {totalSold ? ` · ${totalSold} voyageur${totalSold > 1 ? "s" : ""} vendu${totalSold > 1 ? "s" : ""}` : ""}
+          </p>
+          <div className="ed-dep-actions">
+            <button type="button" className="res-btn ghost small" onClick={() => setSeriesOpen((o) => !o)}>Ajouter une série…</button>
+            <button type="button" className="res-btn primary small" onClick={addDate}><Plus size={14} /> Ajouter un départ</button>
+          </div>
+        </div>
+        {seriesOpen && <SeriesForm onCancel={() => setSeriesOpen(false)} onCreate={addSeries} />}
+
+        <div className="ed-dep-toolbar">
+          <div className="ed-seg" role="group" aria-label="Vue">
+            <button type="button" aria-pressed={view === "list"} onClick={() => setView("list")}>Départs</button>
+            <button type="button" aria-pressed={view === "matrix"} onClick={() => setView("matrix")}>Tarifs</button>
+          </div>
+          {/* Libellé des départs (« Haute saison · Noël ») sur les cartes du site ; toujours sur le devis. */}
+          <label className="ed-dep-switch">
+            <input type="checkbox" className="ed-switch" checked={!!pkg.showDepartureLabels} onChange={(e) => update("showDepartureLabels", e.target.checked)} />
+            <span>Afficher le libellé des départs sur le site</span>
+          </label>
+        </div>
+
+        {picked.length > 0 && view === "list" && (
+          <div className="ed-dep-bulk" role="group" aria-label="Actions sur la sélection">
+            <span>{picked.length} départ{picked.length > 1 ? "s" : ""} sélectionné{picked.length > 1 ? "s" : ""}</span>
+            <div className="ed-dep-bulk-actions">
+              {rateSources.length > 0 && (
+                <select className="ed-input" value="" aria-label="Appliquer le libellé et les tarifs d'un départ" onChange={(e) => applyRatesFrom(e.target.value)}>
+                  <option value="">Appliquer les tarifs de…</option>
+                  {rateSources.map((o) => <option key={o.id} value={o.id}>{o.from} → {o.to}{String(o.label ?? "").trim() ? ` · ${o.label}` : ""}</option>)}
+                </select>
+              )}
+              <button type="button" onClick={() => updateMany(picked, { guaranteed: true })}>Marquer garantis</button>
+              <button type="button" onClick={() => updateMany(picked, { closed: true })}>Fermer les ventes</button>
+              <button type="button" onClick={() => updateMany(picked, { closed: false })}>Rouvrir</button>
+              <button type="button" onClick={() => removeIds(picked)}>Supprimer</button>
+              <button type="button" aria-label="Désélectionner" onClick={() => setPicked([])}><X size={14} /></button>
+            </div>
           </div>
         )}
-        {dates.map(d => {
-          const from = parseDDMM(d.from);
-          const to = parseDDMM(d.to);
-          const incomplete = !from || !to;
-          const reversed = from && to &&
-            (to.month < from.month || (to.month === from.month && to.day < from.day));
 
-          return (
-            <div key={d.id} className={`ed-dates-row ${incomplete ? "invalid" : ""}`}>
-              <div className="ed-dates-cell ed-dates-period">
-                <span className="ed-dates-label">Période</span>
-                <PeriodPicker
-                  from={d.from}
-                  to={d.to}
-                  onPick={(from, to) => {
-                    // Les dossiers sont rattachés à la date de départ : la déplacer les détacherait.
-                    if (soldOf(d) > 0 && normalizeDDMM(from) !== normalizeDDMM(d.from)) {
-                      toast.error(`Ce départ a ${soldOf(d)} voyageur(s) : la date de départ ne peut plus changer. Créez un nouveau départ et déplacez les dossiers.`);
-                      return;
-                    }
-                    updateDateFields(d.id, { from, to });
-                  }}
-                />
+        {dates.length === 0 ? (
+          <p className="ed-ops-hint">Aucun départ. Ajoutez un départ, ou une série (par exemple un départ chaque semaine).</p>
+        ) : view === "list" ? (
+          <div className="ed-dep-scroll">
+            <table className="ed-dep-table">
+              <thead>
+                <tr>
+                  <th className="ed-dep-check"><input type="checkbox" aria-label="Tout sélectionner" checked={allPicked} onChange={(e) => setPicked(e.target.checked ? sorted.map((d) => d.id) : [])} /></th>
+                  <th>Départ</th>
+                  <th>Libellé</th>
+                  <th>Prix</th>
+                  <th>Places</th>
+                  <th>Statut</th>
+                  <th>Organisation</th>
+                </tr>
+              </thead>
+              <tbody>
+                {sorted.map((d) => {
+                  const per = depPeriod(d);
+                  const n = soldOf(d);
+                  const cap = d.capacity !== undefined && d.capacity !== null && d.capacity !== "" ? Number(d.capacity) : null;
+                  const st = departureStatus(d, n);
+                  const from = departureFromPrice(pkg, d);
+                  const rates = hotelRatesCount(d);
+                  const supp = Number(d.supplement) || 0;
+                  const ops = [
+                    d.flights?.length ? `${d.flights.length} vol${d.flights.length > 1 ? "s" : ""}` : "",
+                    d.stays?.length ? `${d.stays.length} hôtel${d.stays.length > 1 ? "s" : ""}` : "",
+                    d.supplierCosts?.length ? `${d.supplierCosts.length} coût${d.supplierCosts.length > 1 ? "s" : ""}` : "",
+                  ].filter(Boolean);
+                  return (
+                    <tr key={d.id} className={d.id === openId ? "is-open" : ""} onClick={() => openAt(d.id)}>
+                      <td className="ed-dep-check" onClick={(e) => e.stopPropagation()}>
+                        <input type="checkbox" aria-label={`Sélectionner ${d.from || "départ"} → ${d.to || ""}`} checked={picked.includes(d.id)} onChange={() => togglePick(d.id)} />
+                      </td>
+                      <td>
+                        <button type="button" className="ed-dep-open" onClick={(e) => { e.stopPropagation(); openAt(d.id); }}>
+                          {per ? `${fmtDay(per.a, { day: "numeric", month: "short" })} → ${fmtDay(per.b, { day: "numeric", month: "short" })}` : `${d.from || "—"} → ${d.to || "—"}`}
+                        </button>
+                        <small>{per ? `${fmtDay(per.a, { weekday: "short" })} → ${fmtDay(per.b, { weekday: "short" })} · ${per.nights} nuit${per.nights > 1 ? "s" : ""}` : "Dates à compléter"}</small>
+                      </td>
+                      <td>{String(d.label ?? "").trim() ? <span className="ed-dep-chip season">{d.label}</span> : <span className="ed-dep-muted">—</span>}</td>
+                      <td>
+                        {from !== null ? <span className="ed-dep-price">dès <b>{fmtDh(from)}</b></span> : <span className="ed-dep-muted">—</span>}
+                        <small>{[supp ? `${supp > 0 ? "+" : "−"}${Math.abs(supp).toLocaleString("fr-FR")} départ` : "", rates ? `${rates} hôtel${rates > 1 ? "s" : ""} ajusté${rates > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "prix de la grille"}</small>
+                      </td>
+                      <td className="ed-dep-seats">
+                        <b>{cap !== null ? `${n} / ${cap}` : n}</b>
+                        {cap !== null && cap > 0 ? <span className="ed-dep-bar"><i style={{ width: `${Math.min(100, (n / cap) * 100)}%` }} /></span> : <small>illimité</small>}
+                      </td>
+                      <td><span className={`ed-dep-chip ${STATUS_CLASS[st.key]}`}>{st.label}</span></td>
+                      <td>{ops.length ? <small className="ed-dep-ops">{ops.join(" · ")}</small> : <small className="ed-dep-muted">À compléter</small>}</td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <>
+            <p className="ed-ops-hint">Supplément (ou réduction) par personne de chaque hôtel, en chambre {matrixCats.length ? "double" : ""}, départ par départ. Cliquez sur une case pour ouvrir les tarifs de ce départ.</p>
+            <div className="ed-dep-scroll">
+              <table className="ed-dep-matrix">
+                <thead>
+                  <tr>
+                    <th>Départ</th>
+                    <th>Suppl. départ</th>
+                    {matrixCats.map(({ cat, hotels }) => hotels.map((h, hi) => (
+                      <th key={`${cat.label}-${hi}`}><span>{h.name || `Hôtel ${hi + 1}`}</span><small>{cat.label}</small></th>
+                    )))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {sorted.map((d) => {
+                    const per = depPeriod(d);
+                    const supp = Number(d.supplement) || 0;
+                    return (
+                      <tr key={d.id}>
+                        <th scope="row">{per ? `${fmtDay(per.a, { day: "numeric", month: "short" })} → ${fmtDay(per.b, { day: "numeric", month: "short" })}` : `${d.from || "—"} → ${d.to || "—"}`}</th>
+                        <td>{supp ? `${supp > 0 ? "+" : "−"}${Math.abs(supp).toLocaleString("fr-FR")}` : "—"}</td>
+                        {matrixCats.map(({ cat, hotels, type }) => hotels.map((h, hi) => {
+                          const v = Number(getHotelRate(d, cat.label, h, type.label)) || 0;
+                          return (
+                            <td key={`${cat.label}-${hi}`} className={v > 0 ? "up" : v < 0 ? "down" : ""}>
+                              <button type="button" aria-label={`Tarifs ${h.name || ""} — ${d.from} → ${d.to}`} onClick={() => { setView("list"); openAt(d.id, "rates"); }}>
+                                {v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")}` : "·"}
+                              </button>
+                            </td>
+                          );
+                        }))}
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </>
+        )}
+      </div>
+
+      {open && (() => {
+        const per = depPeriod(open);
+        const n = soldOf(open);
+        const st = departureStatus(open, n);
+        const i = sorted.findIndex((d) => d.id === open.id);
+        const from = parseDDMM(open.from);
+        const to = parseDDMM(open.to);
+        const reversed = from && to && (to.month < from.month || (to.month === from.month && to.day < from.day));
+        const dossiers = resDocs.filter((r) => r.packageId === packageId && normalizeDDMM(r.dateFrom) === normalizeDDMM(open.from));
+        const counts = { rates: hotelRatesCount(open), ops: opsCount(open), res: dossiers.length };
+        return (
+          <aside className="ed-dep-drawer" aria-label={`Départ ${open.from} → ${open.to}`}>
+            <header className="ed-dep-dw-head">
+              <div>
+                <h4>{per ? `${fmtDay(per.a, { day: "numeric", month: "short" })} → ${fmtDay(per.b, { day: "numeric", month: "short", year: "numeric" })}` : "Nouveau départ"}</h4>
+                <p>
+                  {per ? `${fmtDay(per.a, { weekday: "short" })} → ${fmtDay(per.b, { weekday: "short" })} · ${per.nights} nuit${per.nights > 1 ? "s" : ""}` : "Choisissez les dates"}
+                  {String(open.label ?? "").trim() && <span className="ed-dep-chip season">{open.label}</span>}
+                  <span className={`ed-dep-chip ${STATUS_CLASS[st.key]}`}>{st.label}</span>
+                </p>
               </div>
-              <label className="ed-dates-cell">
-                <span className="ed-dates-label">Supplément / pers. (DH)</span>
-                <input className="ed-input" type="number" step="50" value={d.supplement ?? ""} placeholder="0"
-                  aria-label="Supplément par personne (DH)"
-                  onChange={(e) => updateDateFields(d.id, { supplement: e.target.value === "" ? undefined : Number(e.target.value) })} />
-              </label>
-              <label className="ed-dates-cell">
-                <span className="ed-dates-label">Places</span>
-                <input className={`ed-input${d.capacity != null && d.capacity !== "" && Number(d.capacity) < soldOf(d) ? " invalid" : ""}`} type="number" min="0" value={d.capacity ?? ""} placeholder="illimité"
-                  aria-label="Places"
-                  onChange={(e) => updateDateFields(d.id, { capacity: e.target.value === "" ? undefined : Number(e.target.value) })} />
-                <span className="ed-dates-sold">
-                  {soldOf(d) > 0 ? `${soldOf(d)} vendue${soldOf(d) > 1 ? "s" : ""}${d.capacity != null && d.capacity !== "" ? ` / ${d.capacity}` : ""}` : "aucune vendue"}
-                  {d.capacity != null && d.capacity !== "" && Number(d.capacity) < soldOf(d) ? " — moins de places que de voyageurs vendus" : ""}
-                </span>
-              </label>
-              <label className="ed-dates-cell ed-switch-cell">
-                <input type="checkbox" className="ed-switch" checked={!!d.guaranteed} onChange={(e) => updateDateFields(d.id, { guaranteed: e.target.checked })} />
-                <span className="ed-dates-label">Départ garanti</span>
-              </label>
-              <label className="ed-dates-cell ed-switch-cell">
-                <input type="checkbox" className="ed-switch" checked={!!d.closed} onChange={(e) => updateDateFields(d.id, { closed: e.target.checked })} />
-                <span className="ed-dates-label">Ventes fermées</span>
-              </label>
-              <div className="ed-dates-cell ed-dates-remove">
-                <RemoveBtn onClick={() => removeDate(d.id)} />
+              <div className="ed-dep-dw-nav">
+                <button type="button" aria-label="Départ précédent" disabled={i <= 0} onClick={() => setOpenId(sorted[i - 1].id)}><ChevronLeft size={16} /></button>
+                <button type="button" aria-label="Départ suivant" disabled={i < 0 || i >= sorted.length - 1} onClick={() => setOpenId(sorted[i + 1].id)}><ChevronLeft size={16} style={{ transform: "scaleX(-1)" }} /></button>
+                <button type="button" aria-label="Fermer" onClick={() => setOpenId(null)}><X size={16} /></button>
               </div>
-              <DepartureRatesEditor d={d} pkg={pkg} others={dates} onChange={(fields) => updateDateFields(d.id, fields)} onApplyTo={applyRatesTo} />
-              <DepartureOpsEditor d={d} others={dates} catalog={catalog} onChange={(fields) => updateDateFields(d.id, fields)} />
-              {incomplete && (
-                <div className="ed-date-warning error">
-                  Date incomplète — n'apparaîtra pas sur le site tant qu'elle n'est pas complète.
+            </header>
+            <div className="ed-dep-tabs" role="tablist">
+              {DEP_TABS.map(([k, label]) => (
+                <button key={k} type="button" role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>
+                  {label}{counts[k] ? <span className="ed-dep-count-badge">{counts[k]}</span> : null}
+                </button>
+              ))}
+            </div>
+            <div className="ed-dep-dw-body" role="tabpanel">
+              {tab === "gen" && (
+                <div className="ed-dep-form">
+                  <div className="ed-dep-field full">
+                    <span className="ed-dep-label">Période (jour/mois, chaque année)</span>
+                    <PeriodPicker
+                      from={open.from}
+                      to={open.to}
+                      onPick={(f, t) => {
+                        // Les dossiers sont rattachés à la date de départ : la déplacer les détacherait.
+                        if (n > 0 && normalizeDDMM(f) !== normalizeDDMM(open.from)) {
+                          toast.error(`Ce départ a ${n} voyageur(s) : la date de départ ne peut plus changer. Créez un nouveau départ et déplacez les dossiers.`);
+                          return;
+                        }
+                        updateDateFields(open.id, { from: f, to: t });
+                      }}
+                    />
+                    {(!from || !to) && <small className="ed-dep-warn">Date incomplète : ce départ n'apparaît pas sur le site tant qu'elle n'est pas complète.</small>}
+                    {from && to && reversed && <small>La fin précède le début : la période chevauche le changement d'année.</small>}
+                  </div>
+                  <label className="ed-dep-field full">
+                    <span className="ed-dep-label">Libellé du départ (facultatif)</span>
+                    <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={String(open.label ?? "")} onChange={(e) => updateDateFields(open.id, { label: e.target.value })} />
+                    <small>Sur le devis et la facture ; sur le site si l'option « Afficher le libellé » est activée.</small>
+                  </label>
+                  <label className="ed-dep-field">
+                    <span className="ed-dep-label">Supplément du départ (DH / pers.)</span>
+                    <input className="ed-input" type="number" step="50" placeholder="0" value={open.supplement ?? ""} onChange={(e) => updateDateFields(open.id, { supplement: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                    <small>Pour tous les hôtels (vol, haute saison…). Négatif = réduction.</small>
+                  </label>
+                  <label className="ed-dep-field">
+                    <span className="ed-dep-label">Places vendables</span>
+                    <input className={`ed-input${open.capacity != null && open.capacity !== "" && Number(open.capacity) < n ? " invalid" : ""}`} type="number" min="0" placeholder="illimité" value={open.capacity ?? ""} onChange={(e) => updateDateFields(open.id, { capacity: e.target.value === "" ? undefined : Number(e.target.value) })} />
+                    <small>
+                      {n > 0 ? `${n} vendue${n > 1 ? "s" : ""}` : "Aucune vendue"}
+                      {open.capacity != null && open.capacity !== "" ? ` · ${Math.max(0, Number(open.capacity) - n)} restante${Math.max(0, Number(open.capacity) - n) > 1 ? "s" : ""}` : " · vide = illimité"}
+                      {open.capacity != null && open.capacity !== "" && Number(open.capacity) < n ? " — moins de places que de voyageurs vendus" : ""}
+                    </small>
+                  </label>
+                  <div className="ed-dep-field full ed-dep-toggles">
+                    <label className="ed-dep-switch">
+                      <input type="checkbox" className="ed-switch" checked={!!open.guaranteed} onChange={(e) => updateDateFields(open.id, { guaranteed: e.target.checked })} />
+                      <span>Départ garanti</span>
+                    </label>
+                    <label className="ed-dep-switch">
+                      <input type="checkbox" className="ed-switch" checked={!!open.closed} onChange={(e) => updateDateFields(open.id, { closed: e.target.checked })} />
+                      <span>Ventes fermées</span>
+                    </label>
+                  </div>
+                  <div className="ed-dep-field full ed-dep-danger">
+                    <button type="button" className="res-btn ghost small" onClick={() => removeIds([open.id])}><Trash2 size={14} /> Supprimer ce départ</button>
+                  </div>
                 </div>
               )}
-              {!incomplete && reversed && (
-                <div className="ed-date-warning info">
-                  La fin précède le début : la période chevauche le changement d'année.
-                </div>
+              {tab === "rates" && (
+                <DepartureRatesEditor embedded d={open} pkg={pkg} others={dates} onChange={(fields) => updateDateFields(open.id, fields)} onApplyTo={applyRatesTo} />
+              )}
+              {tab === "ops" && (
+                <DepartureOpsEditor embedded d={open} others={dates} catalog={catalog} onChange={(fields) => updateDateFields(open.id, fields)} />
+              )}
+              {tab === "res" && (
+                dossiers.length === 0 ? (
+                  <p className="ed-ops-hint">Aucun dossier sur ce départ.</p>
+                ) : (
+                  <>
+                    <p className="ed-ops-hint">Dossiers rattachés à ce départ (lecture seule). Un départ vendu ne se supprime pas et sa date de début ne bouge plus.</p>
+                    <table className="ed-rates-table">
+                      <thead><tr><th>Dossier</th><th>Client</th><th>Voyageurs</th><th>Statut</th><th>Total</th></tr></thead>
+                      <tbody>
+                        {dossiers.map((r) => (
+                          <tr key={r.$id}>
+                            <th scope="row"><a href={`/dashboard/reservations?open=${encodeURIComponent(r.$id)}`}>{r.ref || r.$id}</a></th>
+                            <td>{r.userName || r.contactName || "—"}</td>
+                            <td>{Number(r.totalPax) || 0}</td>
+                            <td>{RES_STATUS[r.status] || r.status || "—"}</td>
+                            <td>{r.totalEstimate ? fmtDh(r.totalEstimate) : "—"}</td>
+                          </tr>
+                        ))}
+                      </tbody>
+                    </table>
+                  </>
+                )
               )}
             </div>
-          );
-        })}
-        <div className="ed-dates-foot">
-          <AddBtn label="Ajouter une période" onClick={addDate} />
-        </div>
-        {/* Libellé des départs (« Haute saison · Noël ») sur les cartes de départ du site ; toujours sur le devis. */}
-        <label className="ed-dates-cell ed-switch-cell ed-rates-show">
-          <input type="checkbox" className="ed-switch" checked={!!pkg.showDepartureLabels} onChange={(e) => update("showDepartureLabels", e.target.checked)} />
-          <span>Afficher le libellé des départs sur le site (« Haute saison · Noël »). Il figure toujours sur le devis et la facture.</span>
-        </label>
-      </div>
+            <footer className="ed-dep-dw-foot">Enregistré avec le package (bouton « Enregistrer ») · ← → départ précédent / suivant</footer>
+          </aside>
+        );
+      })()}
     </Accordion>
   );
 }

@@ -3,7 +3,9 @@
 // hôtel d'une formule, un supplément (ou une réduction) en DH par personne
 // et par type de chambre (libellé de la colonne). Même reconnaissance de
 // l'hôtel que l'API (api/src/reservations/pricing.ts : hotelRoomSupplement).
-import { normLabel } from "./roomTypes";
+import { parseDDMM } from "../marketing/dates";
+import { formuleMode } from "./formules";
+import { childBand, normLabel, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
 
 const list = (d) => (Array.isArray(d?.hotelSupplements) ? d.hotelSupplements : []);
 
@@ -47,4 +49,89 @@ export function copyRates(src) {
     label: String(src?.label ?? ""),
     hotelSupplements: list(src).map((s) => ({ ...s, rooms: { ...(s.rooms || {}) } })),
   };
+}
+
+/* ── Écran « Dates de départ » (tableau + panneau) ─────────────────────── */
+
+/** Supplément de cet hôtel pour ce type de chambre, en nombre (0 si rien). */
+const rateOf = (d, category, hotel, label) => Number(getHotelRate(d, category, hotel, label)) || 0;
+
+/**
+ * Prix « dès » par personne d'un départ, comme l'API (pricing.ts :
+ * departureFromPrice) : sans supplément par hôtel, prix « à partir de » +
+ * supplément du départ ; sinon la chambre (lits, hors enfant) la moins chère,
+ * suppléments compris. Calculé ici pour refléter la saisie avant l'enregistrement.
+ */
+export function departureFromPrice(pkg, d) {
+  const depSupp = Number(d?.supplement) || 0;
+  const base = parsePriceCell(pkg?.basePrice);
+  if (!hotelRatesCount(d)) return base > 0 ? base + depSupp : null;
+  let best = null;
+  for (const cat of pkg?.hotelCategories || []) {
+    const types = roomTypesFor(cat).filter((t) => !childBand(t.label) && roomCapacity(t.label));
+    const hotels = cat.hotels || [];
+    const groups = formuleMode(cat) === "circuit" ? [hotels] : hotels.map((h) => [h]);
+    for (const g of groups) {
+      for (const t of types) {
+        if (!g.length || !g.every((h) => parsePriceCell(h?.cols?.[t.colIdx]) > 0)) continue;
+        const per = g.reduce((s, h) => {
+          const unit = parsePriceCell(h.cols[t.colIdx]);
+          return s + unit + Math.max(-unit, rateOf(d, cat.label, h, t.label));
+        }, 0);
+        if (best === null || per < best) best = per;
+      }
+    }
+  }
+  if (best === null) return base > 0 ? base + depSupp : null;
+  return Math.max(0, best + depSupp);
+}
+
+/** Statut affiché d'un départ : date incomplète, fermé, complet, garanti, ouvert. */
+export function departureStatus(d, sold = 0) {
+  if (!parseDDMM(d?.from) || !parseDDMM(d?.to)) return { key: "incomplete", label: "Date incomplète" };
+  if (d.closed) return { key: "closed", label: "Ventes fermées" };
+  const cap = Number(d.capacity);
+  if (d.capacity !== undefined && d.capacity !== null && d.capacity !== "" && cap > 0 && sold >= cap) return { key: "full", label: "Complet" };
+  if (d.guaranteed) return { key: "guaranteed", label: "Garanti" };
+  return { key: "open", label: "Ouvert" };
+}
+
+/** Prochaine occurrence (Date) d'un « JJ/MM » à partir de `today` ; null si la date est incomplète. */
+export function nextOccurrence(ddmm, today = new Date()) {
+  const p = parseDDMM(ddmm);
+  if (!p) return null;
+  const floor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  const d = new Date(today.getFullYear(), p.month - 1, p.day);
+  return d < floor ? new Date(today.getFullYear() + 1, p.month - 1, p.day) : d;
+}
+
+const ddmm = (date) => `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}`;
+
+/**
+ * « Ajouter une série » : départs du `first` au `last` (JJ/MM, à cheval sur
+ * l'année possible), tous les `everyDays` jours, chacun de `nights` nuits.
+ * Les débuts déjà présents (`existing`) sont ignorés. 60 départs au plus.
+ */
+export function seriesDates({ first, last, everyDays = 7, nights = 7 }, existing = [], today = new Date()) {
+  const start = nextOccurrence(first, today);
+  const endRef = parseDDMM(last);
+  if (!start || !endRef || !(everyDays >= 1) || !(nights >= 1)) return [];
+  let end = new Date(start.getFullYear(), endRef.month - 1, endRef.day);
+  if (end < start) end = new Date(start.getFullYear() + 1, endRef.month - 1, endRef.day);
+  const taken = new Set(existing.map((x) => String(x || "").trim()));
+  const out = [];
+  for (let d = new Date(start); d <= end && out.length < 60; d.setDate(d.getDate() + everyDays)) {
+    const from = ddmm(d);
+    if (taken.has(from)) continue;
+    const back = new Date(d);
+    back.setDate(back.getDate() + nights);
+    out.push({ from, to: ddmm(back) });
+  }
+  return out;
+}
+
+/** Colonne montrée dans la vue « Tarifs » : la double si elle existe, sinon la première chambre à lits. */
+export function primaryRoomType(category) {
+  const types = roomTypesFor(category).filter((t) => !childBand(t.label));
+  return types.find((t) => roomCapacity(t.label) === 2) || types[0] || null;
 }

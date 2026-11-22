@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyRates, getHotelRate, hotelRatesCount, setHotelRate } from "./departureRates";
+import { copyRates, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, nextOccurrence, primaryRoomType, seriesDates, setHotelRate } from "./departureRates";
 
 const ons = { hotelId: "ons", name: "Grand Ons" };
 const ant = { name: "Grand Ant" }; // hôtel saisi en texte libre (sans id du catalogue)
@@ -27,5 +27,44 @@ describe("tarifs des hôtels par départ (éditeur)", () => {
     c.hotelSupplements[0].rooms.Double = 1;
     expect(d.hotelSupplements[0].rooms.Double).toBe(800);
     expect(c.label).toBe("Noël");
+  });
+});
+
+
+describe("écran des départs : prix « dès », statut, série", () => {
+  const cat = {
+    label: "Économique",
+    tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "DBL / pers.", "TRPL / pers.", "SGL / pers."],
+    hotels: [
+      { hotelId: "ons", name: "Grand Ons", city: "Istanbul", cols: ["7600", "6990", "9400"] },
+      { name: "Grand Ant", city: "Istanbul", cols: ["7650", "7450", "9450"] },
+    ],
+  };
+  const pkg = { basePrice: "6990", hotelCategories: [cat] };
+  it("prix « dès » comme l'API : base + départ sans suppléments par hôtel, sinon la chambre la moins chère", () => {
+    expect(departureFromPrice(pkg, { supplement: 300 })).toBe(7290);
+    const noel = { supplement: 300, hotelSupplements: [{ category: "Économique", hotelId: "ons", rooms: { "TRPL / pers.": 700 } }] };
+    expect(departureFromPrice(pkg, noel)).toBe(7750); // Grand Ant triple 7 450 + 300
+  });
+  it("statut : incomplet, fermé, complet, garanti, ouvert", () => {
+    expect(departureStatus({ from: "27/12" }).key).toBe("incomplete");
+    expect(departureStatus({ from: "27/12", to: "04/01", closed: true }).key).toBe("closed");
+    expect(departureStatus({ from: "27/12", to: "04/01", capacity: 5 }, 5).key).toBe("full");
+    expect(departureStatus({ from: "27/12", to: "04/01", guaranteed: true }, 2).key).toBe("guaranteed");
+    expect(departureStatus({ from: "27/12", to: "04/01" }).key).toBe("open");
+  });
+  it("prochaine occurrence d'un JJ/MM", () => {
+    const today = new Date(2026, 10, 22);
+    expect(nextOccurrence("27/12", today)).toEqual(new Date(2026, 11, 27));
+    expect(nextOccurrence("10/01", today)).toEqual(new Date(2027, 0, 10));
+    expect(nextOccurrence("", today)).toBeNull();
+  });
+  it("série : chaque semaine, à cheval sur l'année, sans doublon", () => {
+    const out = seriesDates({ first: "19/12", last: "09/01", everyDays: 7, nights: 7 }, ["26/12"], new Date(2026, 10, 22));
+    expect(out).toEqual([{ from: "19/12", to: "26/12" }, { from: "02/01", to: "09/01" }, { from: "09/01", to: "16/01" }]);
+    expect(seriesDates({ first: "x", last: "09/01" })).toEqual([]);
+  });
+  it("vue Tarifs : la colonne double", () => {
+    expect(primaryRoomType(cat).label).toBe("DBL / pers.");
   });
 });
