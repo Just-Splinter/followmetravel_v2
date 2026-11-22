@@ -119,6 +119,20 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const [tick, setTick] = useState(0);
   const [result, setResult] = useState({ key: null, stay: null, error: null });
 
+  // Mobile : les départs forment une rangée qui défile. La date choisie (venue de
+  // la fiche voyage, ou touchée) est amenée à l'écran, sinon elle peut être hors champ.
+  const ticketsRef = useRef(null);
+  useEffect(() => {
+    const box = ticketsRef.current;
+    if (!box || box.scrollWidth <= box.clientWidth + 1) return;
+    const on = box.querySelector('[aria-checked="true"]');
+    if (!on) return;
+    const b = box.getBoundingClientRect();
+    const r = on.getBoundingClientRect();
+    if (r.left >= b.left && r.right <= b.right) return;
+    box.scrollBy({ left: r.left - b.left - (b.width - r.width) / 2, behavior: "auto" });
+  }, [date]);
+
   /* ── Disponibilités ─────────────────────────────────────────────── */
   const ageList = childAges(ages);
   const agesKey = ages.join(",");
@@ -281,8 +295,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   /* ── Rendu ──────────────────────────────────────────────────────── */
   const otherDates = openDates.filter((d) => d.date !== date).slice(0, 4);
   // Choix du départ : mêmes cartes que la fiche voyage (DepartureCard), en choix exclusif.
-  const datePills = (list) => (
-    <div className="mk-pk-tickets bk2-tickets" role="radiogroup" aria-label={t("pr_departure")}>
+  const datePills = (list, main = false) => (
+    <div ref={main ? ticketsRef : undefined} className="mk-pk-tickets bk2-tickets" role="radiogroup" aria-label={t("pr_departure")}>
       {list.map((d) => (
         <DepartureCard
           key={d.date}
@@ -662,7 +676,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {submitError && <Notice>{errorText(submitError)}</Notice>}
           <section className="bk2-sec" aria-labelledby="bk2-dep">
             <h3 id="bk2-dep">{t("pr_departure")}</h3>
-            {departures.length === 0 ? <p className="bk2-hint">{t("pr_no_dates")}</p> : datePills(departures)}
+            {departures.length === 0 ? <p className="bk2-hint">{t("pr_no_dates")}</p> : datePills(departures, true)}
             {seatsShort && <Notice>{t("pr_err_full")}</Notice>}
           </section>
           {formulaBlock}
