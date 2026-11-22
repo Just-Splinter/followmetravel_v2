@@ -184,6 +184,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
     payingPax: omra ? placedCount : stay?.pax.total || paxTotal,
     departureSupplement: depSupp,
     depositPercent: stay?.deposit.percent || 0,
+    seasonSupplement: omra ? 0 : sel?.option.seasonSupplement || 0,
+    fullPayment: !!stay?.deposit.full,
   });
   const departure = departures.find((d) => d.date === date) || null;
   const seatsShort = !!stay && stay.departure.remaining !== null && stay.departure.remaining < paxTotal;
@@ -575,6 +577,9 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
             <dd>{money(stayTotal)}</dd>
           </div>
         )}
+        {recap.seasonTotal !== 0 && (
+          <div className="is-sub"><dt>{stay?.departure.label ? fill(t("pr_recap_season"), { label: stay.departure.label }) : t("pr_recap_season_plain")}</dt><dd>{money(recap.seasonTotal)}</dd></div>
+        )}
         {recap.departureTotal !== 0 && (
           <div className="is-sub"><dt>{t("pr_recap_dep_supp")}</dt><dd>{money(recap.departureTotal)}</dd></div>
         )}
@@ -587,7 +592,10 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         <b>{stayTotal > 0 ? money(recap.total) : "—"}</b>
       </div>
       {stayTotal > 0 && stay?.deposit.percent > 0 && (
-        <p className="bk2-deposit">{fill(t("pr_recap_deposit"), { p: stay.deposit.percent })} <b>{money(recap.deposit)}</b></p>
+        <p className="bk2-deposit">
+          {/* Départ proche (solde J-x déjà atteint) : tout se règle après acceptation, comme l'échéancier du dossier. */}
+          {recap.fullPayment ? t("pr_recap_full") : fill(t("pr_recap_deposit"), { p: stay.deposit.percent })} <b>{money(recap.deposit)}</b>
+        </p>
       )}
       {onRequest && <p className="bk2-hint"><em className="bk2-badge">{t("pr_on_request")}</em> {t("pr_on_request_hint")}</p>}
       <p className="bk2-nopay"><b>{t("pr_no_payment")}</b> {t("pr_no_payment_d")}</p>

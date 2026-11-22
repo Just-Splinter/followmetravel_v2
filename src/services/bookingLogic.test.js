@@ -341,3 +341,22 @@ describe("équipe", () => {
     expect(reviewOverdue({}, 180, 2, now)).toBe(true);
   });
 });
+
+describe("tarifs par départ : récapitulatif de la réservation", () => {
+  it("lit le supplément de saison de l'option, le libellé du départ et le règlement en une fois", () => {
+    const s = normalizeStayOptions({
+      departure: { date: "2026-12-27", label: "Haute saison · Noël" },
+      deposit: { percent: 30, full: true },
+      hotels: [{ hotelId: "h", name: "H", options: [{ key: "k", perPerson: 8700, total: 17400, seasonSupplement: 1600 }] }],
+    });
+    expect(s.departure.label).toBe("Haute saison · Noël");
+    expect(s.deposit).toEqual({ percent: 30, full: true });
+    expect(s.hotels[0].options[0].seasonSupplement).toBe(1600);
+    expect(normalizeStayOptions({}).deposit).toEqual({ percent: 0, full: false });
+  });
+  it("détaille la saison et le départ ; règlement total quand le solde est déjà dû", () => {
+    const base = { stayTotal: 17400, paxTotal: 2, departureSupplement: 300, seasonSupplement: 1600, depositPercent: 30 };
+    expect(recapTotals(base)).toMatchObject({ roomsTotal: 15200, seasonTotal: 1600, departureTotal: 600, total: 17400, deposit: 5220, fullPayment: false });
+    expect(recapTotals({ ...base, fullPayment: true })).toMatchObject({ deposit: 17400, fullPayment: true });
+  });
+});

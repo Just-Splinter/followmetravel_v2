@@ -1,6 +1,6 @@
 import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from "@nestjs/common";
 import { AgencyService, type Agency } from "../agency/agency";
-import { depositPercentOf } from "../finance/schedule";
+import { defaultSchedule, depositPercentOf } from "../finance/schedule";
 import { autoStatus } from "../reservations/status-sync";
 import { AuditService } from "../audit/audit.service";
 import type { UserRow } from "../auth/users";
@@ -218,7 +218,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const common = {
       packageId,
       kind: isOmra ? "omra" : "trip",
-      departure: { date: dep.date, to: dep.to, remaining, supplement: dep.supplement, guaranteed: dep.guaranteed, closed: remaining === 0 },
+      departure: { date: dep.date, to: dep.to, remaining, supplement: dep.supplement, guaranteed: dep.guaranteed, closed: remaining === 0, label: dep.label || null },
       pax: {
         ...(isOmra ? { men: party.men, women: party.women } : { adults: party.adults }),
         children: bands.filter((b) => b.band !== "bébé"),
@@ -226,7 +226,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         total,
       },
       supplements: supplementOffers(pkg).map(({ id, label, pricePerPerson, mandatory }) => ({ id, label, pricePerPerson, mandatory })),
-      deposit: { percent: depositPercentOf(pkg) ?? agency.depositPercent },
+      // `full` : règlement en une fois (solde J-x déjà atteint), même échéancier que le dossier (finance/schedule).
+      deposit: { percent: depositPercentOf(pkg) ?? agency.depositPercent, full: defaultSchedule(1000, today, dep.date, agency, { depositPercent: depositPercentOf(pkg), balanceDaysBeforeDeparture: this.balanceDays(pkg, agency), awaitingAcceptance: true }).length === 1 },
       balanceDaysBeforeDeparture: this.balanceDays(pkg, agency),
       requiredDocuments: this.requiredDocuments(pkg, agency, isOmra).map((d) => d.kind),
     };
@@ -811,6 +812,8 @@ function publicCard(c: HotelCard) {
       key: o.key,
       rooms: o.rooms.map((r) => ({ ...r, photo: roomOf(r.type)?.photo ?? null, description: roomOf(r.type)?.description ?? null })),
       onRequest: o.onRequest, perPerson: o.perPerson, total: o.total,
+      // Supplément de saison des hôtels pour ce départ (compris dans total) : détail du récapitulatif.
+      seasonSupplement: o.hotels.reduce((s, h) => s + (h.seasonSupplement ?? 0), 0),
     })),
   };
 }

@@ -142,6 +142,8 @@ export function normalizeStayOptions(raw) {
           onRequest: !!o.onRequest,
           perPerson: num(o.perPerson),
           total: num(o.total),
+          // Supplément de saison des hôtels pour ce départ, compris dans total (récapitulatif).
+          seasonSupplement: num(o.seasonSupplement),
         }))
         .filter((o) => o.key),
     }))
@@ -166,6 +168,7 @@ export function normalizeStayOptions(raw) {
       supplement: num(dep.supplement),
       guaranteed: !!dep.guaranteed,
       closed: !!dep.closed,
+      label: str(dep.label),
     },
     pax: { adults: num(pax.adults), children, infants: num(pax.infants), total: num(pax.total) || num(pax.adults) + children.length },
     hotels,
@@ -173,7 +176,8 @@ export function normalizeStayOptions(raw) {
     supplements: arr(r.supplements)
       .map((s) => ({ id: str(s.id), label: str(s.label), pricePerPerson: num(s.pricePerPerson), mandatory: !!s.mandatory }))
       .filter((s) => s.id),
-    deposit: { percent: num(r.deposit?.percent) },
+    // full : règlement en une fois après acceptation (solde J-x déjà atteint), comme l'échéancier du dossier.
+    deposit: { percent: num(r.deposit?.percent), full: !!r.deposit?.full },
     balanceDaysBeforeDeparture: num(r.balanceDaysBeforeDeparture),
     requiredDocuments: normalizeRequiredDocs(r.requiredDocuments),
   };
@@ -262,7 +266,7 @@ export function supplementPersons(supplements, chosen, paxTotal) {
  * (Omra), supplément de départ compris (perPerson = chambres + supplément de
  * départ, contrat §10) : il est détaillé à part, jamais ajouté deux fois.
  */
-export function recapTotals({ stayTotal = 0, supplements = [], chosen = {}, paxTotal = 0, payingPax = paxTotal, departureSupplement = 0, depositPercent = 0 }) {
+export function recapTotals({ stayTotal = 0, supplements = [], chosen = {}, paxTotal = 0, payingPax = paxTotal, departureSupplement = 0, depositPercent = 0, seasonSupplement = 0, fullPayment = false }) {
   const persons = supplementPersons(supplements, chosen, paxTotal);
   const supplementLines = arr(supplements)
     .filter((s) => persons[s.id] > 0)
@@ -270,13 +274,17 @@ export function recapTotals({ stayTotal = 0, supplements = [], chosen = {}, paxT
   const supplementsTotal = supplementLines.reduce((a, l) => a + l.total, 0);
   const departureTotal = stayTotal > 0 ? num(departureSupplement) * num(payingPax) : 0;
   const total = num(stayTotal) + supplementsTotal;
+  const seasonTotal = stayTotal > 0 ? num(seasonSupplement) : 0;
   return {
-    roomsTotal: num(stayTotal) - departureTotal,
+    roomsTotal: num(stayTotal) - departureTotal - seasonTotal,
     departureTotal,
+    seasonTotal,
     supplementLines,
     supplementsTotal,
     total,
-    deposit: depositAmount(total, depositPercent),
+    // Règlement en une fois (solde J-x déjà atteint) : le total, pas l'acompte.
+    deposit: fullPayment ? total : depositAmount(total, depositPercent),
+    fullPayment: !!fullPayment,
     persons,
   };
 }

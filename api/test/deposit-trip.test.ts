@@ -24,8 +24,15 @@ describe("acompte par voyage", () => {
     const env = setup();
     env.repo.put("products", "p1", { title: "Istanbul", status: "published", data: JSON.stringify({ ...TRIP, depositPercent: 50 }) });
     const stay = await env.svc.stayOptions("p1", { date: "2026-12-13", adults: "2" });
-    expect(stay.deposit).toEqual({ percent: 50 });
+    expect(stay.deposit).toEqual({ percent: 50, full: false });
     const out = await env.svc.create(prebook({}), null);
     expect(env.repo.rows.get(`reservations|${out.id}`)!.data.depositPercent).toBe(50);
+  });
+  it("solde J-x déjà atteint : le site annonce le règlement en une fois, comme l'échéancier du dossier", async () => {
+    const env = setup();
+    // Solde 70 jours avant le départ (réglage du voyage) : pour le 13/12, il est déjà dû.
+    env.repo.put("products", "p1", { title: "Istanbul", status: "published", data: JSON.stringify({ ...TRIP, balanceDaysBeforeDeparture: 70 }) });
+    const stay = await env.svc.stayOptions("p1", { date: "2026-12-13", adults: "2" });
+    expect(stay.deposit.full).toBe(true);
   });
 });
