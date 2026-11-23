@@ -710,10 +710,14 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const pending = (steps: BookingStep[], extra: Partial<Expect> = {}): Expect => ({ status: "pending", steps, ...extra });
     switch (action.kind) {
       case "review_overdue": {
-        const t = await this.repo.transition(row.id, pending(["review"], { same: { field: "reviewAlertedAt", value: null } }), { reviewAlertedAt: at });
+        // Relance quotidienne tant que la demande bloque ses places : le verrou porte sur la date de
+        // la dernière alerte, deux passages simultanés n'en envoient qu'une.
+        const previous = typeof row.data.reviewAlertedAt === "string" ? row.data.reviewAlertedAt : null;
+        const count = (Number(row.data.reviewAlertCount) || 0) + 1;
+        const t = await this.repo.transition(row.id, pending(["review"], { same: { field: "reviewAlertedAt", value: previous } }), { reviewAlertedAt: at, reviewAlertCount: count });
         if (!t) return false;
         await this.notify("review_overdue", t);
-        void this.push?.notifyStaff("prereservation_overdue", { ...reservationPayload(t.id, t.data), dedupeKey: `review-overdue:${t.id}` });
+        void this.push?.notifyStaff("prereservation_overdue", { ...reservationPayload(t.id, t.data), dedupeKey: `review-overdue:${t.id}:${count}` });
         return true;
       }
       case "offer_expired":

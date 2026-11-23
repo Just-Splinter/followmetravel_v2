@@ -158,6 +158,7 @@ export const DEFAULT_TEMPLATES: Record<string, DefaultTemplate> = {
     subject: "À traiter : pré-réservation {{reservation_ref}} en attente",
     preheader: "Reçue le {{reservation_created_at}}, toujours sans offre.",
     html: layout("Une pré-réservation attend", `<p>La pré-réservation <b>{{reservation_ref}}</b> de {{client_name}} ({{client_phone}}) attend une réponse depuis le délai fixé. Une demande qui attend est un client perdu.</p>
+    <p>Tant qu'elle n'est pas traitée, elle <b>bloque ses places</b> sur ce départ : rien n'est libéré automatiquement. Envoyez l'offre, ou refusez la demande pour libérer les places. Ce rappel est renvoyé chaque jour.</p>
     ${recap}`, { label: "Ouvrir le dashboard", url: "{{dashboard_url}}" }),
   },
   payment_reminder: {

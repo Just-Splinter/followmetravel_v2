@@ -244,14 +244,23 @@ describe("paiement : reçu du client, refus du reçu", () => {
 describe("tâche de fond (idempotente)", () => {
   const agent = { id: "agent1", name: "Nadia", roles: ["agent"], isAdmin: false, isStaff: true } as never;
 
-  it("alerte équipe une seule fois après le délai d'étude", async () => {
-    const { svc, id, advance, sent, push } = await created();
+  it("alerte équipe après le délai d'étude, puis chaque jour ; jamais de libération automatique", async () => {
+    const { svc, repo, id, advance, sent, push } = await created();
     expect((await svc.runLifecycle()).count).toBe(0);
     advance(2);
     expect((await svc.runLifecycle()).report).toEqual([{ id, action: "review_overdue", done: true }]);
     expect((await svc.runLifecycle()).count).toBe(0);
     expect(sent().filter((t) => t === "review_overdue")).toHaveLength(1);
     expect(push.notifyStaff).toHaveBeenCalledWith("prereservation_overdue", expect.objectContaining({ reservationId: id }));
+    advance(23);
+    expect((await svc.runLifecycle()).count).toBe(0);
+    advance(1);
+    expect((await svc.runLifecycle()).report).toEqual([{ id, action: "review_overdue", done: true }]);
+    expect(sent().filter((t) => t === "review_overdue")).toHaveLength(2);
+    advance(24 * 10);
+    await svc.runLifecycle();
+    // Dix jours plus tard : toujours à l'étude, places toujours tenues.
+    expect(repo.get(id)).toMatchObject({ status: "pending", bookingStep: "review", reviewAlertCount: 3 });
   });
 
   it("offre : rappel à mi-délai, puis 30 min avant, puis expiration (chambres libérées)", async () => {

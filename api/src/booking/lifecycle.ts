@@ -15,6 +15,12 @@ export type CancelReason = "offer_expired" | "payment_expired" | "declined" | "c
 export const LAST_REMINDER_MINUTES = 30;
 /** Relance des pièces manquantes : une fois par semaine, jusqu'à J-x (solde). */
 export const DOCUMENTS_REMINDER_DAYS = 7;
+/**
+ * Demande « à étudier » non traitée : rien n'est libéré automatiquement (choix du gérant, audit E2) ;
+ * l'équipe est relancée à l'échéance puis toutes les REVIEW_REMINDER_HOURS heures tant que la
+ * demande bloque ses places.
+ */
+export const REVIEW_REMINDER_HOURS = 24;
 
 export const isFlowDossier = (d: Record<string, unknown>) => d.bookingFlow === BOOKING_FLOW;
 export const stepOf = (d: Record<string, unknown>): BookingStep | null => (STEPS.includes(d.bookingStep as BookingStep) ? (d.bookingStep as BookingStep) : null);
@@ -85,7 +91,9 @@ export function nextAction(d: Record<string, unknown>, createdAt: Date, ctx: Job
   const at = (v: unknown) => (typeof v === "string" ? Date.parse(v) : NaN);
 
   if (status === "pending" && step === "review") {
-    return !d.reviewAlertedAt && at(d.reviewDueAt) <= now ? { kind: "review_overdue" } : null;
+    if (!(at(d.reviewDueAt) <= now)) return null;
+    const last = at(d.reviewAlertedAt);
+    return Number.isFinite(last) && now - last < REVIEW_REMINDER_HOURS * 3_600_000 ? null : { kind: "review_overdue" };
   }
   if (status === "pending" && step === "offer") {
     const offer = (d.offer ?? {}) as { acceptBy?: string; windowMinutes?: number };
