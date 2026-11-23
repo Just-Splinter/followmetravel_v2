@@ -13,6 +13,7 @@ import {
   parseOptionKey,
   parsePlaces,
   soldPax,
+  supplementOffers,
   tripCards,
   wholeRoomType,
   type Pkg,
@@ -280,6 +281,22 @@ describe("groupe et compléments", () => {
     expect(chosenSupplements(PKG, [{ id: "s2", persons: 0 }], 2)).toEqual([{ key: "visa", label: "Visa", qty: 2, pricePerPax: 200, price: 400 }]);
     expect(chosenSupplements(PKG, [{ id: "s1", persons: 4 }], 3)).toMatchObject({ error: expect.stringContaining("entre 0 et 3") });
     expect(chosenSupplements(PKG, [{ id: "zz", persons: 1 }], 3)).toMatchObject({ error: expect.stringContaining("inconnu") });
+  });
+  it("détail d'un complément : texte, inclus, jours du programme liés (dans l'ordre du programme)", () => {
+    const pkg: Pkg = {
+      ...PKG,
+      days: [
+        { id: 1, num: "01", title: "Arrivée", activities: [{ label: "Transfert" }] },
+        { id: 6, num: "06", title: "Bosphore by Night", activities: [{ label: "Croisière dîner" }, { label: "Spectacles traditionnels" }, { label: " " }] },
+      ],
+      suppliments: [
+        { id: "s1", key: "bosphore", label: "Croisière sur le Bosphore", pricePerPax: 300, description: " Soirée sur le Bosphore. ", includes: ["Dîner", "", "Spectacle"], dayIds: [6, 99] },
+        { id: "s2", key: "visa", label: "Visa", pricePerPax: 200, mandatory: true },
+      ],
+    } as Pkg;
+    const [cruise, visa] = supplementOffers(pkg);
+    expect(cruise).toMatchObject({ description: "Soirée sur le Bosphore.", includes: ["Dîner", "Spectacle"], days: [{ num: "06", title: "Bosphore by Night", activities: ["Croisière dîner", "Spectacles traditionnels"] }] });
+    expect(visa).toMatchObject({ description: "", includes: [], days: [] });
   });
 });
 

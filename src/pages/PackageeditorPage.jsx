@@ -497,6 +497,31 @@ function SupplimentsCard({ pkg, update }) {
                 <input type="checkbox" checked={!!s.mandatory} onChange={(e) => updateSup(s.id, "mandatory", e.target.checked)} />
                 <span>Obligatoire (s'applique à tous les voyageurs)</span>
               </label>
+              {/* Détail montré au client sous « Voir le détail » (page de réservation). */}
+              <div className="ed-field">
+                <label className="ed-field-label" htmlFor={`sup-desc-${s.id}`}>Description (montrée au client)</label>
+                <textarea id={`sup-desc-${s.id}`} className="ed-input" rows={3} value={s.description || ""} placeholder="Ex. Soirée croisière sur le Bosphore avec dîner et spectacle." onChange={(e) => updateSup(s.id, "description", e.target.value)} />
+              </div>
+              <div className="ed-field">
+                <label className="ed-field-label" htmlFor={`sup-inc-${s.id}`}>Ce qui est inclus (une ligne par élément)</label>
+                <textarea id={`sup-inc-${s.id}`} className="ed-input" rows={4} value={(s.includes || []).join("\n")} placeholder={"Croisière dîner\nSpectacles traditionnels\nTransfert hôtel"} onChange={(e) => updateSup(s.id, "includes", e.target.value.split("\n"))} />
+              </div>
+              {Array.isArray(pkg.days) && pkg.days.length > 0 && (
+                <fieldset className="ed-field ed-sup-days">
+                  <legend className="ed-field-label">Jours du programme concernés</legend>
+                  <small className="ed-sup-days-hint">Affichés au client ; si « Ce qui est inclus » est vide, les activités de ces jours sont reprises.</small>
+                  {pkg.days.map((d) => {
+                    const ids = (s.dayIds || []).map(String);
+                    const on = ids.includes(String(d.id));
+                    return (
+                      <label key={d.id} className="ed-sup-day">
+                        <input type="checkbox" checked={on} onChange={(e) => updateSup(s.id, "dayIds", e.target.checked ? [...(s.dayIds || []), d.id] : (s.dayIds || []).filter((x) => String(x) !== String(d.id)))} />
+                        <span>Jour {d.num} · {d.title}</span>
+                      </label>
+                    );
+                  })}
+                </fieldset>
+              )}
             </div>
           )}
         </div>

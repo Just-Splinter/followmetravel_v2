@@ -174,7 +174,16 @@ export function normalizeStayOptions(raw) {
     hotels,
     omra,
     supplements: arr(r.supplements)
-      .map((s) => ({ id: str(s.id), label: str(s.label), pricePerPerson: num(s.pricePerPerson), mandatory: !!s.mandatory }))
+      .map((s) => ({
+        id: str(s.id),
+        label: str(s.label),
+        pricePerPerson: num(s.pricePerPerson),
+        mandatory: !!s.mandatory,
+        // Détail montré au client : texte, « ce qui est inclus », jours du programme liés.
+        description: str(s.description),
+        includes: arr(s.includes).map(str).filter(Boolean),
+        days: arr(s.days).map((d) => ({ num: str(d?.num), title: str(d?.title), activities: arr(d?.activities).map(str).filter(Boolean) })).filter((d) => d.title || d.num),
+      }))
       .filter((s) => s.id),
     // full : règlement en une fois après acceptation (solde J-x déjà atteint), comme l'échéancier du dossier.
     deposit: { percent: num(r.deposit?.percent), full: !!r.deposit?.full },

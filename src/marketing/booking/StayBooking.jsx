@@ -66,6 +66,42 @@ const ageLabel = (t, a) => (a === 0 ? t("pr_age_infant") : a === 1 ? t("pr_age_y
  * fiche hôtel en a ; rien sinon. Le nom de la chambre n'est répété que si la
  * combinaison en mêle plusieurs.
  */
+/**
+ * « Voir le détail » d'une activité en option : description, ce qui est inclus,
+ * jours du programme concernés (leurs activités quand « inclus » est vide).
+ * Rien n'est affiché si l'éditeur n'a rien renseigné.
+ */
+function ExtraDetails({ extra }) {
+  const { t } = useLocale();
+  const [open, setOpen] = useState(false);
+  const { description, includes, days } = extra;
+  if (!description && !includes.length && !days.length) return null;
+  const id = `bk2-xd-${extra.id}`;
+  const list = includes.length ? includes : days.flatMap((d) => d.activities);
+  return (
+    <div className="bk2-xd">
+      <button type="button" className="bk2-xd-toggle" aria-expanded={open} aria-controls={id} onClick={() => setOpen((o) => !o)}>
+        {open ? t("pr_extra_hide") : t("pr_extra_show")}
+        <svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M3 4.5 6 7.5l3-3" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round" /></svg>
+      </button>
+      <div id={id} className="bk2-xd-body" hidden={!open}>
+        {description && <p>{description}</p>}
+        {list.length > 0 && (
+          <>
+            <b>{t("pr_extra_includes")}</b>
+            <ul>{list.map((x, i) => <li key={i}>{x}</li>)}</ul>
+          </>
+        )}
+        {days.length > 0 && (
+          <p className="bk2-xd-days">
+            {t("pr_extra_days")} {days.map((d) => [d.num && `${t("pr_extra_day")} ${d.num}`, d.title].filter(Boolean).join(" · ")).join(", ")}
+          </p>
+        )}
+      </div>
+    </div>
+  );
+}
+
 function RoomDetails({ rooms }) {
   const { t } = useHotelMediaText();
   const shown = rooms.filter((r) => r.photo || r.description);
@@ -381,19 +417,22 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
       <h3 id="bk2-extras">{t("pr_extras")}</h3>
       <p className="bk2-hint">{t("pr_extras_hint")}</p>
       <div className="bk2-card">
-        {stay.supplements.map((s) =>
-          s.mandatory ? (
-            <div key={s.id} className="bk2-stepper-row">
-              <div className="bk2-stepper-text">
-                <span>{s.label}</span>
-                <small>{money(s.pricePerPerson)} {t("pr_per_pers")}</small>
+        {stay.supplements.map((s) => (
+          <div key={s.id} className="bk2-extra">
+            {s.mandatory ? (
+              <div className="bk2-stepper-row">
+                <div className="bk2-stepper-text">
+                  <span>{s.label}</span>
+                  <small>{money(s.pricePerPerson)} {t("pr_per_pers")}</small>
+                </div>
+                <em className="bk2-badge is-neutral">{t("pr_extra_included")}</em>
               </div>
-              <em className="bk2-badge is-neutral">{t("pr_extra_included")}</em>
-            </div>
-          ) : (
-            <Stepper key={s.id} id={`bk2-x-${s.id}`} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
-          )
-        )}
+            ) : (
+              <Stepper id={`bk2-x-${s.id}`} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
+            )}
+            <ExtraDetails extra={s} />
+          </div>
+        ))}
       </div>
     </section>
   );

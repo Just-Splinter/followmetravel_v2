@@ -225,7 +225,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         infants: bands.filter((b) => b.band === "bébé").length,
         total,
       },
-      supplements: supplementOffers(pkg).map(({ id, label, pricePerPerson, mandatory }) => ({ id, label, pricePerPerson, mandatory })),
+      supplements: supplementOffers(pkg).map(({ id, label, pricePerPerson, mandatory, description, includes, days }) => ({ id, label, pricePerPerson, mandatory, description, includes, days })),
       // `full` : règlement en une fois (solde J-x déjà atteint), même échéancier que le dossier (finance/schedule).
       deposit: { percent: depositPercentOf(pkg) ?? agency.depositPercent, full: defaultSchedule(1000, today, dep.date, agency, { depositPercent: depositPercentOf(pkg), balanceDaysBeforeDeparture: this.balanceDays(pkg, agency), awaitingAcceptance: true }).length === 1 },
       balanceDaysBeforeDeparture: this.balanceDays(pkg, agency),

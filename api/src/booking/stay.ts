@@ -493,12 +493,39 @@ export function parsePlaces(raw: unknown): OmraPlace[] | null {
 
 /* ── Compléments par personne ────────────────────────────────────────── */
 
+export interface SupplementDay {
+  num: string;
+  title: string;
+  /** Activités de ce jour du programme (libellés). */
+  activities: string[];
+}
+
 export interface SupplementOffer {
   id: string;
   key: string;
   label: string;
   pricePerPerson: number;
   mandatory: boolean;
+  /** Détail montré au client (éditeur du package) : texte, « ce qui est inclus », jours du programme liés. */
+  description: string;
+  includes: string[];
+  days: SupplementDay[];
+}
+
+type RawDay = { id?: unknown; num?: unknown; title?: unknown; activities?: { label?: unknown }[] };
+
+/** Jours du programme liés au supplément (`dayIds`), dans l'ordre du programme. */
+function linkedDays(pkg: Pkg, ids: unknown): SupplementDay[] {
+  const wanted = new Set((Array.isArray(ids) ? ids : []).map((x) => String(x)));
+  if (!wanted.size) return [];
+  const days = Array.isArray((pkg as { days?: unknown }).days) ? ((pkg as { days: RawDay[] }).days) : [];
+  return days
+    .filter((d) => d && wanted.has(String(d.id)))
+    .map((d) => ({
+      num: String(d.num ?? "").trim(),
+      title: String(d.title ?? "").trim(),
+      activities: (Array.isArray(d.activities) ? d.activities : []).map((a) => String(a?.label ?? "").trim()).filter(Boolean),
+    }));
 }
 
 /** Compléments du voyage (id stable : id de l'éditeur, sinon clé). */
@@ -510,6 +537,9 @@ export function supplementOffers(pkg: Pkg): SupplementOffer[] {
     label: s.label,
     pricePerPerson: s.pricePerPax,
     mandatory: raw[i]?.mandatory === true,
+    description: String(raw[i]?.description ?? "").trim(),
+    includes: (Array.isArray(raw[i]?.includes) ? (raw[i].includes as unknown[]) : []).map((x) => String(x ?? "").trim()).filter(Boolean),
+    days: linkedDays(pkg, raw[i]?.dayIds),
   })).filter((s) => s.id);
 }
 
