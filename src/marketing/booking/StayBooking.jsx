@@ -3,7 +3,7 @@
 // hôtels ou places, compléments, récapitulatif) puis « Vos coordonnées ».
 // Le serveur recalcule prix, stock et délais : les montants d'ici ne sont
 // qu'un affichage.
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useGoogleReCaptcha } from "react-google-recaptcha-v3";
 import { useEvents } from "../../context/EventsContext";
@@ -375,6 +375,29 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
     </section>
   );
 
+  // Activités en option : juste sous l'hôtel choisi (voyage), ou après les places (Omra), pas en bas de page.
+  const extrasSection = (inline) => choiceOk && stay?.supplements.length > 0 && (
+    <section className={`bk2-sec${inline ? " bk2-extras-inline" : ""}`} aria-labelledby="bk2-extras">
+      <h3 id="bk2-extras">{t("pr_extras")}</h3>
+      <p className="bk2-hint">{t("pr_extras_hint")}</p>
+      <div className="bk2-card">
+        {stay.supplements.map((s) =>
+          s.mandatory ? (
+            <div key={s.id} className="bk2-stepper-row">
+              <div className="bk2-stepper-text">
+                <span>{s.label}</span>
+                <small>{money(s.pricePerPerson)} {t("pr_per_pers")}</small>
+              </div>
+              <em className="bk2-badge is-neutral">{t("pr_extra_included")}</em>
+            </div>
+          ) : (
+            <Stepper key={s.id} id={`bk2-x-${s.id}`} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
+          )
+        )}
+      </div>
+    </section>
+  );
+
   const hotelsBlock = !omra && ready && (
     <section className="bk2-sec" aria-labelledby="bk2-hotels" aria-busy={loading}>
       <h3 id="bk2-hotels">{t("pr_hotels")}</h3>
@@ -432,7 +455,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
             .map((h, hi) => {
               const from = cheapestPerPerson(h);
               return (
-                <article key={h.hotelId} className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
+                <Fragment key={h.hotelId}>
+                <article className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
                   <div className="bk2-hotel-img">
                     <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
                   </div>
@@ -477,6 +501,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                     </div>
                   </div>
                 </article>
+                {sel?.hotel.hotelId === h.hotelId && extrasSection(true)}
+                </Fragment>
               );
             })}
         </div>
@@ -532,28 +558,6 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {ageList.some((a) => isInfant(a, infantMaxAge)) && <p className="bk2-hint">{fill(t("pr_infant_note"), { age: infantMaxAge })}</p>}
         </div>
       )}
-    </section>
-  );
-
-  const extrasBlock = choiceOk && stay?.supplements.length > 0 && (
-    <section className="bk2-sec" aria-labelledby="bk2-extras">
-      <h3 id="bk2-extras">{t("pr_extras")}</h3>
-      <p className="bk2-hint">{t("pr_extras_hint")}</p>
-      <div className="bk2-card">
-        {stay.supplements.map((s) =>
-          s.mandatory ? (
-            <div key={s.id} className="bk2-stepper-row">
-              <div className="bk2-stepper-text">
-                <span>{s.label}</span>
-                <small>{money(s.pricePerPerson)} {t("pr_per_pers")}</small>
-              </div>
-              <em className="bk2-badge is-neutral">{t("pr_extra_included")}</em>
-            </div>
-          ) : (
-            <Stepper key={s.id} id={`bk2-x-${s.id}`} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
-          )
-        )}
-      </div>
     </section>
   );
 
@@ -691,7 +695,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {who}
           {hotelsBlock}
           {placesBlock}
-          {extrasBlock}
+          {omra && extrasSection(false)}
         </div>
         {recapAside(cta)}
         {canContinue && (
