@@ -324,6 +324,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         unitPrices: unitPricesOf(pkg),
         totalEstimate: total,
         clientEstimate: Number(body.clientTotal) || 0,
+        // Canal de la demande (statistiques « en ligne » vs « saisies par l'agence »).
+        channel: "site",
         priceVerified: true,
         userId: user && sameEmail(user.email, email) ? user.id : null,
         userEmail: email,

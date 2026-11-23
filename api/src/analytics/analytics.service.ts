@@ -87,7 +87,10 @@ export class AnalyticsService {
       `WITH ${RES_CTE}
        SELECT
          count(*) AS requests,
-         count(*) FILTER (WHERE COALESCE(data->>'userId', '') <> '') AS online_requests,
+         -- Créée depuis le site (pré-réservation sans compte ou client connecté) : canal « site »,
+         -- ou, pour les dossiers antérieurs, l'estimation envoyée par la page de réservation.
+         -- Les dossiers de l'app agence / du dashboard n'ont ni l'un ni l'autre.
+         count(*) FILTER (WHERE data->>'channel' = 'site' OR data ? 'clientEstimate') AS online_requests,
          COALESCE(sum(total), 0) AS requested_value,
          count(*) FILTER (WHERE status IN ${CONFIRMED}) AS confirmed,
          COALESCE(sum(total) FILTER (WHERE status IN ${CONFIRMED}), 0) AS revenue,
@@ -114,7 +117,7 @@ export class AnalyticsService {
       mobileShare: t.sessions ? t.mobile_sessions / t.sessions : 0,
       abroadShare: t.sessions ? t.abroad_sessions / t.sessions : 0,
       requests: s.requests,
-      // Demandes reçues via le site (compte client) vs saisies par l'agence (téléphone, agence).
+      // Demandes reçues via le site (avec ou sans compte) vs saisies par l'agence (app, dashboard).
       onlineRequests: s.online_requests,
       webConversions: t.converted_sessions,
       requestedValue: s.requested_value,

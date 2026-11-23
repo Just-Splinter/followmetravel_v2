@@ -154,6 +154,8 @@ export class ReservationsService {
       ...(depositPercentOf(pkgData) !== null ? { depositPercent: depositPercentOf(pkgData) } : {}),
       totalEstimate,
       clientEstimate: Number(body.totalEstimate) || 0,
+      // Canal de la demande (statistiques « en ligne » vs « saisies par l'agence »).
+      channel: "site",
       priceVerified: priceCheck.verified,
       userId: user.id,
       userEmail: user.email,

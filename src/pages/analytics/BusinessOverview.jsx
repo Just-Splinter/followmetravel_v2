@@ -14,17 +14,35 @@ const nf = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 
 const money = (n) => `${nf(n)} DH`;
 const pct = (x, digits = 0) => (x === null || x === undefined ? "—" : `${(x * 100).toFixed(digits).replace(".", ",")} %`);
 
-/** Variation par rapport à la période précédente, en petite pastille. */
-function Delta({ current, previous, invert = false }) {
+/**
+ * Variation par rapport à la période précédente, en petite pastille.
+ * - taux (`rate`) : écart en points (« +0,3 pt »), pas un pourcentage de pourcentage ;
+ * - à partir du double : multiplicateur (« ×18 ») plutôt que « +1 729 % », illisible sur une petite base ;
+ * - période précédente à zéro : « nouveau ». La valeur précédente est dans l'infobulle.
+ */
+function Delta({ current, previous, invert = false, rate = false, fmt = nf }) {
+  const prevText = rate ? pct(previous, 1) : fmt(previous);
+  if (rate) {
+    const pts = ((current || 0) - (previous || 0)) * 100;
+    const flat = Math.abs(pts) < 0.05;
+    const good = invert ? pts < 0 : pts > 0;
+    return (
+      <span className={`bo-delta ${flat ? "muted" : good ? "good" : "bad"}`} title={`Période précédente : ${prevText}`}>
+        {flat ? "=" : `${pts > 0 ? "+" : "−"}${Math.abs(pts).toFixed(1).replace(".", ",")} pt`}
+      </span>
+    );
+  }
   const d = change(current, previous);
   if (d === null || !Number.isFinite(d)) {
-    return <span className="bo-delta muted" title="Pas de données sur la période précédente">nouveau</span>;
+    return <span className="bo-delta muted" title="Aucune valeur sur la période précédente">nouveau</span>;
   }
   const good = invert ? d < 0 : d > 0;
   const flat = Math.abs(d) < 0.005;
+  const ratio = current / previous;
+  const text = d >= 1 ? `×${(ratio < 10 ? Math.round(ratio * 10) / 10 : Math.round(ratio)).toString().replace(".", ",")}` : `${d >= 0 ? "+" : "−"}${Math.abs(Math.round(d * 100))} %`;
   return (
-    <span className={`bo-delta ${flat ? "muted" : good ? "good" : "bad"}`} title={`Période précédente : ${nf(previous)}`}>
-      {d >= 0 ? "+" : "−"}{Math.abs(Math.round(d * 100))} %
+    <span className={`bo-delta ${flat ? "muted" : good ? "good" : "bad"}`} title={`Période précédente : ${prevText}`}>
+      {text}
     </span>
   );
 }
@@ -45,13 +63,13 @@ function Sparkline({ values }) {
   );
 }
 
-function Kpi({ label, value, hint, current, previous, series }) {
+function Kpi({ label, value, hint, current, previous, series, rate = false, fmt }) {
   return (
     <article className="bo-kpi">
       <span className="bo-kpi-label">{label}</span>
       <div className="bo-kpi-row">
         <b className="bo-kpi-value">{value}</b>
-        {current !== undefined && <Delta current={current} previous={previous} />}
+        {current !== undefined && <Delta current={current} previous={previous} rate={rate} fmt={fmt} />}
       </div>
       <Sparkline values={series} />
       {hint && <span className="bo-kpi-hint">{hint}</span>}
@@ -137,11 +155,11 @@ export default function BusinessOverview({ days, reloadKey = 0 }) {
           hint={`${pct(k.mobileShare)} sur mobile · ${nf(k.identified)} clients connectés`} />
         <Kpi label="Demandes de réservation" value={nf(k.requests)} current={k.requests} previous={p.requests} series={serie("requests")}
           hint={`${nf(k.onlineRequests)} en ligne · ${nf(k.requests - k.onlineRequests)} saisies par l'agence · ${money(k.requestedValue)}`} />
-        <Kpi label="Taux de conversion" value={pct(k.conversion, 1)} current={k.conversion ?? 0} previous={p.conversion ?? 0}
+        <Kpi label="Taux de conversion" value={pct(k.conversion, 1)} current={k.conversion ?? 0} previous={p.conversion ?? 0} rate
           hint={`${nf(k.webConversions)} visites sur ${nf(k.sessions)} ont envoyé une demande`} />
         <Kpi label="Réservations confirmées" value={nf(k.confirmed)} current={k.confirmed} previous={p.confirmed}
           hint={k.requests ? `${pct(k.confirmationRate)} des demandes confirmées` : "Aucune demande sur la période"} />
-        <Kpi label="CA confirmé" value={money(k.revenue)} current={k.revenue} previous={p.revenue} series={serie("revenue")}
+        <Kpi label="CA confirmé" value={money(k.revenue)} current={k.revenue} previous={p.revenue} fmt={money} series={serie("revenue")}
           hint={k.confirmed ? `Panier moyen ${money(k.avgBasket)}` : "Aucune confirmation sur la période"} />
         <Kpi label="Contacts directs" value={nf(contacts)} current={contacts} previous={contactsPrev}
           hint="WhatsApp, téléphone, email, formulaires" />
