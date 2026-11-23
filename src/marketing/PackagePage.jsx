@@ -16,6 +16,8 @@ import { departureEndIso, upcomingDepartures } from "./dates";
 import { dayLabel } from "./homeData";
 import DepartureCard, { DepartureMonths } from "./DepartureCard";
 import DatesDialog from "./DatesDialog";
+import Icon from "../icons/Icon";
+import { hasIcon } from "../icons/iconUtils";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc } from "./packageDoc";
@@ -476,6 +478,16 @@ export default function PackagePage({ previewDoc = null }) {
   const selLong = depLabel({ weekday: "long", day: "numeric", month: "long" }, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const selShort = depLabel({ day: "numeric", month: "short" }, { day: "numeric", month: "short" });
   const selFrom = (selDep && availOf(selDep)?.fromPrice) || priceFrom || 0;
+  // Élément de section : son icône (choisie au dashboard, ou emoji d'avant reconnu) à la place de la puce.
+  const sectionItem = (it) => {
+    const withIcon = hasIcon(it.icon, it.iconData);
+    return (
+      <li key={it.id ?? it.text} className={withIcon ? "has-icon" : undefined}>
+        {withIcon && <Icon value={it.icon} data={it.iconData} color={it.iconColor} size={18} />}
+        {it.text}
+      </li>
+    );
+  };
   const dateCard = (d, i, onPick = setSelDate) => {
     const a = availOf(d);
     const full = !!a?.closed;
@@ -659,9 +671,7 @@ export default function PackagePage({ previewDoc = null }) {
                 <Reveal as="section" key={s.id ?? i} id={`ch-s${i}`} data-chapter="" className="mk-pk-chap">
                   <ChapHead n={++chapN} title={s.title} badge={s.badge} />
                   <ul className="mk-pk-items">
-                    {(s.items || []).map((it) => (
-                      <li key={it.id ?? it.text}>{it.text}</li>
-                    ))}
+                    {(s.items || []).map((it) => sectionItem(it))}
                   </ul>
                 </Reveal>
               ))}
@@ -687,9 +697,7 @@ export default function PackagePage({ previewDoc = null }) {
                           )}
                           {list.length > 0 && (
                             <ul className="mk-pk-items">
-                              {list.map((it) => (
-                                <li key={it.id ?? it.text}>{it.text}</li>
-                              ))}
+                              {list.map((it) => sectionItem(it))}
                             </ul>
                           )}
                         </div>

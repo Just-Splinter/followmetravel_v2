@@ -8118,3 +8118,10 @@ h1.mk-h2 {
 @media (prefers-reduced-motion: reduce) { .mk-dlg, .mk-dlg-box { animation: none; } }
 .mk-pk-mobilebar .mk-pk-mobilebar-dep > span { display: flex; align-items: center; gap: 10px; }
 .mk .mk-pk-mobilebar-dep .mk-pk-book-dep-change { font-size: 12.5px; }
+
+/* Icônes des contenus (Tabler, choisies au dashboard) : éléments des sections, activités en option. */
+.fmt-icon { display: inline-block; flex: none; vertical-align: middle; }
+.mk-pk-items li.has-icon { padding-inline-start: 30px; }
+.mk-pk-items li.has-icon::before { display: none; }
+.mk-pk-items li.has-icon > .fmt-icon { position: absolute; inset-inline-start: 0; top: 2px; color: var(--ink); }
+

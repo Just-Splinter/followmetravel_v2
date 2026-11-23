@@ -1,4 +1,6 @@
 import { useState, useCallback, useEffect, useMemo, useRef, createContext, useContext } from "react";
+import IconField from "../components/IconField";
+import Icon from "../icons/Icon";
 import { createPortal } from "react-dom";
 import { AIAgentPanel } from "../components/AIAgent";
 import { usePackages } from "../context/PackagesContext";
@@ -338,9 +340,12 @@ function SectionsEditor({ pkg, update }) {
 
   const updateSection = (sId, field, val) =>
     update("sections", sections.map(s => s.id === sId ? { ...s, [field]: val } : s));
+  // Icône : nom, dessin et couleur enregistrés ensemble (un seul update, sinon le 2e écrase le 1er).
+  const patchSection = (sId, patch) =>
+    update("sections", sections.map(s => s.id === sId ? { ...s, ...patch } : s));
 
   const addSection = () => {
-    const newSection = { id: uid(), title: "Nouvelle section", icon: "📌", badge: "", items: [] };
+    const newSection = { id: uid(), title: "Nouvelle section", icon: "tabler:pin", badge: "", items: [] };
     update("sections", [...sections, newSection]);
     setOpenSection(newSection.id);
   };
@@ -354,10 +359,14 @@ function SectionsEditor({ pkg, update }) {
     update("sections", sections.map(s =>
       s.id === sId ? { ...s, items: s.items.map(i => i.id === iId ? { ...i, [field]: val } : i) } : s
     ));
+  const patchItem = (sId, iId, patch) =>
+    update("sections", sections.map(s =>
+      s.id === sId ? { ...s, items: s.items.map(i => i.id === iId ? { ...i, ...patch } : i) } : s
+    ));
 
   const addItem = (sId) =>
     update("sections", sections.map(s =>
-      s.id === sId ? { ...s, items: [...s.items, { id: uid(), icon: "⭐", text: "Nouvel élément" }] } : s
+      s.id === sId ? { ...s, items: [...s.items, { id: uid(), icon: "tabler:circle-check", text: "Nouvel élément" }] } : s
     ));
 
   const removeItem = (sId, iId) =>
@@ -382,7 +391,7 @@ function SectionsEditor({ pkg, update }) {
       {sections.map((section, idx) => (
         <div key={section.id} className={`ed-section-item ${openSection === section.id ? "open" : ""}`}>
           <div className="ed-section-header" onClick={() => setOpenSection(openSection === section.id ? null : section.id)}>
-            <span className="ed-section-icon">{section.icon || "📌"}</span>
+            <span className="ed-section-icon"><Icon value={section.icon || "tabler:pin"} data={section.iconData} color={section.iconColor} size={16} emoji /></span>
             <span className="ed-section-title">{section.title}</span>
             <span className="ed-section-count">{section.items.length} élém.</span>
             <button
@@ -404,18 +413,14 @@ function SectionsEditor({ pkg, update }) {
           {openSection === section.id && (
             <div className="ed-section-body">
               <div className="ed-field-row" style={{ marginTop: 12 }}>
-                <Field label="Icône" value={section.icon} onChange={v => updateSection(section.id, "icon", v)} />
+                <IconField label="Icône" value={section.icon} data={section.iconData} color={section.iconColor} onChange={(v) => patchSection(section.id, v)} />
                 <Field label="Titre" value={section.title} onChange={v => updateSection(section.id, "title", v)} />
               </div>
               <Field label="Badge (optionnel)" value={section.badge || ""} placeholder="ex: Pack 800 DH" onChange={v => updateSection(section.id, "badge", v)} />
               <div className="ed-section-items-label">Éléments</div>
               {section.items.map(item => (
                 <div key={item.id} className="ed-section-item-row">
-                  <input
-                    value={item.icon}
-                    onChange={e => updateItem(section.id, item.id, "icon", e.target.value)}
-                    className="ed-section-item-icon-input"
-                  />
+                  <IconField compact value={item.icon} data={item.iconData} color={item.iconColor} onChange={(v) => patchItem(section.id, item.id, v)} />
                   <input
                     value={item.text}
                     onChange={e => updateItem(section.id, item.id, "text", e.target.value)}
@@ -440,13 +445,15 @@ function SupplimentsCard({ pkg, update }) {
 
   const updateSup = (id, field, value) =>
     update("suppliments", suppliments.map(s => s.id === id ? { ...s, [field]: value } : s));
+  const patchSup = (id, patch) =>
+    update("suppliments", suppliments.map(s => s.id === id ? { ...s, ...patch } : s));
 
   const addSup = () => {
     // Clé unique : les prix des dossiers sont retrouvés par clé (deux « new » = même prix facturé).
     const taken = new Set(suppliments.map((x) => x.key));
     let key;
     do key = `sup-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; while (taken.has(key));
-    const newSup = { id: uid(), key, label: "Nouveau supplément", icon: "⭐", pricePerPax: 0 };
+    const newSup = { id: uid(), key, label: "Nouveau supplément", icon: "tabler:star", pricePerPax: 0 };
     update("suppliments", [...suppliments, newSup]);
     setOpenId(newSup.id);
   };
@@ -474,7 +481,7 @@ function SupplimentsCard({ pkg, update }) {
       {suppliments.map((s) => (
         <div key={s.id} className={`ed-section-item ${openId === s.id ? "open" : ""}`}>
           <div className="ed-section-header" onClick={() => setOpenId(openId === s.id ? null : s.id)}>
-            <span className="ed-section-icon">{s.icon}</span>
+            <span className="ed-section-icon"><Icon value={s.icon} data={s.iconData} color={s.iconColor} size={16} emoji /></span>
             <span className="ed-section-title">{s.label}</span>
             <span className="ed-section-count">{s.pricePerPax} DH/pax</span>
             <button className="ed-section-move-btn" onClick={e => { e.stopPropagation(); moveSup(s.id, -1); }} aria-label="Monter"><ChevronUp size={14} /></button>
@@ -484,7 +491,7 @@ function SupplimentsCard({ pkg, update }) {
           {openId === s.id && (
             <div className="ed-section-body">
               <div className="ed-field-row" style={{ marginTop: 12 }}>
-                <Field label="Icon" value={s.icon} onChange={v => updateSup(s.id, "icon", v)} />
+                <IconField label="Icône" value={s.icon} data={s.iconData} color={s.iconColor} onChange={(v) => patchSup(s.id, v)} />
                 {/* Clé fixe : la modifier détacherait le supplément des dossiers déjà réservés. */}
                 <div className="ed-field">
                   <span className="ed-field-label">Clé (fixe)</span>

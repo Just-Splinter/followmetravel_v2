@@ -1,0 +1,47 @@
+/* Fenêtre « Choisir une icône » et champ Icône du dashboard (jetons admin-theme.css). */
+.fmt-icon { display: inline-block; flex: none; vertical-align: middle; }
+.fmt-icon-emoji { display: inline-block; line-height: 1; }
+
+.ip-field-btn { display: inline-flex; align-items: center; gap: 10px; height: 36px; padding: 0 12px; border: 1px solid var(--adm-line); border-radius: var(--adm-radius, 8px); background: var(--adm-surface); color: var(--adm-text); font: inherit; font-size: 13px; cursor: pointer; }
+.ip-field-btn:hover, .ip-field-square:hover { border-color: var(--adm-line-strong); background: var(--adm-surface-2); }
+.ip-field-square { width: 46px; height: 38px; flex-shrink: 0; display: inline-grid; place-items: center; border: 1px solid var(--adm-line); border-radius: var(--adm-radius, 8px); background: var(--adm-surface); color: var(--adm-text); font-size: 18px; cursor: pointer; }
+.ip-field-btn:focus-visible, .ip-field-square:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 2px; }
+.ip-field-empty { color: var(--adm-subtle); font-size: 16px; }
+
+.ip-overlay { position: fixed; inset: 0; z-index: 1300; display: grid; place-items: center; padding: 24px; background: rgba(9, 9, 11, 0.45); }
+.ip-box { width: min(760px, 100%); height: min(640px, 92vh); display: flex; flex-direction: column; background: var(--adm-surface); border-radius: 14px; box-shadow: 0 24px 64px rgba(0, 0, 0, 0.22); overflow: hidden; }
+.ip-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 14px 18px; border-bottom: 1px solid var(--adm-line); }
+.ip-head h3 { margin: 0; font-size: 16px; color: var(--adm-ink); }
+.ip-x { width: 34px; height: 34px; display: grid; place-items: center; border: 1px solid var(--adm-line); border-radius: 50%; background: var(--adm-surface); color: var(--adm-ink); cursor: pointer; }
+.ip-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 14px; padding: 12px 18px; border-bottom: 1px solid var(--adm-line-soft); }
+.ip-search { flex: 1 1 260px; }
+.ip-tabs { display: inline-flex; gap: 2px; padding: 3px; border-radius: 999px; background: var(--adm-surface-3); }
+.ip-tabs button { font: inherit; font-size: 12.5px; font-weight: 600; padding: 5px 12px; border: 0; border-radius: 999px; background: none; color: var(--adm-muted); cursor: pointer; }
+.ip-tabs button[aria-selected="true"] { background: var(--adm-primary); color: var(--adm-on-primary); }
+.ip-body { flex: 1; overflow-y: auto; overscroll-behavior: contain; padding: 14px 18px 18px; }
+.ip-group + .ip-group { margin-top: 16px; }
+.ip-group h4 { margin: 0 0 8px; font-size: 12px; font-weight: 600; text-transform: uppercase; letter-spacing: 0.06em; color: var(--adm-muted); }
+.ip-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(46px, 1fr)); gap: 6px; }
+.ip-cell { height: 46px; display: grid; place-items: center; border: 1px solid transparent; border-radius: 10px; background: var(--adm-surface-2); color: var(--adm-text); cursor: pointer; }
+.ip-cell:hover { border-color: var(--adm-line-strong); background: var(--adm-surface); }
+.ip-cell.is-on { border: 2px solid var(--adm-primary); background: var(--adm-surface); }
+.ip-cell:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 2px; }
+.ip-count, .ip-empty { margin: 0 0 10px; font-size: 12.5px; color: var(--adm-muted); }
+.ip-retry { font: inherit; font-weight: 600; color: var(--adm-ink); background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.ip-more { display: block; margin: 14px auto 0; font: inherit; font-size: 13px; font-weight: 600; padding: 7px 14px; border: 1px solid var(--adm-line); border-radius: 999px; background: var(--adm-surface); cursor: pointer; }
+.ip-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px 16px; padding: 12px 18px; border-top: 1px solid var(--adm-line); background: var(--adm-surface-2); }
+.ip-colors { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.ip-swatch { width: 24px; height: 24px; border-radius: 50%; border: 2px solid var(--adm-surface); box-shadow: 0 0 0 1px var(--adm-line-strong); cursor: pointer; padding: 0; }
+.ip-swatch.is-default { background: linear-gradient(135deg, var(--adm-surface) 45%, var(--adm-line-strong) 45%, var(--adm-line-strong) 55%, var(--adm-surface) 55%); }
+.ip-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--adm-primary); }
+.ip-swatch:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 2px; }
+.ip-custom { position: relative; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--adm-line-strong); background: conic-gradient(#f9871d, #17803d, #1d4ed8, #6d28d9, #b42318, #f9871d); cursor: pointer; }
+.ip-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
+.ip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.ip-preview { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--adm-text-2); min-width: 0; }
+.ip-none { color: var(--adm-subtle); }
+@media (max-width: 640px) {
+  .ip-overlay { padding: 0; place-items: end stretch; }
+  .ip-box { width: 100%; height: 92vh; border-radius: 14px 14px 0 0; }
+  .ip-actions { width: 100%; justify-content: flex-end; }
+}

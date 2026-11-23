@@ -38,6 +38,8 @@ import "./booking.css";
 import HotelCover from "../HotelGallery";
 import DepartureCard, { DepartureMonths } from "../DepartureCard";
 import DatesDialog from "../DatesDialog";
+import Icon from "../../icons/Icon";
+import { hasIcon } from "../../icons/iconUtils";
 import MediaImg from "../MediaImg";
 import { useHotelMediaText } from "../hotelMediaText";
 
@@ -421,14 +423,15 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           <div key={s.id} className="bk2-extra">
             {s.mandatory ? (
               <div className="bk2-stepper-row">
-                <div className="bk2-stepper-text">
+                <div className={`bk2-stepper-text${hasIcon(s.icon, s.iconData) ? " has-icon" : ""}`}>
+                  {hasIcon(s.icon, s.iconData) && <Icon value={s.icon} data={s.iconData} color={s.iconColor} size={20} className="bk2-extra-ico" />}
                   <span>{s.label}</span>
                   <small>{money(s.pricePerPerson)} {t("pr_per_pers")}</small>
                 </div>
                 <em className="bk2-badge is-neutral">{t("pr_extra_included")}</em>
               </div>
             ) : (
-              <Stepper id={`bk2-x-${s.id}`} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
+              <Stepper id={`bk2-x-${s.id}`} icon={hasIcon(s.icon, s.iconData) ? <Icon value={s.icon} data={s.iconData} color={s.iconColor} size={20} className="bk2-extra-ico" /> : null} label={s.label} hint={`${money(s.pricePerPerson)} ${t("pr_per_pers")}`} value={recap.persons[s.id] || 0} min={0} max={paxTotal} onChange={(n) => setExtras((x) => ({ ...x, [s.id]: n }))} />
             )}
             <ExtraDetails extra={s} />
           </div>

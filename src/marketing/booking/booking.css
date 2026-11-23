@@ -317,3 +317,7 @@
 .bk2-extras-inline { margin: -17px 0 4px; padding: 16px 16px 14px; border: 1px solid var(--ink); border-top: 0; border-radius: 0 0 16px 16px; background: var(--paper-2); }
 .bk2-extras-inline h3 { margin-top: 0; }
 .bk2-hotel.is-on:has(+ .bk2-extras-inline) { border-radius: 16px 16px 0 0; }
+/* Icône d'une activité en option, devant son nom (le prix reste aligné sous le nom). */
+.bk2-stepper-text.has-icon { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; }
+.bk2-stepper-text.has-icon > .bk2-extra-ico { grid-row: span 2; margin-top: 1px; color: var(--ink); }
+

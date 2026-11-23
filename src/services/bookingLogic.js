@@ -183,6 +183,9 @@ export function normalizeStayOptions(raw) {
         description: str(s.description),
         includes: arr(s.includes).map(str).filter(Boolean),
         days: arr(s.days).map((d) => ({ num: str(d?.num), title: str(d?.title), activities: arr(d?.activities).map(str).filter(Boolean) })).filter((d) => d.title || d.num),
+        icon: str(s.icon),
+        iconData: Array.isArray(s.iconData) ? s.iconData : null,
+        iconColor: str(s.iconColor),
       }))
       .filter((s) => s.id),
     // full : règlement en une fois après acceptation (solde J-x déjà atteint), comme l'échéancier du dossier.

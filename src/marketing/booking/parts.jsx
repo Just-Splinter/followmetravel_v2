@@ -6,11 +6,12 @@ import { fill } from "./bookingI18n";
 import { useNow } from "./hooks";
 
 /** − n + : compteur accessible (libellé, bornes, annonce de la valeur). */
-export function Stepper({ label, hint, value, min = 0, max = 20, onChange, id }) {
+export function Stepper({ label, hint, value, min = 0, max = 20, onChange, id, icon = null }) {
   const { t } = useLocale();
   return (
     <div className="bk2-stepper-row">
-      <div className="bk2-stepper-text">
+      <div className={`bk2-stepper-text${icon ? " has-icon" : ""}`}>
+        {icon}
         <span id={id}>{label}</span>
         {hint && <small>{hint}</small>}
       </div>

@@ -510,6 +510,10 @@ export interface SupplementOffer {
   description: string;
   includes: string[];
   days: SupplementDay[];
+  /** Icône choisie au dashboard (« tabler:… » ou emoji), son dessin et sa couleur (affichés par le site, filtrés là-bas). */
+  icon: string;
+  iconData: unknown[] | null;
+  iconColor: string;
 }
 
 type RawDay = { id?: unknown; num?: unknown; title?: unknown; activities?: { label?: unknown }[] };
@@ -540,6 +544,9 @@ export function supplementOffers(pkg: Pkg): SupplementOffer[] {
     description: String(raw[i]?.description ?? "").trim(),
     includes: (Array.isArray(raw[i]?.includes) ? (raw[i].includes as unknown[]) : []).map((x) => String(x ?? "").trim()).filter(Boolean),
     days: linkedDays(pkg, raw[i]?.dayIds),
+    icon: String(raw[i]?.icon ?? "").trim(),
+    iconData: Array.isArray(raw[i]?.iconData) ? (raw[i].iconData as unknown[]).slice(0, 60) : null,
+    iconColor: /^#[0-9a-f]{6}$/i.test(String(raw[i]?.iconColor ?? "")) ? String(raw[i].iconColor) : "",
   })).filter((s) => s.id);
 }
 
