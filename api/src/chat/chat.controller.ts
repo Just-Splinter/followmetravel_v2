@@ -110,6 +110,28 @@ export class ChatController {
     return this.chat.update(id, sales(req), body ?? {});
   }
 
+  /**
+   * Suppression définitive de conversations (messages et réponses de l'assistant compris) :
+   * administrateur seulement, 500 au plus par appel. Body : { ids: string[] }.
+   */
+  @Post("conversations/delete")
+  @HttpCode(200)
+  @Throttle({ default: { limit: 10, ttl: 60_000 } })
+  async deleteConversations(@Req() req: Request, @Body() body: Record<string, unknown>) {
+    const c = caller(req);
+    if (!c.isAdmin) throw forbidden("Supprimer des conversations : réservé à l'administrateur.");
+    const raw = Array.isArray(body?.ids) ? body.ids : [];
+    const ids = [...new Set(raw.filter((x): x is string => typeof x === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(x)))];
+    if (!ids.length) throw badRequest("Aucune conversation à supprimer.");
+    if (ids.length > 500) throw badRequest("500 conversations au plus à la fois.");
+    const deleted = await this.store.deleteConversations(ids);
+    await this.audit.record({
+      caller: c, collection: "chat_conversations", documentId: deleted.length === 1 ? deleted[0] : "bulk", action: "delete",
+      message: `${deleted.length} conversation${deleted.length > 1 ? "s" : ""} supprimée${deleted.length > 1 ? "s" : ""} (messages compris)`,
+    });
+    return { deleted: deleted.length, ids: deleted };
+  }
+
   @Post("conversations/:id/template")
   @Throttle({ default: { limit: 30, ttl: 60_000 } })
   template(@Req() req: Request, @Param("id") id: string, @Body() body: Record<string, unknown>) {

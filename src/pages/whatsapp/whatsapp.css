@@ -23,6 +23,7 @@ body.adm .wa-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; 
 .wa-col-body { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
 .wa-filters { display: flex; gap: 6px; flex-wrap: wrap; }
 .wa-filters .ops-chip { height: 28px; font-size: 12px; }
+.wa-del-all { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; margin-top: 2px; }
 .wa-conv { width: 100%; text-align: left; display: flex; flex-direction: column; gap: 3px; padding: 10px 12px; border: 0; border-bottom: 1px solid var(--adm-line-soft); background: transparent; font: inherit; cursor: pointer; color: var(--adm-text); }
 .wa-conv:hover { background: var(--adm-surface-2); }
 .wa-conv[aria-current="true"] { background: var(--adm-surface-3); }

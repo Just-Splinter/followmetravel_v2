@@ -19,6 +19,8 @@ export const getConversation = (id) => request("GET", `/v1/conversations/${enc(i
 export const replyConversation = (id, text) => request("POST", `/v1/conversations/${enc(id)}/messages`, { body: { text } });
 export const addNote = (id, text) => request("POST", `/v1/conversations/${enc(id)}/notes`, { body: { text } });
 /** body : { assignedTo }, { action: "takeover" | "handback" }, { agentDisabled }, { status: "open" | "closed" }, { read: true } */
+/** Suppression définitive (admin) : conversations, messages et réponses de l'assistant. */
+export const deleteConversations = (ids) => request("POST", "/v1/conversations/delete", { body: { ids } });
 export const updateConversation = (id, body) => request("PATCH", `/v1/conversations/${enc(id)}`, { body });
 /** Programme d'un voyage ou d'une Omra en fichier (WhatsApp Web) : brochure partageable, sinon le PDF de l'agence. */
 export const sendProgramme = (id, packageId, caption) => request("POST", `/v1/conversations/${enc(id)}/programme`, { body: caption ? { packageId, caption } : { packageId } });

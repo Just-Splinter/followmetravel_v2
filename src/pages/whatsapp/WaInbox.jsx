@@ -1,14 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Bot, FileText, MessageCircle, Paperclip, RefreshCw, Send, StickyNote, UserCheck } from "lucide-react";
+import { ArrowLeft, Bot, FileText, MessageCircle, Paperclip, RefreshCw, Send, StickyNote, Trash2, UserCheck } from "lucide-react";
 import db, { Collections } from "../../services/database";
 import { Badge, Chips, Empty, ErrorNote, SearchField } from "../../components/ops/OpsUI";
 import { dateFr, money } from "../../services/opsFormat";
 import {
-  CHANNEL_LABELS, MESSAGE_STATUS, ORIGIN_LABELS, VIEWS, addNote, approveSuggestion, decisionMeta, getConversation, listConversations,
+  CHANNEL_LABELS, MESSAGE_STATUS, ORIGIN_LABELS, VIEWS, addNote, approveSuggestion, decisionMeta, deleteConversations, getConversation, listConversations,
   mappingRows, msgTime, programmeChoices, regenerateSuggestion, rejectSuggestion, replyConversation, sendProgramme, sendTemplate, slotLabel, updateConversation, windowState,
 } from "../../services/whatsapp";
 import { Msg, Switch } from "./WaShared";
+import { ConfirmDialog } from "../../components/UI";
 import { AdminListSkeleton, AdminThreadSkeleton } from "../../components/skeleton/AdminSkeletons";
 
 const POLL_MS = 5_000;
@@ -294,7 +295,7 @@ function ClientPanel({ detail }) {
  * Modifier / Rejeter), modèle hors fenêtre de 24 h, notes internes,
  * attribution, prise en main. Relu toutes les 5 s.
  */
-export default function WaInbox({ overview, userId }) {
+export default function WaInbox({ overview, userId, isAdmin = false }) {
   const [params, setParams] = useSearchParams();
   const current = params.get("c");
   const [view, setView] = useState("all");
@@ -310,6 +311,8 @@ export default function WaInbox({ overview, userId }) {
   const [editRun, setEditRun] = useState(null);
   const [busy, setBusy] = useState(false);
   const [msg, setMsg] = useState(null);
+  const [toDelete, setToDelete] = useState(null); // { ids, message }
+  const [listNote, setListNote] = useState(null);
   const threadRef = useRef(null);
   const lastCount = useRef(0);
 
@@ -406,6 +409,22 @@ export default function WaInbox({ overview, userId }) {
     }
   };
 
+  const confirmDelete = async () => {
+    const { ids } = toDelete;
+    setToDelete(null);
+    setBusy(true);
+    try {
+      const res = await deleteConversations(ids);
+      if (ids.includes(current)) open(null);
+      setListNote({ tone: "ok", text: `${res.deleted} conversation${res.deleted > 1 ? "s supprimées" : " supprimée"}.` });
+      await loadList();
+    } catch (e) {
+      setListNote({ tone: "danger", text: e?.message || "Suppression impossible." });
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const team = overview?.team || [];
   const viewOptions = VIEWS.map((v) => ({ key: v.key, label: v.label }));
 
@@ -427,6 +446,20 @@ export default function WaInbox({ overview, userId }) {
             </select>
           </div>
           <div className="wa-filters"><Chips options={viewOptions} value={view} onChange={setView} /></div>
+          {isAdmin && list?.length > 0 && (
+            <button
+              type="button"
+              className="res-btn small danger wa-del-all"
+              disabled={busy}
+              onClick={() => setToDelete({
+                ids: list.map((c) => c.id),
+                message: `Supprimer définitivement les ${list.length} conversation${list.length > 1 ? "s" : ""} affichée${list.length > 1 ? "s" : ""} (messages et réponses de l'assistant compris) ? Cette action est irréversible.`,
+              })}
+            >
+              <Trash2 size={13} /> Supprimer les {list.length} affichée{list.length > 1 ? "s" : ""}
+            </button>
+          )}
+          <Msg msg={listNote} />
         </div>
         <div className="wa-col-body">
           <ErrorNote error={listError} />
@@ -476,6 +509,17 @@ export default function WaInbox({ overview, userId }) {
                 <button type="button" className="res-btn ghost small" disabled={busy} onClick={() => act(() => updateConversation(current, { status: conv.status === "closed" ? "open" : "closed" }))}>
                   {conv.status === "closed" ? "Rouvrir" : "Fermer"}
                 </button>
+                {isAdmin && (
+                  <button
+                    type="button"
+                    className="res-btn ghost small danger"
+                    disabled={busy}
+                    aria-label="Supprimer la conversation"
+                    onClick={() => setToDelete({ ids: [current], message: "Supprimer définitivement cette conversation (messages et réponses de l'assistant compris) ? Cette action est irréversible." })}
+                  >
+                    <Trash2 size={13} /> Supprimer
+                  </button>
+                )}
               </div>
             </div>
             <div className="wa-thread" ref={threadRef}>
@@ -551,6 +595,7 @@ export default function WaInbox({ overview, userId }) {
       <section className="wa-col side" aria-label="Fiche client">
         <div className="wa-col-body">{detail ? <ClientPanel detail={detail} /> : <p className="wa-muted" style={{ padding: 12 }}>Fiche du client de la conversation.</p>}</div>
       </section>
+      {toDelete && <ConfirmDialog message={toDelete.message} onConfirm={confirmDelete} onCancel={() => setToDelete(null)} />}
     </div>
   );
 }

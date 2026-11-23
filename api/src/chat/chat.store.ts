@@ -616,6 +616,17 @@ export class ChatStore {
     return rows[0];
   }
 
+  /**
+   * Supprime des conversations ; leurs messages et les traces de l'assistant partent en cascade
+   * (clés étrangères ON DELETE CASCADE). Le contact (numéro, consentements) est gardé.
+   * Renvoie les ids réellement supprimés.
+   */
+  async deleteConversations(ids: string[]): Promise<string[]> {
+    if (!ids.length) return [];
+    const { rows } = await this.db.query<{ id: string }>("DELETE FROM chat_conversations WHERE id = ANY($1::text[]) RETURNING id", [ids]);
+    return rows.map((r) => r.id);
+  }
+
   async deleteKnowledge(id: string): Promise<boolean> {
     const res = await this.db.query("DELETE FROM chat_knowledge WHERE id = $1", [id]);
     return (res.rowCount ?? 0) > 0;
