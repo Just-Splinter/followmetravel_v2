@@ -54,6 +54,56 @@ describe("computeServerPrice", () => {
   });
 });
 
+describe("colonne de prix d'après son en-tête (audit C1 / E3)", () => {
+  // Grille réelle d'Istanbul : DBL / TRPL / SGL, prix par personne.
+  const istanbul = {
+    hotelCategories: [{
+      label: "Standard",
+      tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "DBL / pers.", "TRPL / pers.", "SGL / pers."],
+      hotels: [{ hotelId: "h1", name: "Hôtel A", cols: ["7600", "6990", "9400"] }],
+    }],
+  };
+  const quote = (pkg: object, rooms: object[], category = "Standard") =>
+    computeServerPrice(pkg, { category, hotels: JSON.stringify([{ hotelId: "h1", rooms }]) });
+
+  it("« Double » générique (assistant IA, app) → colonne DBL, pas la 2e colonne", () => {
+    // Avant : 2 × 6 990 = 13 980 (prix triple). Attendu : 2 × 7 600.
+    expect(quote(istanbul, [{ type: "Double", qty: 1 }])).toMatchObject({ total: 15200, verified: true, pax: 2 });
+    expect(quote(istanbul, [{ type: "Triple", qty: 1 }]).total).toBe(3 * 6990);
+    expect(quote(istanbul, [{ type: "Single", qty: 1 }]).total).toBe(9400);
+    expect(quote(istanbul, [{ type: "double", qty: 2 }, { type: "Single", qty: 1 }]).total).toBe(4 * 7600 + 9400);
+  });
+
+  it("libellé exact de colonne (parcours du site) : même prix", () => {
+    expect(quote(istanbul, [{ type: "DBL / pers.", qty: 2 }]).total).toBe(15200);
+  });
+
+  it("types classiques dans un autre ordre : la position de l'en-tête fait foi, comme le site", () => {
+    const pkg = { hotelCategories: [{ label: "Standard", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Double", "Triple", "Single"], hotels: [{ hotelId: "h1", cols: ["3500", "3000", "4500"] }] }] };
+    expect(quote(pkg, [{ type: "Double", qty: 1 }]).total).toBe(2 * 3500);
+    expect(quote(pkg, [{ type: "Triple", qty: 1 }]).total).toBe(3 * 3000);
+  });
+
+  it("Twin vendue au prix de la Double ; chambre absente de la formule → non vérifié", () => {
+    expect(quote(istanbul, [{ type: "Twin", qty: 1 }]).total).toBe(15200);
+    expect(quote(istanbul, [{ type: "Quadruple", qty: 1 }])).toMatchObject({ verified: false, total: null });
+  });
+
+  it("prix saisis au-delà des 4 premières colonnes : le mode chambres est bien reconnu", () => {
+    const pkg = { basePrice: 100, hotelCategories: [{ label: "Standard", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "A", "B", "C", "D", "Quad"], hotels: [{ hotelId: "h1", cols: ["", "", "", "", "2000"] }] }] };
+    expect(quote(pkg, [{ type: "Quadruple", qty: 1 }]).total).toBe(4 * 2000);
+  });
+
+  it("même colonne que roomTypesFor() du site", async () => {
+    // @ts-expect-error — module JS du front, sans types
+    const front = await import("../../src/services/roomTypes.js");
+    const { categoryRoomTypes } = await import("../src/reservations/pricing");
+    const cat = { tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Double", "Triple", "2–5 ans", "Single"], hotels: [{ cols: ["1", "2", "3", "4"] }] };
+    const site = front.roomTypesFor(cat).map((t: { label: string; colIdx: number }) => [t.label, t.colIdx]);
+    expect(categoryRoomTypes(cat).map((t) => [t.label, t.colIdx])).toEqual(site);
+  });
+});
+
 describe("formules : séjour (une ville) / circuit (plusieurs villes)", () => {
   const istanbul = {
     label: "Économique",

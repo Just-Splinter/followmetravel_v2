@@ -10,7 +10,7 @@ import { financeOf, reservationTravel } from "../finance/schedule";
 import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
-import { computeServerPrice, parseJSON, parsePrice, ROOM_TYPES, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, parseJSON, parsePrice, type PackageData } from "../reservations/pricing";
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
@@ -82,7 +82,7 @@ export const TOOL_DEFS: Record<ToolName, Json> = {
     formula: { type: "string", description: "Libellé de la formule (catégorie d'hôtels) ou id de formule Omra." },
     rooms: {
       type: "array",
-      description: "Chambres. Voyages : type Triple|Double|Single|2–5 ans. Omra : quad|triple|double|single|child.",
+      description: "Chambres. Voyages : type Single|Double|Twin|Triple|Quadruple (nombre de chambres) ou nom de colonne renvoyé par get_package ; enfants : tranche d'âge (ex. « 2–5 ans »). Omra : quad|triple|double|single|child.",
       items: { type: "object", properties: { type: { type: "string" }, qty: { type: "integer" } }, required: ["type", "qty"] },
     },
   }, ["package_id", "adults"]),
@@ -149,6 +149,20 @@ const MAX_RESULT_CHARS = 6_000;
 const CATALOG_TTL_MS = 30_000;
 
 const blobOf = (row: Row): PackageData & Json => parseJSON<PackageData & Json>(row.data.data, {});
+
+type Formula = NonNullable<PackageData["hotelCategories"]>[number];
+/**
+ * Prix par personne d'un hôtel, par chambre : nom affiché de la colonne (« DBL / pers. » → Double,
+ * tranche enfant telle quelle), valeur de cols[colIdx]. Un nom vu deux fois garde la 1re colonne.
+ */
+function roomPrices(category: Formula, hotel: { cols?: unknown[] }): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const t of categoryRoomTypes(category)) {
+    const price = parsePrice(hotel.cols?.[t.colIdx]);
+    if (price > 0 && !(t.display in out)) out[t.display] = price;
+  }
+  return out;
+}
 const visible = (row: Row, today: string) =>
   PUBLIC_PACKAGE_STATUSES.includes(String(row.data.status)) &&
   String(row.data.publishAt ?? "").slice(0, 10) <= today &&
@@ -450,7 +464,8 @@ export class AgentTools {
       board: c.board,
       hotels: (c.hotels || []).slice(0, 8).map((h) => ({
         name: h.name, city: h.city, stars: h.stars, nights: h.nights,
-        price_per_person_dh: Object.fromEntries(ROOM_TYPES.map((rt) => [rt.label, parsePrice(h.cols?.[rt.colIdx]) || null]).filter(([, v]) => v)),
+        // Prix sous le nom réel de chaque colonne (« DBL / pers. » → Double), jamais une position fixe.
+        price_per_person_dh: roomPrices(c, h),
       })),
     }));
     return {
@@ -504,7 +519,7 @@ export class AgentTools {
     const category = categories.find((c) => c.label === args.formula) ?? categories[0];
     const di = int(args.departure_index, 0, 200);
     const departure = di !== null ? (blob.departureDates || [])[di] : (blob.departureDates || []).find((d) => !d.closed);
-    const priced = categories.some((c) => (c.hotels || []).some((h) => ROOM_TYPES.some((rt) => parsePrice(h.cols?.[rt.colIdx]) > 0)));
+    const priced = categories.some((c) => categoryHasPricedRooms(c));
     let hotels: Json[] = [];
     let usedRooms = rooms;
     if (priced && category) {

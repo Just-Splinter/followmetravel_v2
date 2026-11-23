@@ -1,6 +1,6 @@
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
-import { ROOM_TYPES, computeServerPrice, lineItems, parseJSON, unitPricesOf, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, computeServerPrice, lineItems, parseJSON, unitPricesOf, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -109,7 +109,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
     : input.category !== undefined && input.category !== null && input.category !== "" ? categories.findIndex((c) => c.label === input.category || String(categories.indexOf(c)) === String(input.category))
     : categories.length ? 0 : -1;
   const category = catIdx >= 0 ? categories[catIdx] : undefined;
-  const priced = categories.some((c) => (c.hotels || []).some((h) => ROOM_TYPES.some((rt) => Number(String(h.cols?.[rt.colIdx] ?? "").replace(/\s/g, "")) > 0)));
+  const priced = categories.some((c) => categoryHasPricedRooms(c));
 
   let bodyHotels: { hotelId?: string; name?: string; rooms: RoomLine[] }[] = [];
   let hotelIndex: number | null = null;

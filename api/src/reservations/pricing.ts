@@ -85,7 +85,7 @@ export function childBand(label: unknown): { min: number; max: number } | null {
 
 export interface CategoryRoomType {
   label: string;
-  /** Colonne de prix et de contingent (types classiques : colonne de ROOM_TYPES, comme le recalcul du prix). */
+  /** Colonne de prix et de contingent : position de l'en-tête parmi les colonnes de prix (cols[colIdx], allotment[colIdx]). */
   colIdx: number;
   /** Voyageurs comptés par unité (prix × qté × paxPerRoom). */
   paxPerRoom: number;
@@ -118,9 +118,42 @@ export function categoryRoomTypes(category: { tableHeaders?: unknown[]; hotels?:
     // colonnes « DBL / pers. »… par personne (1), comme les anciens dossiers et le site.
     const paxPerRoom = classic?.paxPerRoom ?? BEDS[normLabel(label)] ?? 1;
     const finalLabel = classic?.label ?? label;
-    return { label: finalLabel, colIdx: classic?.colIdx ?? i, paxPerRoom, beds, band, display: band ? finalLabel : roomDisplayName(finalLabel) };
+    // La colonne est TOUJOURS sa position sous les en-têtes (cols et allotment sont parallèles aux
+    // en-têtes dans l'éditeur), comme roomTypesFor() du site : un « Double » placé en 1re colonne se
+    // lit en cols[0], pas dans la colonne fixe des types classiques.
+    return { label: finalLabel, colIdx: i, paxPerRoom, beds, band, display: band ? finalLabel : roomDisplayName(finalLabel) };
   });
 }
+
+/**
+ * Colonne de prix d'une ligne de chambre (`rooms[].type`) dans une formule :
+ *   1. le libellé exact d'une colonne (parcours de réservation, dashboard) ;
+ *   2. une tranche enfant (« 2–5 ans ») : la colonne de la même tranche ;
+ *   3. un type de chambre générique (« Double » de l'assistant IA, de l'app mobile, d'un ancien
+ *      dossier) : la colonne qui loue ce type (« DBL / pers. »), la quantité restant en chambres
+ *      (une Double = 2 voyageurs).
+ * null si la formule ne loue pas ce type de chambre.
+ */
+export function resolveRoomType(category: Parameters<typeof categoryRoomTypes>[0], type: unknown): CategoryRoomType | null {
+  const types = categoryRoomTypes(category);
+  const n = normLabel(type);
+  if (!n) return null;
+  const exact = types.find((t) => normLabel(t.label) === n);
+  if (exact) return exact;
+  const band = childBand(type);
+  if (band) return types.find((t) => t.band && t.band.min === band.min && t.band.max === band.max) ?? null;
+  const want = canonicalRoomType(type);
+  if (!want) return null;
+  const same = (k: CanonicalRoom) => types.find((t) => canonicalRoomType(t.label) === k);
+  // Une Twin se vend au prix de la Double quand la formule n'a pas de colonne Twin, et inversement.
+  const col = same(want) ?? (want === "twin" ? same("double") : want === "double" ? same("twin") : undefined);
+  if (!col) return null;
+  return { ...col, paxPerRoom: BEDS[n] ?? 1 };
+}
+
+/** La formule a-t-elle au moins un prix de chambre saisi (toutes colonnes, enfants compris) ? */
+export const categoryHasPricedRooms = (category: Parameters<typeof categoryRoomTypes>[0]) =>
+  (category?.hotels || []).some((h) => categoryRoomTypes(category).some((t) => parsePrice(h?.cols?.[t.colIdx]) > 0));
 
 // Ancienne liste par défaut (excursions d'Istanbul) que le site proposait pour
 // TOUT package sans `suppliments` — y compris Bali ou la Thaïlande. Elle n'est
@@ -367,9 +400,7 @@ function computeBasePrice(
   departure: Departure | null = null,
 ): { total: number | null; verified: boolean; reason?: string; pax: number; hotelSupplements?: HotelSupplementLine[] } {
   const hotelCategories = pkgData.hotelCategories || [];
-  const hasPricedRooms = hotelCategories.some((c) =>
-    (c.hotels || []).some((h) => ROOM_TYPES.some((rt) => parsePrice(h.cols?.[rt.colIdx]) > 0)),
-  );
+  const hasPricedRooms = hotelCategories.some((c) => categoryHasPricedRooms(c));
 
   if (!hasPricedRooms) {
     const ppPrice = Number(pkgData.basePrice) || 0;
@@ -404,8 +435,8 @@ function computeBasePrice(
     let hotelPax = 0;
     let season = 0;
     for (const line of bh.rooms || []) {
-      // Types classiques d'abord (prix inchangés), puis colonnes propres à la formule (Twin, tranches d'âge enfant).
-      const rt = ROOM_TYPES.find((r) => r.label === line.type) ?? categoryRoomTypes(category).find((r) => normLabel(r.label) === normLabel(line.type));
+      // Colonne d'après son libellé (position sous les en-têtes), sinon le type générique (« Double »).
+      const rt = resolveRoomType(category, line.type);
       if (!rt) return { total: null, verified: false, reason: `type de chambre "${line.type}" inconnu`, pax: 0 };
       const linePax = (Number(line.qty) || 0) * rt.paxPerRoom;
       const unit = parsePrice(hotel.cols?.[rt.colIdx]);
