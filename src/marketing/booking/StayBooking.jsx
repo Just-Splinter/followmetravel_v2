@@ -37,6 +37,7 @@ import { useDayLabel, useMoney } from "./hooks";
 import "./booking.css";
 import HotelCover from "../HotelGallery";
 import DepartureCard, { DepartureMonths } from "../DepartureCard";
+import DatesDialog from "../DatesDialog";
 import MediaImg from "../MediaImg";
 import { useHotelMediaText } from "../hotelMediaText";
 
@@ -65,64 +66,6 @@ const ageLabel = (t, a) => (a === 0 ? t("pr_age_infant") : a === 1 ? t("pr_age_y
  * fiche hôtel en a ; rien sinon. Le nom de la chambre n'est répété que si la
  * combinaison en mêle plusieurs.
  */
-/**
- * Fenêtre « Choisir une autre date » : au centre sur ordinateur, panneau qui
- * monte du bas sur mobile (CSS). Focus sur la date en cours, Tab reste dedans,
- * Échap / croix / clic à côté ferment, la page derrière ne défile plus.
- */
-function DatesDialog({ title, closeLabel, onClose, children }) {
-  const boxRef = useRef(null);
-  const closeRef = useRef(onClose);
-  useEffect(() => {
-    closeRef.current = onClose;
-  });
-  useEffect(() => {
-    const box = boxRef.current;
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = "hidden";
-    const on = box?.querySelector('[aria-checked="true"]') || box?.querySelector("button:not([disabled])");
-    on?.focus({ preventScroll: true });
-    on?.scrollIntoView?.({ block: "center" });
-    const onKey = (e) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        closeRef.current();
-        return;
-      }
-      if (e.key !== "Tab" || !box) return;
-      const items = [...box.querySelectorAll("button:not([disabled])")];
-      if (!items.length) return;
-      const first = items[0];
-      const last = items[items.length - 1];
-      if (e.shiftKey && document.activeElement === first) {
-        e.preventDefault();
-        last.focus();
-      } else if (!e.shiftKey && document.activeElement === last) {
-        e.preventDefault();
-        first.focus();
-      }
-    };
-    document.addEventListener("keydown", onKey);
-    return () => {
-      document.body.style.overflow = prevOverflow;
-      document.removeEventListener("keydown", onKey);
-    };
-  }, []);
-  return (
-    <div className="bk2-modal" onClick={onClose}>
-      <div ref={boxRef} className="bk2-modal-box" role="dialog" aria-modal="true" aria-labelledby="bk2-dates-t" onClick={(e) => e.stopPropagation()}>
-        <div className="bk2-modal-head">
-          <h3 id="bk2-dates-t">{title}</h3>
-          <button type="button" className="bk2-modal-x" aria-label={closeLabel} onClick={onClose}>
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
-          </button>
-        </div>
-        <div className="bk2-modal-body">{children}</div>
-      </div>
-    </div>
-  );
-}
-
 function RoomDetails({ rooms }) {
   const { t } = useHotelMediaText();
   const shown = rooms.filter((r) => r.photo || r.description);

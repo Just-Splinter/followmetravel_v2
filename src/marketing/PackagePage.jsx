@@ -15,6 +15,7 @@ import { cancellationLines, whatsappLink } from "../services/agency";
 import { departureEndIso, upcomingDepartures } from "./dates";
 import { dayLabel } from "./homeData";
 import DepartureCard, { DepartureMonths } from "./DepartureCard";
+import DatesDialog from "./DatesDialog";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc } from "./packageDoc";
@@ -195,6 +196,8 @@ export default function PackagePage({ previewDoc = null }) {
   const [catTab, setCatTab] = useState(0);
   // Carte de réservation : départ et voyageurs choisis avant d'ouvrir la page de réservation.
   const [selDate, setSelDate] = useState(null);
+  const [datesOpen, setDatesOpen] = useState(false); // fenêtre « Choisir une autre date »
+  const openerRef = useRef(null);
   const [selPax, setSelPax] = useState(2);
   const [selKids, setSelKids] = useState(0);
   const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
@@ -464,6 +467,45 @@ export default function PackagePage({ previewDoc = null }) {
   const brief = customIntro(seoPage, [descFull, lede, pkg.tagline, pkg.subtitleItalic]);
   const firstOpen = Math.max(0, dates.findIndex((d) => !availOf(d)?.closed));
   const dateValue = selDate ?? (dates.length ? firstOpen : null);
+  // Départ choisi, en clair : « samedi 5 décembre → samedi 12 décembre 2026 » (carte de réservation)
+  // et « 5 déc. → 12 déc. » (barre mobile). La liste des dates (chapitre) sert à en changer.
+  const selDep = dateValue !== null ? dates[dateValue] : null;
+  const selStart = selDep ? isoOf(selDep) : "";
+  const selEnd = selDep ? departureEndIso(selStart, selDep.to) : "";
+  const depLabel = (opts, last) => (selStart && selEnd ? `${dayLabel(selStart, locale, opts)} → ${dayLabel(selEnd, locale, last)}` : selDep ? `${selDep.from} → ${selDep.to}` : "");
+  const selLong = depLabel({ weekday: "long", day: "numeric", month: "long" }, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
+  const selShort = depLabel({ day: "numeric", month: "short" }, { day: "numeric", month: "short" });
+  const selFrom = (selDep && availOf(selDep)?.fromPrice) || priceFrom || 0;
+  const dateCard = (d, i, onPick = setSelDate) => {
+    const a = availOf(d);
+    const full = !!a?.closed;
+    const start = isoOf(d);
+    return (
+      <DepartureCard
+        key={d.id ?? i}
+        startIso={start}
+        endIso={departureEndIso(start, d.to)}
+        fallback={`${d.from} → ${d.to}`}
+        remaining={a ? a.remaining : null}
+        guaranteed={!!a?.guaranteed}
+        closed={full}
+        supplement={a && a.supplement && !(a.fromPrice > 0) ? `${a.supplement > 0 ? "+" : "−"}${nf.format(Math.abs(a.supplement))} DH / pers.` : ""}
+        fromPrice={a && a.fromPrice > 0 ? a.fromPrice : null}
+        season={a?.label || ""}
+        on={!full && i === dateValue}
+        onClick={() => onPick(i)}
+      />
+    );
+  };
+  // « Modifier » (carte de réservation, barre mobile) : toutes les dates, par mois, dans une fenêtre.
+  const openDates = (e) => {
+    openerRef.current = e.currentTarget;
+    setDatesOpen(true);
+  };
+  const closeDates = () => {
+    setDatesOpen(false);
+    openerRef.current?.focus({ preventScroll: true });
+  };
   const phones = agency.phones?.length ? agency.phones : [];
   const wa = whatsappLink(agency, `Bonjour, une question sur le voyage « ${pkg.title || pkg.destination} ».`);
 
@@ -757,47 +799,8 @@ export default function PackagePage({ previewDoc = null }) {
                     list={dates}
                     isoOf={isoOf}
                     label={t("pk_dates")}
-                    renderCard={(d, i) => {
-                      const a = availOf(d);
-                      const full = !!a?.closed;
-                      const start = isoOf(d);
-                      return (
-                        <DepartureCard
-                          key={d.id ?? i}
-                          startIso={start}
-                          endIso={departureEndIso(start, d.to)}
-                          fallback={`${d.from} → ${d.to}`}
-                          remaining={a ? a.remaining : null}
-                          guaranteed={!!a?.guaranteed}
-                          closed={full}
-                          supplement={a && a.supplement && !(a.fromPrice > 0) ? `${a.supplement > 0 ? "+" : "−"}${nf.format(Math.abs(a.supplement))} DH / pers.` : ""}
-                          fromPrice={a && a.fromPrice > 0 ? a.fromPrice : null}
-                          season={a?.label || ""}
-                          on={!full && i === dateValue}
-                          onClick={() => setSelDate(i)}
-                        />
-                      );
-                    }}
+                    renderCard={(d, i) => dateCard(d, i)}
                   />
-                  {/* Départ choisi + action : ouvre la réservation sur cette date. */}
-                  {dateValue !== null && dates[dateValue] && !availOf(dates[dateValue])?.closed && (() => {
-                    const start = isoOf(dates[dateValue]);
-                    const end = departureEndIso(start, dates[dateValue].to);
-                    const long = { weekday: "long", day: "numeric", month: "long" };
-                    const label = start && end ? `${dayLabel(start, locale, long)} → ${dayLabel(end, locale, { ...long, year: "numeric" })}` : `${dates[dateValue].from} → ${dates[dateValue].to}`;
-                    return (
-                      <div className="mk-pk-datebar">
-                        <p aria-live="polite">
-                          <span>{t("pk_date_selected")}</span>
-                          <b>{label}</b>
-                        </p>
-                        <button type="button" className="mk-btn mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>
-                          {t("pk_see_rooms")}
-                          <span className="mk-btn-arrow"><Arrow size={14} /></span>
-                        </button>
-                      </div>
-                    );
-                  })()}
                 </section>
               )}
 
@@ -879,21 +882,16 @@ export default function PackagePage({ previewDoc = null }) {
                   </div>
                   {!preview && <FavoriteButton id={pkg.$id} label={pkg.title || pkg.destination} className="mk-pk-fav" />}
                 </div>
-                {dates.length > 0 && (
-                  <label className="mk-pk-field">
-                    <span>{t("bk_date")}</span>
-                    <select value={dateValue ?? ""} onChange={(e) => setSelDate(Number(e.target.value))}>
-                      {dates.map((d, i) => {
-                        const a = availOf(d);
-                        const note = a?.closed ? t("dep_full") : a?.guaranteed ? t("dep_guaranteed") : "";
-                        return (
-                          <option key={d.id ?? i} value={i} disabled={!!a?.closed}>
-                            {d.from} → {d.to}{note ? ` · ${note}` : ""}
-                          </option>
-                        );
-                      })}
-                    </select>
-                  </label>
+                {selDep && (
+                  <div className="mk-pk-book-dep">
+                    <div className="mk-pk-book-dep-top">
+                      <span>{t("pk_date_selected")}</span>
+                      <button type="button" className="mk-pk-book-dep-change" aria-label={t("pk_date_change_aria")} aria-haspopup="dialog" onClick={openDates}>
+                        {t("pk_date_change")}
+                      </button>
+                    </div>
+                    <b aria-live="polite">{selLong}</b>
+                  </div>
                 )}
                 <label className="mk-pk-field">
                   <span>{t("pr_adults")}</span>
@@ -933,13 +931,31 @@ export default function PackagePage({ previewDoc = null }) {
 
         {/* mobile CTA bar */}
         <div className="mk-pk-mobilebar">
-          <div>
-            <span>{t("trips_from")}</span>
-            <b>{nf.format(priceFrom || 0)} DH</b>
-          </div>
+          {selDep ? (
+            <div className="mk-pk-mobilebar-dep">
+              <span>
+                {t("pk_date_selected")}
+                <button type="button" className="mk-pk-book-dep-change" aria-label={t("pk_date_change_aria")} aria-haspopup="dialog" onClick={openDates}>
+                  {t("pk_date_change")}
+                </button>
+              </span>
+              <b aria-live="polite">{selShort}</b>
+              <small>{t("pk_date_from")} {nf.format(selFrom)} DH</small>
+            </div>
+          ) : (
+            <div>
+              <span>{t("trips_from")}</span>
+              <b>{nf.format(priceFrom || 0)} DH</b>
+            </div>
+          )}
           <button className="mk-btn mk-btn--sm mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>{t("pk_book")}</button>
         </div>
       </main>
+      {datesOpen && dates.length > 0 && (
+        <DatesDialog title={t("pr_dates_title")} closeLabel={t("pr_close")} onClose={closeDates}>
+          <DepartureMonths list={dates} isoOf={isoOf} label={t("pk_dates")} renderCard={(d, i) => dateCard(d, i, (n) => { setSelDate(n); closeDates(); })} />
+        </DatesDialog>
+      )}
       {!preview && <Footer />}
 
       {lb !== null && (
