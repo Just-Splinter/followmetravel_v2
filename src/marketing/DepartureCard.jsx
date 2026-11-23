@@ -45,9 +45,9 @@ export const FEW_SEATS_BADGE = 6;
  * choix puis coche. Sélection en noir (règle des boutons).
  * `asRadio` : choix exclusif dans un role="radiogroup" (réservation) ; sinon
  * bouton « pressé » (fiche voyage). `summary` : simple résumé du départ déjà
- * choisi (pas un bouton, pas de rond), à côté de « Changer de date ».
+ * choisi (pas un bouton, pas de rond) ; `action` : lien « Changer » en haut à droite.
  */
-export default function DepartureCard({ startIso, endIso = "", fallback = "", remaining = null, guaranteed = false, closed = false, supplement = "", fromPrice = null, season = "", on = false, onClick, asRadio = false, summary = false }) {
+export default function DepartureCard({ startIso, endIso = "", fallback = "", remaining = null, guaranteed = false, closed = false, supplement = "", fromPrice = null, season = "", on = false, onClick, asRadio = false, summary = false, action = null }) {
   const { t, locale } = useLocale();
   const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
   const short = { day: "numeric", month: "short" };
@@ -78,7 +78,7 @@ export default function DepartureCard({ startIso, endIso = "", fallback = "", re
       )}
     </>
   );
-  if (summary) return <div className="mk-pk-ticket is-on is-summary">{body}</div>;
+  if (summary) return <div className="mk-pk-ticket is-on is-summary">{body}{action}</div>;
   return (
     <button type="button" className={`mk-pk-ticket${closed ? " is-full" : ""}${on ? " is-on" : ""}`} disabled={closed} onClick={() => !closed && onClick?.()} {...state}>
       {body}

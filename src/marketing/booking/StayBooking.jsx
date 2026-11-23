@@ -750,10 +750,14 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
               <p className="bk2-hint">{t("pr_no_dates")}</p>
             ) : compactDate ? (
               <div className="bk2-depsel">
-                {depCard(departure, { summary: true })}
-                <button ref={changeRef} type="button" className="mk-btn mk-btn--ghost mk-btn--sm bk2-depsel-change" aria-haspopup="dialog" onClick={() => setDatesOpen(true)}>
-                  {t("pr_change_date")}
-                </button>
+                {depCard(departure, {
+                  summary: true,
+                  action: (
+                    <button ref={changeRef} type="button" className="bk2-depsel-change" aria-haspopup="dialog" aria-label={t("pr_change_date")} onClick={() => setDatesOpen(true)}>
+                      {t("pr_change")}
+                    </button>
+                  ),
+                })}
               </div>
             ) : (
               datePills(departures)
