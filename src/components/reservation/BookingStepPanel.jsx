@@ -318,6 +318,14 @@ export default function BookingStepPanel({ res, pkgDoc, onUpdated, onRecordPayme
         )}
       </div>
 
+      {reviewLate && (
+        <p className="res-review-late" role="status" style={{ margin: "6px 0 10px", padding: "10px 12px", borderRadius: 8, fontSize: 13.5, lineHeight: 1.45, background: "var(--adm-danger-bg, #fef2f2)", border: "1px solid var(--adm-danger-line, #fecaca)", color: "var(--adm-danger-fg, #b91c1c)" }}>
+          <b>Délai d'étude dépassé.</b> Cette demande bloque {Number(res.totalPax) || 0} place{Number(res.totalPax) > 1 ? "s" : ""}
+          {res.travelStart || res.dateFrom ? ` sur le départ du ${res.travelStart ? new Date(`${res.travelStart}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : res.dateFrom}` : ""}.
+          {" "}Rien n'est libéré automatiquement : envoyez l'offre, ou refusez la demande pour libérer les places.
+        </p>
+      )}
+
       {deadline && (
         <p style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
           {res.bookingStep === "offer" ? "Acceptation attendue avant le " : "Acompte attendu avant le "}
@@ -357,7 +365,7 @@ export default function BookingStepPanel({ res, pkgDoc, onUpdated, onRecordPayme
           <>
             <button type="button" className="res-btn small primary" onClick={() => setDialog("offer")}>Valider et envoyer l'offre</button>
             <button type="button" className="res-btn small" onClick={() => setDialog("alternative")}>Proposer une alternative</button>
-            <button type="button" className="res-btn small danger" onClick={() => setDialog("decline")}>Refuser</button>
+            <button type="button" className="res-btn small danger" onClick={() => setDialog("decline")}>{reviewLate ? "Refuser et libérer les places" : "Refuser"}</button>
           </>
         )}
         {res.status === "pending" && (res.bookingStep === "payment" || res.bookingStep === "payment_review") && (

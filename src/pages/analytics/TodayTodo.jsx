@@ -7,6 +7,7 @@ import { travelersStatus } from "../../services/travelers";
 import { rolesOf } from "../../services/roles";
 import { useAuth } from "../../context/AuthContext";
 import { findNav } from "../../components/adminNav";
+import { reviewQueue } from "../../services/bookingLogic";
 import { Skeleton } from "../../components/skeleton/Skeleton";
 
 const nf = (n) => new Intl.NumberFormat("fr-FR").format(Math.round(Number(n) || 0));
@@ -24,6 +25,23 @@ async function loadPending() {
     count: total,
     tone: "brand",
     hint: total ? "à rappeler / confirmer" : "aucune demande en attente",
+  };
+}
+
+/**
+ * Pré-réservations « à étudier » au-delà du délai d'alerte : elles bloquent leurs places
+ * tant que personne ne les traite (rien n'est libéré automatiquement, audit E2).
+ */
+async function loadReviewLate() {
+  const { documents } = await db.list(Collections.RESERVATIONS, [Query.equal("status", "pending"), Query.equal("bookingStep", "review"), Query.limit(200)]);
+  const late = reviewQueue(documents).filter((q) => q.overdue);
+  const seats = late.reduce((a, q) => a + (Number(q.r.totalPax) || 0), 0);
+  return {
+    count: late.length,
+    tone: "danger",
+    hint: late.length ? `${nf(seats)} place${seats > 1 ? "s" : ""} bloquée${seats > 1 ? "s" : ""} · à traiter ou libérer` : "aucune demande en retard",
+    // Une seule demande : on ouvre directement le dossier.
+    to: late.length === 1 ? `/dashboard/reservations?open=${encodeURIComponent(late[0].r.$id)}` : null,
   };
 }
 
@@ -109,6 +127,7 @@ async function loadFollowups() {
 }
 
 const CARDS = [
+  { key: "reviewLate", title: "Demandes en retard", to: "/dashboard/reservations?status=pending", load: loadReviewLate },
   { key: "pending", title: "Demandes en attente", to: "/dashboard/reservations?status=pending", load: loadPending },
   { key: "overdue", title: "Échéances en retard", to: "/dashboard/echeancier", load: loadOverdue },
   { key: "passports", title: "Passeports à vérifier", to: "/dashboard/planning", load: loadPassports },
@@ -177,7 +196,7 @@ export default function TodayTodo({ reloadKey = 0 }) {
             );
           }
           return (
-            <Link key={c.key} to={c.to} className="td-card">
+            <Link key={c.key} to={v.to || c.to} className="td-card">
               <span className={`td-count ${v.count ? v.tone : "zero"}`}>{nf(v.count)}</span>
               <span className="td-text">
                 <b>{c.title}</b>
