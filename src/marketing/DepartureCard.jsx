@@ -1,5 +1,7 @@
+import { useId } from "react";
 import { useLocale } from "./i18n";
 import { dayLabel } from "./homeData";
+import { groupByMonth } from "./dates";
 
 /* Icônes des badges (places restantes, départ confirmé, complet). */
 const ICON_SEATS = (
@@ -42,9 +44,10 @@ export const FEW_SEATS_BADGE = 6;
  * à icône (places restantes, départ confirmé, complet, supplément), rond de
  * choix puis coche. Sélection en noir (règle des boutons).
  * `asRadio` : choix exclusif dans un role="radiogroup" (réservation) ; sinon
- * bouton « pressé » (fiche voyage).
+ * bouton « pressé » (fiche voyage). `summary` : simple résumé du départ déjà
+ * choisi (pas un bouton, pas de rond), à côté de « Changer de date ».
  */
-export default function DepartureCard({ startIso, endIso = "", fallback = "", remaining = null, guaranteed = false, closed = false, supplement = "", fromPrice = null, season = "", on = false, onClick, asRadio = false }) {
+export default function DepartureCard({ startIso, endIso = "", fallback = "", remaining = null, guaranteed = false, closed = false, supplement = "", fromPrice = null, season = "", on = false, onClick, asRadio = false, summary = false }) {
   const { t, locale } = useLocale();
   const nf = new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA");
   const short = { day: "numeric", month: "short" };
@@ -53,9 +56,9 @@ export default function DepartureCard({ startIso, endIso = "", fallback = "", re
   const days = startIso ? `${dayLabel(startIso, locale, week)}${endIso ? ` → ${dayLabel(endIso, locale, week)}` : ""} · ${startIso.slice(0, 4)}` : "";
   const few = !closed && remaining !== null && remaining > 0 && remaining <= FEW_SEATS_BADGE;
   const state = asRadio ? { role: "radio", "aria-checked": on } : { "aria-pressed": on };
-  return (
-    <button type="button" className={`mk-pk-ticket${closed ? " is-full" : ""}${on ? " is-on" : ""}`} disabled={closed} onClick={() => !closed && onClick?.()} {...state}>
-      <em>{on ? t("pk_date_selected") : t("pk_date_label")}</em>
+  const body = (
+    <>
+      {!summary && <em>{on ? t("pk_date_selected") : t("pk_date_label")}</em>}
       <b>{range}</b>
       {days && <small className="mk-pk-ticket-days">{days}</small>}
       {/* Prix « dès » de ce départ (suppléments des hôtels et du départ compris) : comparer les dates. */}
@@ -73,7 +76,39 @@ export default function DepartureCard({ startIso, endIso = "", fallback = "", re
           {supplement && !closed && <i>{supplement}</i>}
         </small>
       )}
+    </>
+  );
+  if (summary) return <div className="mk-pk-ticket is-on is-summary">{body}</div>;
+  return (
+    <button type="button" className={`mk-pk-ticket${closed ? " is-full" : ""}${on ? " is-on" : ""}`} disabled={closed} onClick={() => !closed && onClick?.()} {...state}>
+      {body}
       <span className="mk-pk-ticket-check" aria-hidden="true">{on && CHECK}</span>
     </button>
+  );
+}
+
+/**
+ * Départs regroupés par mois (« Décembre 2026 »), sur la fiche voyage et à la
+ * réservation. `renderCard(item, index)` rend la carte (DepartureCard) ;
+ * `index` est la position dans `list`. `asRadio` : tout le bloc est un seul
+ * choix exclusif (role="radiogroup"), chaque mois un sous-groupe nommé.
+ */
+export function DepartureMonths({ list, isoOf, renderCard, label, asRadio = false, className = "" }) {
+  const { locale } = useLocale();
+  const uid = useId();
+  const groups = groupByMonth(list, isoOf);
+  return (
+    <div className={`mk-pk-months${className ? ` ${className}` : ""}`} role={asRadio ? "radiogroup" : "group"} aria-label={label}>
+      {groups.map((g) => {
+        const id = `${uid}-${g.key || "x"}`;
+        const title = g.key ? dayLabel(`${g.key}-01`, locale, { month: "long", year: "numeric" }) : "";
+        return (
+          <div key={g.key || "x"} className="mk-pk-month" role="group" aria-labelledby={title ? id : undefined}>
+            {title && <h4 id={id} className="mk-pk-month-h">{title}</h4>}
+            <div className="mk-pk-tickets">{g.items.map(({ item, index }) => renderCard(item, index))}</div>
+          </div>
+        );
+      })}
+    </div>
   );
 }

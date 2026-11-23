@@ -14,7 +14,7 @@ import { getAvailability } from "../services/operations";
 import { cancellationLines, whatsappLink } from "../services/agency";
 import { departureEndIso, upcomingDepartures } from "./dates";
 import { dayLabel } from "./homeData";
-import DepartureCard from "./DepartureCard";
+import DepartureCard, { DepartureMonths } from "./DepartureCard";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc } from "./packageDoc";
@@ -30,7 +30,8 @@ import { destinationInterest } from "../services/pushOffer";
 import db, { Collections } from "../services/database";
 import { catalogHotelIds, hotelCards } from "./packageHotels";
 import { SiteTripSkeleton } from "../components/skeleton/SiteSkeletons";
-import HotelCover from "./HotelGallery";
+import HotelCover from "./HotelGallery";
+
 import MediaImg from "./MediaImg";
 import "./marketing.css";
 
@@ -752,8 +753,11 @@ export default function PackagePage({ previewDoc = null }) {
                   {/* Choix du départ : une carte = une date ; la date choisie est la même
                       que celle de la carte de réservation et de la barre mobile (selDate). */}
                   <p className="mk-pk-dates-hint">{t("pk_dates_hint")}</p>
-                  <div className="mk-pk-tickets" role="group" aria-label={t("pk_dates")}>
-                    {dates.map((d, i) => {
+                  <DepartureMonths
+                    list={dates}
+                    isoOf={isoOf}
+                    label={t("pk_dates")}
+                    renderCard={(d, i) => {
                       const a = availOf(d);
                       const full = !!a?.closed;
                       const start = isoOf(d);
@@ -773,8 +777,8 @@ export default function PackagePage({ previewDoc = null }) {
                           onClick={() => setSelDate(i)}
                         />
                       );
-                    })}
-                  </div>
+                    }}
+                  />
                   {/* Départ choisi + action : ouvre la réservation sur cette date. */}
                   {dateValue !== null && dates[dateValue] && !availOf(dates[dateValue])?.closed && (() => {
                     const start = isoOf(dates[dateValue]);

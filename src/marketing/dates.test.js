@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
-import { upcomingDepartures, parseDDMM, daysInMonth, formatDDMM, departureEndIso } from "./dates";
+import { upcomingDepartures, parseDDMM, daysInMonth, formatDDMM, departureEndIso, groupByMonth } from "./dates";
 
 describe("daysInMonth", () => {
   it("caps February at 28 (evergreen dates have no year, so no leap-year case)", () => {
@@ -142,5 +142,19 @@ describe("departureEndIso", () => {
   it("valeurs invalides : chaîne vide", () => {
     expect(departureEndIso("", "12/12")).toBe("");
     expect(departureEndIso("2026-12-05", "")).toBe("");
+  });
+});
+
+describe("groupByMonth", () => {
+  it("un groupe par mois, ordre conservé, index d'origine gardé", () => {
+    const list = [{ d: "2026-12-05" }, { d: "2026-12-27" }, { d: "2027-01-10" }, { d: "" }];
+    const g = groupByMonth(list, (x) => x.d);
+    expect(g.map((x) => x.key)).toEqual(["2026-12", "2027-01", ""]);
+    expect(g[0].items.map((x) => x.index)).toEqual([0, 1]);
+    expect(g[1].items[0].item).toBe(list[2]);
+  });
+  it("liste vide", () => {
+    expect(groupByMonth([], (x) => x)).toEqual([]);
+    expect(groupByMonth(undefined, (x) => x)).toEqual([]);
   });
 });

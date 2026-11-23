@@ -22,13 +22,23 @@ describe("StayBooking (premier rendu)", () => {
   it("voyage : départs, voyageurs, âges des enfants, mention sans paiement", () => {
     const html = render({ kind: "trip", prefill: { date: "2026-12-13", adults: 2, ages: [4, ""] } });
     expect(html).toContain("Votre départ");
-    expect(html).toContain('aria-checked="true"');
+    // Date venue de la fiche voyage : sa carte seule + « Changer de date » (les autres dans la fenêtre).
+    expect(html).toContain("is-summary");
+    expect(html).toContain("Changer de date");
+    expect(html).not.toContain("Complet");
     expect(html).toContain("3 places");
-    expect(html).toContain("Complet");
     expect(html).toContain("Âge de l&#x27;enfant 2");
     expect(html).toContain("Indiquez l&#x27;âge de chaque enfant");
     expect(html).toContain("Aucun paiement maintenant.");
     expect(html).toMatch(/<button[^>]*disabled=""[^>]*>Continuer/);
+  });
+  it("voyage sans date choisie : toutes les dates, par mois, en choix exclusif", () => {
+    const html = render({ kind: "trip", departures: [...departures, { date: "2026-12-27", to: "2027-01-03", remaining: 9, closed: false }] });
+    expect(html).toContain('role="radiogroup"');
+    expect(html).not.toContain('aria-checked="true"');
+    expect(html).not.toContain("Changer de date");
+    expect(html).toContain("Complet");
+    expect(html.match(/class="mk-pk-month-h"[^>]*>([^<]+)</g).map((m) => m.split(">")[1].replace("<", ""))).toEqual(["décembre 2026", "janvier 2027"]);
   });
   it("Omra : formules, hommes et femmes", () => {
     const html = render({ kind: "omra", formulas: [{ id: "f1", label: "Confort", hotels: [{ city: "makkah", cityLabel: "La Mecque", name: "Hilton", stars: 5 }], from: 15000 }] });

@@ -54,3 +54,26 @@ export function departureEndIso(startIso, to) {
   const year = end.month < mo || (end.month === mo && end.day < d) ? y + 1 : y;
   return `${year}-${String(end.month).padStart(2, "0")}-${String(end.day).padStart(2, "0")}`;
 }
+
+/**
+ * Regroupe des départs par mois (« 2026-12 »), dans l'ordre où ils arrivent.
+ * `isoOf(item)` donne la date ISO du départ ; sans date, l'élément va dans un
+ * groupe de clé "" (affiché sans titre de mois).
+ * @returns {Array<{ key: string, items: Array<{ item: any, index: number }> }>}
+ */
+export function groupByMonth(list, isoOf) {
+  const groups = [];
+  const byKey = new Map();
+  (list || []).forEach((item, index) => {
+    const m = /^(\d{4})-(\d{2})/.exec(String(isoOf(item) || ""));
+    const key = m ? `${m[1]}-${m[2]}` : "";
+    let g = byKey.get(key);
+    if (!g) {
+      g = { key, items: [] };
+      byKey.set(key, g);
+      groups.push(g);
+    }
+    g.items.push({ item, index });
+  });
+  return groups;
+}

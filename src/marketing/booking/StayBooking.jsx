@@ -36,7 +36,7 @@ import { Notice, Stepper } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
 import "./booking.css";
 import HotelCover from "../HotelGallery";
-import DepartureCard from "../DepartureCard";
+import DepartureCard, { DepartureMonths } from "../DepartureCard";
 import MediaImg from "../MediaImg";
 import { useHotelMediaText } from "../hotelMediaText";
 
@@ -65,6 +65,64 @@ const ageLabel = (t, a) => (a === 0 ? t("pr_age_infant") : a === 1 ? t("pr_age_y
  * fiche hôtel en a ; rien sinon. Le nom de la chambre n'est répété que si la
  * combinaison en mêle plusieurs.
  */
+/**
+ * Fenêtre « Choisir une autre date » : au centre sur ordinateur, panneau qui
+ * monte du bas sur mobile (CSS). Focus sur la date en cours, Tab reste dedans,
+ * Échap / croix / clic à côté ferment, la page derrière ne défile plus.
+ */
+function DatesDialog({ title, closeLabel, onClose, children }) {
+  const boxRef = useRef(null);
+  const closeRef = useRef(onClose);
+  useEffect(() => {
+    closeRef.current = onClose;
+  });
+  useEffect(() => {
+    const box = boxRef.current;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const on = box?.querySelector('[aria-checked="true"]') || box?.querySelector("button:not([disabled])");
+    on?.focus({ preventScroll: true });
+    on?.scrollIntoView?.({ block: "center" });
+    const onKey = (e) => {
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeRef.current();
+        return;
+      }
+      if (e.key !== "Tab" || !box) return;
+      const items = [...box.querySelectorAll("button:not([disabled])")];
+      if (!items.length) return;
+      const first = items[0];
+      const last = items[items.length - 1];
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault();
+        last.focus();
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault();
+        first.focus();
+      }
+    };
+    document.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      document.removeEventListener("keydown", onKey);
+    };
+  }, []);
+  return (
+    <div className="bk2-modal" onClick={onClose}>
+      <div ref={boxRef} className="bk2-modal-box" role="dialog" aria-modal="true" aria-labelledby="bk2-dates-t" onClick={(e) => e.stopPropagation()}>
+        <div className="bk2-modal-head">
+          <h3 id="bk2-dates-t">{title}</h3>
+          <button type="button" className="bk2-modal-x" aria-label={closeLabel} onClick={onClose}>
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18" /></svg>
+          </button>
+        </div>
+        <div className="bk2-modal-body">{children}</div>
+      </div>
+    </div>
+  );
+}
+
 function RoomDetails({ rooms }) {
   const { t } = useHotelMediaText();
   const shown = rooms.filter((r) => r.photo || r.description);
@@ -119,19 +177,10 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const [tick, setTick] = useState(0);
   const [result, setResult] = useState({ key: null, stay: null, error: null });
 
-  // Mobile : les départs forment une rangée qui défile. La date choisie (venue de
-  // la fiche voyage, ou touchée) est amenée à l'écran, sinon elle peut être hors champ.
-  const ticketsRef = useRef(null);
-  useEffect(() => {
-    const box = ticketsRef.current;
-    if (!box || box.scrollWidth <= box.clientWidth + 1) return;
-    const on = box.querySelector('[aria-checked="true"]');
-    if (!on) return;
-    const b = box.getBoundingClientRect();
-    const r = on.getBoundingClientRect();
-    if (r.left >= b.left && r.right <= b.right) return;
-    box.scrollBy({ left: r.left - b.left - (b.width - r.width) / 2, behavior: "auto" });
-  }, [date]);
+  // Date déjà choisie (fiche voyage, ou touchée) : on n'affiche qu'elle ; « Changer
+  // de date » ouvre la liste complète, par mois, dans une fenêtre.
+  const [datesOpen, setDatesOpen] = useState(false);
+  const changeRef = useRef(null);
 
   /* ── Disponibilités ─────────────────────────────────────────────── */
   const ageList = childAges(ages);
@@ -189,6 +238,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   });
   const departure = departures.find((d) => d.date === date) || null;
   const seatsShort = !!stay && stay.departure.remaining !== null && stay.departure.remaining < paxTotal;
+  // Nouvelle date (ou groupe) : la chambre choisie reste si elle existe encore, sinon on le dit.
+  const choiceLost = !omra && !!selection && !!stay && !loading && !sel;
   const choiceOk = omra ? !!stay && pilgrims.length > 0 && placedCount === pilgrims.length : !!sel;
   const canContinue = ready && !loading && choiceOk && !seatsShort && !stay?.departure.closed;
   const onRequest = omra ? places.some((p) => placeTypes.find((x) => x.type === p.type)?.onRequest) : !!sel?.option.onRequest;
@@ -247,6 +298,10 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const pickDate = (d) => {
     setDate(d);
     setSubmitError(null);
+    if (datesOpen) {
+      setDatesOpen(false);
+      changeRef.current?.focus({ preventScroll: true });
+    }
   };
 
   const submit = async (e) => {
@@ -296,10 +351,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
 
   /* ── Rendu ──────────────────────────────────────────────────────── */
   const otherDates = openDates.filter((d) => d.date !== date).slice(0, 4);
-  // Choix du départ : mêmes cartes que la fiche voyage (DepartureCard), en choix exclusif.
-  const datePills = (list, main = false) => (
-    <div ref={main ? ticketsRef : undefined} className="mk-pk-tickets bk2-tickets" role="radiogroup" aria-label={t("pr_departure")}>
-      {list.map((d) => (
+  // Choix du départ : mêmes cartes que la fiche voyage (DepartureCard), par mois, en choix exclusif.
+  const depCard = (d, extra = {}) => (
         <DepartureCard
           key={d.date}
           asRadio
@@ -314,10 +367,14 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           season={d.season || ""}
           on={d.date === date}
           onClick={() => pickDate(d.date)}
+          {...extra}
         />
-      ))}
-    </div>
   );
+  const datePills = (list) => (
+    <DepartureMonths list={list} isoOf={(d) => d.date} asRadio label={t("pr_departure")} className="bk2-tickets" renderCard={(d) => depCard(d)} />
+  );
+  // Départ déjà choisi et d'autres dates possibles : résumé + « Changer de date ».
+  const compactDate = !!departure && !departure.closed && departures.length > 1;
 
   const childAgesBlock = ages.length > 0 && (
     <div className="bk2-ages">
@@ -402,6 +459,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
     <section className="bk2-sec" aria-labelledby="bk2-hotels" aria-busy={loading}>
       <h3 id="bk2-hotels">{t("pr_hotels")}</h3>
       <p className="bk2-hint">{t("pr_hotels_hint")}</p>
+      {choiceLost && <Notice>{t("pr_choice_lost")}</Notice>}
       {loading && <div className="bk2-skeleton" role="status">{t("pr_loading")}</div>}
       {stayError && (
         <Notice action={<button type="button" className="bk2-link" onClick={() => setTick((n) => n + 1)}>{t("pr_retry")}</button>}>
@@ -688,7 +746,18 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {submitError && <Notice>{errorText(submitError)}</Notice>}
           <section className="bk2-sec" aria-labelledby="bk2-dep">
             <h3 id="bk2-dep">{t("pr_departure")}</h3>
-            {departures.length === 0 ? <p className="bk2-hint">{t("pr_no_dates")}</p> : datePills(departures, true)}
+            {departures.length === 0 ? (
+              <p className="bk2-hint">{t("pr_no_dates")}</p>
+            ) : compactDate ? (
+              <div className="bk2-depsel">
+                {depCard(departure, { summary: true })}
+                <button ref={changeRef} type="button" className="mk-btn mk-btn--ghost mk-btn--sm bk2-depsel-change" aria-haspopup="dialog" onClick={() => setDatesOpen(true)}>
+                  {t("pr_change_date")}
+                </button>
+              </div>
+            ) : (
+              datePills(departures)
+            )}
             {seatsShort && <Notice>{t("pr_err_full")}</Notice>}
           </section>
           {formulaBlock}
@@ -698,6 +767,11 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {omra && extrasSection(false)}
         </div>
         {recapAside(cta)}
+        {datesOpen && compactDate && (
+          <DatesDialog title={t("pr_dates_title")} closeLabel={t("pr_close")} onClose={() => { setDatesOpen(false); changeRef.current?.focus({ preventScroll: true }); }}>
+            {datePills(departures)}
+          </DatesDialog>
+        )}
         {canContinue && (
           <div className="bk2-bar">
             <div><span>{t("pr_total")}</span><b>{money(recap.total)}</b></div>
