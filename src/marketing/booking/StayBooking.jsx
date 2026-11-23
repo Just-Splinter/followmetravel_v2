@@ -758,10 +758,14 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
             {datePills(departures)}
           </DatesDialog>
         )}
-        {canContinue && (
+        {/* Mobile : barre fixe au-dessus des onglets — départ choisi, montant, « Continuer ». */}
+        {departure && (
           <div className="bk2-bar">
-            <div><span>{t("pr_total")}</span><b>{money(recap.total)}</b></div>
-            <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={() => goStep("contact")}>{t("pr_continue")}</button>
+            <div className="bk2-bar-info">
+              <span>{day(departure.date, { day: "numeric", month: "short" })}{departure.to ? ` → ${day(departure.to, { day: "numeric", month: "short" })}` : ""}</span>
+              {canContinue ? <b>{money(recap.total)}</b> : <small>{t(omra ? "pr_choose_places" : "pr_choose_first")}</small>}
+            </div>
+            <button type="button" className="mk-btn mk-btn--sm mk-btn--action" disabled={!canContinue} onClick={() => goStep("contact")}>{t("pr_continue")}</button>
           </div>
         )}
       </div>
