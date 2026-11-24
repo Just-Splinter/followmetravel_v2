@@ -6,59 +6,16 @@ import { usePageMeta } from "./usePageMeta";
 import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { useAgency } from "../services/useAgency";
+import { CGV_EFFECTIVE_LABEL, CGV_SECTIONS } from "./cgvContent";
 import "./marketing.css";
 
-// Starting-point legal text for a Moroccan travel agency taking online
-// reservations. Placeholder company details (RC/ICE/patente) are marked
-// [À COMPLÉTER] — this content has NOT been reviewed by a lawyer and must
-// be before going live; it exists so the footer links go somewhere real
-// instead of href="#", not as a finished legal document.
+// Pages légales du site. CGV : texte fourni par l'agence (cgvContent.js).
+// Confidentialité et cookies : texte de départ, numéro CNDP encore [À COMPLÉTER].
 const LEGAL_CONTENT = {
   cgv: {
     title: "Conditions générales de vente",
-    sections: [
-      {
-        heading: "1. Objet",
-        body: [
-          "Les présentes conditions générales de vente (CGV) régissent les relations contractuelles entre Follow Me Travel (\"l'Agence\") et toute personne (\"le Client\") effectuant une réservation de voyage, séjour ou prestation associée via le site followmetravel.ma.",
-          "Toute réservation implique l'acceptation sans réserve des présentes CGV.",
-        ],
-      },
-      {
-        heading: "2. Réservation et confirmation",
-        body: [
-          "Une demande de réservation soumise sur le site constitue une demande, pas une confirmation ferme : l'Agence contacte le Client pour valider la disponibilité, le prix définitif et les modalités de paiement.",
-          "La réservation est réputée confirmée à réception d'un acompte ou du règlement intégral, selon les modalités communiquées par l'Agence pour chaque offre.",
-        ],
-      },
-      {
-        heading: "3. Prix et paiement",
-        body: [
-          "Les prix affichés sont exprimés en dirhams marocains (DH), par personne sauf indication contraire, et peuvent varier selon la période de départ, la disponibilité hôtelière et le nombre de participants.",
-          "Un acompte peut être demandé à la réservation, le solde étant exigible avant le départ selon l'échéancier communiqué par l'Agence.",
-        ],
-      },
-      {
-        heading: "4. Annulation et modification",
-        body: [
-          "Toute demande d'annulation doit être adressée à l'Agence par écrit (email ou formulaire de contact) ou via l'espace client.",
-          "Des frais d'annulation peuvent s'appliquer selon le délai restant avant le départ et les conditions propres à chaque prestataire (hôtel, transporteur). Le barème applicable est communiqué au Client avant confirmation de la réservation.",
-          "Le remboursement, lorsqu'il est dû, est effectué selon le même moyen de paiement utilisé, dans un délai raisonnable après traitement de la demande.",
-        ],
-      },
-      {
-        heading: "5. Responsabilité",
-        body: [
-          "L'Agence agit en tant qu'intermédiaire entre le Client et les prestataires (hôtels, transporteurs, guides). Sa responsabilité ne saurait être engagée pour les faits imputables à un tiers, un cas de force majeure, ou au Client lui-même.",
-        ],
-      },
-      {
-        heading: "6. Litiges",
-        body: [
-          "Les présentes CGV sont soumises au droit marocain. Tout litige relatif à leur interprétation ou leur exécution relève de la compétence exclusive des tribunaux de Casablanca, à défaut de résolution amiable.",
-        ],
-      },
-    ],
+    // Texte d'ASFARI VOYAGE (src/marketing/cgvContent.js), repris par le PDF des dossiers.
+    sections: CGV_SECTIONS,
   },
   confidentialite: {
     title: "Politique de confidentialité",
@@ -185,8 +142,13 @@ export default function LegalPage() {
 
           <div className="mk-legal">
             <p className="mk-legal-notice">
-              Dernière mise à jour : {updatedLabel}. Ce document est fourni à titre indicatif — pour toute question,
-              contactez-nous à <a href={`mailto:${agency.email}`}>{agency.email}</a>.
+              {slug === "cgv" && !customCgv ? (
+                <>En vigueur depuis le {CGV_EFFECTIVE_LABEL}. Pour toute question sur ces conditions, contactez-nous à{" "}
+                  <a href={`mailto:${agency.email}`}>{agency.email}</a>.</>
+              ) : (
+                <>Dernière mise à jour : {updatedLabel}. Ce document est fourni à titre indicatif — pour toute question,
+                  contactez-nous à <a href={`mailto:${agency.email}`}>{agency.email}</a>.</>
+              )}
             </p>
 
             {customCgv ? (
@@ -197,7 +159,11 @@ export default function LegalPage() {
               content.sections.map((s, i) => (
                 <section key={s.heading} id={`legal-${i}`} className="mk-legal-section">
                   <h2>{s.heading}</h2>
-                  {s.body.map((p, j) => <p key={j}>{p}</p>)}
+                  {s.body.map((p, j) =>
+                    typeof p === "string" ? <p key={j}>{p}</p>
+                    : p.sub ? <h3 key={j}>{p.sub}</h3>
+                    : <ul key={j}>{p.list.map((li, k) => <li key={k}>{li}</li>)}</ul>
+                  )}
                 </section>
               ))
             )}

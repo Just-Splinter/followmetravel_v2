@@ -2203,6 +2203,22 @@
   color: var(--ink-2);
   margin-bottom: 12px;
 }
+.mk-legal-section h3 {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ink);
+  margin: 20px 0 8px;
+}
+.mk-legal-section ul {
+  margin: 0 0 14px;
+  padding-left: 20px;
+  list-style: disc;
+}
+.mk-legal-section li {
+  font-size: 14.5px;
+  line-height: 1.7;
+  color: var(--ink-2);
+}
 
 /* ─── Utilities ─────────────────────────────────────────────────────────── */
 /* The reCAPTCHA v3 badge is not used on marketing pages and overlaps the hero
