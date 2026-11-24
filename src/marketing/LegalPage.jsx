@@ -42,8 +42,8 @@ const LEGAL_CONTENT = {
       {
         heading: "4. Droits du Client",
         body: [
-          "Conformément à la loi 09-08 relative à la protection des personnes physiques à l'égard du traitement des données à caractère personnel, le Client dispose d'un droit d'accès, de rectification et de suppression de ses données, exerçable en écrivant à contact@followmetravel.ma.",
-          "Le traitement des données de Follow Me Travel est déclaré auprès de la Commission Nationale de contrôle de la protection des Données à caractère Personnel (CNDP) sous le numéro [À COMPLÉTER].",
+          "Conformément à la loi 09-08 relative à la protection des personnes physiques à l'égard du traitement des données à caractère personnel, le Client dispose d'un droit d'accès, de rectification et de suppression de ses données, exerçable en écrivant à contact@asfari.ma.",
+          "Le traitement des données d'ASFARI VOYAGE (Follow Me Travel) est déclaré auprès de la Commission Nationale de contrôle de la protection des Données à caractère Personnel (CNDP) sous le numéro [À COMPLÉTER].",
         ],
       },
       {
