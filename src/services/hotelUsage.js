@@ -2,6 +2,7 @@
 // utilisent un hôtel, et report d'un changement de nom / ville / étoiles sur
 // les lignes de ces packages (les tarifs restent propres à chaque package).
 import db, { Collections } from "./database";
+import { isConflict } from "./concurrency";
 
 const blobOf = (doc) => {
   try {
@@ -45,21 +46,37 @@ export async function loadHotelUsage() {
 export async function propagateHotel(products, hotel) {
   let updated = 0;
   for (const p of products) {
-    const blob = blobOf(p);
-    if (blob.kind) continue;
-    let changed = false;
-    for (const cat of blob.hotelCategories || []) {
-      cat.hotels = (cat.hotels || []).map((h) => {
-        if (h.hotelId !== hotel.$id) return h;
-        if (h.name === hotel.name && h.city === hotel.city && Number(h.stars) === Number(hotel.stars)) return h;
-        changed = true;
-        return { ...h, name: hotel.name, city: hotel.city, stars: hotel.stars };
-      });
-    }
-    if (changed) {
-      await db.update(Collections.PRODUCTS, p.$id, { data: JSON.stringify(blob) });
-      updated += 1;
+    // Écriture gardée (audit C3) : si le voyage a changé depuis sa lecture, on le relit et on
+    // recommence une fois, pour ne jamais écraser une modification faite entre-temps.
+    let doc = p;
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const blob = renamedBlob(doc, hotel);
+      if (!blob) break;
+      try {
+        await db.update(Collections.PRODUCTS, doc.$id, { data: JSON.stringify(blob) }, doc.$updatedAt ? { expectUpdatedAt: doc.$updatedAt } : undefined);
+        updated += 1;
+        break;
+      } catch (e) {
+        if (!isConflict(e) || attempt) throw e;
+        doc = await db.get(Collections.PRODUCTS, doc.$id);
+      }
     }
   }
   return updated;
+}
+
+/** Blob du voyage avec nom / ville / étoiles de l'hôtel à jour, ou null s'il n'y a rien à changer. */
+function renamedBlob(p, hotel) {
+  const blob = blobOf(p);
+  if (blob.kind) return null;
+  let changed = false;
+  for (const cat of blob.hotelCategories || []) {
+    cat.hotels = (cat.hotels || []).map((h) => {
+      if (h.hotelId !== hotel.$id) return h;
+      if (h.name === hotel.name && h.city === hotel.city && Number(h.stars) === Number(hotel.stars)) return h;
+      changed = true;
+      return { ...h, name: hotel.name, city: hotel.city, stars: hotel.stars };
+    });
+  }
+  return changed ? blob : null;
 }

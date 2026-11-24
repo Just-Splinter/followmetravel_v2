@@ -15,6 +15,7 @@ import BookingStepPanel, { StepBadge, StepCountdown } from "./reservation/Bookin
 import { reviewQueue, stepDeadline } from "../services/bookingLogic";
 import { useAgency } from "../services/useAgency";
 import db, { Collections } from "../services/database";
+import { CONFLICT_MESSAGE, changedFields, isConflict } from "../services/concurrency";
 import { roomTypesFor } from "../services/roomTypes";
 import { sendTriggerEmail } from "../services/emailSender";
 import { cancelReservation, confirmDossier } from "../services/booking";
@@ -430,8 +431,8 @@ function PaymentsTab({ res, onSave, notify, startWithForm = false }) {
       setPayments(next);
       setShowForm(false);
       setEditingId(null);
-    } catch {
-      notify("Erreur lors de l'enregistrement", "error");
+    } catch (e) {
+      notify(e?.message || "Erreur lors de l'enregistrement", "error");
     } finally {
       setSaving(false);
     }
@@ -815,8 +816,8 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
       await onSave(data);
       notify("Modifications enregistrées ✓");
       return true;
-    } catch {
-      notify("Erreur lors de la sauvegarde", "error");
+    } catch (e) {
+      notify(e?.message || "Erreur lors de la sauvegarde", "error");
       return false;
     } finally {
       setSavingTab(null);
@@ -1510,14 +1511,33 @@ export default function ReservationsManager() {
   const totalPages = Math.max(1, Math.ceil(sorted.length / pageSize));
   const paginated  = sorted.slice((page - 1) * pageSize, page * pageSize);
 
-  const handleSave = async (data) => {
+  // Dossier relu après un refus « modifié entre-temps » : l'écran repart de la version à jour.
+  const reloadAfterConflict = async (id) => {
     try {
-      const result = await updateReservation(data.$id, data);
+      localUpdate(await db.get(Collections.RESERVATIONS, id));
+    } catch {
+      /* rechargé au prochain affichage de la liste */
+    }
+  };
+
+  // Enregistrement d'un onglet (`data` = dossier affiché + modifications) : seuls les champs
+  // modifiés partent, avec la valeur lue — un paiement, un reçu ou un statut changé entre-temps
+  // n'est plus écrasé (audit C2) ; l'API refuse si l'un des champs modifiés a bougé.
+  const handleSave = async (data) => {
+    const base = shownTarget?.$id === data.$id ? shownTarget : reservations.find((r) => r.$id === data.$id);
+    const { patch, expect } = changedFields(base, data);
+    if (!Object.keys(patch).length) return base;
+    try {
+      const result = await updateReservation(data.$id, patch, { expect });
       setReservations(rs => rs.map(r => r.$id === result.$id ? { ...r, ...result } : r));
       setViewTarget(v => v?.$id === result.$id ? { ...v, ...result } : v);
       return result;
-    } catch {
-      throw new Error("Erreur de sauvegarde");
+    } catch (e) {
+      if (isConflict(e)) {
+        await reloadAfterConflict(data.$id);
+        throw new Error(CONFLICT_MESSAGE, { cause: e });
+      }
+      throw new Error(e?.message || "Erreur de sauvegarde", { cause: e });
     }
   };
 
@@ -1525,7 +1545,7 @@ export default function ReservationsManager() {
     try {
       const res = reservations.find(r => r.$id === id);
       if (!res) return;
-      const result = await updateReservation(id, { ...res, status: newStatus });
+      const result = await updateReservation(id, { status: newStatus }, { expect: { status: res.status ?? null } });
       setReservations(rs => rs.map(r => r.$id === id ? { ...r, status: newStatus, ...result } : r));
       setViewTarget(v => v?.$id === id ? { ...v, status: newStatus } : v);
       notify(`Statut → ${STATUS_MAP[newStatus]?.label} ✓`);
@@ -1534,8 +1554,13 @@ export default function ReservationsManager() {
       if (triggerKey) {
         sendTriggerEmail(triggerKey, { reservationId: id });
       }
-    } catch {
-      notify("Erreur lors du changement de statut", "error");
+    } catch (e) {
+      if (isConflict(e)) {
+        await reloadAfterConflict(id);
+        notify(CONFLICT_MESSAGE, "error");
+      } else {
+        notify(e?.message || "Erreur lors du changement de statut", "error");
+      }
     }
   };
 

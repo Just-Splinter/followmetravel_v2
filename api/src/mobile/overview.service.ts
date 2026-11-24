@@ -113,12 +113,16 @@ export class DeparturesService {
     if (!start) throw badRequest("Date de départ invalide (AAAA-MM-JJ attendu).");
     const pkg = await this.repo.findRowOrNull("products", packageId);
     if (!pkg || !isPackageRow(pkg)) throw notFound("document_not_found", "Voyage introuvable.");
-    const blob = parseJSON<PackageData & Record<string, unknown>>(pkg.data.data, {});
-    const dep = departureForStart(blob, start);
-    if (!dep) throw notFound("departure_not_found", "Ce départ n'est pas dans le catalogue du voyage.");
-    if (!!dep.closed !== closed) {
-      dep.closed = closed;
-      await this.repo.patch("products", packageId, { data: JSON.stringify(blob) });
+    // Relu sous verrou : une sauvegarde simultanée de l'éditeur ou des prix en masse n'est pas écrasée.
+    const dep = await this.repo.mutateLocked("products", packageId, (row) => {
+      const blob = parseJSON<PackageData & Record<string, unknown>>(row.data.data, {});
+      const d = departureForStart(blob, start);
+      if (!d) throw notFound("departure_not_found", "Ce départ n'est pas dans le catalogue du voyage.");
+      if (!!d.closed === closed) return { patch: null, result: { from: d.from, changed: false } };
+      d.closed = closed;
+      return { patch: { data: JSON.stringify(blob) }, result: { from: d.from, changed: true } };
+    });
+    if (dep.changed) {
       await this.audit.record({ caller, collection: "products", documentId: packageId, action: "update", changes: { [`départ ${dep.from}`]: [closed ? "ouvert" : "fermé", closed ? "fermé" : "ouvert"] }, message: `Ventes ${closed ? "fermées" : "rouvertes"} pour le départ du ${start.split("-").reverse().join("/")} (application mobile)` });
       this.dossiers.invalidate();
     }

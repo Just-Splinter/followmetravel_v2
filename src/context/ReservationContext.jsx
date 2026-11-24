@@ -84,13 +84,14 @@ export function ReservationProvider({ children }) {
   );
 
   const updateReservation = useCallback(
-    (id, payload) =>
+    (id, payload, guard) =>
       execute(() => {
         requireAuth();
         return db.update(
           Collections.RESERVATIONS,
           id,
-          payload
+          payload,
+          guard
         );
       }),
     [execute, requireAuth]

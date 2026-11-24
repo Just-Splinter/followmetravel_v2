@@ -1,7 +1,7 @@
 import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Query, Req } from "@nestjs/common";
 import type { Request } from "express";
 import { toCaller } from "../auth/users";
-import { DocumentsService } from "./documents.service";
+import { DocumentsService, parseWriteGuard } from "./documents.service";
 import { parseQueries } from "./query";
 
 /**
@@ -34,7 +34,7 @@ export class DocumentsController {
     @Body() body: Record<string, unknown>,
     @Req() req: Request,
   ) {
-    return this.docs.update(collection, id, body.data ?? {}, toCaller(req.user));
+    return this.docs.update(collection, id, body.data ?? {}, toCaller(req.user), parseWriteGuard(body));
   }
 
   @Delete(":id")

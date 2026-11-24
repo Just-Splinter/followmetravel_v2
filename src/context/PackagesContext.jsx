@@ -43,14 +43,15 @@ export function PackageProvider({ children }) {
   );
 
   const updatePackage = useCallback(
-    (id, pkg) =>
+    (id, pkg, guard) =>
       execute(() =>
         db.update(
           Collections.PRODUCTS,
           id,
           {
             ...pkg,
-          }
+          },
+          guard
         )
       ),
     [execute]

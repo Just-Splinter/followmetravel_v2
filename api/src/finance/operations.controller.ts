@@ -126,9 +126,11 @@ export class OperationsController {
     const results: { id: string; title: string; before: number; after: number }[] = [];
 
     for (const id of ids) {
-      const row = await this.docs.findRow("products", id);
-      const { patch, top, before, after } = priceChange(row.data, { percent, amount, roundTo, apply });
-      await this.docs.patch("products", id, patch);
+      // Relu sous verrou : une sauvegarde de l'éditeur ou un départ fermé entre-temps n'est pas écrasé.
+      const { row, top, before, after } = await this.docs.mutateLocked("products", id, (locked) => {
+        const change = priceChange(locked.data, { percent, amount, roundTo, apply });
+        return { patch: change.patch, result: { row: locked, ...change } };
+      });
       await this.audit.record({
         caller, collection: "products", documentId: id, action: "update",
         changes: { ...diff(row.data, top), prix: [`${percent ? `${percent > 0 ? "+" : ""}${percent} %` : ""}${amount ? ` ${amount > 0 ? "+" : ""}${amount} DH` : ""}`.trim(), Object.keys(apply).filter((k) => apply[k]).join(", ")] },

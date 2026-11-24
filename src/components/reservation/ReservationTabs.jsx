@@ -46,8 +46,8 @@ export function AssigneeSelect({ res, onSave, notify }) {
     try {
       await onSave({ ...res, assignedTo });
       notify("Dossier attribué ✓");
-    } catch {
-      notify("Attribution impossible", "error");
+    } catch (e) {
+      notify(e?.message || "Attribution impossible", "error");
     } finally {
       setSaving(false);
     }
@@ -208,8 +208,8 @@ export function ScheduleTab({ res, onSave, notify }) {
       await onSave({ ...res, schedule });
       notify(schedule ? "Échéancier enregistré ✓" : "Échéancier par défaut rétabli ✓");
       setEditing(false);
-    } catch {
-      notify("Erreur lors de la sauvegarde", "error");
+    } catch (e) {
+      notify(e?.message || "Erreur lors de la sauvegarde", "error");
     } finally {
       setSaving(false);
     }
@@ -533,8 +533,8 @@ export function CostsTab({ res, onSave, notify }) {
       await onSave({ ...res, costs: JSON.stringify(draft.map((c) => ({ ...c, amount: Number(c.amount) || 0 }))) });
       notify("Coûts enregistrés ✓");
       setEditing(false);
-    } catch {
-      notify("Erreur lors de la sauvegarde", "error");
+    } catch (e) {
+      notify(e?.message || "Erreur lors de la sauvegarde", "error");
     } finally {
       setSaving(false);
     }

@@ -78,6 +78,24 @@ export class MemRepo extends MobileRepo {
     r.data = { ...r.data, ...structuredClone(patch) };
     r.updated_at = new Date();
   }
+  /** Relecture sous verrou (DocumentsService.mutateLocked) : une écriture à la fois par document. */
+  override async mutateLocked<T>(collection: string, id: string, fn: (row: Row) => Promise<{ patch: Record<string, unknown> | null; result: T }> | { patch: Record<string, unknown> | null; result: T }): Promise<T> {
+    const key = `${collection}/${id}`;
+    const previous = this.locks.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const mine = new Promise<void>((r) => (release = r));
+    this.locks.set(key, previous.then(() => mine));
+    await previous;
+    try {
+      const r = this.col(collection).get(id);
+      if (!r) throw notFound("document_not_found", "Document introuvable.");
+      const { patch, result } = await fn(structuredClone(r));
+      if (patch && Object.keys(patch).length) await this.patch(collection, id, patch);
+      return result;
+    } finally {
+      release();
+    }
+  }
   override async unset(collection: string, id: string, keys: string[]) {
     const r = this.col(collection).get(id)!;
     for (const k of keys) delete r.data[k];

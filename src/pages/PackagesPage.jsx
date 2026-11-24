@@ -6,6 +6,7 @@ import {
 } from "lucide-react";
 import { Modal } from "../components/UI";
 import PackageEditorPage from "./PackageeditorPage";
+import { isConflict } from "../services/concurrency";
 import { usePackages } from "../context/PackagesContext";
 import { useHotels } from "../context/HotelsContext";
 import { roomTypesFor } from "../services/roomTypes";
@@ -210,6 +211,7 @@ export default function PackagesManager() {
   const [rawPackages, setRawPackages] = useState([]);
   const packages = useMemo(() => rawPackages.map(normalize), [rawPackages]);
   const [openEdit, setOpenEdit] = useState(false);
+  const [editorKey, setEditorKey] = useState(0); // remonte l'éditeur après un rechargement (conflit)
   const [openDetail, setOpenDetail] = useState(false);
   const [openEditInfo, setOpenEditInfo] = useState(false);
 
@@ -430,10 +432,14 @@ export default function PackagesManager() {
       let data = raw?.data ?? {};
       if (typeof data === "string") { try { data = JSON.parse(data) || {}; } catch { data = {}; } }
       const next = await withTranslations(data);
-      await updatePackage(pkg.$id, { data: JSON.stringify(next) });
+      // Seulement si le voyage n'a pas changé depuis sa lecture (audit C3).
+      const saved = await updatePackage(pkg.$id, { data: JSON.stringify(next) }, raw?.$updatedAt ? { expectUpdatedAt: raw.$updatedAt } : undefined);
+      setRawPackages((prev) => prev.map((item) => (item.$id === pkg.$id ? { ...item, ...saved, data: next } : item)));
       toast.success("Traductions EN/AR mises à jour");
     } catch (e) {
-      toast.error("Traduction échouée : " + (e?.message || e));
+      toast.error(isConflict(e)
+        ? "Traduction non enregistrée : le voyage a été modifié entre-temps. Rechargez la page puis relancez la traduction."
+        : "Traduction échouée : " + (e?.message || e));
     } finally {
       setTranslatingId(null);
     }
@@ -718,7 +724,15 @@ export default function PackagesManager() {
 
       {openEdit && (
         <PackageEditorModal
+          key={editorKey}
           pkg={detailPkg}
+          onReload={(fresh) => {
+            // Conflit dans l'éditeur : version enregistrée relue, éditeur remonté dessus.
+            const parsed = { ...fresh, data: typeof fresh.data === "string" ? JSON.parse(fresh.data) : fresh.data };
+            setDetailPkg(parsed);
+            setRawPackages((prev) => prev.map((item) => (item.$id === fresh.$id ? parsed : item)));
+            setEditorKey((k) => k + 1);
+          }}
           onSave={(pkg) => {
             setLoadingStatusId(pkg.$id);
             setDetailPkg({ ...pkg, data: JSON.parse(pkg.data) })
@@ -1291,7 +1305,7 @@ function Section({ title, children }) {
 }
 
 // ── Editor modal ──────────────────────────────────────────────────
-function PackageEditorModal({ pkg, onChange, onSave, onClose }) {
+function PackageEditorModal({ pkg, onChange, onSave, onClose, onReload }) {
   return (
     <Modal onClose={onClose} fullscreen>
       {pkg && (
@@ -1300,6 +1314,7 @@ function PackageEditorModal({ pkg, onChange, onSave, onClose }) {
           onChange={onChange}
           onClose={onClose}
           onSave={onSave}
+          onReload={onReload}
         />
       )}
 

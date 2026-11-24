@@ -18,6 +18,7 @@ import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
 import { toast } from "react-toastify";
 import db, { Collections, Query } from "../services/database";
+import { isConflict } from "../services/concurrency";
 import { FIELD_KIND, copyOps, fieldError, normalizeDDMM, normalizeField, opsCount, soldByDeparture } from "../services/opsFields";
 import {
   Save, Check, X, Plus, Upload,
@@ -2143,7 +2144,7 @@ const PREVIEW_PANEL_DEFAULT = 440;
 const PREVIEW_WIDTHS = { mobile: 390, desktop: 1280 };
 
 // ─── Main Component ───────────────────────────────────────────────
-export default function PackageEditorPage({ pkg, onSave, onClose }) {
+export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
 
   const { updatePackage } = usePackages();
   const [previewWidth, setPreviewWidth] = useState(() => {
@@ -2183,6 +2184,19 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
   const [version, setVersion] = useState(0);
   const [savedVersion, setSavedVersion] = useState(0);
   const [savedAt, setSavedAt] = useState(() => Date.parse(pkg?.$updatedAt || pkg?.updated_at || ""));
+  // Version du voyage sur laquelle l'éditeur travaille ($updatedAt lu, puis celui de chaque
+  // sauvegarde) : l'API refuse d'écraser une modification faite ailleurs entre-temps (départ
+  // fermé depuis l'app, prix en masse, autre onglet — audit C3).
+  const baseUpdatedAt = useRef(pkg?.$updatedAt || null);
+  // Sauvegarde et traduction en arrière-plan passent l'une après l'autre (jamais en parallèle).
+  const writeChain = useRef(Promise.resolve());
+  const serialWrite = useCallback((fn) => {
+    const run = writeChain.current.then(fn, fn);
+    writeChain.current = run.catch(() => {});
+    return run;
+  }, []);
+  const [conflict, setConflict] = useState(false);
+  const [reloading, setReloading] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setNow(Date.now()), 30000);
@@ -2208,33 +2222,72 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
       // Le prix « dès » vit aussi dans la colonne basePrice (site, e-mails, app, catalogue) :
       // les deux copies sont écrites ensemble, comme le fait la mise à jour des prix en masse.
       const price = Number(String(selected.basePrice ?? "").replace(/[^\d.]/g, ""));
-      const result = await updatePackage(pkg.$id, {
-        data: JSON.stringify(selected),
-        ...(Number.isFinite(price) && price > 0 ? { basePrice: price } : {}),
-      });
+      const snapshot = selected;
+      const result = await serialWrite(() =>
+        updatePackage(pkg.$id, {
+          data: JSON.stringify(snapshot),
+          ...(Number.isFinite(price) && price > 0 ? { basePrice: price } : {}),
+        }, baseUpdatedAt.current ? { expectUpdatedAt: baseUpdatedAt.current } : undefined)
+      );
+      const savedStamp = result?.$updatedAt || null;
+      baseUpdatedAt.current = savedStamp;
+      setConflict(false);
       setSaveState("success");
       setSavedVersion(savingVersion);
       setSavedAt(Date.now());
       setNow(Date.now());
       toast.success("Package sauvegardé avec succès !");
       onSave && onSave(result);
-      // refresh EN/AR content translations in the background (one LLM call,
-      // made by the API) — skipped silently when the API has no translation key
+      // Traductions EN/AR en arrière-plan (un appel IA par l'API) : écrites seulement si le voyage
+      // n'a pas bougé depuis cette sauvegarde — sinon la sauvegarde suivante relance les siennes.
       translationConfigured()
-        .then((ok) => (ok ? withTranslations(selected) : selected))
+        .then((ok) => (ok ? withTranslations(snapshot) : snapshot))
         .then((next) => {
-          if (next === selected) return;
-          return updatePackage(pkg.$id, { data: JSON.stringify(next) }).then(() =>
-            toast.success("Traductions EN/AR mises à jour")
-          );
+          if (next === snapshot || !savedStamp || baseUpdatedAt.current !== savedStamp) return;
+          return serialWrite(() => {
+            if (baseUpdatedAt.current !== savedStamp) return null;
+            return updatePackage(pkg.$id, { data: JSON.stringify(next) }, { expectUpdatedAt: savedStamp });
+          }).then((r) => {
+            if (!r) return;
+            if (baseUpdatedAt.current === savedStamp) baseUpdatedAt.current = r.$updatedAt || null;
+            // Copie locale à jour des traductions, sans marquer l'éditeur comme modifié.
+            setPackages((prev) => prev.map((p) => (p.id === selectedId ? { ...p, i18n: next.i18n } : p)));
+            toast.success("Traductions EN/AR mises à jour");
+          });
         })
-        .catch((e) => toast.warn("Traductions non générées : " + (e?.message || e)));
+        .catch((e) =>
+          toast.warn(isConflict(e)
+            ? "Traductions non enregistrées : le voyage a été modifié entre-temps. Elles seront refaites au prochain enregistrement."
+            : "Traductions non générées : " + (e?.message || e))
+        );
     } catch (error) {
       console.error(error);
       setSaveState("error");
-      toast.error("Une erreur est survenue lors de la sauvegarde.");
+      if (isConflict(error)) {
+        setConflict(true);
+        toast.error("Ce voyage a été modifié ailleurs depuis l'ouverture de l'éditeur : vos modifications ne sont pas enregistrées.");
+      } else {
+        toast.error("Une erreur est survenue lors de la sauvegarde.");
+      }
     } finally {
       setTimeout(() => setSaveState("idle"), 2200);
+    }
+  };
+
+  // Conflit : relit le voyage tel qu'il est enregistré et rouvre l'éditeur dessus.
+  const reloadFromServer = async () => {
+    if (dirty && !window.confirm("Recharger le voyage enregistré ? Vos modifications non sauvegardées seront perdues (notez-les avant).")) return;
+    setReloading(true);
+    try {
+      const fresh = await db.get(Collections.PRODUCTS, pkg.$id);
+      if (onReload) onReload(fresh);
+      else {
+        onSave && onSave(fresh);
+        onClose && onClose();
+      }
+    } catch (e) {
+      toast.error("Rechargement impossible : " + (e?.message || e));
+      setReloading(false);
     }
   };
 
@@ -2285,6 +2338,18 @@ export default function PackageEditorPage({ pkg, onSave, onClose }) {
           {saveState === "idle" && (<><Save size={15} strokeWidth={1.8} className="ed-only-sm" /> <span className="ed-save-label">Sauvegarder</span></>)}
         </button>
       </header>
+
+      {conflict && (
+        <div className="ed-conflict" role="alert">
+          <span>
+            <b>Ce voyage a été modifié ailleurs</b> (application, mise à jour des prix, autre onglet) depuis l'ouverture de l'éditeur.
+            Votre sauvegarde a été refusée pour ne pas écraser ces changements. Notez vos modifications, rechargez le voyage, puis refaites-les.
+          </span>
+          <button type="button" className="ed-btn primary" onClick={reloadFromServer} disabled={reloading}>
+            {reloading ? "Rechargement…" : "Recharger le voyage"}
+          </button>
+        </div>
+      )}
 
       <div className="ed-body">
         {/* ── Rubriques ── */}

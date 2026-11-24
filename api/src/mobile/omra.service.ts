@@ -105,35 +105,40 @@ export class OmraOpsService {
    * dossiers déjà réservés (leur prix est figé dans la réservation).
    */
   async patchFormula(id: string, formulaId: string, caller: Caller, body: Record<string, unknown>) {
-    const { blob } = await this.program(id);
-    const formulas: Blob[] = Array.isArray(blob.formulas) ? blob.formulas : [];
-    const f = formulas.find((x) => String(x.id) === formulaId);
-    if (!f) throw notFound("formula_not_found", "Formule introuvable.");
-    const changes: Record<string, [unknown, unknown]> = {};
-    if (body.closed !== undefined) {
-      if (typeof body.closed !== "boolean") throw badRequest("closed : booléen.");
-      if (!!f.closed !== body.closed) changes.fermée = [!!f.closed, body.closed];
-      if (body.closed) f.closed = true;
-      else delete f.closed;
-    }
-    if (body.prices !== undefined) {
-      const prices = body.prices as Record<string, unknown>;
-      if (!prices || typeof prices !== "object") throw badRequest("prices : objet { quad, triple, double, single } attendu.");
-      const next: Record<string, number> = { ...(f.prices ?? {}) };
-      for (const [k, v] of Object.entries(prices)) {
-        if (!ROOM_KEYS.includes(k as never)) throw badRequest(`Chambre inconnue : ${k}.`);
-        const n = Number(v);
-        if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw badRequest(`Prix invalide (${k}).`);
-        if (Number(f.prices?.[k]) !== n) changes[`prix ${k}`] = [Number(f.prices?.[k]) || 0, n];
-        next[k] = n;
+    await this.program(id);
+    // Relu sous verrou : l'éditeur Omra ou une autre modification simultanée n'est pas écrasé.
+    const { changes } = await this.repo.mutateLocked("products", id, (row) => {
+      const blob = parseJSON<Blob>(row.data.data, {});
+      const formulas: Blob[] = Array.isArray(blob.formulas) ? blob.formulas : [];
+      const f = formulas.find((x) => String(x.id) === formulaId);
+      if (!f) throw notFound("formula_not_found", "Formule introuvable.");
+      const changes: Record<string, [unknown, unknown]> = {};
+      if (body.closed !== undefined) {
+        if (typeof body.closed !== "boolean") throw badRequest("closed : booléen.");
+        if (!!f.closed !== body.closed) changes.fermée = [!!f.closed, body.closed];
+        if (body.closed) f.closed = true;
+        else delete f.closed;
       }
-      if (Object.keys(changes).some((k) => k.startsWith("prix")) && body.confirm !== true) {
-        throw conflict("confirm_required", "Changement de prix : confirmation requise ({ confirm: true }). Les dossiers déjà réservés gardent leur prix.");
+      if (body.prices !== undefined) {
+        const prices = body.prices as Record<string, unknown>;
+        if (!prices || typeof prices !== "object") throw badRequest("prices : objet { quad, triple, double, single } attendu.");
+        const next: Record<string, number> = { ...(f.prices ?? {}) };
+        for (const [k, v] of Object.entries(prices)) {
+          if (!ROOM_KEYS.includes(k as never)) throw badRequest(`Chambre inconnue : ${k}.`);
+          const n = Number(v);
+          if (!Number.isFinite(n) || n < 0 || n > 1_000_000) throw badRequest(`Prix invalide (${k}).`);
+          if (Number(f.prices?.[k]) !== n) changes[`prix ${k}`] = [Number(f.prices?.[k]) || 0, n];
+          next[k] = n;
+        }
+        if (Object.keys(changes).some((k) => k.startsWith("prix")) && body.confirm !== true) {
+          throw conflict("confirm_required", "Changement de prix : confirmation requise ({ confirm: true }). Les dossiers déjà réservés gardent leur prix.");
+        }
+        f.prices = next;
       }
-      f.prices = next;
-    }
+      if (!Object.keys(changes).length) return { patch: null, result: { changes } };
+      return { patch: { data: JSON.stringify(blob) }, result: { changes } };
+    });
     if (!Object.keys(changes).length) return this.view(id);
-    await this.repo.patch("products", id, { data: JSON.stringify(blob) });
     await this.audit.record({
       caller, collection: "products", documentId: id, action: "update", changes,
       message: `Formule Omra ${formulaId} : ${Object.entries(changes).map(([k, [a, b]]) => `${k} ${String(a)} → ${String(b)}`).join(", ")} (dossiers déjà réservés inchangés)`,

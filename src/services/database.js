@@ -138,9 +138,13 @@ class DatabaseService {
     return res.total ?? 0;
   }
 
-  /** Mise à jour partielle : seuls les attributs fournis changent. */
-  async update(collectionId, documentId, data) {
-    return request("PATCH", path(collectionId, documentId), { body: { data } }).then(changed(collectionId));
+  /**
+   * Mise à jour partielle : seuls les attributs fournis changent. `guard` (facultatif) :
+   * { expect: { champ: valeur lue } } ou { expectUpdatedAt: $updatedAt lu } — l'API refuse
+   * (409 document_conflict) si le document a changé entre-temps (services/concurrency.js).
+   */
+  async update(collectionId, documentId, data, guard) {
+    return request("PATCH", path(collectionId, documentId), { body: { data, ...(guard || {}) } }).then(changed(collectionId));
   }
 
   async delete(collectionId, documentId) {

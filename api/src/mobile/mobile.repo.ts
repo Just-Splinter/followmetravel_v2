@@ -152,6 +152,11 @@ export class MobileRepo {
     await this.docs.patch(collection, id, patch);
   }
 
+  /** Lecture-modification-écriture sous verrou de ligne (voir DocumentsService.mutateLocked). */
+  mutateLocked<T>(collection: string, id: string, fn: (row: Row) => Promise<{ patch: Record<string, unknown> | null; result: T }> | { patch: Record<string, unknown> | null; result: T }): Promise<T> {
+    return this.docs.mutateLocked(collection, id, fn);
+  }
+
   /** Retire des attributs d'un document (ex. lost d'un prospect relancé). */
   async unset(collection: string, id: string, keys: string[]) {
     await this.db.query(`/* mobile:unset */ UPDATE documents SET data = data - $3::text[], updated_at = now() WHERE collection = $1 AND id = $2`, [collection, id, keys]);

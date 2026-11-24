@@ -44,6 +44,58 @@ export function stripSystemFields(data: unknown): Record<string, unknown> {
 }
 
 /**
+ * Garde d'une écriture concurrente (contrôle optimiste, audit C2/C3) :
+ *   - `expect` : valeur lue par l'écran pour chaque champ qu'il modifie (absent = null) ; l'écriture
+ *     est refusée (409) si l'un d'eux a changé entre-temps — les autres champs peuvent bouger ;
+ *   - `expectUpdatedAt` : date de dernière modification lue ($updatedAt) ; refus si le document
+ *     entier a été réécrit depuis (éditeur de voyage : un seul bloc JSON).
+ */
+export interface WriteGuard {
+  expect?: Record<string, unknown>;
+  expectUpdatedAt?: string;
+}
+
+const GUARD_FIELD = /^[A-Za-z][A-Za-z0-9_]{0,63}$/;
+
+/** Garde envoyée par le dashboard (corps du PATCH) → garde validée, ou undefined. */
+export function parseWriteGuard(body: Record<string, unknown> | null | undefined): WriteGuard | undefined {
+  const guard: WriteGuard = {};
+  const expect = body?.expect;
+  if (expect !== undefined && expect !== null) {
+    if (typeof expect !== "object" || Array.isArray(expect)) throw badRequest("expect : objet { champ: valeur lue } attendu.");
+    const keys = Object.keys(expect);
+    if (keys.length > 100 || keys.some((k) => !GUARD_FIELD.test(k))) throw badRequest("expect : champs invalides.");
+    if (keys.length) guard.expect = expect as Record<string, unknown>;
+  }
+  const at = body?.expectUpdatedAt;
+  if (at !== undefined && at !== null && at !== "") {
+    if (typeof at !== "string" || Number.isNaN(Date.parse(at))) throw badRequest("expectUpdatedAt : date ISO attendue.");
+    guard.expectUpdatedAt = new Date(at).toISOString();
+  }
+  return guard.expect || guard.expectUpdatedAt ? guard : undefined;
+}
+
+/** Valeur JSON stable (clés triées) : deux objets égaux au sens de jsonb se comparent égaux. */
+function stable(v: unknown): unknown {
+  if (Array.isArray(v)) return v.map(stable);
+  if (v && typeof v === "object") return Object.fromEntries(Object.keys(v as object).sort().map((k) => [k, stable((v as Record<string, unknown>)[k])]));
+  return v ?? null;
+}
+const same = (a: unknown, b: unknown) => JSON.stringify(stable(a)) === JSON.stringify(stable(b));
+
+/** Champs gardés qui ont changé depuis la lecture de l'écran (vide = l'écriture peut passer). */
+export function guardConflicts(row: { data: Record<string, unknown>; updated_at: Date }, guard: WriteGuard | undefined): string[] {
+  if (!guard) return [];
+  const out: string[] = [];
+  if (guard.expectUpdatedAt && new Date(row.updated_at).toISOString() !== guard.expectUpdatedAt) out.push("$updatedAt");
+  for (const [k, v] of Object.entries(guard.expect ?? {})) if (!same(row.data[k], v)) out.push(k);
+  return out;
+}
+
+export const conflictError = (fields: string[]) =>
+  new ApiError(409, "document_conflict", `Modifié entre-temps par quelqu'un d'autre (${fields.join(", ")}) : rechargez avant d'enregistrer.`);
+
+/**
  * Réservations : fige l'année du voyage (travelStart / travelEnd) dès que
  * les dates JJ/MM sont fournies ou modifiées. `reference` = date de création.
  */
@@ -245,11 +297,14 @@ export class DocumentsService {
     }
   }
 
-  async update(collection: string, id: string, data: unknown, caller: Caller | null) {
+  async update(collection: string, id: string, data: unknown, caller: Caller | null, guard?: WriteGuard) {
     const policy = this.policy(collection);
     if (!allows(policy.update, caller)) this.deny(caller);
     let patch = stripSystemFields(data);
     const row = await this.findRow(collection, id);
+    // Écriture gardée : refus immédiat si l'écran est en retard (le même contrôle est refait dans l'UPDATE).
+    const stale = guardConflicts(row, guard);
+    if (stale.length) throw conflictError(stale);
     // Statut d'un dossier : par les actions métier (confirmer, annuler avec barème et avoir, parcours,
     // statuts automatiques), plus de changement libre — sauf correction par le gérant.
     if (collection === "reservations" && hasRole(caller, STAFF) && !hasRole(caller, ADMIN) && "status" in patch && String(patch.status ?? "") !== String(row.data.status ?? "pending")) {
@@ -277,7 +332,7 @@ export class DocumentsService {
         assertPassports(patch.participants, row.data.participants, patch.travelEnd ?? row.data.travelEnd, agency.passportValidityMonths);
       }
     }
-    const updated = await this.patch(collection, id, patch);
+    const updated = await this.patch(collection, id, patch, guard);
     this.afterUpdate(collection, id, row.data, patch, caller);
     if (this.audited(policy)) {
       const changes = diff(row.data, patch);
@@ -301,15 +356,51 @@ export class DocumentsService {
     }
   }
 
-  /** Mise à jour partielle sans contrôle d'accès — pour les services serveur. */
-  async patch(collection: string, id: string, patch: Record<string, unknown>) {
+  /**
+   * Mise à jour partielle sans contrôle d'accès — pour les services serveur. Avec une garde,
+   * l'UPDATE ne s'applique que si les champs gardés (et la date lue) n'ont pas bougé : 409 sinon.
+   */
+  async patch(collection: string, id: string, patch: Record<string, unknown>, guard?: WriteGuard) {
+    const params: unknown[] = [collection, id, JSON.stringify(patch)];
+    const where = ["collection = $1", "id = $2"];
+    if (guard?.expectUpdatedAt) {
+      params.push(guard.expectUpdatedAt);
+      where.push(`date_trunc('milliseconds', updated_at) = $${params.length}::timestamptz`);
+    }
+    for (const [k, v] of Object.entries(guard?.expect ?? {})) {
+      params.push(k, JSON.stringify(v ?? null));
+      where.push(`coalesce(data->$${params.length - 1}, 'null'::jsonb) = $${params.length}::jsonb`);
+    }
     const { rows } = await this.db.query<Row>(
       `UPDATE documents SET data = data || $3::jsonb, updated_at = now()
-       WHERE collection = $1 AND id = $2 RETURNING ${COLUMNS}`,
-      [collection, id, JSON.stringify(patch)],
+       WHERE ${where.join(" AND ")} RETURNING ${COLUMNS}`,
+      params,
     );
-    if (!rows.length) throw notFound("document_not_found", "Document introuvable.");
+    if (!rows.length) {
+      if (!guard) throw notFound("document_not_found", "Document introuvable.");
+      const row = await this.findRow(collection, id); // 404 s'il n'existe plus
+      const stale = guardConflicts(row, guard);
+      throw conflictError(stale.length ? stale : ["écriture simultanée"]);
+    }
     return toDocument(rows[0]);
+  }
+
+  /**
+   * Lecture-modification-écriture sous verrou de ligne (SELECT … FOR UPDATE) : deux écritures
+   * serveur du même document (fermer un départ depuis l'app, prix en masse, Omra) ne s'écrasent
+   * plus, et la date de modification change, ce qui fait refuser la sauvegarde d'un éditeur
+   * ouvert avant (expectUpdatedAt). `fn` renvoie le patch à appliquer (null : rien à écrire).
+   */
+  async mutateLocked<T>(collection: string, id: string, fn: (row: Row) => Promise<{ patch: Record<string, unknown> | null; result: T }> | { patch: Record<string, unknown> | null; result: T }): Promise<T> {
+    return this.db.transaction(async (client) => {
+      const { rows } = await client.query<Row>(`SELECT ${COLUMNS} FROM documents WHERE collection = $1 AND id = $2 FOR UPDATE`, [collection, id]);
+      if (!rows.length) throw notFound("document_not_found", "Document introuvable.");
+      const { patch, result } = await fn(rows[0]);
+      if (patch && Object.keys(patch).length) {
+        await client.query(`UPDATE documents SET data = data || $3::jsonb, updated_at = now() WHERE collection = $1 AND id = $2`, [collection, id, JSON.stringify(patch)]);
+      }
+      return result;
+    });
   }
 
   async delete(collection: string, id: string, caller: Caller | null) {
