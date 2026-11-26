@@ -456,7 +456,7 @@ function SupplimentsCard({ pkg, update }) {
     const taken = new Set(suppliments.map((x) => x.key));
     let key;
     do key = `sup-${Date.now().toString(36)}${Math.random().toString(36).slice(2, 5)}`; while (taken.has(key));
-    const newSup = { id: uid(), key, label: "Nouveau supplément", icon: "tabler:star", pricePerPax: 0 };
+    const newSup = { id: uid(), key, label: "Nouvelle activité", icon: "tabler:star", pricePerPax: 0 };
     update("suppliments", [...suppliments, newSup]);
     setOpenId(newSup.id);
   };
@@ -476,9 +476,9 @@ function SupplimentsCard({ pkg, update }) {
   };
 
   return (
-    <Accordion title="Suppléments" icon={<Plus size={14} />}>
+    <Accordion title="Activités & Sorties" icon={<Plus size={14} />}>
       <div className="ed-gallery-hint">
-        Gérez les options payantes par personne (excursions, packs, activités…)
+        Excursions, packs et sorties proposés en option, au prix par personne : chacune est présentée avec son détail sur la fiche du voyage et s'ajoute à la réservation.
       </div>
 
       {suppliments.map((s) => (
@@ -495,10 +495,10 @@ function SupplimentsCard({ pkg, update }) {
             <div className="ed-section-body">
               <div className="ed-field-row" style={{ marginTop: 12 }}>
                 <IconField label="Icône" value={s.icon} data={s.iconData} color={s.iconColor} onChange={(v) => patchSup(s.id, v)} />
-                {/* Clé fixe : la modifier détacherait le supplément des dossiers déjà réservés. */}
+                {/* Clé fixe : la modifier détacherait l'activité des dossiers déjà réservés. */}
                 <div className="ed-field">
                   <span className="ed-field-label">Clé (fixe)</span>
-                  <span className="ed-key" title="Identifiant du supplément dans les dossiers">{s.key}{suppliments.filter((x) => x.key === s.key).length > 1 ? " — en double : supprimez et recréez ce supplément" : ""}</span>
+                  <span className="ed-key" title="Identifiant de l'activité dans les dossiers">{s.key}{suppliments.filter((x) => x.key === s.key).length > 1 ? " — en double : supprimez et recréez cette activité" : ""}</span>
                 </div>
               </div>
               <Field label="Label" value={s.label} onChange={v => updateSup(s.id, "label", v)} />
@@ -536,7 +536,7 @@ function SupplimentsCard({ pkg, update }) {
           )}
         </div>
       ))}
-      <AddBtn label="Ajouter un supplément" onClick={addSup} />
+      <AddBtn label="Ajouter une activité / sortie" onClick={addSup} />
     </Accordion>
   );
 }
@@ -2024,7 +2024,7 @@ const RUBRIQUES = [
   { id: "Sections", state: (d) => (d.sections?.length ? "ok" : "empty") },
   { id: "Itinéraire", state: (d) => (d.days?.length ? "ok" : "warn") },
   { id: "Hôtels & Formules", state: (d) => ((d.hotelCategories || []).some((c) => c.hotels?.length) ? "ok" : "warn") },
-  { id: "Suppléments", state: (d) => (d.suppliments?.length ? "ok" : "empty") },
+  { id: "Activités & Sorties", state: (d) => (d.suppliments?.length ? "ok" : "empty") },
   {
     id: "Dates de départ",
     state: (d) => {

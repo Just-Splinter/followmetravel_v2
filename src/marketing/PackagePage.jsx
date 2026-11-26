@@ -682,32 +682,9 @@ export default function PackagePage({ previewDoc = null }) {
                 <Reveal as="section" id="ch-activities" data-chapter="" className="mk-pk-chap">
                   <ChapHead n={++chapN} title={t("pk_activities")} />
                   <div className="mk-pk-acts">
-                    {sectionGroups(pkg.sections).activities.map(({ section: s, index: i }) => {
-                      // La section qui porte déjà le nom du chapitre : ses éléments sans sous-titre répété.
-                      const own = isChapterSection(s, "Activités & Sorties") || isChapterSection(s, t("pk_activities"));
-                      const list = (s.items || []).filter((it) => String(it?.text || "").trim());
-                      return (
-                        <div key={s.id ?? i} id={`ch-s${i}`} className="mk-pk-act">
-                          {own ? (
-                            s.badge && <p className="mk-pk-act-note"><span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span></p>
-                          ) : (
-                            <h3 className="mk-pk-act-head">
-                              {s.title}
-                              {s.badge && <span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span>}
-                            </h3>
-                          )}
-                          {list.length > 0 && (
-                            <ul className="mk-pk-items">
-                              {list.map((it) => sectionItem(it))}
-                            </ul>
-                          )}
-                        </div>
-                      );
-                    })}
-                    {/* Activités en option (rubrique « Suppléments ») : à ajouter au moment de la réservation. */}
+                    {/* Activités & Sorties configurées au voyage (rubrique du même nom) : une carte par activité, avec son détail. */}
                     {optionalActivities(pkg).length > 0 && (
                       <div className="mk-pk-act mk-pk-opts">
-                        <h3 className="mk-pk-act-head">{t("pk_options")}</h3>
                         <p className="mk-pk-opts-hint">{t("pk_options_hint")}</p>
                         <ul className="mk-pk-opts-list">
                           {optionalActivities(pkg).map((o) => (
@@ -736,6 +713,28 @@ export default function PackagePage({ previewDoc = null }) {
                         </ul>
                       </div>
                     )}
+                    {sectionGroups(pkg.sections).activities.map(({ section: s, index: i }) => {
+                      // La section qui porte déjà le nom du chapitre : ses éléments sans sous-titre répété.
+                      const own = isChapterSection(s, "Activités & Sorties") || isChapterSection(s, t("pk_activities"));
+                      const list = (s.items || []).filter((it) => String(it?.text || "").trim());
+                      return (
+                        <div key={s.id ?? i} id={`ch-s${i}`} className="mk-pk-act">
+                          {own ? (
+                            s.badge && <p className="mk-pk-act-note"><span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span></p>
+                          ) : (
+                            <h3 className="mk-pk-act-head">
+                              {s.title}
+                              {s.badge && <span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span>}
+                            </h3>
+                          )}
+                          {list.length > 0 && (
+                            <ul className="mk-pk-items">
+                              {list.map((it) => sectionItem(it))}
+                            </ul>
+                          )}
+                        </div>
+                      );
+                    })}
                   </div>
                 </Reveal>
               )}

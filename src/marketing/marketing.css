@@ -3281,7 +3281,7 @@ body:has(.mk) .grecaptcha-badge {
 }
 /* Activités en option (suppléments du voyage) : une carte par activité. */
 .mk-pk-opts-hint {
-  margin: -4px 0 14px;
+  margin: 0 0 14px;
   font-size: 14px;
   color: var(--ink-2);
 }
