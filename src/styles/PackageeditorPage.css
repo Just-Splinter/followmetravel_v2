@@ -223,7 +223,8 @@
   overflow-y: auto;
   container-type: inline-size;
 }
-.ed-main-inner { max-width: 820px; padding: 28px 28px 60px; }
+/* Toute la largeur entre les rubriques et l'aperçu : pas de bande vide sur grand écran. */
+.ed-main-inner { padding: 28px 28px 60px; }
 
 .ed-rubrique-title {
   margin: 0 0 6px;
