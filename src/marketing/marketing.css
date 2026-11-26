@@ -3279,6 +3279,53 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-act-note {
   margin: 0 0 10px;
 }
+/* Activités en option (suppléments du voyage) : une carte par activité. */
+.mk-pk-opts-hint {
+  margin: -4px 0 14px;
+  font-size: 14px;
+  color: var(--ink-2);
+}
+.mk-pk-opts-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 12px;
+}
+.mk-pk-opt {
+  padding: 16px 18px;
+  border: 1px solid var(--line-soft);
+  border-radius: 14px;
+  background: var(--paper, #fff);
+}
+.mk-pk-opt-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 10px;
+  font-size: 16px;
+  color: var(--ink);
+}
+.mk-pk-opt-head b { font-weight: 600; }
+.mk-pk-opt-price {
+  margin-left: auto;
+  font-weight: 600;
+  color: var(--accent-deep);
+  white-space: nowrap;
+}
+.mk-pk-opt-price small { font-weight: 400; color: var(--ink-2); }
+.mk-pk-opt-desc {
+  margin: 8px 0 0;
+  font-size: 14.5px;
+  line-height: 1.6;
+  color: var(--ink-2);
+}
+.mk-pk-opt .mk-pk-items { margin-top: 10px; }
+.mk-pk-opt-days {
+  margin: 10px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
 /* Chapitre « Documents de voyage » : pièces à fournir, puis notes (passeport, visa, dépôt en ligne). */
 .mk-pk-docs-intro {
   margin: 0 0 12px;

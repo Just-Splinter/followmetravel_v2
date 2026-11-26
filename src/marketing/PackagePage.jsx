@@ -21,6 +21,7 @@ import { hasIcon } from "../icons/iconUtils";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc } from "./packageDoc";
+import { optionalActivities } from "./packageOptions";
 import { tripBookingPath } from "./booking/prefill";
 import { toIsoDay } from "../services/bookingLogic";
 import { usePageMeta } from "./usePageMeta";
@@ -398,7 +399,7 @@ export default function PackagePage({ previewDoc = null }) {
     if ((pkg.days || []).length) list.push({ id: "ch-days", label: t("pk_days") }); // « Programme », comme les autres chapitres (pas le titre saisi au Catalogue)
     const groups = sectionGroups(pkg.sections);
     groups.included.forEach(({ section: s, index: i }) => list.push({ id: `ch-s${i}`, label: s.title }));
-    if (groups.activities.length) list.push({ id: "ch-activities", label: t("pk_activities") });
+    if (groups.activities.length || optionalActivities(pkg).length) list.push({ id: "ch-activities", label: t("pk_activities") });
     if (travelDocuments(pkg, agency).docs.length) list.push({ id: "ch-docs", label: t("pk_docs") });
     if (SHOW_HOTELS_CHAPTER && cats.length) list.push({ id: "ch-hotels", label: t("pk_formules") });
     if (dates.length) list.push({ id: "ch-dates", label: t("pk_dates") });
@@ -677,7 +678,7 @@ export default function PackagePage({ previewDoc = null }) {
               ))}
 
               {/* Activités & Sorties : toutes les sections créées au Catalogue, chacune comme un élément du chapitre. */}
-              {sectionGroups(pkg.sections).activities.length > 0 && (
+              {(sectionGroups(pkg.sections).activities.length > 0 || optionalActivities(pkg).length > 0) && (
                 <Reveal as="section" id="ch-activities" data-chapter="" className="mk-pk-chap">
                   <ChapHead n={++chapN} title={t("pk_activities")} />
                   <div className="mk-pk-acts">
@@ -703,6 +704,38 @@ export default function PackagePage({ previewDoc = null }) {
                         </div>
                       );
                     })}
+                    {/* Activités en option (rubrique « Suppléments ») : à ajouter au moment de la réservation. */}
+                    {optionalActivities(pkg).length > 0 && (
+                      <div className="mk-pk-act mk-pk-opts">
+                        <h3 className="mk-pk-act-head">{t("pk_options")}</h3>
+                        <p className="mk-pk-opts-hint">{t("pk_options_hint")}</p>
+                        <ul className="mk-pk-opts-list">
+                          {optionalActivities(pkg).map((o) => (
+                            <li key={o.key} className="mk-pk-opt">
+                              <div className="mk-pk-opt-head">
+                                {hasIcon(o.icon, o.iconData) && <Icon value={o.icon} data={o.iconData} color={o.iconColor} size={20} />}
+                                <b>{o.label}</b>
+                                {o.mandatory && <span className="mk-sr-chip">{t("pk_option_mandatory")}</span>}
+                                {o.price > 0 && (
+                                  <span className="mk-pk-opt-price">+{nf.format(o.price)} DH <small>{t("pk_option_per_pax")}</small></span>
+                                )}
+                              </div>
+                              {o.description && <p className="mk-pk-opt-desc">{o.description}</p>}
+                              {o.includes.length > 0 && (
+                                <ul className="mk-pk-items">
+                                  {o.includes.map((x, k) => <li key={k}>{x}</li>)}
+                                </ul>
+                              )}
+                              {o.days.length > 0 && (
+                                <p className="mk-pk-opt-days">
+                                  {t("pk_option_days")} : {o.days.map((d) => `${t("pk_option_day").replace("{n}", String(d.n).padStart(2, "0"))}${d.title ? ` · ${d.title}` : ""}`).join(" — ")}
+                                </p>
+                              )}
+                            </li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
                   </div>
                 </Reveal>
               )}

@@ -62,7 +62,14 @@ export function extractTranslatable(data) {
     out.hotelCategories = data.hotelCategories.map((c) => clean({ label: c.label }));
   }
   if (Array.isArray(data?.suppliments)) {
-    out.suppliments = data.suppliments.map((sp) => clean({ label: sp.label }));
+    out.suppliments = data.suppliments.map((sp) =>
+      clean({
+        label: sp.label,
+        description: typeof sp.description === "string" ? sp.description : undefined,
+        // Même longueur que l'original : la traduction se superpose ligne à ligne (overlay par index).
+        includes: Array.isArray(sp.includes) ? sp.includes.map((x) => (typeof x === "string" ? x : "")) : undefined,
+      })
+    );
   }
   return clean(out);
 }
