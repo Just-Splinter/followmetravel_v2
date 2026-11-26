@@ -58,7 +58,8 @@ export default function DepartureCard({ startIso, endIso = "", fallback = "", re
   const state = asRadio ? { role: "radio", "aria-checked": on } : { "aria-pressed": on };
   const body = (
     <>
-      {!summary && <em>{on ? t("pk_date_selected") : t("pk_date_label")}</em>}
+      {/* Résumé (réservation) : même carte que le départ sélectionné de la vue des dates. */}
+      <em>{on || summary ? t("pk_date_selected") : t("pk_date_label")}</em>
       <b>{range}</b>
       {days && <small className="mk-pk-ticket-days">{days}</small>}
       {/* Prix « dès » de ce départ (suppléments des hôtels et du départ compris) : comparer les dates. */}

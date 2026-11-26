@@ -5716,9 +5716,10 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-months { display: grid; gap: 22px; }
 .mk-pk-month-h { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-family: var(--serif); font-weight: 500; font-size: 18px; color: var(--ink); text-transform: capitalize; }
 .mk-pk-month-h::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
-/* Résumé du départ choisi (réservation) : pas cliquable, pas de rond. */
-.mk .mk-pk-ticket.is-summary, [dir="rtl"] .mk .mk-pk-ticket.is-summary { cursor: default; padding: 13px 15px; }
-.mk .mk-pk-ticket.is-summary:hover { transform: none; }
+/* Résumé du départ choisi (réservation) : la carte du départ sélectionné de la vue des dates
+   (« Votre départ », bord noir, ombre), sans rond ni effet au survol ; « Changer » à la place du rond. */
+.mk .mk-pk-ticket.is-summary { cursor: default; }
+.mk .mk-pk-ticket.is-summary:hover { transform: none; border-color: var(--ink); box-shadow: 0 10px 28px rgba(249, 135, 29, 0.22); }
 /* Départ choisi + bouton d'action, sous les dates. */
 .mk-pk-datebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--paper-2); }
 .mk-pk-datebar p { margin: 0; display: grid; gap: 2px; min-width: 0; }
