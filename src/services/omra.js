@@ -193,6 +193,10 @@ export function normalizeOmra(raw) {
     // Réservation en ligne (docs/parcours-reservation.md §5, §7) : propres au programme, sinon
     // ceux de l'agence (Omra par défaut : passeport, photo, vaccin). Absents = non réglés.
     ...(Array.isArray(o.requiredDocuments) ? { requiredDocuments: o.requiredDocuments } : {}),
+    // Dernière traduction par l'IA (date, langue source, langues remplies, empreinte des textes).
+    ...(o.translation && typeof o.translation === "object" && str(o.translation.at)
+      ? { translation: { at: str(o.translation.at), from: str(o.translation.from) || "ar", to: (Array.isArray(o.translation.to) ? o.translation.to : []).map(str).filter(Boolean), src: str(o.translation.src) } }
+      : {}),
     ...(o.balanceDaysBeforeDeparture !== undefined && o.balanceDaysBeforeDeparture !== null && o.balanceDaysBeforeDeparture !== ""
       ? { balanceDaysBeforeDeparture: Math.max(0, num(o.balanceDaysBeforeDeparture)) }
       : {}),

@@ -104,9 +104,20 @@ export async function translateProductData(data) {
   return { en, ar };
 }
 
-/** Convenience: returns a copy of `data` with refreshed data.i18n. */
+/**
+ * Empreinte courte des textes source (djb2 sur le JSON) : gardée avec la traduction pour savoir,
+ * plus tard, si les textes ont changé depuis (étiquette « Traduction à refaire » au dashboard).
+ */
+export function sourceFingerprint(value) {
+  const s = JSON.stringify(value ?? null);
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h << 5) + h + s.charCodeAt(i)) | 0;
+  return (h >>> 0).toString(36);
+}
+
+/** Convenience: returns a copy of `data` with refreshed data.i18n (date `at`, empreinte `src`). */
 export async function withTranslations(data) {
   const tr = await translateProductData(data);
   if (!tr) return data;
-  return { ...data, i18n: { en: tr.en, ar: tr.ar, at: new Date().toISOString() } };
+  return { ...data, i18n: { en: tr.en, ar: tr.ar, at: new Date().toISOString(), src: sourceFingerprint(extractTranslatable(data)) } };
 }

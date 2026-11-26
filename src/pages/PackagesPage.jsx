@@ -15,6 +15,8 @@ import { TravelDataProvider } from "../context/TravelDataContext";
 import { useClickOutside } from "../components/ClickOutSide";
 import { toast } from "react-toastify";
 import { withTranslations } from "../services/translate";
+import TranslationTag from "../components/TranslationTag";
+import { packageTranslation } from "../services/translationStatus";
 import { bulkPrice } from "../services/operations";
 import { packagePath } from "../marketing/seo";
 import { AdminCardsSkeleton, AdminTableSkeleton } from "../components/skeleton/AdminSkeletons";
@@ -421,6 +423,13 @@ export default function PackagesManager() {
 
   const [loadingStatusId, setLoadingStatusId] = useState(null);
 
+  // Blob du voyage tel qu'il est enregistré (étiquette de traduction : mêmes textes que ceux traduits).
+  const rawDataOf = (id) => {
+    const d = rawPackages.find((r) => r.$id === id)?.data;
+    if (typeof d !== "string") return d || {};
+    try { return JSON.parse(d) || {}; } catch { return {}; }
+  };
+
   // one-call LLM translation of a package's content (EN/AR) via the API (/v1/ai/translate)
   const [translatingId, setTranslatingId] = useState(null);
   const handleTranslate = async (pkg) => {
@@ -553,6 +562,7 @@ export default function PackagesManager() {
     },
     onTranslate: () => handleTranslate(pkg),
     translating: translatingId === pkg.$id,
+    translation: packageTranslation(rawDataOf(pkg.$id)),
     onToggleStatus: (status) =>
       setConfirmStatus({
         id: pkg.$id,
@@ -913,7 +923,7 @@ function PackageMenu({ pkg, onEditInfo, onDuplicate, onToggleStatus, onDelete })
   );
 }
 
-function PackageCard({ pkg, selected, onSelect, onDetail, onDelete, onToggleStatus, onEdit, onDuplicate, loadingStatus, onEditInfo, onTranslate, translating }) {
+function PackageCard({ pkg, selected, onSelect, onDetail, onDelete, onToggleStatus, onEdit, onDuplicate, loadingStatus, onEditInfo, onTranslate, translating, translation }) {
   const cat = CATEGORY_META[pkg._category];
   const image = pkg.data.heroBg || pkg.data.gallery?.[0]?.url;
   const period = departurePeriod(pkg.data.departureDates);
@@ -957,6 +967,7 @@ function PackageCard({ pkg, selected, onSelect, onDetail, onDelete, onToggleStat
           <span>{plural(nDep, "départ")}</span>
           <span>{plural(nHotels, "hôtel")}</span>
         </div>
+        <div className="pkg-card-tr"><TranslationTag info={translation} /></div>
         {pictos.length > 0 && (
           <div className="pkg-card-chips">
             {pictos.map((p) => (

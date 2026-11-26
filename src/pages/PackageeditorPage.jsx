@@ -19,6 +19,8 @@ import { packagePath } from "../marketing/seo";
 import { toast } from "react-toastify";
 import db, { Collections, Query } from "../services/database";
 import { isConflict } from "../services/concurrency";
+import TranslationTag from "../components/TranslationTag";
+import { packageTranslation } from "../services/translationStatus";
 import { FIELD_KIND, copyOps, fieldError, normalizeDDMM, normalizeField, opsCount, soldByDeparture } from "../services/opsFields";
 import {
   Save, Check, X, Plus, Upload,
@@ -2314,6 +2316,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
           <b title={pkg.title}>{pkg.title || "Package"}</b>
         </div>
         <span className={`ed-pill is-${status.tone}`}>{status.label}</span>
+        {selected && <span className="ed-hide-sm"><TranslationTag info={packageTranslation(selected)} /></span>}
         <span className="ed-bar-spacer" />
         <span className={`ed-save-state ${dirty ? "is-dirty" : ""}`} aria-live="polite">
           {dirty

@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useSearchParams } from "react-router-dom";
 import { Copy, FileUp, Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge, Card, Empty, Loading, Page } from "../../components/ops/OpsUI";
+import TranslationTag from "../../components/TranslationTag";
+import { omraTranslation } from "../../services/translationStatus";
 import { useTravelData } from "../../context/TravelDataContext";
 import { omraDocumentAttrs } from "../../services/omra";
 import { OMRA_IMPORT_ACCEPT, importOmraFlyer } from "../../services/omraImport";
@@ -108,6 +110,7 @@ export default function OmraAdminPage() {
                   <th className="num">À partir de</th>
                   <th className="num">Formules</th>
                   <th>Statut</th>
+                  <th>Traduction</th>
                   <th />
                 </tr>
               </thead>
@@ -135,6 +138,7 @@ export default function OmraAdminPage() {
                       <td className="num nowrap">{s.minPrice ? `${nf.format(s.minPrice)} DH` : <span className="ops-muted">—</span>}</td>
                       <td className="num">{s.formulas}</td>
                       <td><Badge cls={s.draft ? "muted" : "ok"}>{s.draft ? "Brouillon" : "Publié"}</Badge></td>
+                      <td><TranslationTag info={omraTranslation(o)} /></td>
                       <td className="oa-row-actions" onClick={(e) => e.stopPropagation()}>
                         <button type="button" className="ops-icon-btn" onClick={edit} title="Modifier" aria-label="Modifier"><Pencil size={14} /></button>
                         <button type="button" className="ops-icon-btn" onClick={() => setEditing({ initial: duplicateOmra(o), source: "duplicate" })} title="Dupliquer" aria-label="Dupliquer"><Copy size={14} /></button>

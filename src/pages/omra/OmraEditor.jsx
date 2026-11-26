@@ -5,6 +5,8 @@ import { ArrowDown, ArrowUp, ChevronDown, ChevronRight, Copy, Languages, Plus, S
 import { Badge } from "../../components/ops/OpsUI";
 import { OMRA_CITIES, OMRA_LANGS, OMRA_MEALS, OMRA_ROOMS, omraId } from "../../services/omra";
 import { translateOmra } from "../../services/omraImport";
+import TranslationTag from "../../components/TranslationTag";
+import { omraTranslation, omraTranslationStamp } from "../../services/translationStatus";
 import RequiredDocsEditor from "../../components/RequiredDocsEditor";
 import {
   chainStays,
@@ -603,7 +605,9 @@ export default function OmraEditor({ initial, source, importModel, brochure: bro
     setNote(null);
     try {
       const out = await translateOmra(form);
-      setForm((f) => ({ ...f, ...out }));
+      // Trace enregistrée avec le programme : date, langues remplies, empreinte des textes source.
+      const translation = omraTranslationStamp(form);
+      setForm((f) => ({ ...f, ...out, translation }));
       setRev((n) => n + 1);
       setNote({ tone: "ok", text: "Textes français et anglais, gammes et noms d'hôtels en lettres latines remplis par l'IA. Relisez-les avant d'enregistrer." });
     } catch (e) {
@@ -680,6 +684,7 @@ export default function OmraEditor({ initial, source, importModel, brochure: bro
             {busy === "translate" ? <span className="res-spinner" /> : <Languages size={14} />}
             {busy === "translate" ? "Traduction…" : "Traduire avec l'IA"}
           </button>
+          <TranslationTag info={omraTranslation(form)} />
           <span className="ops-spacer" />
           <button type="button" className="res-btn ghost" onClick={requestClose} disabled={!!busy}>Annuler</button>
           <button type="button" className="res-btn primary" onClick={save} disabled={!!busy}>
