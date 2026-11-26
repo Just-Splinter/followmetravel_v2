@@ -12,7 +12,7 @@ import RequiredDocsEditor from "../components/RequiredDocsEditor";
 import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
 import { normLabel, parsePriceCell, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
-import { copyRates, customPricesCount, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, keepCustomPrices, nextOccurrence, primaryRoomType, seriesDates } from "../services/departureRates";
+import { copyRates, customPricesCount, departureFromPrice, departurePrice, departureStatus, getHotelRate, hotelRatesCount, keepCustomPrices, nextOccurrence, primaryRoomType, seriesDates } from "../services/departureRates";
 import { DeparturePriceGrid, FormuleDatesPrices } from "./editor/DeparturePrices";
 import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
@@ -1704,7 +1704,7 @@ function DatesEditor({ pkg, packageId, update }) {
                       <td>{String(d.label ?? "").trim() ? <span className="ed-dep-chip season">{d.label}</span> : <span className="ed-dep-muted">—</span>}</td>
                       <td>
                         {from !== null ? <span className="ed-dep-price">dès <b>{fmtDh(from)}</b></span> : <span className="ed-dep-muted">—</span>}
-                        <small>{[supp ? `${supp > 0 ? "+" : "−"}${Math.abs(supp).toLocaleString("fr-FR")} départ` : "", rates ? `${rates} hôtel${rates > 1 ? "s" : ""} ajusté${rates > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "prix de la grille"}</small>
+                        <small>{[supp ? `${supp > 0 ? "+" : "−"}${Math.abs(supp).toLocaleString("fr-FR")} départ` : "", rates ? `${rates} hôtel${rates > 1 ? "s" : ""} à prix propre${rates > 1 ? "s" : ""}` : ""].filter(Boolean).join(" · ") || "prix par défaut"}</small>
                       </td>
                       <td className="ed-dep-seats">
                         <b>{cap !== null ? `${n} / ${cap}` : n}</b>
@@ -1720,7 +1720,7 @@ function DatesEditor({ pkg, packageId, update }) {
           </div>
         ) : (
           <>
-            <p className="ed-ops-hint">Supplément (ou réduction) par personne de chaque hôtel, en chambre {matrixCats.length ? "double" : ""}, départ par départ. Cliquez sur une case pour ouvrir les tarifs de ce départ.</p>
+            <p className="ed-ops-hint">Prix par personne de chaque hôtel{matrixCats.length ? ` (chambre ${matrixCats[0].type.label})` : ""}, départ par départ ; en couleur, les prix propres au départ (sinon prix par défaut). Cliquez sur une case pour ouvrir les tarifs de ce départ.</p>
             <div className="ed-dep-scroll">
               <table className="ed-dep-matrix">
                 <thead>
@@ -1742,10 +1742,11 @@ function DatesEditor({ pkg, packageId, update }) {
                         <td>{supp ? `${supp > 0 ? "+" : "−"}${Math.abs(supp).toLocaleString("fr-FR")}` : "—"}</td>
                         {matrixCats.map(({ cat, hotels, type }) => hotels.map((h, hi) => {
                           const v = Number(getHotelRate(d, cat.label, h, type.label)) || 0;
+                          const base = parsePriceCell(h?.cols?.[type.colIdx]);
                           return (
                             <td key={`${cat.label}-${hi}`} className={v > 0 ? "up" : v < 0 ? "down" : ""}>
-                              <button type="button" aria-label={`Tarifs ${h.name || ""} — ${d.from} → ${d.to}`} onClick={() => { setView("list"); openAt(d.id, "rates"); }}>
-                                {v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")}` : "·"}
+                              <button type="button" aria-label={`Tarifs ${h.name || ""} — ${d.from} → ${d.to}`} title={v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")} DH vs prix par défaut (${base.toLocaleString("fr-FR")})` : "Prix par défaut"} onClick={() => { setView("list"); openAt(d.id, "rates"); }}>
+                                {base > 0 ? departurePrice(d, cat.label, h, type.label, base).toLocaleString("fr-FR") : "—"}
                               </button>
                             </td>
                           );
