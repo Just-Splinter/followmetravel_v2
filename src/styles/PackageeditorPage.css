@@ -1055,6 +1055,13 @@ select.ed-input { cursor: pointer; }
 .ed-fdp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ed-fdp-bar select.ed-input { height: 32px; max-width: 280px; font-size: 13px; }
 .ed-fdp-state { flex: 1 1 220px; font-size: 13px; color: var(--adm-text-2); }
+.ed-fdp-apply summary { cursor: pointer; font-size: 13px; font-weight: 600; color: var(--adm-ink); }
+.ed-fdp-apply[open] { display: grid; gap: 10px; }
+.ed-fdp-targets { display: flex; flex-wrap: wrap; gap: 6px 16px; margin-top: 8px; font-size: 13px; }
+.ed-fdp-targets label { display: inline-flex; align-items: center; gap: 6px; }
+.ed-fdp-apply .res-btn { justify-self: start; }
+/* Onglet Général d'un départ : prix des hôtels gérés dans Hôtels & Formules. */
+.ed-dep-prices-row { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; font-size: 13px; color: var(--adm-text-2); }
 .ed-rates-table td.is-off { color: var(--adm-muted); }
 .ed-rates-apply { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; margin-top: 10px; padding-top: 10px; border-top: 1px dashed var(--adm-line); }
 .ed-rates-targets { display: flex; flex-wrap: wrap; gap: 6px 14px; }

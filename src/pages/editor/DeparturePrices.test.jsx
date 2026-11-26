@@ -33,6 +33,13 @@ describe("Hôtels & Formules — onglet « Par date de départ »", () => {
     expect(html).toContain("+300 DH / pers.");
   });
 
+  it("ouvert depuis « Modifier les prix » d'un départ : ce départ est sélectionné ; appliquer aux autres proposé", () => {
+    const html = renderToStaticMarkup(<FormuleDatesPrices category={cat} departures={[plain, noel]} onChange={() => {}} focusDepId="d2" />);
+    expect(html).toMatch(/aria-selected="true" class="is-on">27 déc\./);
+    expect(html).toContain('value="8200"');
+    expect(html).toContain("Appliquer ces prix à d&#x27;autres départs");
+  });
+
   it("sans dates : invitation à en créer", () => {
     expect(renderToStaticMarkup(<FormuleDatesPrices category={cat} departures={[]} onChange={() => {}} />)).toContain("Ajoutez d&#x27;abord des dates");
   });

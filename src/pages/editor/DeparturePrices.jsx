@@ -95,10 +95,11 @@ export function DeparturePriceGrid({ d, cat, onRates }) {
 }
 
 /** Onglet « Par date de départ » d'une formule : un départ à la fois, prix clonés du défaut. */
-export function FormuleDatesPrices({ category, departures, onChange }) {
+export function FormuleDatesPrices({ category, departures, onChange, focusDepId = null }) {
   const list = (departures || []).map((d, i) => ({ d, i })).filter(({ d }) => d.from && d.to);
   const [selIdx, setSelIdx] = useState(null);
-  const current = list.find(({ i }) => i === selIdx) ?? list[0];
+  const [targets, setTargets] = useState([]);
+  const current = list.find(({ i }) => i === selIdx) ?? list.find(({ d }) => focusDepId && String(d.id) === String(focusDepId)) ?? list[0];
   if (!list.length) return <p className="ed-ops-hint">Ajoutez d'abord des dates dans « Dates de départ ».</p>;
   const d = current.d;
   const count = customPricesCount(d, category.label);
@@ -117,6 +118,13 @@ export function FormuleDatesPrices({ category, departures, onChange }) {
     setRates(resetCategoryPrices(d, category.label));
   };
   const depSupp = Number(d.supplement) || 0;
+  const others = list.filter(({ i }) => i !== current.i);
+  const applyTo = () => {
+    if (!targets.length) return;
+    onChange(departures.map((x, i) => (targets.includes(i) ? { ...x, hotelSupplements: copyCategoryPrices(d, x, category.label) } : x)));
+    toast.success(`Prix de « ${category.label || "cette formule"} » appliqués à ${targets.length} autre${targets.length > 1 ? "s" : ""} départ${targets.length > 1 ? "s" : ""}.`);
+    setTargets([]);
+  };
   return (
     <div className="ed-fdp">
       <div className="ed-fdp-deps" role="tablist" aria-label="Départ">
@@ -148,6 +156,22 @@ export function FormuleDatesPrices({ category, departures, onChange }) {
         {depSupp ? ` Le supplément du départ (${depSupp > 0 ? "+" : ""}${Number(depSupp).toLocaleString("fr-FR")} DH / pers., rubrique Dates de départ) s'ajoute en plus.` : ""}
       </p>
       <DeparturePriceGrid d={d} cat={category} onRates={setRates} />
+      {others.length > 0 && (
+        <details className="ed-fdp-apply">
+          <summary>Appliquer ces prix à d'autres départs…</summary>
+          <div className="ed-fdp-targets">
+            {others.map(({ d: x, i }) => (
+              <label key={x.id ?? i}>
+                <input type="checkbox" checked={targets.includes(i)} onChange={(e) => setTargets((t) => (e.target.checked ? [...t, i] : t.filter((k) => k !== i)))} />
+                {short(x)}{String(x.label ?? "").trim() ? ` · ${x.label}` : ""}
+              </label>
+            ))}
+          </div>
+          <button type="button" className="res-btn small" disabled={!targets.length} onClick={applyTo}>
+            Appliquer à {targets.length || ""} départ{targets.length > 1 ? "s" : ""}
+          </button>
+        </details>
+      )}
     </div>
   );
 }

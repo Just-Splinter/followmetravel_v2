@@ -13,7 +13,7 @@ import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
 import { normLabel, parsePriceCell, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
 import { copyRates, customPricesCount, departureFromPrice, departurePrice, departureStatus, getHotelRate, hotelRatesCount, keepCustomPrices, nextOccurrence, primaryRoomType, seriesDates } from "../services/departureRates";
-import { DeparturePriceGrid, FormuleDatesPrices } from "./editor/DeparturePrices";
+import { FormuleDatesPrices } from "./editor/DeparturePrices";
 import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
@@ -157,6 +157,9 @@ function RemoveBtn({ onClick }) {
 // seule la rubrique choisie dans la colonne de gauche est affichée (les autres
 // restent montées pour conserver leur état local : élément ouvert, upload…).
 const RubriqueContext = createContext(null);
+// « Modifier les prix » depuis Dates de départ : ouvre Hôtels & Formules sur ce départ.
+// focus = { depId, at } (at change à chaque demande, même départ redemandé).
+const PriceNavContext = createContext({ focus: null, goToPrices: () => {} });
 
 function Accordion({ title, children }) {
   const active = useContext(RubriqueContext);
@@ -806,7 +809,13 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
       if (next !== departures) onDeparturesChange(next);
     }
   };
-  const [priceView, setPriceView] = useState("default"); // default | dates
+  const { focus } = useContext(PriceNavContext);
+  const [priceView, setPriceView] = useState(focus ? "dates" : "default"); // default | dates
+  const [focusSeen, setFocusSeen] = useState(focus?.at ?? null);
+  if ((focus?.at ?? null) !== focusSeen) {
+    setFocusSeen(focus?.at ?? null);
+    if (focus) setPriceView("dates");
+  }
   const customDeps = (departures || []).filter((d) => customPricesCount(d, category.label) > 0).length;
 
   const addHotel = () =>
@@ -937,7 +946,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
           </div>
 
           {priceView === "dates" ? (
-            <FormuleDatesPrices category={category} departures={departures} onChange={onDeparturesChange} />
+            <FormuleDatesPrices key={focus?.at ?? "none"} category={category} departures={departures} onChange={onDeparturesChange} focusDepId={focus?.depId} />
           ) : (<>
           <div className="ed-section-items-label">Hôtels (ville / nuits)</div>
           <div className="ed-hotel-table">
@@ -1047,6 +1056,13 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
 function HotelsEditor({ pkg, packageId, update }) {
   const categories = pkg.hotelCategories || [];
   const [openId, setOpenId] = useState(categories[0]?.id ?? null);
+  const { focus } = useContext(PriceNavContext);
+  // Arrivée depuis « Modifier les prix » d'un départ : une formule ouverte (la courante, sinon la 1re avec des hôtels).
+  const [focusSeen, setFocusSeen] = useState(focus?.at ?? null);
+  if ((focus?.at ?? null) !== focusSeen) {
+    setFocusSeen(focus?.at ?? null);
+    if (focus && !categories.some((c) => c.id === openId)) setOpenId((categories.find((c) => (c.hotels || []).length) || categories[0])?.id ?? null);
+  }
   const { refreshAvailability } = useHotels();
   useEffect(() => { refreshAvailability(); }, [refreshAvailability]);
 
@@ -1383,89 +1399,6 @@ function DepartureOpsEditor({ d, onChange, others = [], catalog = [], embedded =
  * par personne. Prix affiché = grille (Hôtels & Formules) + supplément de
  * l'hôtel ; le supplément du départ (colonne de la ligne) s'ajoute à tous.
  */
-function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo, embedded = false }) {
-  const count = hotelRatesCount(d);
-  const label = String(d.label ?? "");
-  const [targets, setTargets] = useState([]);
-  const categories = (pkg.hotelCategories || []).filter((c) => (c.hotels || []).length);
-  // Onglet du panneau : une formule à la fois (sélecteur), sinon toutes à la suite.
-  const [catIdx, setCatIdx] = useState(0);
-  const shown = embedded && categories.length > 1 ? [categories[Math.min(catIdx, categories.length - 1)]] : categories;
-  const Wrap = embedded ? "div" : "details";
-  const sources = others.filter((o) => o.id !== d.id && (hotelRatesCount(o) > 0 || String(o.label ?? "").trim()));
-  const copyFrom = (id) => {
-    const src = others.find((o) => String(o.id) === String(id));
-    if (!src) return;
-    if ((count > 0 || label) && !window.confirm(`Remplacer le libellé et les tarifs des hôtels de ce départ par ceux du ${src.from} → ${src.to} ?`)) return;
-    onChange(copyRates(src));
-    toast.success(`Tarifs repris du départ ${src.from} → ${src.to}.`);
-  };
-  const applyTo = () => {
-    if (!targets.length) return;
-    onApplyTo(targets, copyRates(d));
-    toast.success(`Libellé et tarifs appliqués à ${targets.length} autre${targets.length > 1 ? "s" : ""} départ${targets.length > 1 ? "s" : ""}.`);
-    setTargets([]);
-  };
-  return (
-    <Wrap className={`ed-dates-ops ed-rates${embedded ? " is-embedded" : ""}`} style={embedded ? undefined : { gridColumn: "1 / -1" }}>
-      {!embedded && (
-        <summary>
-          Tarifs des hôtels pour ce départ
-          {label.trim() ? ` — ${label.trim()}` : ""}
-          {count ? ` (${count} hôtel${count > 1 ? "s" : ""})` : ""}
-        </summary>
-      )}
-      <p className="ed-ops-hint">
-        Prix par personne de chaque hôtel pour ce départ, repris des prix par défaut (Hôtels & Formules) : modifiez seulement ce qui change ; en orange, les prix propres à ce départ.
-        Le supplément du départ ({embedded ? "onglet Général" : "colonne ci-dessus"}) s'ajoute à tous les hôtels.
-      </p>
-      <div className="ed-rates-top">
-        {embedded ? (
-          categories.length > 1 && (
-            <div className="ed-seg" role="group" aria-label="Formule">
-              {categories.map((c, i) => (
-                <button key={i} type="button" aria-pressed={i === Math.min(catIdx, categories.length - 1)} onClick={() => setCatIdx(i)}>{c.label || `Formule ${i + 1}`}</button>
-              ))}
-            </div>
-          )
-        ) : (
-          <label className="ed-rates-label">
-            <span className="ed-dates-label">Libellé du départ (facultatif)</span>
-            <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={label} onChange={(e) => onChange({ label: e.target.value })} />
-          </label>
-        )}
-        {sources.length > 0 && (
-          <select className="ed-input" value="" aria-label="Copier depuis un autre départ" onChange={(e) => copyFrom(e.target.value)}>
-            <option value="">Copier depuis le départ…</option>
-            {sources.map((o) => <option key={o.id} value={o.id}>{o.from} → {o.to}{String(o.label ?? "").trim() ? ` · ${o.label}` : ""} ({hotelRatesCount(o)} hôtel{hotelRatesCount(o) > 1 ? "s" : ""})</option>)}
-          </select>
-        )}
-      </div>
-      {categories.length === 0 && <p className="ed-ops-hint">Ajoutez d'abord les hôtels et leurs prix dans « Hôtels & Formules ».</p>}
-      {shown.map((cat, ci) => (
-        <div key={ci} className="ed-rates-cat">
-          {!(embedded && categories.length > 1) && <div className="ed-dates-label">{cat.label || `Formule ${ci + 1}`}</div>}
-          <DeparturePriceGrid d={d} cat={cat} onRates={(hotelSupplements) => onChange({ hotelSupplements })} />
-        </div>
-      ))}
-      {others.length > 1 && (count > 0 || label.trim()) && (
-        <div className="ed-rates-apply">
-          <span className="ed-dates-label">Appliquer aussi ce libellé et ces tarifs à :</span>
-          <div className="ed-rates-targets">
-            {others.filter((o) => o.id !== d.id && o.from).map((o) => (
-              <label key={o.id}>
-                <input type="checkbox" checked={targets.includes(o.id)} onChange={(e) => setTargets((t) => (e.target.checked ? [...t, o.id] : t.filter((x) => x !== o.id)))} />
-                {o.from} → {o.to}
-              </label>
-            ))}
-          </div>
-          <button type="button" className="res-btn ghost small" disabled={!targets.length} onClick={applyTo}>Appliquer</button>
-        </div>
-      )}
-    </Wrap>
-  );
-}
-
 /* ─── Dates de départ : tableau + panneau latéral à onglets ────────────────
    Une ligne par départ (dates, libellé, prix « dès », places, statut,
    organisation) ; le détail s'ouvre dans un panneau à côté du tableau :
@@ -1474,7 +1407,6 @@ function DepartureRatesEditor({ d, pkg, others = [], onChange, onApplyTo, embedd
    groupées et « Ajouter une série ». Maquette : docs/rapports/dates-depart-editeur.html */
 const DEP_TABS = [
   ["gen", "Général"],
-  ["rates", "Tarifs hôtels"],
   ["ops", "Organisation"],
   ["res", "Réservations"],
 ];
@@ -1515,6 +1447,7 @@ function SeriesForm({ onCancel, onCreate }) {
 }
 
 function DatesEditor({ pkg, packageId, update }) {
+  const { goToPrices } = useContext(PriceNavContext);
   const dates = useMemo(() => pkg.departureDates || [], [pkg.departureDates]);
   const { hotels: catalog } = useHotels();
   // Dossiers du package : places vendues par départ (un départ vendu ne se supprime ni ne se déplace)
@@ -1571,7 +1504,6 @@ function DatesEditor({ pkg, packageId, update }) {
   };
 
   // « Appliquer aussi à… » (onglet Tarifs) et actions groupées.
-  const applyRatesTo = (ids, fields) => updateMany(ids, fields);
   const removeIds = (ids) => {
     const blocked = dates.filter((d) => ids.includes(d.id) && soldOf(d) > 0);
     if (blocked.length) {
@@ -1720,7 +1652,7 @@ function DatesEditor({ pkg, packageId, update }) {
           </div>
         ) : (
           <>
-            <p className="ed-ops-hint">Prix par personne de chaque hôtel{matrixCats.length ? ` (chambre ${matrixCats[0].type.label})` : ""}, départ par départ ; en couleur, les prix propres au départ (sinon prix par défaut). Cliquez sur une case pour ouvrir les tarifs de ce départ.</p>
+            <p className="ed-ops-hint">Prix par personne de chaque hôtel{matrixCats.length ? ` (chambre ${matrixCats[0].type.label})` : ""}, départ par départ ; en couleur, les prix propres au départ (sinon prix par défaut). Vue en lecture seule : cliquez sur une case pour modifier les prix de ce départ dans Hôtels & Formules.</p>
             <div className="ed-dep-scroll">
               <table className="ed-dep-matrix">
                 <thead>
@@ -1745,7 +1677,7 @@ function DatesEditor({ pkg, packageId, update }) {
                           const base = parsePriceCell(h?.cols?.[type.colIdx]);
                           return (
                             <td key={`${cat.label}-${hi}`} className={v > 0 ? "up" : v < 0 ? "down" : ""}>
-                              <button type="button" aria-label={`Tarifs ${h.name || ""} — ${d.from} → ${d.to}`} title={v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")} DH vs prix par défaut (${base.toLocaleString("fr-FR")})` : "Prix par défaut"} onClick={() => { setView("list"); openAt(d.id, "rates"); }}>
+                              <button type="button" aria-label={`Tarifs ${h.name || ""} — ${d.from} → ${d.to}`} title={v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")} DH vs prix par défaut (${base.toLocaleString("fr-FR")})` : "Prix par défaut"} onClick={() => goToPrices(d.id)}>
                                 {base > 0 ? departurePrice(d, cat.label, h, type.label, base).toLocaleString("fr-FR") : "—"}
                               </button>
                             </td>
@@ -1770,7 +1702,8 @@ function DatesEditor({ pkg, packageId, update }) {
         const to = parseDDMM(open.to);
         const reversed = from && to && (to.month < from.month || (to.month === from.month && to.day < from.day));
         const dossiers = resDocs.filter((r) => r.packageId === packageId && normalizeDDMM(r.dateFrom) === normalizeDDMM(open.from));
-        const counts = { rates: hotelRatesCount(open), ops: opsCount(open), res: dossiers.length };
+        const counts = { ops: opsCount(open), res: dossiers.length };
+        const ownPrices = hotelRatesCount(open);
         return (
           <aside className="ed-dep-drawer" aria-label={`Départ ${open.from} → ${open.to}`}>
             <header className="ed-dep-dw-head">
@@ -1825,6 +1758,14 @@ function DatesEditor({ pkg, packageId, update }) {
                     <input className="ed-input" type="number" step="50" placeholder="0" value={open.supplement ?? ""} onChange={(e) => updateDateFields(open.id, { supplement: e.target.value === "" ? undefined : Number(e.target.value) })} />
                     <small>Pour tous les hôtels (vol, haute saison…). Négatif = réduction.</small>
                   </label>
+                  <div className="ed-dep-field full ed-dep-prices">
+                    <span className="ed-dep-label">Prix des hôtels</span>
+                    <div className="ed-dep-prices-row">
+                      <span>{ownPrices ? <><b>{ownPrices} hôtel{ownPrices > 1 ? "s" : ""} à prix propres</b> pour ce départ</> : "Prix par défaut des formules"}</span>
+                      <button type="button" className="res-btn small" onClick={() => goToPrices(open.id)}>Modifier les prix</button>
+                    </div>
+                    <small>Les prix par hôtel se gèrent dans Hôtels & Formules › Par date de départ.</small>
+                  </div>
                   <label className="ed-dep-field">
                     <span className="ed-dep-label">Places vendables</span>
                     <input className={`ed-input${open.capacity != null && open.capacity !== "" && Number(open.capacity) < n ? " invalid" : ""}`} type="number" min="0" placeholder="illimité" value={open.capacity ?? ""} onChange={(e) => updateDateFields(open.id, { capacity: e.target.value === "" ? undefined : Number(e.target.value) })} />
@@ -1848,9 +1789,6 @@ function DatesEditor({ pkg, packageId, update }) {
                     <button type="button" className="res-btn ghost small" onClick={() => removeIds([open.id])}><Trash2 size={14} /> Supprimer ce départ</button>
                   </div>
                 </div>
-              )}
-              {tab === "rates" && (
-                <DepartureRatesEditor embedded d={open} pkg={pkg} others={dates} onChange={(fields) => updateDateFields(open.id, fields)} onApplyTo={applyRatesTo} />
               )}
               {tab === "ops" && (
                 <DepartureOpsEditor embedded d={open} others={dates} catalog={catalog} onChange={(fields) => updateDateFields(open.id, fields)} />
@@ -2168,6 +2106,14 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
   const [chatMode] = useState(false);
   const [saveState, setSaveState] = useState("idle");
   const [rubrique, setRubrique] = useState(RUBRIQUES[0].id);
+  const [priceFocus, setPriceFocus] = useState(null);
+  const priceNav = useMemo(() => ({
+    focus: priceFocus,
+    goToPrices: (depId) => {
+      setPriceFocus({ depId, at: Date.now() });
+      setRubrique("Hôtels & Formules");
+    },
+  }), [priceFocus]);
   // Suivi « modifié / sauvegardé » pour la barre du haut.
   const [version, setVersion] = useState(0);
   const [savedVersion, setSavedVersion] = useState(0);
@@ -2364,6 +2310,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
         <main className="ed-main">
           <div className="ed-main-inner">
             {selected && (
+              <PriceNavContext.Provider value={priceNav}>
               <RubriqueContext.Provider value={rubrique}>
                 <HeroEditor pkg={selected} update={update} />
                 <GalleryEditor pkg={selected} update={update} />
@@ -2376,6 +2323,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
                 <BookingRulesEditor pkg={selected} update={update} />
                 <TabsEditor pkg={selected} update={update} />
               </RubriqueContext.Provider>
+              </PriceNavContext.Provider>
             )}
           </div>
         </main>
