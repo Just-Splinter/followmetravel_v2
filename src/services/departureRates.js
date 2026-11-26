@@ -40,6 +40,58 @@ export function setHotelRate(d, category, hotel, roomLabel, value) {
   return [...others, entry];
 }
 
+/* ── Saisie en prix réels (« cloner les prix par défaut puis modifier ») ───────
+ * Le dashboard montre le prix par personne de chaque hôtel pour un départ, pré-rempli avec le
+ * prix par défaut de la grille ; on enregistre toujours l'écart (hotelSupplements), que l'API,
+ * le site et l'assistant savent déjà calculer. */
+
+/** Prix par personne de cet hôtel / type de chambre pour ce départ (défaut de la grille + écart). */
+export function departurePrice(d, category, hotel, roomLabel, base) {
+  return Math.max(0, Number(base || 0) + (Number(getHotelRate(d, category, hotel, roomLabel)) || 0));
+}
+
+/** Nouvelle liste `hotelSupplements` après saisie d'un prix réel ; vide ou égal au défaut = prix par défaut. */
+export function setDeparturePrice(d, category, hotel, roomLabel, base, value) {
+  if (value === "" || value === null || value === undefined) return setHotelRate(d, category, hotel, roomLabel, "");
+  const n = Math.round(Number(value));
+  if (!Number.isFinite(n)) return list(d);
+  return setHotelRate(d, category, hotel, roomLabel, n - Math.round(Number(base || 0)));
+}
+
+/** Prix personnalisés de cette formule pour ce départ (nombre de cases ≠ défaut). */
+export const customPricesCount = (d, category) =>
+  list(d)
+    .filter((s) => normLabel(s?.category) === normLabel(category))
+    .reduce((n, s) => n + Object.values(s.rooms || {}).filter((v) => Number(v)).length, 0);
+
+/** `hotelSupplements` sans les prix de cette formule : le départ revient aux prix par défaut. */
+export const resetCategoryPrices = (d, category) => list(d).filter((s) => normLabel(s?.category) !== normLabel(category));
+
+/** `hotelSupplements` de `dst` avec les prix de cette formule repris de `src` (les autres formules gardées). */
+export const copyCategoryPrices = (src, dst, category) => [
+  ...resetCategoryPrices(dst, category),
+  ...list(src).filter((s) => normLabel(s?.category) === normLabel(category)).map((s) => ({ ...s, rooms: { ...(s.rooms || {}) } })),
+];
+
+/**
+ * Prix par défaut modifié dans la grille : les départs qui ont un prix personnalisé pour cette
+ * case le gardent (l'écart est recalculé) ; les autres suivent le nouveau prix par défaut.
+ * Renvoie la nouvelle liste des départs, ou la même si rien ne change.
+ */
+export function keepCustomPrices(departures, category, hotel, roomLabel, oldBase, newBase) {
+  const from = Number(oldBase) || 0;
+  const to = Number(newBase) || 0;
+  if (from === to || !Array.isArray(departures)) return departures;
+  let changed = false;
+  const next = departures.map((d) => {
+    const delta = Number(getHotelRate(d, category, hotel, roomLabel)) || 0;
+    if (!delta) return d;
+    changed = true;
+    return { ...d, hotelSupplements: setHotelRate(d, category, hotel, roomLabel, delta + from - to) };
+  });
+  return changed ? next : departures;
+}
+
 /** Nombre d'hôtels avec au moins un supplément non nul (indicateur de la ligne du départ). */
 export const hotelRatesCount = (d) => list(d).filter((s) => Object.values(s?.rooms || {}).some((v) => Number(v))).length;
 

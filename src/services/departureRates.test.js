@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyRates, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, nextOccurrence, primaryRoomType, seriesDates, setHotelRate } from "./departureRates";
+import { copyCategoryPrices, copyRates, customPricesCount, departurePrice, keepCustomPrices, resetCategoryPrices, setDeparturePrice, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, nextOccurrence, primaryRoomType, seriesDates, setHotelRate } from "./departureRates";
 
 const ons = { hotelId: "ons", name: "Grand Ons" };
 const ant = { name: "Grand Ant" }; // hôtel saisi en texte libre (sans id du catalogue)
@@ -66,5 +66,40 @@ describe("écran des départs : prix « dès », statut, série", () => {
   });
   it("vue Tarifs : la colonne double", () => {
     expect(primaryRoomType(cat).label).toBe("DBL / pers.");
+  });
+});
+
+describe("prix par date de départ (saisie en prix réels)", () => {
+  const cat = "Package Economique Trip";
+  it("cloner le défaut puis modifier : on enregistre l'écart, on relit le prix réel", () => {
+    let d = { from: "27/12" };
+    expect(departurePrice(d, cat, ons, "DBL / pers.", 7600)).toBe(7600);
+    d = { ...d, hotelSupplements: setDeparturePrice(d, cat, ons, "DBL / pers.", 7600, "8200") };
+    expect(getHotelRate(d, cat, ons, "DBL / pers.")).toBe(600);
+    expect(departurePrice(d, cat, ons, "DBL / pers.", 7600)).toBe(8200);
+    expect(customPricesCount(d, cat)).toBe(1);
+    // Remettre le prix par défaut (ou vider la case) : plus de prix personnalisé.
+    expect(setDeparturePrice(d, cat, ons, "DBL / pers.", 7600, "7600")).toEqual([]);
+    expect(setDeparturePrice(d, cat, ons, "DBL / pers.", 7600, "")).toEqual([]);
+  });
+
+  it("prix par défaut modifié : les départs personnalisés gardent leur prix, les autres suivent", () => {
+    const custom = { from: "27/12", hotelSupplements: setDeparturePrice({}, cat, ons, "DBL / pers.", 7600, 8200) };
+    const plain = { from: "05/12" };
+    const next = keepCustomPrices([custom, plain], cat, ons, "DBL / pers.", 7600, 7800);
+    expect(departurePrice(next[0], cat, ons, "DBL / pers.", 7800)).toBe(8200);
+    expect(next[1]).toBe(plain);
+    expect(departurePrice(next[1], cat, ons, "DBL / pers.", 7800)).toBe(7800);
+    expect(keepCustomPrices([plain], cat, ons, "DBL / pers.", 7600, 7600)).toEqual([plain]);
+  });
+
+  it("copier / revenir au défaut : seulement la formule concernée", () => {
+    const src = { hotelSupplements: [{ category: cat, hotelId: "ons", name: "Grand Ons", rooms: { "DBL / pers.": 300 } }, { category: "Confort", name: "X", rooms: { Single: 100 } }] };
+    const dst = { hotelSupplements: [{ category: "Confort", name: "X", rooms: { Single: 900 } }] };
+    expect(copyCategoryPrices(src, dst, cat)).toEqual([
+      { category: "Confort", name: "X", rooms: { Single: 900 } },
+      { category: cat, hotelId: "ons", name: "Grand Ons", rooms: { "DBL / pers.": 300 } },
+    ]);
+    expect(resetCategoryPrices(src, cat)).toEqual([{ category: "Confort", name: "X", rooms: { Single: 100 } }]);
   });
 });

@@ -1,0 +1,153 @@
+// Prix des hôtels par date de départ, saisis en prix réels (Hôtels & Formules › « Par date de
+// départ », et onglet « Tarifs hôtels » du panneau d'un départ). Les prix par défaut de la grille
+// sont repris pour chaque départ (« clone ») ; on ne modifie que ce qui change. Enregistré en
+// écart dans `hotelSupplements` (docs/tarifs-par-depart.md) : calcul de l'API inchangé.
+import { useState } from "react";
+import { toast } from "react-toastify";
+import { parseDDMM } from "../../marketing/dates";
+import { copyCategoryPrices, customPricesCount, departurePrice, getHotelRate, nextOccurrence, resetCategoryPrices, setDeparturePrice } from "../../services/departureRates";
+import { parsePriceCell, roomTypesFor } from "../../services/roomTypes";
+
+/** « 5 déc. → 12 déc. » (prochaine occurrence du départ), sinon « 05/12 → 12/12 ». */
+function shortPeriod(d) {
+  const a = nextOccurrence(d.from);
+  const to = parseDDMM(d.to);
+  if (!a || !to) return `${d.from} → ${d.to}`;
+  let b = new Date(a.getFullYear(), to.month - 1, to.day);
+  if (b < a) b = new Date(a.getFullYear() + 1, to.month - 1, to.day);
+  const f = (x) => x.toLocaleDateString("fr-FR", { day: "numeric", month: "short" });
+  return `${f(a)} → ${f(b)}`;
+}
+
+/** Case de prix : saisie libre, enregistrée en quittant la case (ou Entrée) ; vide = prix par défaut. */
+function PriceCell({ value, base, custom, label, onCommit }) {
+  const [draft, setDraft] = useState(null);
+  const commit = () => {
+    if (draft === null) return;
+    onCommit(draft.trim());
+    setDraft(null);
+  };
+  return (
+    <input
+      className={`ed-input${custom ? " is-custom" : ""}`}
+      type="number"
+      step="50"
+      min="0"
+      inputMode="numeric"
+      aria-label={label}
+      placeholder={String(base)}
+      value={draft ?? String(value)}
+      onChange={(e) => setDraft(e.target.value)}
+      onBlur={commit}
+      onKeyDown={(e) => { if (e.key === "Enter") e.currentTarget.blur(); if (e.key === "Escape") setDraft(null); }}
+    />
+  );
+}
+
+/**
+ * Prix par personne de chaque hôtel d'une formule pour un départ, pré-remplis avec les prix par
+ * défaut de la grille (« clone ») : on ne modifie que ce qui change. En orange : prix propres au
+ * départ. Enregistré en écart dans `hotelSupplements` (calcul de l'API inchangé).
+ */
+export function DeparturePriceGrid({ d, cat, onRates }) {
+  const types = roomTypesFor(cat).filter((rt) => (cat.hotels || []).some((h) => parsePriceCell(h?.cols?.[rt.colIdx]) > 0));
+  if (!types.length) return <p className="ed-ops-hint">Saisissez d'abord les prix par défaut des hôtels de cette formule.</p>;
+  const fmt = (n) => Number(n).toLocaleString("fr-FR");
+  return (
+    <div className="ed-rates-scroll">
+      <table className="ed-rates-table">
+        <thead>
+          <tr>
+            <th scope="col">Hôtel</th>
+            {types.map((rt) => <th key={rt.key} scope="col">{rt.label}</th>)}
+          </tr>
+        </thead>
+        <tbody>
+          {(cat.hotels || []).map((h, hi) => (
+            <tr key={h.id || h.hotelId || hi}>
+              <th scope="row">{h.name || `Hôtel ${hi + 1}`}</th>
+              {types.map((rt) => {
+                const base = parsePriceCell(h?.cols?.[rt.colIdx]);
+                if (!(base > 0)) return <td key={rt.key} className="is-off">—</td>;
+                const delta = Number(getHotelRate(d, cat.label, h, rt.label)) || 0;
+                const price = departurePrice(d, cat.label, h, rt.label, base);
+                return (
+                  <td key={rt.key}>
+                    <PriceCell
+                      value={price}
+                      base={base}
+                      custom={!!delta}
+                      label={`Prix ${h.name || ""} — ${rt.label} pour ce départ (DH / pers.)`}
+                      onCommit={(v) => onRates(setDeparturePrice(d, cat.label, h, rt.label, base, v))}
+                    />
+                    <small className={delta ? "is-set" : ""}>
+                      {delta ? `${delta > 0 ? "+" : "−"}${fmt(Math.abs(delta))} vs défaut (${fmt(base)})` : "prix par défaut"}
+                    </small>
+                  </td>
+                );
+              })}
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Onglet « Par date de départ » d'une formule : un départ à la fois, prix clonés du défaut. */
+export function FormuleDatesPrices({ category, departures, onChange }) {
+  const list = (departures || []).map((d, i) => ({ d, i })).filter(({ d }) => d.from && d.to);
+  const [selIdx, setSelIdx] = useState(null);
+  const current = list.find(({ i }) => i === selIdx) ?? list[0];
+  if (!list.length) return <p className="ed-ops-hint">Ajoutez d'abord des dates dans « Dates de départ ».</p>;
+  const d = current.d;
+  const count = customPricesCount(d, category.label);
+  const setRates = (hotelSupplements) => onChange(departures.map((x, i) => (i === current.i ? { ...x, hotelSupplements } : x)));
+  const short = shortPeriod;
+  const sources = list.filter(({ i, d: x }) => i !== current.i && customPricesCount(x, category.label) > 0);
+  const copyFrom = (idx) => {
+    const src = departures[Number(idx)];
+    if (!src) return;
+    if (count && !window.confirm(`Remplacer les prix de ce départ par ceux du ${short(src)} ?`)) return;
+    setRates(copyCategoryPrices(src, d, category.label));
+    toast.success(`Prix repris du départ ${short(src)}.`);
+  };
+  const reset = () => {
+    if (!window.confirm("Revenir aux prix par défaut pour ce départ ?")) return;
+    setRates(resetCategoryPrices(d, category.label));
+  };
+  const depSupp = Number(d.supplement) || 0;
+  return (
+    <div className="ed-fdp">
+      <div className="ed-fdp-deps" role="tablist" aria-label="Départ">
+        {list.map(({ d: x, i }) => {
+          const n = customPricesCount(x, category.label);
+          return (
+            <button key={x.id ?? i} type="button" role="tab" aria-selected={i === current.i} className={i === current.i ? "is-on" : ""} onClick={() => setSelIdx(i)}>
+              {short(x)}
+              {n > 0 && <span className="ed-fdp-dot" title={`${n} prix propre${n > 1 ? "s" : ""} à ce départ`} />}
+            </button>
+          );
+        })}
+      </div>
+      <div className="ed-fdp-bar">
+        <span className="ed-fdp-state">
+          {count ? <><b>{count} prix propre{count > 1 ? "s" : ""}</b> à ce départ</> : "Prix par défaut (aucun changement)"}
+          {String(d.label ?? "").trim() ? ` · ${d.label}` : ""}
+        </span>
+        {sources.length > 0 && (
+          <select className="ed-input" value="" aria-label="Copier les prix d'un autre départ" onChange={(e) => copyFrom(e.target.value)}>
+            <option value="">Copier les prix du départ…</option>
+            {sources.map(({ d: x, i }) => <option key={x.id ?? i} value={i}>{short(x)}{String(x.label ?? "").trim() ? ` · ${x.label}` : ""}</option>)}
+          </select>
+        )}
+        <button type="button" className="res-btn ghost small" disabled={!count} onClick={reset}>Revenir aux prix par défaut</button>
+      </div>
+      <p className="ed-ops-hint">
+        Prix par personne pour ce départ, repris des prix par défaut : modifiez seulement ce qui change (en orange : prix propres à ce départ).
+        {depSupp ? ` Le supplément du départ (${depSupp > 0 ? "+" : ""}${Number(depSupp).toLocaleString("fr-FR")} DH / pers., rubrique Dates de départ) s'ajoute en plus.` : ""}
+      </p>
+      <DeparturePriceGrid d={d} cat={category} onRates={setRates} />
+    </div>
+  );
+}
