@@ -3320,7 +3320,8 @@ body:has(.mk) .grecaptcha-badge {
   line-height: 1.6;
   color: var(--ink-2);
 }
-.mk-pk-opt .mk-pk-items { margin-top: 10px; }
+/* Contenu d'une activité : un élément par ligne (pas les deux colonnes des autres listes). */
+.mk .mk-pk-opt .mk-pk-items { margin-top: 10px; grid-template-columns: 1fr; gap: 8px; }
 .mk-pk-opt-days {
   margin: 10px 0 0;
   font-size: 13px;
