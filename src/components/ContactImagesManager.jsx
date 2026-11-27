@@ -1,5 +1,7 @@
 import { useMemo, useState } from "react";
+import { ImagePlus } from "lucide-react";
 import { useTravelData } from "../context/TravelDataContext";
+import { IMAGE_ACCEPT, imageProblem, uploadImage } from "../services/imageUpload";
 import {
   contactFromPackages,
   contactDocumentAttrs,
@@ -18,9 +20,28 @@ export default function ContactImagesManager() {
   const [initial, setInitial] = useState(images);
   const [saving, setSaving] = useState(false);
   const [err, setErr] = useState(null);
+  const [uploading, setUploading] = useState(null); // index de la photo en cours d'envoi
 
   const set = (i, v) => setImages((prev) => prev.map((x, j) => (j === i ? v : x)));
   const dirtyCount = images.filter((url, i) => url !== initial[i]).length;
+
+  const pick = (i) => async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    const problem = imageProblem(file);
+    if (problem) { setErr(problem); return; }
+    setErr(null);
+    setUploading(i);
+    try {
+      const { url } = await uploadImage(file, { maxW: 1600 });
+      set(i, url);
+    } catch (e2) {
+      setErr(e2?.message || "Envoi de la photo impossible. Réessayez.");
+    } finally {
+      setUploading(null);
+    }
+  };
 
   const save = async () => {
     setSaving(true);
@@ -43,7 +64,7 @@ export default function ContactImagesManager() {
         <div className="cms-section-text">
           <h2 className="cms-section-title">Page contact</h2>
           <p className="cms-section-desc">
-            Trois photos de l'agence affichées sur la page /contact (URL d'image ou chemin local). Champ vide : image par défaut.
+            Trois photos de l'agence affichées sur la page /contact. Cliquez sur une photo pour la remplacer (JPG, PNG ou WebP), puis enregistrez.
           </p>
         </div>
         <div className="cms-section-actions">
@@ -53,7 +74,7 @@ export default function ContactImagesManager() {
             </span>
           )}
           <button className="em-btn-secondary" onClick={() => setImages(initial)} disabled={saving || dirtyCount === 0}>Annuler</button>
-          <button className="em-primary-btn" onClick={save} disabled={saving}>
+          <button className="em-primary-btn" onClick={save} disabled={saving || uploading !== null}>
             {saving ? "Enregistrement…" : "Enregistrer"}
           </button>
         </div>
@@ -65,25 +86,34 @@ export default function ContactImagesManager() {
           <h3 className="cms-card-title">Photos de l'agence</h3>
         </div>
         <div className="cms-card-body cms-grid">
-          {images.map((url, i) => (
-            <label key={i} className="cms-field">
-              <div className="cms-photo">
-                <img
-                  src={url?.trim() || DEFAULT_OFFICE_IMAGES[i]}
-                  alt={`Bureau ${i + 1}`}
-                  onError={(e) => { e.currentTarget.style.opacity = 0.2; }}
-                  onLoad={(e) => { e.currentTarget.style.opacity = 1; }}
-                />
+          {images.map((url, i) => {
+            const custom = Boolean(url?.trim());
+            const busy = uploading === i;
+            return (
+              <div key={i} className="cms-field">
+                <label className={`cms-photo cms-photo-pick${busy ? " is-busy" : ""}`}>
+                  <img
+                    src={custom ? url.trim() : DEFAULT_OFFICE_IMAGES[i]}
+                    alt={`Bureau ${i + 1}`}
+                    onError={(e) => { e.currentTarget.style.opacity = 0.2; }}
+                    onLoad={(e) => { e.currentTarget.style.opacity = 1; }}
+                  />
+                  <span className="cms-photo-overlay">
+                    <ImagePlus size={16} strokeWidth={1.8} aria-hidden="true" /> {busy ? "Envoi en cours…" : "Remplacer la photo"}
+                  </span>
+                  <input type="file" className="cms-photo-input" accept={IMAGE_ACCEPT} disabled={uploading !== null} onChange={pick(i)} />
+                </label>
+                <div className="cms-photo-foot">
+                  <span className="cms-field-label">Photo {i + 1}{custom ? "" : " · image par défaut"}</span>
+                  {custom && !busy && (
+                    <button type="button" className="cms-image-upload-remove" onClick={() => set(i, "")}>
+                      Remettre l'image par défaut
+                    </button>
+                  )}
+                </div>
               </div>
-              <span className="cms-field-label">Photo {i + 1}</span>
-              <input
-                className="cms-input"
-                placeholder={DEFAULT_OFFICE_IMAGES[i]}
-                value={url}
-                onChange={(e) => set(i, e.target.value)}
-              />
-            </label>
-          ))}
+            );
+          })}
         </div>
       </section>
     </div>

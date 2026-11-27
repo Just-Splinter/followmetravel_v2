@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { useTravelData } from "../context/TravelDataContext";
-import storage from "../services/storage";
+import { IMAGE_ACCEPT, imageProblem, uploadImage } from "../services/imageUpload";
 import {
   DEFAULT_HERO_SLIDES,
   HERO_KIND,
@@ -10,29 +10,6 @@ import {
   slideBg,
   slideCard,
 } from "../services/heroSlides";
-
-// Downscale an image blob on a canvas and re-encode as webp before upload —
-// the source photos are 4K+ originals, far larger than the hero needs.
-async function downscaleToWebp(blob, maxW, quality) {
-  const bmp = await createImageBitmap(blob);
-  const s = Math.min(1, maxW / bmp.width);
-  const w = Math.round(bmp.width * s);
-  const h = Math.round(bmp.height * s);
-  const canvas = document.createElement("canvas");
-  canvas.width = w;
-  canvas.height = h;
-  canvas.getContext("2d").drawImage(bmp, 0, 0, w, h);
-  const out = await new Promise((r) => canvas.toBlob(r, "image/webp", quality));
-  if (!out) throw new Error("Encodage webp impossible");
-  return out;
-}
-
-async function uploadImage(blob, filename, maxW, quality) {
-  const webp = await downscaleToWebp(blob, maxW, quality);
-  const file = new File([webp], filename.replace(/\.[^.]+$/, "") + ".webp", { type: "image/webp" });
-  const res = await storage.upload(file);
-  return { fileId: res.$id, url: String(storage.getView(res.$id)) };
-}
 
 const isAuthError = (e) => e?.cause?.code === 401 || e?.cause?.code === 403;
 
@@ -60,10 +37,12 @@ function SlideModal({ slide, onSave, onClose }) {
   const pickImage = (kind) => (e) => {
     const file = e.target.files?.[0];
     if (!file) return;
+    e.target.value = "";
+    const problem = imageProblem(file);
+    if (problem) { setError(problem); return; }
     setBusy(kind);
     setError(null);
-    const maxW = kind === "bg" ? 2560 : 1000;
-    uploadImage(file, file.name, maxW, kind === "bg" ? 0.82 : 0.85)
+    uploadImage(file, kind === "bg" ? { maxW: 2560, quality: 0.82 } : { maxW: 1000, quality: 0.85 })
       .then(({ fileId, url }) => {
         if (kind === "bg") setForm((p) => ({ ...p, bgFileId: fileId, bgUrl: url }));
         else setForm((p) => ({ ...p, cardFileId: fileId, cardUrl: url }));
@@ -107,7 +86,7 @@ function SlideModal({ slide, onSave, onClose }) {
         >
           {busy === kind ? "Envoi…" : url ? "Remplacer" : "Choisir une image"}
         </span>
-        <input type="file" accept="image/*" hidden onChange={pickImage(kind)} />
+        <input type="file" accept={IMAGE_ACCEPT} hidden onChange={pickImage(kind)} />
       </label>
     </div>
   );

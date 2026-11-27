@@ -2,7 +2,7 @@ import { useState } from "react";
 import { ArrowDown, ArrowUp, Plus, Trash2, Upload } from "lucide-react";
 import { Card } from "../../components/ops/OpsUI";
 import { Field } from "../social/SocialShared";
-import storage from "../../services/storage";
+import { IMAGE_ACCEPT, imageProblem, uploadImage } from "../../services/imageUpload";
 import { CONCIERGE_DEFAULTS, MAX_BUDGET_BANDS, MAX_INSPIRATIONS, safeAvatarUrl } from "../../marketing/concierge/concierge";
 import { LIMITS, MOOD_ANY, ROUND_THE_CLOCK, editableInspirations, slugValue, suggestBandLabel } from "./conciergeForm";
 import { Msg } from "./WaShared";
@@ -72,12 +72,13 @@ export default function WaConcierge({ st, supported }) {
     const file = e.target.files?.[0];
     e.target.value = "";
     if (!file) return;
-    if (!/^image\//.test(file.type)) return setUpload({ busy: false, msg: { tone: "danger", text: "Choisissez une image (JPG, PNG ou WebP)." } });
-    if (file.size > 2 * 1024 * 1024) return setUpload({ busy: false, msg: { tone: "danger", text: "Image trop lourde : 2 Mo au plus." } });
+    const problem = imageProblem(file);
+    if (problem) return setUpload({ busy: false, msg: { tone: "danger", text: problem } });
     setUpload({ busy: true, msg: null });
     try {
-      const res = await storage.upload(file);
-      set({ avatarUrl: String(storage.getView(res.$id)) });
+      // Affiché en 40 px : 320 px de large suffisent (écrans haute densité compris).
+      const { url } = await uploadImage(file, { maxW: 320, quality: 0.85 });
+      set({ avatarUrl: url });
       setUpload({ busy: false, msg: { tone: "ok", text: "Image téléversée. Enregistrez pour l'appliquer au site." } });
     } catch (err) {
       setUpload({ busy: false, msg: { tone: "danger", text: err?.message || "Téléversement impossible." } });
@@ -109,12 +110,14 @@ export default function WaConcierge({ st, supported }) {
             </Field>
           </div>
 
-          <Field label="Avatar" htmlFor="wa-cg-avatar" hint="Lien https ou image téléversée. Vide : logo de l'agence.">
+          <Field label="Avatar" htmlFor="wa-cg-avatar" hint="Photo carrée de préférence (JPG, PNG ou WebP). Sans photo : logo de l'agence.">
             <div className="wa-row">
-              <input id="wa-cg-avatar" className="soc-input" style={{ flex: "1 1 260px" }} placeholder="https://…" value={c.avatarUrl || ""} onChange={(e) => set({ avatarUrl: e.target.value })} />
-              <label className="res-btn ghost small" style={{ cursor: upload.busy ? "progress" : "pointer" }}>
-                <Upload size={14} aria-hidden="true" /> {upload.busy ? "Téléversement…" : "Téléverser"}
-                <input type="file" accept="image/*" hidden disabled={upload.busy} onChange={onFile} />
+              <span className="wa-cg-avatar" aria-hidden="true">
+                <img src={safeAvatarUrl(c.avatarUrl) || "/logo-w140.webp"} alt="" className={safeAvatarUrl(c.avatarUrl) ? "is-photo" : "is-logo"} />
+              </span>
+              <label className="res-btn ghost small wa-file-btn" style={{ cursor: upload.busy ? "progress" : "pointer" }}>
+                <Upload size={14} aria-hidden="true" /> {upload.busy ? "Téléversement…" : c.avatarUrl ? "Changer la photo" : "Téléverser une photo"}
+                <input id="wa-cg-avatar" type="file" className="wa-file-input" accept={IMAGE_ACCEPT} disabled={upload.busy} onChange={onFile} />
               </label>
               {c.avatarUrl && <button type="button" className="res-btn ghost small" onClick={() => set({ avatarUrl: "" })}>Retirer</button>}
             </div>

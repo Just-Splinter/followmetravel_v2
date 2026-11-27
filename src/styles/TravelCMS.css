@@ -585,6 +585,20 @@ textarea.cms-input.mono { font-family: var(--adm-mono); font-size: 12.5px; }
   margin-bottom: 8px;
 }
 .cms-photo img { width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Photo cliquable : choisir un fichier pour la remplacer. */
+.cms-photo-pick { position: relative; display: block; cursor: pointer; }
+.cms-photo-pick.is-busy { cursor: progress; }
+/* Champ fichier invisible mais atteignable au clavier (Tab, Entrée). */
+.cms-photo-input { position: absolute; width: 1px; height: 1px; opacity: 0; overflow: hidden; }
+.cms-photo-pick:focus-within { outline: 2px solid var(--adm-ink, #18181b); outline-offset: 2px; }
+.cms-photo-overlay {
+  position: absolute; inset: auto 0 0 0; display: flex; align-items: center; justify-content: center; gap: 6px;
+  padding: 8px 0; font-size: 12.5px; font-weight: 600; color: #fff; background: rgba(24, 24, 27, 0.6);
+  opacity: 0; transition: opacity 0.2s;
+}
+.cms-photo-pick:hover .cms-photo-overlay, .cms-photo-pick.is-busy .cms-photo-overlay, .cms-photo-pick:focus-within .cms-photo-overlay { opacity: 1; }
+@media (hover: none) { .cms-photo-overlay { opacity: 1; } }
+.cms-photo-foot { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 12px; }
 
 /* ─── Notifications (déclencheurs d'email) ─── */
 .cms-notif-list { display: flex; flex-direction: column; }
