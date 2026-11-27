@@ -9,7 +9,10 @@ import {
 import CodeMirror from "@uiw/react-codemirror";
 import { html as htmlLang } from "@codemirror/lang-html";
 import { useMail } from "../context/MailContext";
-import { EMAIL_VARIABLE_GROUPS, EMAIL_VARIABLE_INDEX } from "../services/emailVariables";
+import { EMAIL_VARIABLE_INDEX } from "../services/emailVariables";
+import TokenField from "./email/TokenField";
+import { VariableButton, VariablePicker } from "./email/VariablePicker";
+import { caretAfterTrigger, insertPill, pillify, serializeHtml, varLabel } from "./email/variableTokens";
 import { sendTestEmail } from "../services/emailSender";
 import { EMAIL_TRIGGERS, emailSettingsFromPackages } from "../services/emailSettings";
 import db, { Collections } from "../services/database";
@@ -92,16 +95,36 @@ body.adm .mm-root .mm-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12.
 .mm-input:focus { border-color: var(--adm-line-strong); box-shadow: 0 0 0 3px rgba(24, 24, 27, .08); }
 .mm-input.mono { font-family: var(--adm-mono); font-size: 12px; }
 
-/* Variables : puces mono cliquables */
-.mm-vars { display: flex; flex-direction: column; gap: 8px; }
-.mm-vars-group { display: grid; grid-template-columns: 112px minmax(0, 1fr); align-items: start; gap: 4px 8px; }
-.mm-vars-group-label { font-size: 11.5px; color: var(--adm-muted); line-height: 24px; }
-.mm-vars-chips { display: flex; flex-wrap: wrap; gap: 4px; min-width: 0; }
-.mm-chip { height: 24px; padding: 0 8px; border: 1px solid var(--adm-line); border-radius: 6px; background: var(--adm-surface-2); font-family: var(--adm-mono); font-size: 11.5px; color: var(--adm-text-2); cursor: pointer; }
-.mm-chip:hover { border-color: var(--adm-line-strong); background: var(--adm-surface); color: var(--adm-ink); }
-.mm-chip:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 1px; }
-.mm-custom-var { display: flex; gap: 6px; align-items: center; }
-.mm-custom-var .mm-input { width: 200px; height: 30px; }
+/* Variables : étiquettes lisibles dans le texte ({{key}} enregistré), bouton « { } » et fenêtre */
+.mm-root .mm-v { display: inline-block; margin: 0 1px; padding: 0 6px; border-radius: 5px; background: #fff4e8; color: #b85b05; font-weight: 600; font-size: .93em; line-height: 1.55; white-space: nowrap; cursor: default; vertical-align: baseline; }
+.mm-root .mm-v.is-custom { background: var(--adm-surface-2); color: var(--adm-text-2); box-shadow: inset 0 0 0 1px var(--adm-line-strong); }
+.mm-varrow { position: relative; display: flex; gap: 8px; align-items: flex-start; }
+.mm-varrow > .mm-tokfield { flex: 1 1 auto; min-width: 0; }
+.mm-tokfield { height: auto; min-height: 36px; padding: 7px 10px; line-height: 1.55; white-space: pre-wrap; overflow-wrap: anywhere; cursor: text; }
+.mm-tokfield:empty::before { content: attr(data-placeholder); color: var(--adm-muted); pointer-events: none; }
+.mm-varbtn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 11px; border: 1px solid var(--adm-line); border-radius: var(--adm-radius); background: var(--adm-surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--adm-ink); cursor: pointer; white-space: nowrap; }
+.mm-varbtn.sm { height: 28px; padding: 0 9px; border-radius: 6px; }
+.mm-varbtn code { font-family: var(--adm-mono); font-size: 12px; color: #b85b05; }
+.mm-varbtn:hover, .mm-varbtn.is-open { border-color: var(--adm-ink); }
+.mm-varbtn:focus-visible { outline: 2px solid var(--adm-ink); outline-offset: 2px; }
+.mm-field-rel { position: relative; }
+.mm-rich-end { margin-left: auto; }
+.mm-vp { position: absolute; z-index: 30; width: 340px; max-width: calc(100vw - 32px); display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--adm-line-strong); border-radius: 12px; background: var(--adm-surface); box-shadow: 0 18px 50px rgba(15, 12, 9, .16); }
+.mm-vp-search { display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 10px; border: 1px solid var(--adm-line); border-radius: 8px; color: var(--adm-muted); }
+.mm-vp-search:focus-within { border-color: var(--adm-ink); }
+.mm-vp-search input { flex: 1; min-width: 0; border: 0; outline: 0; background: transparent; font: inherit; font-size: 13px; color: var(--adm-ink); }
+.mm-vp-cats { display: flex; flex-wrap: wrap; gap: 4px; }
+.mm-vp-cats button { height: 26px; padding: 0 10px; border: 1px solid var(--adm-line); border-radius: 99px; background: var(--adm-surface); font: inherit; font-size: 12px; color: var(--adm-text-2); cursor: pointer; }
+.mm-vp-cats button.is-on { background: var(--adm-ink); border-color: var(--adm-ink); color: #fff; }
+.mm-vp-list { max-height: 300px; overflow-y: auto; margin: 0 -4px; padding: 0 4px; }
+.mm-vp-gh { padding: 8px 8px 2px; font-size: 11px; font-weight: 700; letter-spacing: .02em; text-transform: uppercase; color: var(--adm-muted); }
+.mm-vp-opt { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding: 7px 8px; border-radius: 8px; font-size: 13px; color: var(--adm-ink); cursor: pointer; }
+.mm-vp-opt.is-hl { background: var(--adm-surface-2); }
+.mm-vp-opt small { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--adm-muted); }
+.mm-vp-custom { border-top: 1px solid var(--adm-line-soft); margin-top: 4px; }
+.mm-vp-custom code { font-family: var(--adm-mono); font-size: 11.5px; color: #b85b05; }
+.mm-vp-empty, .mm-vp-foot { margin: 0; padding: 4px 8px; font-size: 12px; color: var(--adm-muted); }
+@media (max-width: 560px) { .mm-varbtn:not(.sm) .mm-varbtn-label { display: none; } }
 
 /* Bloc éditeur de contenu (briques em-* existantes, réalignées) */
 .mm-root .em-html-tabs { background: transparent; border: 1px solid var(--adm-line); border-radius: 7px; padding: 2px; gap: 2px; }
@@ -138,7 +161,6 @@ body.adm .mm-root .mm-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12.
   .mm-search { width: 100%; }
   .mm-head-actions { width: 100%; }
   .mm-head-actions .mm-search { flex: 1 1 auto; width: auto; }
-  .mm-vars-group { grid-template-columns: minmax(0, 1fr); }
   .mm-ed-actions .em-btn-secondary, .mm-testbar .em-btn-secondary, .mm-list-empty .em-btn-secondary { width: auto; }
 }
 `;
@@ -191,26 +213,6 @@ const EDITABLE_KEYS = ["name", "category", "subject", "preheader", "fromName", "
 const snapshot = (tpl) => JSON.stringify(EDITABLE_KEYS.map((k) => tpl?.[k] ?? ""));
 
 // ─── Utilities ──────────────────────────────────────────────────────────────
-
-/**
- * Inserts `text` at the current caret position of an <input>/<textarea>,
- * replacing any selection, then restores focus with the caret right after
- * the inserted text — so clicking a variable chip repeatedly builds up the
- * field instead of always appending at the end or requiring a manual paste.
- */
-function insertAtCursor(ref, value, onChange, text) {
-  const el = ref.current;
-  if (!el) { onChange((value || "") + text); return; }
-  const start = el.selectionStart ?? value.length;
-  const end = el.selectionEnd ?? value.length;
-  const next = value.slice(0, start) + text + value.slice(end);
-  onChange(next);
-  requestAnimationFrame(() => {
-    el.focus();
-    const pos = start + text.length;
-    el.setSelectionRange(pos, pos);
-  });
-}
 
 /**
  * Replaces every {{key}} found in `text` — scans the text itself rather than
@@ -275,16 +277,19 @@ function usageStatus(usage) {
  * edits made meanwhile in the Code tab). If React re-set innerHTML from
  * state on every keystroke instead, the caret would jump on every render.
  */
-function RichHtmlEditor({ editorRef, initialHtml, onChange, onFocus }) {
+function RichHtmlEditor({ editorRef, initialHtml, onChange, onFocus, onTrigger, toolbarEnd }) {
   useEffect(() => {
-    if (editorRef.current) editorRef.current.innerHTML = initialHtml || "";
+    if (!editorRef.current) return;
+    editorRef.current.innerHTML = initialHtml || "";
+    // Variables {{key}} affichées en étiquettes ; serializeHtml les remet en code.
+    pillify(editorRef.current);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const exec = (cmd, arg) => {
     editorRef.current?.focus();
     document.execCommand(cmd, false, arg);
-    onChange(editorRef.current?.innerHTML || "");
+    if (editorRef.current) onChange(serializeHtml(editorRef.current));
   };
 
   const insertLink = () => {
@@ -349,13 +354,17 @@ function RichHtmlEditor({ editorRef, initialHtml, onChange, onFocus }) {
         {toolBtn("justifyRight", null, AlignRight, "Aligner à droite")}
         <span className="em-rich-sep" />
         {toolBtn("removeFormat", null, Eraser, "Effacer la mise en forme")}
+        {toolbarEnd && <span className="mm-rich-end">{toolbarEnd}</span>}
       </div>
       <div
         ref={editorRef}
         className="em-rich-editor"
         contentEditable
         suppressContentEditableWarning
-        onInput={(e) => onChange(e.currentTarget.innerHTML)}
+        onInput={(e) => {
+          onChange(serializeHtml(e.currentTarget));
+          if (e.nativeEvent?.data === "{" && caretAfterTrigger(e.currentTarget)) onTrigger?.();
+        }}
         onFocus={onFocus}
       />
     </div>
@@ -504,14 +513,12 @@ function TemplateEditor({
   // "rich" = WYSIWYG contentEditable (the easy path for non-technical admins),
   // "code" = raw HTML in CodeMirror, "split" = code + live preview side by side.
   const [htmlTab, setHtmlTab] = useState("rich");
-  const [customVarKey, setCustomVarKey] = useState("");
+  // Fenêtre « { } Variable » ouverte : champ visé, bouton d'ancrage, ouverte par « {{ » tapé ?
+  const [picker, setPicker] = useState(null);
   const [testOpen, setTestOpen] = useState(false);
   const [testEmail, setTestEmail] = useState("");
   const [testSending, setTestSending] = useState(false);
 
-  // Which field a variable chip inserts into — whichever of subject/
-  // preheader/html the admin last focused, defaulting to the HTML body.
-  const [activeField, setActiveField] = useState("html");
   const subjectRef = useRef(null);
   const preheaderRef = useRef(null);
   // Holds the CodeMirror EditorView instance (not a DOM node — the HTML
@@ -519,7 +526,25 @@ function TemplateEditor({
   const htmlViewRef = useRef(null);
   // Holds the contentEditable DOM node for the WYSIWYG "rich" mode.
   const richEditorRef = useRef(null);
-  const fieldRefs = { subject: subjectRef, preheader: preheaderRef };
+  const fieldRefs = { subject: subjectRef, preheader: preheaderRef, html: richEditorRef };
+  // Bouton « { } » d'un champ : ancre de la fenêtre quand on tape « {{ ».
+  const anchorOf = (field) => document.querySelector(`.mm-editor [data-var-anchor="${field}"]`);
+  // Dernière position du curseur dans chaque champ : la fenêtre (et sa recherche) prend le
+  // focus, l'insertion se fait ensuite là où l'on écrivait.
+  const ranges = useRef({});
+  useEffect(() => {
+    const onSel = () => {
+      const sel = document.getSelection();
+      if (!sel?.rangeCount) return;
+      const r = sel.getRangeAt(0);
+      for (const f of ["subject", "preheader", "html"]) {
+        const root = (f === "subject" ? subjectRef : f === "preheader" ? preheaderRef : richEditorRef).current;
+        if (root?.contains(r.startContainer)) { ranges.current[f] = r.cloneRange(); return; }
+      }
+    };
+    document.addEventListener("selectionchange", onSel);
+    return () => document.removeEventListener("selectionchange", onSel);
+  }, []);
 
   // Signale au parent s'il reste des modifications non enregistrées
   // (confirmation avant de changer de template).
@@ -528,20 +553,10 @@ function TemplateEditor({
 
   const set = (field, value) => setTpl((t) => ({ ...t, [field]: value }));
 
-  // Inserting is the only way variables get into a template now — a chip is
-  // never "used up", so the same {{key}} can go into the subject and the
-  // body (or twice in the body) just by clicking it again in each field.
-  const insertVariable = (key) => {
-    const text = `{{${key}}}`;
-    if (activeField === "html" && htmlTab === "rich") {
-      const el = richEditorRef.current;
-      if (!el) { set("html", (tpl.html || "") + text); return; }
-      el.focus();
-      document.execCommand("insertText", false, text);
-      set("html", el.innerHTML);
-      return;
-    }
-    if (activeField === "html") {
+  /** Insère {{key}} dans `field` à la dernière position du curseur (étiquette affichée). */
+  const insertVariable = (field, key, trigger = false) => {
+    if (field === "html" && htmlTab !== "rich") {
+      const text = `{{${key}}}`;
       const view = htmlViewRef.current;
       if (!view) { set("html", (tpl.html || "") + text); return; }
       const { from, to } = view.state.selection.main;
@@ -549,15 +564,52 @@ function TemplateEditor({
       view.focus();
       return;
     }
-    insertAtCursor(fieldRefs[activeField], tpl[activeField] || "", (v) => set(activeField, v), text);
+    const root = fieldRefs[field].current;
+    if (!root) { set(field, (tpl[field] || "") + `{{${key}}}`); return; }
+    ranges.current[field] = insertPill(root, ranges.current[field], key, { trigger });
+    // Même chemin qu'une frappe : le champ relit son contenu (le curseur ne bouge pas).
+    root.dispatchEvent(new Event("input", { bubbles: true }));
   };
 
-  const insertCustomVariable = () => {
-    const key = customVarKey.trim().replace(/\s+/g, "_");
-    if (!key) return;
-    insertVariable(key);
-    setCustomVarKey("");
+  const openPicker = (field, anchor, trigger = false) => {
+    // Position du curseur prise maintenant : « selectionchange » arrive trop tard quand
+    // « {{ » vient d'être tapé (la recherche de la fenêtre prend aussitôt le focus).
+    const sel = document.getSelection();
+    const root = fieldRefs[field].current;
+    if (sel?.rangeCount && root?.contains(sel.getRangeAt(0).startContainer)) ranges.current[field] = sel.getRangeAt(0).cloneRange();
+    setPicker((p) => (p?.field === field && !trigger ? null : { field, anchor, trigger }));
   };
+
+  const closePicker = useCallback(({ refocus } = {}) => {
+    setPicker((p) => {
+      if (p && refocus) {
+        requestAnimationFrame(() => {
+          if (p.field === "html" && htmlTab !== "rich") { htmlViewRef.current?.focus(); return; }
+          const root = (p.field === "subject" ? subjectRef : p.field === "preheader" ? preheaderRef : richEditorRef).current;
+          const r = ranges.current[p.field];
+          root?.focus();
+          if (root && r && root.contains(r.startContainer)) {
+            const sel = document.getSelection();
+            sel.removeAllRanges();
+            sel.addRange(r);
+          }
+        });
+      }
+      return null;
+    });
+  }, [htmlTab]);
+
+  const pickerFor = (field) => picker?.field === field && (
+    <VariablePicker
+      anchor={picker.anchor}
+      onClose={closePicker}
+      onPick={(key) => {
+        const trigger = picker.trigger;
+        setPicker(null);
+        insertVariable(field, key, trigger);
+      }}
+    />
+  );
 
   // Which {{key}}s actually appear in this template right now — the
   // Variables tab lists these, not a manually-curated array. Removing a
@@ -604,7 +656,6 @@ function TemplateEditor({
     { id: "preview", label: "Aperçu" },
   ];
 
-  const target = activeField === "subject" ? "l'objet" : activeField === "preheader" ? "le préheader" : "le contenu";
   const main = usage.find((t) => t.enabled) || usage[0];
   const enabled = usage.filter((t) => t.enabled);
   const categoryOptions = [...new Set([tpl.category, ...categories].filter(Boolean))];
@@ -704,89 +755,40 @@ function TemplateEditor({
         {/* Onglet : contenu */}
         {tab === "content" && (
           <>
-            <label className="mm-field">
-              <span className="mm-label">Objet</span>
-              <input
-                ref={subjectRef}
-                className="mm-input"
-                value={tpl.subject}
-                onChange={(e) => set("subject", e.target.value)}
-                onFocus={() => setActiveField("subject")}
-                placeholder="Objet de votre email…"
-              />
-            </label>
-            <label className="mm-field">
-              <span className="mm-label">Préheader</span>
-              <input
-                ref={preheaderRef}
-                className="mm-input"
-                value={tpl.preheader}
-                onChange={(e) => set("preheader", e.target.value)}
-                onFocus={() => setActiveField("preheader")}
-                placeholder="Texte affiché après l'objet dans la boîte de réception"
-              />
-            </label>
-
-            <div className="mm-field">
-              <span className="mm-label">Variables — cliquez pour insérer dans {target}</span>
-              <div className="mm-vars">
-                {EMAIL_VARIABLE_GROUPS.map((group) => (
-                  <div key={group.label} className="mm-vars-group">
-                    <span className="mm-vars-group-label">{group.label}</span>
-                    <span className="mm-vars-chips">
-                      {group.variables.map((v) => (
-                        <button
-                          key={v.key}
-                          type="button"
-                          className="mm-chip"
-                          onMouseDown={(e) => e.preventDefault()}
-                          onClick={() => insertVariable(v.key)}
-                          title={v.description}
-                        >
-                          {`{{${v.key}}}`}
-                        </button>
-                      ))}
-                    </span>
-                  </div>
-                ))}
-                <div className="mm-vars-group">
-                  <span className="mm-vars-group-label">Personnalisée</span>
-                  <span className="mm-custom-var">
-                    <input
-                      className="mm-input mono"
-                      value={customVarKey}
-                      onChange={(e) => setCustomVarKey(e.target.value)}
-                      onKeyDown={(e) => { if (e.key === "Enter") { e.preventDefault(); insertCustomVariable(); } }}
-                      placeholder="nom_variable"
-                      aria-label="Variable personnalisée"
-                    />
-                    <button
-                      type="button"
-                      className="mm-icon-btn"
-                      style={{ width: 30, height: 30 }}
-                      onMouseDown={(e) => e.preventDefault()}
-                      onClick={insertCustomVariable}
-                      title="Insérer"
-                      aria-label="Insérer la variable"
-                    >
-                      <Plus size={14} />
-                    </button>
-                  </span>
+            {[["subject", "Objet", "Objet de votre email…"], ["preheader", "Préheader", "Texte affiché après l'objet dans la boîte de réception"]].map(([field, label, placeholder]) => (
+              <div key={field} className="mm-field">
+                <span className="mm-label" id={`mm-${field}-label`}>{label}</span>
+                <div className="mm-varrow">
+                  <TokenField
+                    fieldRef={fieldRefs[field]}
+                    value={tpl[field] || ""}
+                    onChange={(v) => set(field, v)}
+                    onTrigger={() => openPicker(field, anchorOf(field), true)}
+                    placeholder={placeholder}
+                    ariaLabel={label}
+                  />
+                  <VariableButton field={field} open={picker?.field === field} onClick={(e) => openPicker(field, e.currentTarget)} />
+                  {pickerFor(field)}
                 </div>
               </div>
-            </div>
+            ))}
 
-            <div className="mm-field">
+            <div className="mm-field mm-field-rel">
               <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10, flexWrap: "wrap" }}>
                 <span className="mm-label">Contenu</span>
+                {htmlTab !== "rich" && (
+                  <span style={{ marginLeft: "auto" }}>
+                    <VariableButton small label="Insérer une variable" field="html" open={picker?.field === "html"} onClick={(e) => openPicker("html", e.currentTarget)} />
+                  </span>
+                )}
                 <div className="em-html-tabs">
-                  <button className={`em-html-tab ${htmlTab === "rich" ? "active" : ""}`} onClick={() => setHtmlTab("rich")}>
+                  <button className={`em-html-tab ${htmlTab === "rich" ? "active" : ""}`} onClick={() => { setPicker(null); setHtmlTab("rich"); }}>
                     <Type size={12} /> Texte
                   </button>
-                  <button className={`em-html-tab ${htmlTab === "code" ? "active" : ""}`} onClick={() => setHtmlTab("code")}>
+                  <button className={`em-html-tab ${htmlTab === "code" ? "active" : ""}`} onClick={() => { setPicker(null); setHtmlTab("code"); }}>
                     <Code size={12} /> HTML
                   </button>
-                  <button className={`em-html-tab ${htmlTab === "split" ? "active" : ""}`} onClick={() => setHtmlTab("split")}>
+                  <button className={`em-html-tab ${htmlTab === "split" ? "active" : ""}`} onClick={() => { setPicker(null); setHtmlTab("split"); }}>
                     <FileText size={12} /> HTML + aperçu
                   </button>
                 </div>
@@ -798,10 +800,11 @@ function TemplateEditor({
                   editorRef={richEditorRef}
                   initialHtml={tpl.html}
                   onChange={(value) => set("html", value)}
-                  onFocus={() => setActiveField("html")}
+                  onTrigger={() => openPicker("html", anchorOf("html"), true)}
+                  toolbarEnd={<VariableButton small label="Insérer une variable" field="html" open={picker?.field === "html"} onClick={(e) => openPicker("html", e.currentTarget)} />}
                 />
               ) : htmlTab === "code" ? (
-                <div className="em-code-editor" onFocus={() => setActiveField("html")}>
+                <div className="em-code-editor">
                   <CodeMirror
                     value={tpl.html}
                     height="400px"
@@ -812,7 +815,7 @@ function TemplateEditor({
                 </div>
               ) : (
                 <div className="em-split-view">
-                  <div className="em-code-editor" onFocus={() => setActiveField("html")}>
+                  <div className="em-code-editor">
                     <CodeMirror
                       value={tpl.html}
                       height="440px"
@@ -831,6 +834,7 @@ function TemplateEditor({
                   </div>
                 </div>
               )}
+              {pickerFor("html")}
             </div>
           </>
         )}
@@ -892,13 +896,13 @@ function TemplateEditor({
               <Code size={15} style={{ flexShrink: 0, marginTop: 1 }} />
               <span>
                 Liste construite à partir des <code>{"{{variables}}"}</code> présentes dans l'objet, le préheader et
-                le contenu (onglet Contenu, où se trouve le catalogue). Définissez ici la valeur d'exemple utilisée pour l'aperçu.
+                le contenu (bouton « { } Variable » de l'onglet Contenu, ou {"{{"} tapé dans le texte). Définissez ici la valeur d'exemple utilisée pour l'aperçu.
               </span>
             </div>
 
             {usedKeys.length === 0 ? (
               <p className="mm-help" style={{ fontSize: 12.5 }}>
-                Aucune variable dans ce template. Dans l'onglet Contenu, cliquez sur une variable pour l'insérer.
+                Aucune variable dans ce template. Dans l'onglet Contenu, utilisez le bouton « { } Variable » pour en insérer une.
               </p>
             ) : (
               <div className="mm-field">
@@ -908,8 +912,9 @@ function TemplateEditor({
                 </div>
                 {usedKeys.map((key) => (
                   <div key={key} className="em-var-row" title={EMAIL_VARIABLE_INDEX[key]?.description}>
-                    <span className="em-var-input mono" style={{ display: "flex", alignItems: "center" }}>
-                      {`{{${key}}}`}
+                    <span className="em-var-input" style={{ display: "flex", alignItems: "center", gap: 8, minWidth: 0 }}>
+                      <b style={{ fontWeight: 600, color: "var(--adm-ink)" }}>{varLabel(key)}</b>
+                      <code style={{ fontSize: 11.5, color: "var(--adm-muted)", overflow: "hidden", textOverflow: "ellipsis" }}>{`{{${key}}}`}</code>
                     </span>
                     <input
                       className="em-var-input"
