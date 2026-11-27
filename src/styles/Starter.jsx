@@ -14,7 +14,7 @@ import { MailProvider } from "../context/MailContext.jsx";
 import { LocaleProvider } from "../marketing/i18n.jsx";
 import { useEvents } from "../context/EventsContext.jsx";
 import { hasRole, isStaff } from "../services/roles";
-import { LEGACY, TABS_OF } from "../components/adminNav";
+import { CONSOLE_ELSEWHERE, LEGACY, TABS_OF } from "../components/adminNav";
 import { Moved, SettingsMoved, TabGate } from "../components/modeRoutes";
 import WhatsAppButton from "../marketing/WhatsAppButton.jsx";
 import RouteSkeleton from "../components/skeleton/RouteSkeleton.jsx";
@@ -149,12 +149,6 @@ function SettingsRedirect() {
   return <SettingsMoved elsewhere={LEGACY.settings} isAdmin={hasRole(user, "admin")} />;
 }
 
-/** Onglets de la Console demandés par un lien Admin, et l'inverse. */
-const CONSOLE_ELSEWHERE = {
-  whatsapp: { inbox: "/dashboard/whatsapp", contacts: "/dashboard/whatsapp", stats: "/dashboard/whatsapp", agent: "/console/agent" },
-  reseaux: { posts: "/dashboard/reseaux", mesure: "/dashboard/reseaux" },
-  seo: { agent: "/dashboard/seo" },
-};
 
 /** Page du dashboard réservée à certains rôles (le menu les masque déjà). */
 function RoleRoute({ roles, children }) {
@@ -432,7 +426,7 @@ export default function Starter() {
               <Route
                 path="referencement"
                 element={
-                  <TabGate elsewhere={CONSOLE_ELSEWHERE.seo}>
+                  <TabGate elsewhere={CONSOLE_ELSEWHERE.referencement}>
                     <SeoPage only={TABS_OF.consoleSeo} title="Référencement" subtitle="Titres et descriptions des pages publiques, sitemap, Search Console et IndexNow." />
                   </TabGate>
                 }

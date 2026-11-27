@@ -361,7 +361,7 @@ export function globalSetupItems({ integrations = null, indexing = null, socialA
   }
 
   if (indexing && typeof indexing === "object" && !indexing.searchConsole?.connected) {
-    items.push({ key: "search-console", label: "Google Search Console", hint: "Vérifier le domaine et envoyer le sitemap", to: "/dashboard/seo?tab=indexation", tone: "todo" });
+    items.push({ key: "search-console", label: "Google Search Console", hint: "Vérifier le domaine et envoyer le sitemap", to: "/console/referencement?tab=indexation", tone: "todo" });
   }
 
   if (Array.isArray(socialAccounts)) {
@@ -370,9 +370,9 @@ export function globalSetupItems({ integrations = null, indexing = null, socialA
     // Comptes en direct (Meta, TikTok) à reconnecter.
     const broken = socialAccounts.filter((a) => ["facebook", "instagram", "tiktok"].includes(a.network)).filter((a) => a.status === "expired" || a.status === "error" || a.expiresSoon);
     if (broken.length) {
-      items.push({ key: "social-expired", label: "Réseaux sociaux à reconnecter", hint: broken.map((a) => a.name || a.network).join(", "), to: "/dashboard/reseaux?tab=connexions", tone: "warn" });
+      items.push({ key: "social-expired", label: "Réseaux sociaux à reconnecter", hint: broken.map((a) => a.name || a.network).join(", "), to: "/console/reseaux?tab=connexions", tone: "warn" });
     } else if (!ok.length) {
-      items.push({ key: "social", label: "Connecter Facebook / Instagram", hint: "Publication automatique (le mode manuel marche déjà)", to: "/dashboard/reseaux?tab=connexions", tone: "todo" });
+      items.push({ key: "social", label: "Connecter Facebook / Instagram", hint: "Publication automatique (le mode manuel marche déjà)", to: "/console/reseaux?tab=connexions", tone: "todo" });
     }
   }
 

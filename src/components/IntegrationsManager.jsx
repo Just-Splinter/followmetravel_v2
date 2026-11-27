@@ -31,14 +31,14 @@ const KEY_HINTS = {
   KAPSO_API_KEY: (
     <>
       Clé du projet Kapso (app.kapso.ai → API keys). Le test vérifie la clé avec le numéro WhatsApp renseigné dans{" "}
-      <a href="/dashboard/whatsapp?tab=automatisations">WhatsApp → Automatisations</a> (Phone Number ID).
+      <a href="/console/whatsapp?tab=automatisations">WhatsApp → Automatisations</a> (Phone Number ID).
     </>
   ),
   KAPSO_WEBHOOK_SECRET: (
     <>
       Secret affiché par Kapso à la création du webhook. URL à déclarer chez Kapso : <code>{KAPSO_WEBHOOK_URL}</code> (événements
       whatsapp.message.*, whatsapp.conversation.ended, whatsapp.contact.*). Suivi des webhooks reçus :{" "}
-      <a href="/dashboard/whatsapp?tab=automatisations">WhatsApp → Automatisations</a>.
+      <a href="/console/whatsapp?tab=automatisations">WhatsApp → Automatisations</a>.
     </>
   ),
 };

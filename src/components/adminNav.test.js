@@ -1,7 +1,7 @@
 // Navigation en deux modes (docs/rapports/dashboard-deux-modes.html) : Admin pour la gestion,
 // Console pour la configuration, réservée au gérant.
-import { describe, expect, it } from "vitest";
-import { ADMIN_GROUPS, CONSOLE_GROUPS, LEGACY, TABS_OF, allNavItems, findNav, groupsOf, modeOf } from "./adminNav";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { ADMIN_GROUPS, CONSOLE_GROUPS, LEGACY, TABS_OF, allNavItems, findNav, groupsOf, lastPathOf, modeOf, rememberPath, resolvedPath } from "./adminNav";
 
 describe("navigation du back-office en deux modes", () => {
   it("mode d'un chemin : /console → Console, le reste → Admin", () => {
@@ -46,5 +46,32 @@ describe("navigation du back-office en deux modes", () => {
       const all = keys.flatMap((k) => TABS_OF[k]);
       expect(new Set(all).size).toBe(all.length);
     }
+  });
+});
+
+describe("sélecteur Admin / Console : dernier écran de chaque mode", () => {
+  const store = new Map();
+  vi.stubGlobal("localStorage", { getItem: (k) => store.get(k) ?? null, setItem: (k, v) => store.set(k, String(v)) });
+  afterEach(() => store.clear());
+
+  it("adresse redirigée vers l'autre mode : page d'arrivée connue", () => {
+    expect(resolvedPath("/dashboard/seo?tab=indexation")).toBe("/console/referencement");
+    expect(resolvedPath("/console/referencement?tab=agent")).toBe("/dashboard/seo");
+    expect(resolvedPath("/dashboard/whatsapp?tab=automatisations")).toBe("/console/whatsapp");
+    expect(resolvedPath("/dashboard/settings?rubrique=contact")).toBe("/dashboard/contenu");
+    expect(resolvedPath("/dashboard/settings")).toBe("/console/agence");
+    expect(resolvedPath("/dashboard/whatsapp?tab=inbox")).toBe("/dashboard/whatsapp");
+    expect(resolvedPath("/console/referencement?tab=indexation")).toBe("/console/referencement");
+  });
+
+  it("une adresse Admin qui renvoie en Console n'est jamais retenue : « Admin » ne reste pas bloqué", () => {
+    rememberPath("/dashboard/clients", "?q=sara");
+    rememberPath("/dashboard/seo", "?tab=indexation");
+    expect(lastPathOf("admin")).toBe("/dashboard/clients?q=sara");
+    // Valeur déjà enregistrée par une version précédente : ignorée.
+    store.set("adm-last-admin", "/dashboard/seo?tab=indexation");
+    expect(lastPathOf("admin")).toBe("/dashboard/home");
+    rememberPath("/console/referencement", "?tab=indexation");
+    expect(lastPathOf("console")).toBe("/console/referencement?tab=indexation");
   });
 });

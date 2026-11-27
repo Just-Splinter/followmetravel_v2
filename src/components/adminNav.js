@@ -176,6 +176,29 @@ export const LEGACY = {
   },
 };
 
+/** Onglets de la Console demandés par un lien Admin, et l'inverse (clé : page de la Console). */
+export const CONSOLE_ELSEWHERE = {
+  whatsapp: { inbox: "/dashboard/whatsapp", contacts: "/dashboard/whatsapp", stats: "/dashboard/whatsapp", agent: "/console/agent" },
+  reseaux: { posts: "/dashboard/reseaux", mesure: "/dashboard/reseaux" },
+  referencement: { agent: "/dashboard/seo" },
+};
+
+/**
+ * Page où mène vraiment une adresse (sans ses paramètres) : un onglet rangé dans l'autre
+ * mode (/dashboard/seo?tab=indexation → /console/referencement) ou l'ancienne page
+ * Paramètres sont redirigés par <TabGate> / <SettingsMoved>.
+ */
+export function resolvedPath(path = "") {
+  const [pathname, query = ""] = String(path).split("?");
+  const m = pathname.match(/^\/(dashboard|console)\/([^/]+)\/?$/);
+  if (!m) return pathname;
+  const params = new URLSearchParams(query.split("#")[0]);
+  if (m[1] === "dashboard" && m[2] === "settings") return LEGACY.settings[params.get("rubrique")] || "/console/agence";
+  const map = (m[1] === "dashboard" ? LEGACY : CONSOLE_ELSEWHERE)[m[2]];
+  const key = params.get("tab");
+  return (map && key && map[key]) || pathname;
+}
+
 /** Onglets / rubriques par place (chaque page mixte n'affiche que les siens). */
 export const TABS_OF = {
   adminWhatsapp: ["inbox", "contacts", "stats"],
@@ -200,6 +223,8 @@ export const TABS_OF = {
 const LAST_KEY = (mode) => `adm-last-${mode}`;
 
 export function rememberPath(pathname, search = "") {
+  // Adresse redirigée (ancien lien, onglet de l'autre mode) : on retiendra la page d'arrivée.
+  if (resolvedPath(pathname + search) !== pathname) return;
   try {
     localStorage.setItem(LAST_KEY(modeOf(pathname)), pathname + search);
   } catch {
@@ -210,7 +235,8 @@ export function rememberPath(pathname, search = "") {
 export function lastPathOf(mode) {
   try {
     const p = localStorage.getItem(LAST_KEY(mode));
-    if (p && modeOf(p.split("?")[0]) === mode) return p;
+    // Une adresse qui renverrait vers l'autre mode bloquerait le sélecteur Admin / Console.
+    if (p && modeOf(p.split("?")[0]) === mode && modeOf(resolvedPath(p)) === mode) return p;
   } catch {
     /* idem */
   }
