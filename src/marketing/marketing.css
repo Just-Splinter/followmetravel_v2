@@ -5706,7 +5706,7 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-ticket-days { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-2); text-transform: capitalize; }
 .mk .mk-pk-ticket .mk-pk-ticket-check { position: absolute; top: 14px; inset-inline-end: 14px; bottom: auto; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--line); background: #fff; color: #fff; opacity: 1; transform: none; transition: background 200ms, border-color 200ms; }
 .mk .mk-pk-ticket:hover .mk-pk-ticket-check { border-color: var(--ink); transform: none; }
-.mk .mk-pk-ticket.is-on { border: 2px solid var(--ink); padding: 13px 43px 13px 15px; box-shadow: 0 10px 28px rgba(249, 135, 29, 0.22); }
+.mk .mk-pk-ticket.is-on, .mk .mk-pk-ticket.is-on:hover { border: 2px solid #f9871d; padding: 13px 43px 13px 15px; box-shadow: none; }
 [dir="rtl"] .mk .mk-pk-ticket.is-on { padding: 13px 15px 13px 43px; }
 .mk .mk-pk-ticket.is-on em { color: var(--ink); }
 .mk .mk-pk-ticket.is-on .mk-pk-ticket-check { background: var(--ink); border-color: var(--ink); }
@@ -5717,9 +5717,9 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-month-h { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-family: var(--serif); font-weight: 500; font-size: 18px; color: var(--ink); text-transform: capitalize; }
 .mk-pk-month-h::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
 /* Résumé du départ choisi (réservation) : la carte du départ sélectionné de la vue des dates
-   (« Votre départ », bord noir, ombre), sans rond ni effet au survol ; « Changer » à la place du rond. */
+   (« Votre départ », bord orange, sans ombre), sans rond ni effet au survol ; « Changer » à la place du rond. */
 .mk .mk-pk-ticket.is-summary { cursor: default; }
-.mk .mk-pk-ticket.is-summary:hover { transform: none; border-color: var(--ink); box-shadow: 0 10px 28px rgba(249, 135, 29, 0.22); }
+.mk .mk-pk-ticket.is-summary:hover { transform: none; border-color: #f9871d; box-shadow: none; }
 /* Départ choisi + bouton d'action, sous les dates. */
 .mk-pk-datebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--paper-2); }
 .mk-pk-datebar p { margin: 0; display: grid; gap: 2px; min-width: 0; }

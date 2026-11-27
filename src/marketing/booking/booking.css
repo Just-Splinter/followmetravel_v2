@@ -45,9 +45,9 @@
 /* Départ déjà choisi : sa carte seule, lien « Changer » en haut à droite de la carte. */
 .bk2-depsel { display: flex; }
 .mk .bk2-depsel .mk-pk-ticket.is-summary.is-on { flex: 0 1 360px; min-width: 0; padding-inline-end: 96px; }
-.mk .bk2-depsel-change { position: absolute; top: 10px; inset-inline-end: 10px; padding: 4px 6px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 600; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mk .bk2-depsel-change { position: absolute; top: 10px; inset-inline-end: 10px; padding: 4px 6px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 600; color: #b85b05; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .mk .bk2-depsel-change:hover { text-decoration-thickness: 2px; }
-.mk .bk2-depsel-change:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.mk .bk2-depsel-change:focus-visible { outline: 2px solid #b85b05; outline-offset: 2px; }
 /* Toute la largeur sur mobile. */
 @media (max-width: 559px) { .mk .bk2-depsel .mk-pk-ticket.is-summary.is-on { flex: 1 1 100%; } }
 @media (min-width: 640px) { .bk2-dates { flex-wrap: wrap; overflow: visible; } }
