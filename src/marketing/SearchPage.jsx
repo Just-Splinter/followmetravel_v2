@@ -337,7 +337,7 @@ export default function SearchPage() {
       )}
       {chipBlock(
         t("sr_f_stars"),
-        facets.stars.map((s) => ({ ...s, label: t("stars_n").replace("{n}", String(s.key)) })),
+        facets.stars.map((s) => ({ ...s, label: Number(s.key) === 1 ? t("stars_one") : t("stars_n").replace("{n}", String(s.key)) })),
         (k) => filters.stars.includes(k),
         (k) => update((f) => ({ stars: toggleIn(f.stars, k) }))
       )}

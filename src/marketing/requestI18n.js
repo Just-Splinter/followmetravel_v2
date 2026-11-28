@@ -32,6 +32,7 @@ export const REQUEST_TEXT = {
     board_ai: "Tout compris",
     sr_f_stars: "Catégorie d'hôtel",
     stars_n: "{n} étoiles",
+    stars_one: "1 étoile",
     sr_show: "Voir les résultats ({n})",
     // Pages de demande
     rq_point_1: "Gratuit et sans engagement",
@@ -133,6 +134,7 @@ export const REQUEST_TEXT = {
     board_ai: "All inclusive",
     sr_f_stars: "Hotel category",
     stars_n: "{n} stars",
+    stars_one: "1 star",
     sr_show: "Show results ({n})",
     rq_point_1: "Free, no-obligation quote",
     rq_point_2: "An advisor replies within one business day, with a firm price",
@@ -232,6 +234,7 @@ export const REQUEST_TEXT = {
     board_ai: "شامل كليًا",
     sr_f_stars: "تصنيف الفندق",
     stars_n: "{n} نجوم",
+    stars_one: "نجمة واحدة",
     sr_show: "عرض النتائج ({n})",
     rq_point_1: "مجاني وبدون التزام",
     rq_point_2: "يرد عليكم مستشار خلال 24 ساعة عمل بسعر نهائي",
