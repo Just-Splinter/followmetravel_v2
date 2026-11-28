@@ -16,5 +16,9 @@ export function packageFromDoc(doc, locale) {
     }
   }
   const d = localizeData(raw, locale);
-  return { ...d, $id: doc.$id, title: doc.title, basePrice: doc.basePrice, country: d.country || doc.country };
+  // Des voyages ont enregistré le continent comme pays (« Afrique », traduit « Africa ») :
+  // dans ce cas, le pays du document (« Égypte ») l'emporte.
+  const continentAsCountry = !!raw.country && [doc.continent, raw.continent].filter(Boolean).includes(raw.country);
+  const country = continentAsCountry ? doc.country || "" : d.country || doc.country;
+  return { ...d, $id: doc.$id, title: doc.title, basePrice: doc.basePrice, country };
 }

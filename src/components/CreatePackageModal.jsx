@@ -183,6 +183,17 @@ function PdfImportSection({ importer }) {
             PDF importé — vérifiez les champs puis cliquez sur Enregistrer.
           </div>
           <div style={SI.doneStats}>{state.summary}</div>
+          {state.warnings?.length > 0 && (
+            <div role="status" style={SI.warnBox}>
+              <div style={{ display: "flex", alignItems: "center", gap: 6, fontWeight: 600 }}>
+                <TiAlertTriangle size={13} style={{ flexShrink: 0 }} aria-hidden="true" />
+                À vérifier avant de publier ({state.warnings.length})
+              </div>
+              <ul style={{ margin: "4px 0 0", paddingInlineStart: 18 }}>
+                {state.warnings.map((w, i) => <li key={i}>{w}</li>)}
+              </ul>
+            </div>
+          )}
           <button style={SI.cancelSmall} onClick={reset}>Annuler l'import</button>
         </div>
       )}
@@ -240,13 +251,16 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
       patchImport({ stage: "analyze", scanned: content.images.length > 0 });
       const llm = await analyzePdf(content);
       patchImport({ stage: "apply" });
-      const data = buildPackageData(llm, { title: llm.basic?.title });
+      // Points à vérifier (prix d'un circuit répartis, nuits, colonnes non reconnues…).
+      const warnings = [];
+      const data = buildPackageData(llm, { title: llm.basic?.title, warnings });
       const { matches, missing } = diffTaxonomy(llm.basic || {}, {
-        countryOptions: COUNTRY_OPTIONS,
+        // Pays connus : la liste de base et les destinations du catalogue (destination = pays).
+        countryOptions: [...new Set([...COUNTRY_OPTIONS, ...(destinations || []).map((d) => d.name).filter(Boolean)])],
         continents: CONTINENTS,
         destinations, tours, adventures,
       });
-      importRef.current = { llm, data, matches };
+      importRef.current = { llm, data, matches, warnings };
       if (missing.length) {
         patchImport({ stage: "checklist", missing: missing.map(m => ({ ...m })) });
       } else {
@@ -296,7 +310,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   // Prefill the form from the import result — creation then goes through the
   // exact same handleSave/createPackage path as a manual package.
   const finishImport = () => {
-    const { llm, data, matches } = importRef.current;
+    const { llm, data, matches, warnings = [] } = importRef.current;
     const basic = llm.basic || {};
     setImportedData(data);
     setForm(f => ({
@@ -313,6 +327,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
     setImportState(s => ({
       ...s,
       stage: "done",
+      warnings,
       summary:
         `${data.sections.length} section(s) · ${data.days.length} jour(s) · ` +
         `${data.hotelCategories.length} formule(s) hôtel · ` +
@@ -718,6 +733,7 @@ const SI = {
     fontSize: 12, color: "var(--color-text-secondary)", cursor: "pointer",
   },
   doneStats: { fontSize: 11, color: "var(--color-text-secondary)" },
+  warnBox: { fontSize: 11.5, lineHeight: 1.45, color: "#834307", background: "#fff4e8", border: "1px solid rgba(249,135,29,.35)", borderRadius: 8, padding: "8px 10px" },
 };
 
 // spinner keyframes (injected once — inline styles can't declare @keyframes)

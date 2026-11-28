@@ -33,31 +33,31 @@ Format :
 }
 `;
 
-export const PDF_PACKAGE_PROMPT = `You convert the content of a travel-package PDF (brochure) into ONE JSON object for a travel agency back-office. The content is either raw extracted text (with page markers "--- Page N ---") or page images of a scanned brochure — read ALL visible text in the images. The source may be in French, Arabic or English. Map EVERY detail present in the text to its exact field. NEVER invent data: anything absent from the text is null (strings/numbers) or [] (arrays). Output French copy when the source is French; translate Arabic/English marketing copy to French (keep proper nouns — hotels, cities, airlines — unchanged).
+export const PDF_PACKAGE_PROMPT = `You convert the content of a travel-package PDF (brochure) into ONE JSON object for a travel agency back-office. The content is either raw extracted text (with page markers "--- Page N ---") or page images of a scanned brochure — read ALL visible text in the images, including small print (nights in brackets, hotel names, child prices, footnotes). The source may be in French, Arabic or English. Map EVERY detail present in the text to its exact field. NEVER invent data: anything absent from the text is null (strings/numbers) or [] (arrays) — no guide language, meal plan, flight or service that is not printed. Output French copy when the source is French; translate Arabic/English marketing copy to French (keep proper nouns — hotels, cities, airlines — unchanged and spelled EXACTLY as printed).
 
 Reply with ONLY this JSON object (no markdown, no commentary):
 
 {
   "basic": {
     "title": string,            // short package title in French, e.g. "Séjour à Istanbul 8J/7N"
-    "country": string|null,     // destination country, FRENCH name (e.g. "Turquie", "Émirats Arabes Unis", "Maroc")
+    "country": string|null,     // destination COUNTRY, French name (e.g. "Turquie", "Égypte", "Émirats Arabes Unis", "Maroc"). It is the trip's destination in the catalogue.
     "continent": string|null,   // exactly one of: "Europe","Asie","Afrique","Amériques","Océanie"
-    "destinations": string[],   // visited cities/destinations, French spelling (e.g. ["Istanbul","Bursa"])
-    "tours": string[],          // named multi-city tour circuits ONLY if the PDF presents one; usually []
+    "cities": string[],         // visited cities, French spelling, in visiting order (e.g. ["Le Caire","Assouan","Louxor","Hurghada"]); NEVER the departure city (Casablanca…)
+    "tours": string[],          // name of a commercial circuit ONLY if the PDF brands one (e.g. "Pack Discover"); usually []
     "adventures": string[],     // adventure activity themes (e.g. "Quad","Montgolfière") ONLY if central to the offer; usually []
-    "basePrice": number|null    // lowest per-person price in the document (digits only)
+    "basePrice": number|null    // lowest ADULT per-person price in the document (digits only)
   },
   "data": {
-    "destination": string,          // main destination display name, UPPERCASE (e.g. "ISTANBUL")
+    "destination": string,          // main destination display name, UPPERCASE (e.g. "ISTANBUL", "ÉGYPTE")
     "destinationAccent": string,    // optional last syllable(s) highlighted in another color, else ""
-    "subtitleItalic": string|null,  // short subtitle if any (e.g. "Summer Holiday")
+    "subtitleItalic": string|null,  // short subtitle if any; fix obvious typos of city names (e.g. "Le Caire · Assouan · Louxor · Hurghada")
     "tagline": string|null,         // one-line marketing tagline / description
     "durationLabel": string|null,   // duration badge, e.g. "08 Jours / 07 Nuits" (keep the PDF's wording)
     "periodLabel": string|null,     // travel period label, e.g. "MAI – JUIN 2026"
     "basePrice": number|null,       // same as basic.basePrice
     "currency": string,             // "DH" unless the PDF clearly uses another currency
-    "sections": [                   // every bullet-list block: what's included, options, not included, formalities…
-      { "title": string, "icon": string /*one emoji*/, "badge": string /*e.g. "Pack : 800 DH / pers." or ""*/,
+    "sections": [                   // bullet-list blocks: what's included, not included, formalities, important notes…
+      { "title": string, "icon": string /*one emoji*/, "badge": string /*e.g. "600 DH" or ""*/,
         "items": [ { "icon": string /*one emoji*/, "text": string } ] }
     ],
     "itineraryTitle": string|null,  // heading of the day-by-day program if any
@@ -66,16 +66,29 @@ Reply with ONLY this JSON object (no markdown, no commentary):
         "badge": string /*"Incluse","Optionnelle" or ""*/, "theme": string /*short theme, else ""*/,
         "activities": [ { "label": string, "optional": boolean } ] }
     ],
-    "hotelCategories": [            // one entry per hotel formula / price table (e.g. "4 Étoiles", "5 Étoiles"); [] if none
-      { "label": string, "basePrice": string /*digits, "" if unknown*/,
-        "tableHeaders": ["Hôtel","Ville","Nuits","★", ...roomTypeColumns /*e.g. "Triple","Double","Single","Enfant"*/],
+    "hotelCategories": [            // one entry per formula / price table (e.g. "Confort 4★", "Premium 5★"); [] if none
+      { "label": string, "basePrice": string /*lowest adult price of this formula, digits, "" if unknown*/,
+        "mode": "circuit"|"sejour", // "circuit" when the formula chains several hotels/cities one after another; "sejour" when its hotels are alternatives for the same stay
+        "board": string,            // meal plan as printed, e.g. "Petit-déjeuner au Caire, pension complète en croisière, All Inclusive à Hurghada"; "" if not printed
+        "tableHeaders": ["Hôtel","Ville","Nuits","★", ...priceColumns],
+        "prices": string[],         // CIRCUIT priced for the WHOLE formula (not per hotel): ONE row of prices aligned with priceColumns; otherwise []
         "hotels": [ { "name": string, "city": string, "stars": number /*1-5*/, "nights": number,
-                      "cols": string[] /*per-person price per room column, digits as strings, aligned with roomTypeColumns; "0" if missing*/ } ],
-        "note": string /*footnote under the table, else ""*/ }
+                      "cols": string[] /*per-person price of THIS hotel per price column, aligned with priceColumns; [] when the price is given for the whole formula (then fill "prices")*/ } ],
+        "note": string /*footnote under the table that is not already a column, else ""*/ }
     ],
-    "departureDates": [ { "from": "DD/MM", "to": "DD/MM" } ],  // every departure window; year-less day/month
-    "suppliments": [                // paid per-person options/supplements with a price (excursion packs, single supplement…)
-      { "key": string /*short-slug*/, "label": string, "icon": string /*one emoji*/, "pricePerPax": number }
+    "departureDates": [             // every departure window
+      { "from": "DD/MM", "to": "DD/MM",
+        "label": string /*name printed for this departure, e.g. "Vacances scolaires", else ""*/,
+        "supplement": number /*per-person surcharge printed for this departure only, else 0*/ }
+    ],
+    "suppliments": [                // OPTIONAL or MANDATORY paid extras sold per person (excursions, packs, visa handled by the agency…)
+      { "key": string /*short-slug*/, "label": string, "icon": string /*one emoji*/,
+        "pricePerPax": number|null  /*in DH; null when the price is not in DH (then set currency)*/,
+        "currency": string          /*"DH", or the printed currency, e.g. "USD"*/,
+        "mandatory": boolean        /*true only if the PDF says it is compulsory*/,
+        "description": string       /*one or two sentences from the PDF, else ""*/,
+        "includes": string[]        /*what the option includes, as printed, else []*/,
+        "days": number[]            /*itinerary day numbers where it takes place, else []*/ }
     ],
     "phone1": string|null, "phone2": string|null,   // contact phone numbers found in the PDF
     "website": string|null                          // website found in the PDF
@@ -83,9 +96,12 @@ Reply with ONLY this JSON object (no markdown, no commentary):
 }
 
 Rules:
-- Prices: numbers without separators ("7 690 DH" → 7690). Hotel table cols stay strings ("7690").
+- Prices: numbers without separators ("7 690 DH" → 7690). Price cells stay strings ("7690"); a missing price is "0".
+- Price columns: room columns use the room name ("Triple","Double","Single","Quadruple"). EVERY child column MUST contain its age band in years as "Enfant N-M ans" (e.g. "Enfant de 4 à 11 ans" → "Enfant 4-11 ans"; "Enfant de moins de 4 ans" → "Enfant 2-3 ans"; "Bébé moins de 2 ans" → "Bébé 0-1 ans"). One column per printed child price — never merge two child prices into one column. Put child prices in columns, not in "note".
+- Circuit priced per formula (one price for the whole trip, several hotels): use "prices" for the formula and leave each hotel "cols" []. NEVER copy the whole-trip price onto every hotel.
+- Hotels: name and nights exactly as printed for EACH hotel (e.g. "(2 nuits)"). Self-check before answering: for a circuit, the nights of its hotels add up to the trip's nights; for each formula, the hotel names are the ones printed in that formula's own column or table.
 - Dates like "30 Mai" or "٣٠ مايو" → "30/05". A date range "30/05 - 06/06" is one departureDates entry.
-- If the same info could fit sections and suppliments (priced option), put it in BOTH the option section and suppliments.
+- Paid options go ONLY in suppliments (do not duplicate them as a section). Items that are just "not included" (extras, tips, porters) stay in the "not included" section and are NOT suppliments.
 - hotelCategories: if the PDF has one hotel table without formulas, output a single category labelled by hotel class (e.g. "Hôtels 4★") or "Formule unique". Row nights: total nights at that hotel (from the duration if per-hotel nights are absent).
 - Do not output ids, images, galleries, colors or any field not listed above.`;
 

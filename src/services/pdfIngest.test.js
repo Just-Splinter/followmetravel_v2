@@ -2,7 +2,7 @@
 // no vitest APIs — excluded from the vitest glob in vite.config.js).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { analyzePdf, diffTaxonomy, buildPackageData, normalizeName } from "./pdfIngest.js";
+import { analyzePdf, diffTaxonomy, buildPackageData, normalizeName, normalizePriceHeader, splitCircuitPrices, sameCountry, taxonomyCreatePayload, nightsOfDuration } from "./pdfIngest.js";
 
 // The model chain / retry logic now lives in the API (api/test/ai.test.ts);
 // here only the client side: one POST to /v1/ai/pdf-package, no key, no prompt.
@@ -30,33 +30,112 @@ describe("analyzePdf", () => {
   });
 });
 
-describe("diffTaxonomy", () => {
+describe("diffTaxonomy — destination = pays", () => {
   const ctx = {
-    countryOptions: ["Maroc", "Turquie", "Émirats Arabes Unis"],
+    countryOptions: ["Maroc", "Turquie", "Émirats Arabes Unis", "Égypte"],
     continents: ["Europe", "Asie", "Afrique"],
-    destinations: [{ $id: "d1", name: "Istanbul" }],
+    destinations: [{ $id: "d-tr", name: "Turquie" }, { $id: "d-eg", name: "Égypte" }],
     tours: [],
     adventures: [],
   };
 
-  it("matches case/accent-insensitively and lists only true misses", () => {
+  it("rattache le voyage à la destination du pays (accents, casse, alias) ; les villes ne sont jamais créées", () => {
     const { matches, missing } = diffTaxonomy(
-      { country: "turquie", continent: "ASIE", destinations: ["ISTANBUL", "Bursa"], tours: [], adventures: [] },
+      { country: "Egypt", continent: "AFRIQUE", cities: ["Le Caire", "Louxor"], destinations: ["Le Caire"], tours: [], adventures: [] },
       ctx
     );
-    assert.equal(matches.country, "Turquie");
-    assert.equal(matches.continent, "Asie");
-    assert.equal(matches.destinationId, "d1");
-    assert.deepEqual(missing, [{ type: "destinations", typeLabel: "Destination", name: "Bursa" }]);
+    assert.equal(matches.country, "Égypte");
+    assert.equal(matches.continent, "Afrique");
+    assert.equal(matches.destinationId, "d-eg");
+    assert.deepEqual(missing, []);
   });
 
-  it("dedupes repeated missing values", () => {
-    const { missing } = diffTaxonomy(
-      { destinations: ["Dubaï", "dubai"], tours: [], adventures: [] },
-      ctx
-    );
-    // "Dubaï" vs "dubai" normalize identically — one checklist entry only
-    assert.equal(missing.filter((m) => normalizeName(m.name) === "dubai").length, 1);
+  it("pays sans destination : une seule création proposée, au nom du pays", () => {
+    const { matches, missing } = diffTaxonomy({ country: "Espagne", cities: ["Séville", "Grenade", "Malaga"] }, { ...ctx, countryOptions: [...ctx.countryOptions, "Espagne"] });
+    assert.equal(matches.destinationId, "");
+    assert.deepEqual(missing, [{ type: "destinations", typeLabel: "Destination (pays)", name: "Espagne" }]);
+  });
+
+  it("dedupes repeated missing tours", () => {
+    const { missing } = diffTaxonomy({ tours: ["Pack Discover", "pack discover"] }, ctx);
+    assert.equal(missing.filter((m) => normalizeName(m.name) === "pack discover").length, 1);
+  });
+
+  it("alias de pays et créations : destination publiée, tours et thèmes en brouillon", () => {
+    assert.equal(sameCountry("Emirats arabes unis", "UAE"), true);
+    assert.equal(sameCountry("Maroc", "Égypte"), false);
+    assert.equal(taxonomyCreatePayload("destinations", "Égypte").status, "published");
+    assert.equal(taxonomyCreatePayload("tours", "Pack").status, "draft");
+    assert.equal(taxonomyCreatePayload("adventures", "Quad").status, "draft");
+  });
+});
+
+describe("colonnes de prix et circuits", () => {
+  it("colonnes enfant avec tranche d'âge reconnue par le calcul", () => {
+    assert.equal(normalizePriceHeader("Enfant de 4 à 11 ans avec lit supplémentaire"), "Enfant 4-11 ans avec lit supplémentaire");
+    assert.equal(normalizePriceHeader("Enfant de moins de 4 ans"), "Enfant de 2-3 ans");
+    assert.equal(normalizePriceHeader("2 à 11 ans"), "Enfant 2-11 ans");
+    assert.equal(normalizePriceHeader("Double"), "Double");
+  });
+
+  it("prix global d'un circuit réparti au prorata des nuits : la somme vaut le prix de la brochure", () => {
+    const split = splitCircuitPrices(["17900", "17900", "21500", "13900", "8700"], [2, 3, 3]);
+    assert.deepEqual(split.map((r) => r[1]), ["4500", "6700", "6700"]);
+    assert.deepEqual(split.map((r) => r[2]), ["5400", "8050", "8050"]);
+    for (let c = 0; c < 5; c++) {
+      const sum = split.reduce((a, r) => a + Number(r[c]), 0);
+      assert.equal(sum, [17900, 17900, 21500, 13900, 8700][c]);
+      assert.ok(split.every((r) => Number(r[c]) > 0), "chaque étape a un prix");
+    }
+    assert.deepEqual(splitCircuitPrices(["0"], [2, 3]), [["0"], ["0"]]);
+    assert.deepEqual(splitCircuitPrices(["90"], [1, 1, 1]).map((r) => r[0]), ["30", "30", "30"]);
+  });
+
+  it("nuits annoncées par la durée", () => {
+    assert.equal(nightsOfDuration("09 Jours / 08 Nuits"), 8);
+    assert.equal(nightsOfDuration("8J/7N"), 7);
+    assert.equal(nightsOfDuration("08 Jours / 07 Nuitées"), 7);
+    assert.equal(nightsOfDuration(""), 0);
+  });
+
+  it("circuit Égypte : prix global (formule) ou recopié sur chaque étape → réparti, avertissements", () => {
+    const formula = (prices, cols) => ({
+      label: "Confort 4★", mode: "circuit", board: "PDJ au Caire, pension complète en croisière",
+      tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Triple", "Double", "Single", "Enfant de 4 à 11 ans", "Enfant de moins de 4 ans"],
+      prices,
+      hotels: [
+        { name: "AZAL", city: "Le Caire", stars: 4, nights: 2, cols },
+        { name: "Croisière 5★", city: "Assouan - Louxor", stars: 5, nights: 3, cols },
+        { name: "Stella Garden", city: "Hurghada", stars: 5, nights: 3, cols },
+      ],
+    });
+    const PRICES = ["17900", "17900", "21500", "13900", "8700"];
+    for (const cat of [formula(PRICES, []), formula([], PRICES)]) {
+      const warnings = [];
+      const data = buildPackageData({ basic: {}, data: { durationLabel: "09 Jours / 08 Nuits", hotelCategories: [cat] } }, { warnings });
+      const c = data.hotelCategories[0];
+      assert.equal(c.mode, "circuit");
+      assert.equal(c.board, "PDJ au Caire, pension complète en croisière");
+      assert.deepEqual(c.tableHeaders.slice(4), ["Triple", "Double", "Single", "Enfant 4-11 ans", "Enfant de 2-3 ans"]);
+      assert.deepEqual(c.hotels.map((h) => h.cols[1]), ["4500", "6700", "6700"]);
+      assert.equal(warnings.length, 1);
+      assert.match(warnings[0], /réparti entre les 3 étapes/);
+    }
+  });
+
+  it("avertit : nuits ≠ durée, colonne non reconnue, prix hors DH", () => {
+    const warnings = [];
+    buildPackageData({ basic: {}, data: {
+      durationLabel: "8J/7N",
+      days: [{ title: "J1" }, { title: "J2" }],
+      hotelCategories: [{ label: "F", mode: "circuit", tableHeaders: ["Double", "Enfant"], hotels: [
+        { name: "A", city: "X", nights: 3, cols: ["100", "50"] }, { name: "B", city: "Y", nights: 2, cols: ["200", "60"] },
+      ] }],
+      suppliments: [{ label: "Bateau", pricePerPax: 50, currency: "USD", days: [2] }],
+    } }, { warnings });
+    assert.ok(warnings.some((w) => /totalisent 5 nuits alors que la durée annonce 7/.test(w)));
+    assert.ok(warnings.some((w) => /« Enfant » n'est ni une chambre ni une tranche d'âge/.test(w)));
+    assert.ok(warnings.some((w) => /Bateau.*à saisir en DH/.test(w)));
   });
 });
 
@@ -69,8 +148,8 @@ describe("buildPackageData", () => {
         sections: [{ title: "Inclus", items: [{ text: "Vol" }] }],
         days: [{ title: "Jour 1", activities: [{ label: "Arrivée" }] }],
         hotelCategories: [{ label: "4★", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Double"], hotels: [{ name: "H1", cols: ["500"] }] }],
-        departureDates: [{ from: "01/06", to: "08/06" }, { from: "bad", to: "date" }],
-        suppliments: [{ label: "Excursion", pricePerPax: 300 }],
+        departureDates: [{ from: "01/06", to: "08/06", label: "Vacances", supplement: 300 }, { from: "bad", to: "date" }],
+        suppliments: [{ label: "Excursion", pricePerPax: 300, mandatory: false, description: "Sortie en mer.", includes: ["Déjeuner"], days: [1] }],
       },
     });
     assert.equal(typeof data.sections[0].id, "number");
@@ -79,6 +158,15 @@ describe("buildPackageData", () => {
     assert.equal(data.hotelCategories[0].hotels[0].blockWhenFull, false);
     assert.deepEqual(data.hotelCategories[0].hotels[0].cols, ["500"]);
     assert.equal(data.departureDates.length, 1); // invalid DD/MM dropped
+    assert.equal(data.departureDates[0].label, "Vacances");
+    assert.equal(data.departureDates[0].supplement, 300);
+    const sup = data.suppliments[0];
+    assert.equal(sup.pricePerPax, 300);
+    assert.equal(sup.description, "Sortie en mer.");
+    assert.deepEqual(sup.includes, ["Déjeuner"]);
+    assert.deepEqual(sup.dayIds, [data.days[0].id]);
+    assert.equal(sup.mandatory, undefined);
+    assert.equal(data.hotelCategories[0].mode, "sejour");
     assert.equal(data.tabs.length, 4);
     assert.equal(data.basePrice, 1000);
   });
