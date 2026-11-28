@@ -4979,11 +4979,14 @@ body:has(.mk) .grecaptcha-badge {
 .mk-qp-btn {
   gap: 8px;
 }
+/* Position fixe calculée par QuickPrice (hors de la carte, dans l'écran, au-dessus si besoin). */
 .mk-qp-pop {
-  position: absolute;
-  z-index: 50;
-  top: calc(100% + 8px);
-  inset-inline-start: 0;
+  position: fixed;
+  z-index: 950; /* au-dessus du bouton du chat (900) tant qu'elle est ouverte */
+  top: 0;
+  left: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
   background: #ffffff;
   border: 1px solid var(--line-soft);
   border-radius: 14px;
@@ -4991,11 +4994,6 @@ body:has(.mk) .grecaptcha-badge {
   padding: 16px;
   width: 328px;
   max-width: calc(100vw - 48px);
-}
-.mk-sr-gcard .mk-qp-pop,
-.mk-trip .mk-qp-pop {
-  inset-inline-start: auto;
-  inset-inline-end: 0;
 }
 .mk-qp-price {
   display: flex;
