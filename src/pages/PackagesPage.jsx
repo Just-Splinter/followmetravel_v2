@@ -13,9 +13,12 @@ import { roomTypesFor } from "../services/roomTypes";
 import CreatePackageModal from "../components/CreatePackageModal";
 import { TravelDataProvider } from "../context/TravelDataContext";
 import { useClickOutside } from "../components/ClickOutSide";
+import useMenuPlacement from "../components/useMenuPlacement";
 import { toast } from "react-toastify";
 import { withTranslations } from "../services/translate";
 import TranslationTag from "../components/TranslationTag";
+import { SourceButton } from "../components/SourceDocument";
+import { sourceOf } from "../services/sourceDocument";
 import { packageTranslation } from "../services/translationStatus";
 import { bulkPrice } from "../services/operations";
 import { packagePath } from "../marketing/seo";
@@ -885,7 +888,10 @@ function BulkPriceModal({ ids, titles, onClose, onDone }) {
 function PackageMenu({ pkg, onEditInfo, onDuplicate, onToggleStatus, onDelete }) {
   const [open, setOpen] = useState(false);
   const ref = useRef(null);
+  const menuRef = useRef(null);
   useClickOutside(ref, () => setOpen(false));
+  // En bas de l'écran : le menu s'ouvre vers le haut (sinon il fallait faire défiler).
+  useMenuPlacement(menuRef, open);
   const items = [
     {
       icon: ExternalLink, label: "Ouvrir sur le site", fn: () => {
@@ -911,7 +917,7 @@ function PackageMenu({ pkg, onEditInfo, onDuplicate, onToggleStatus, onDelete })
         <MoreHorizontal size={16} strokeWidth={1.8} />
       </button>
       {open && (
-        <div className="pkg-menu" role="menu">
+        <div ref={menuRef} className="pkg-menu" role="menu">
           {items.map((item) => (
             <button key={item.label} type="button" role="menuitem" onClick={() => { item.fn(); setOpen(false); }} className={`pkg-menu-item ${item.red ? "danger" : ""}`}>
               <item.icon size={15} strokeWidth={1.8} aria-hidden="true" /> {item.label}
@@ -981,6 +987,7 @@ function PackageCard({ pkg, selected, onSelect, onDetail, onDelete, onToggleStat
         <button type="button" onClick={onDetail} className="pkg-btn sm">Détails</button>
         <button type="button" onClick={onEdit} className="pkg-btn sm primary">Éditeur</button>
         <span className="pkg-spacer" />
+        <SourceButton brochure={sourceOf(pkg)} iconOnly className="pkg-icon-btn" onError={(m) => toast.error(m)} />
         <button
           type="button"
           onClick={() => onTranslate && onTranslate()}
@@ -1030,6 +1037,7 @@ function PackageRow({ pkg, selected, onSelect, onDetail, onDelete, onEdit, onTra
       <span><StatusPill status={pkg.status} /></span>
       <div className="pkg-row-actions" onClick={e => e.stopPropagation()}>
         <button type="button" onClick={onEdit} className="pkg-btn sm primary">Éditeur</button>
+        <SourceButton brochure={sourceOf(pkg)} iconOnly className="pkg-icon-btn" onError={(m) => toast.error(m)} />
         <button
           type="button"
           onClick={() => onTranslate && onTranslate()}

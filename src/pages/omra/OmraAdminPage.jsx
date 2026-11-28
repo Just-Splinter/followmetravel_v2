@@ -3,6 +3,9 @@ import { useSearchParams } from "react-router-dom";
 import { Copy, FileUp, Moon, Pencil, Plus, Trash2 } from "lucide-react";
 import { Badge, Card, Empty, Loading, Page } from "../../components/ops/OpsUI";
 import TranslationTag from "../../components/TranslationTag";
+import { SourceButton } from "../../components/SourceDocument";
+import { sourceOf } from "../../services/sourceDocument";
+import { toast } from "react-toastify";
 import { omraTranslation } from "../../services/translationStatus";
 import { useTravelData } from "../../context/TravelDataContext";
 import { omraDocumentAttrs } from "../../services/omra";
@@ -140,6 +143,7 @@ export default function OmraAdminPage() {
                       <td><Badge cls={s.draft ? "muted" : "ok"}>{s.draft ? "Brouillon" : "Publié"}</Badge></td>
                       <td><TranslationTag info={omraTranslation(o)} /></td>
                       <td className="oa-row-actions" onClick={(e) => e.stopPropagation()}>
+                        <SourceButton brochure={sourceOf(packages.find((p) => p.$id === o.$id))} iconOnly className="ops-icon-btn" onError={(m) => toast.error(m)} />
                         <button type="button" className="ops-icon-btn" onClick={edit} title="Modifier" aria-label="Modifier"><Pencil size={14} /></button>
                         <button type="button" className="ops-icon-btn" onClick={() => setEditing({ initial: duplicateOmra(o), source: "duplicate" })} title="Dupliquer" aria-label="Dupliquer"><Copy size={14} /></button>
                         <button type="button" className="ops-icon-btn oa-danger" onClick={() => setDeleting(o)} title="Supprimer" aria-label="Supprimer"><Trash2 size={14} /></button>

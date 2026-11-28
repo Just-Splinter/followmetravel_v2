@@ -21,6 +21,8 @@ import { toast } from "react-toastify";
 import db, { Collections, Query } from "../services/database";
 import { isConflict } from "../services/concurrency";
 import TranslationTag from "../components/TranslationTag";
+import { SourceButton, SourcePane } from "../components/SourceDocument";
+import { openSource, sourceOf } from "../services/sourceDocument";
 import { packageTranslation } from "../services/translationStatus";
 import { FIELD_KIND, copyOps, fieldError, normalizeDDMM, normalizeField, opsCount, soldByDeparture } from "../services/opsFields";
 import {
@@ -2102,7 +2104,17 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
   }] : []);
   const [selectedId] = useState(1);
   const [previewMode, setPreviewMode] = useState(false);
-  const [previewDevice, setPreviewDevice] = useState("mobile");
+  const [previewDevice, setPreviewDevice] = useState("mobile"); // mobile | desktop | source
+  // Programme importé (PDF ou image) : affiché dans le panneau de droite pour comparer.
+  const source = useMemo(() => sourceOf(pkg), [pkg]);
+  const showSource = () => {
+    // Écran étroit : pas de panneau à droite, la source s'ouvre dans un onglet.
+    if (window.matchMedia?.("(max-width: 1100px)").matches) {
+      openSource(source).catch((e) => toast.error(e?.message || "Ouverture de la source impossible."));
+      return;
+    }
+    setPreviewDevice("source");
+  };
   const [chatMode] = useState(false);
   const [saveState, setSaveState] = useState("idle");
   const [rubrique, setRubrique] = useState(RUBRIQUES[0].id);
@@ -2255,6 +2267,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
             ? "Modifications non sauvegardées"
             : savedLabel && <><Check size={14} strokeWidth={2} /> Sauvegardé {savedLabel}</>}
         </span>
+        <SourceButton brochure={source} className={`ed-btn${previewDevice === "source" ? " is-on" : ""}`} label="Programme source" onOpen={showSource} />
         <button type="button" className="ed-btn ed-only-sm" onClick={() => setPreviewMode(true)} title="Aperçu">
           <Eye size={15} strokeWidth={1.8} /> <span>Aperçu</span>
         </button>
@@ -2341,20 +2354,24 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
               label="Redimensionner l'aperçu"
             />
             <div className="ed-preview-head">
-              <b>Aperçu</b>
-              <div className="ed-seg" role="group" aria-label="Format de l'aperçu">
-                {[["mobile", "Mobile"], ["desktop", "Bureau"]].map(([id, label]) => (
+              <b>{previewDevice === "source" ? "Programme source" : "Aperçu"}</b>
+              <div className="ed-seg" role="group" aria-label="Contenu du panneau">
+                {[["mobile", "Mobile"], ["desktop", "Bureau"], ...(source ? [["source", "Source"]] : [])].map(([id, label]) => (
                   <button key={id} type="button" aria-pressed={previewDevice === id} className={previewDevice === id ? "is-on" : ""} onClick={() => setPreviewDevice(id)}>
                     {label}
                   </button>
                 ))}
               </div>
-              <button type="button" className="ed-icon-btn" onClick={() => setPreviewMode(true)} aria-label="Aperçu plein écran" title="Aperçu plein écran">
-                <Maximize2 size={15} strokeWidth={1.8} />
-              </button>
+              {previewDevice !== "source" && (
+                <button type="button" className="ed-icon-btn" onClick={() => setPreviewMode(true)} aria-label="Aperçu plein écran" title="Aperçu plein écran">
+                  <Maximize2 size={15} strokeWidth={1.8} />
+                </button>
+              )}
             </div>
             <div className={`ed-preview-stage is-${previewDevice}`}>
-              <FramePreview width={PREVIEW_WIDTHS[previewDevice]}>{preview}</FramePreview>
+              {previewDevice === "source" && source
+                ? <SourcePane brochure={source} />
+                : <FramePreview width={PREVIEW_WIDTHS[previewDevice] || PREVIEW_WIDTHS.mobile}>{preview}</FramePreview>}
             </div>
           </aside>
         )}

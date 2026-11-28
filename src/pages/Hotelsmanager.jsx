@@ -16,6 +16,7 @@ import { useClickOutside } from "../components/ClickOutSide";
 import { Skeleton } from "../components/skeleton/Skeleton";
 import { AdminCardsSkeleton } from "../components/skeleton/AdminSkeletons";
 import s from "../styles/Hotels.module.css";
+import useMenuPlacement from "../components/useMenuPlacement";
 
 // Couleurs du design system admin (styles/adminTokens.js).
 const T = {
@@ -370,6 +371,8 @@ function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onPhotos, onDelete }) {
   const [menuOpen, setMenuOpen] = useState(false);
   const menuRef = useRef(null);
   useClickOutside(menuRef, () => setMenuOpen(false));
+  const menuListRef = useRef(null);
+  useMenuPlacement(menuListRef, menuOpen);
 
   return (
     <article className={s.card}>
@@ -420,7 +423,7 @@ function HotelCard({ hotel, usedIn, usageLoaded, onEdit, onPhotos, onDelete }) {
             <MoreHorizontal size={16} strokeWidth={1.8} />
           </button>
           {menuOpen && (
-            <div className={s.menu} role="menu">
+            <div ref={menuListRef} className={s.menu} role="menu">
               <button type="button" role="menuitem" className={s.menuItem} onClick={() => { setMenuOpen(false); openHotel(hotel.$id); }}>
                 <Eye size={15} strokeWidth={1.8} /> Voir la fiche
               </button>
