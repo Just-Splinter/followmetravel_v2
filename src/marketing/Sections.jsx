@@ -273,7 +273,8 @@ export function Footer() {
               <li><a href="/legal/cookies" onClick={(e) => { e.preventDefault(); navigate("/legal/cookies"); }}>{t("footer_cookies")}</a></li>
               <li><a href="/notifications" onClick={(e) => { e.preventDefault(); navigate("/notifications"); }}>{pushT(locale)("footer_notif")}</a></li>
               <li><InstallApp /></li>
-              <li><a href="/contact" onClick={(e) => { e.preventDefault(); navigate("/contact"); }}>{t("footer_mice")}</a></li>
+              {/* Voyages d'affaires : formulaire sur mesure, type « Groupe / entreprise » choisi. */}
+              <li><a href="/sur-mesure?type=groupe" onClick={(e) => { e.preventDefault(); navigate("/sur-mesure?type=groupe"); }}>{t("footer_mice")}</a></li>
             </ul>
           </div>
         </div>
