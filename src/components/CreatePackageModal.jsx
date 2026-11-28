@@ -415,7 +415,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   const currentStatus = STATUS_OPTIONS.find(s => s.value === form.status) || STATUS_OPTIONS[0];
 
   return (
-    <Modal onClose={onClose} width="560px">
+    <Modal onClose={onClose} width="560px" bare>
       <div style={S.root}>
 
         {/* ── Header ── */}
@@ -518,7 +518,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                   style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer", ...(errors.continent ? S.inputError : {}) }}
                 >
                   <option value="">Sélectionner…</option>
-                  {[...CONTINENTS, ...extraOptions.continent].map(c => <option key={c} value={c}>{c}</option>)}
+                  {[...new Set([...CONTINENTS, ...extraOptions.continent, form.continent].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
                 <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>
@@ -532,7 +532,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
                   style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer", ...(errors.country ? S.inputError : {}) }}
                 >
                   <option value="">Sélectionner…</option>
-                  {[...COUNTRY_OPTIONS, ...extraOptions.country].map(c => <option key={c} value={c}>{c}</option>)}
+                  {[...new Set([...COUNTRY_OPTIONS, ...extraOptions.country, form.country].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
                 </select>
                 <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
               </div>

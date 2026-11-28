@@ -121,6 +121,7 @@
 }
 .closeBtn:hover { background: var(--surface-3); color: var(--text-primary); }
 .modalBody { padding: 1.5rem; }
+.modalBodyBare { padding: 0; }
 
 /* fullscreen variant — the packages editor takes the whole viewport */
 .modalFull {

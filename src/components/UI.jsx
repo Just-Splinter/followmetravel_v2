@@ -86,7 +86,8 @@ export function Textarea({ label, value, onChange, placeholder, rows = 3 }) {
 }
 
 // ── Modal ─────────────────────────────────────────────────────────────────────
-export function Modal({ title, onClose, children, width = 600, fullscreen = false }) {
+// `bare` : sans marge intérieure (le contenu a son propre en-tête et sa propre mise en page).
+export function Modal({ title, onClose, children, width = 600, fullscreen = false, bare = false }) {
   useEffect(() => {
     if (!fullscreen) return;
     const onKey = (e) => { if (e.key === "Escape") onClose(); };
@@ -105,7 +106,7 @@ export function Modal({ title, onClose, children, width = 600, fullscreen = fals
             <button className={styles.closeBtn} onClick={onClose} aria-label="Fermer">✕</button>
           </div>
         )}
-        <div className={fullscreen ? styles.modalBodyFull : styles.modalBody}>
+        <div className={fullscreen ? styles.modalBodyFull : bare ? styles.modalBodyBare : styles.modalBody}>
           {children}
         </div>
       </div>

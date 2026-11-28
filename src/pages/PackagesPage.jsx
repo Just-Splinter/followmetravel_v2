@@ -62,7 +62,11 @@ function normalize(p) {
     : data.hotels?.length
       ? [{ id: "legacy", label: null, hotels: data.hotels, tableHeaders: data.hotelTableHeaders, note: data.hotelTableNote }]
       : [];
-  const country = data.country || p.continent || "";
+  // Pays du voyage (attribut du document) ; sinon celui du programme, jamais le continent
+  // (des imports ont enregistré le continent dans data.country : « Afrique », « Asie »).
+  const continentOf = p.continent || data.continent || "";
+  const blobCountry = data.country && data.country !== continentOf ? data.country : "";
+  const country = p.country || blobCountry || "";
 
   const enrichedData = {
     ...data,
