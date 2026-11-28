@@ -5,6 +5,7 @@ import { travelersLabel } from "./travelersLabel";
 import { useClickOutside } from "../components/ClickOutSide";
 import { useEvents } from "../context/EventsContext";
 import RangeCalendar from "./RangeCalendar";
+import { REQUEST_PATHS } from "./requests";
 
 const S = 1.5;
 const I = {
@@ -251,6 +252,14 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
       <button className="mk-btn mk-btn--action mk-hsearch-cta" onClick={explore}>
         {t("hs_explore")}
       </button>
+
+      {/* Pas de moteur vols / hôtels : un lien discret vers les demandes traitées par un conseiller. */}
+      <p className="mk-hsearch-alone">
+        <span>{t("hs_alone")}</span>
+        <a href={REQUEST_PATHS.flight} onClick={(e) => { e.preventDefault(); navigate(REQUEST_PATHS.flight); }}>{t("nav_rq_flight")}</a>
+        <i aria-hidden="true">·</i>
+        <a href={REQUEST_PATHS.hotel} onClick={(e) => { e.preventDefault(); navigate(REQUEST_PATHS.hotel); }}>{t("nav_rq_hotel")}</a>
+      </p>
     </div>
   );
 }

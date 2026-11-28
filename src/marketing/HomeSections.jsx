@@ -15,6 +15,7 @@ import { submitLead } from "../services/operations";
 import { useEvents } from "../context/EventsContext";
 import { useAuth } from "../context/AuthContext";
 import MediaImg from "./MediaImg";
+import { TRIP_TYPES, customTripLead, isTripType } from "./requests";
 
 const useMoney = () => {
   const { locale } = useLocale();
@@ -304,11 +305,15 @@ const EMPTY = { name: "", email: "", phone: "", destination: "", period: "", tra
 const START = { ...EMPTY, name: undefined, email: undefined };
 
 // `destination` : pré-remplit le champ destination (page destination).
-export function CustomTrip({ agency, destination = "" }) {
+// `tripType` : type de voyage choisi d'avance (page /sur-mesure?type=…) ;
+// `titleAs` : niveau du titre (h1 sur la page /sur-mesure, h2 ailleurs).
+export function CustomTrip({ agency, destination = "", tripType = "", titleAs = "h2" }) {
   const { t } = useLocale();
   const { trackLead } = useEvents();
   const { user } = useAuth();
   const [form, setForm] = useState(() => (destination ? { ...START, destination } : START));
+  // Type de voyage (noces, famille, groupe…) : repris dans le message et l'objet de la demande.
+  const [type, setType] = useState(() => (isTripType(tripType) ? tripType : ""));
   const val = (k) => form[k] ?? (k === "name" ? user?.name : k === "email" ? user?.email : "") ?? "";
   const [status, setStatus] = useState("idle"); // idle | sending | ok | error | invalid
   const set = (k) => (e) => {
@@ -326,10 +331,11 @@ export function CustomTrip({ agency, destination = "" }) {
     }
     setStatus("sending");
     try {
-      await submitLead({ source: "quote", ...data });
-      trackLead({ action: "quote", label: data.destination || "sur mesure" });
+      await submitLead(customTripLead(data, type));
+      trackLead({ action: "quote", label: [type, data.destination].filter(Boolean).join(" · ") || "sur mesure" });
       setStatus("ok");
       setForm(EMPTY);
+      setType("");
     } catch {
       setStatus("error");
     }
@@ -348,7 +354,7 @@ export function CustomTrip({ agency, destination = "" }) {
       <div className="mk-ct-grid">
         <div>
           <Reveal as="span" className="mk-eyebrow">{t("ct_eyebrow")}</Reveal>
-          <Reveal as="h2" delay={80} className="mk-h2" style={{ margin: "20px 0 24px" }}>
+          <Reveal as={titleAs} delay={80} className="mk-h2" style={{ margin: "20px 0 24px" }}>
             <Lines text={t("ct_title")} />
           </Reveal>
           <Reveal as="p" delay={160} className="mk-lead">{t("ct_intro")}</Reveal>
@@ -368,6 +374,13 @@ export function CustomTrip({ agency, destination = "" }) {
             <p className="mk-ct-ok" role="status">{t("ct_ok")}</p>
           ) : (
             <>
+              <label className="mk-ct-field">
+                <span>{t("ct_type")}</span>
+                <select value={type} onChange={(e) => { setType(e.target.value); if (status === "invalid" || status === "error") setStatus("idle"); }}>
+                  <option value="">{t("ct_type_ph")}</option>
+                  {TRIP_TYPES.map(([k]) => <option key={k} value={k}>{t(`tt_${k}`)}</option>)}
+                </select>
+              </label>
               <div className="mk-ct-row">
                 {field("name", t("ct_name"), { autoComplete: "name", required: true })}
                 {field("email", t("ct_email"), { type: "email", autoComplete: "email", required: true })}

@@ -41,6 +41,8 @@ import {
   DossierPage,
   AgencyPage,
   MoroccoPage,
+  RequestPage,
+  CustomTripPage,
 } from "./publicPages";
 import ComingSoonGate from "../marketing/ComingSoonGate.jsx";
 import { reloadIfOutdated } from "../services/appVersion";
@@ -262,6 +264,10 @@ export default function Starter() {
               <Route path="/agence" element={<AgencyPage />} />
               {/* Visiter le Maroc : voyages au Maroc pour les visiteurs venus de l'étranger. */}
               <Route path="/maroc" element={<MoroccoPage />} />
+              {/* Sur demande (menu) : demandes de devis traitées par un conseiller, pas de réservation en ligne. */}
+              <Route path="/demande/billet" element={<RequestPage key="flight" kind="flight" />} />
+              <Route path="/demande/hotel" element={<RequestPage key="hotel" kind="hotel" />} />
+              <Route path="/sur-mesure" element={<CustomTripPage />} />
               <Route path="/omra" element={<OmraPage />} />
               <Route path="/omra/reserver/:id" element={<OmraBookingPage />} />
               <Route path="/search" element={<SearchPage />} />

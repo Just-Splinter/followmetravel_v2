@@ -250,6 +250,26 @@ pages.push(["/contact", "0.5", "monthly"]);
   pages.push(["/agence", "0.5", "monthly"]);
 }
 
+// Sur demande : demande de billet, demande d'hôtel, voyage sur mesure (mêmes textes que
+// RequestPage / CustomTripPage : i18n rq_fl_meta_*, rq_ho_meta_*, sm_meta_*).
+for (const [file, path, title, description, h1] of [
+  ["demande/billet.html", "/demande/billet", "Demande de billet d'avion au départ du Maroc", "Un vol seul au départ de Casablanca ou d'une autre ville du Maroc : envoyez votre demande, un conseiller Follow Me Travel vous répond avec un prix ferme sous 24 h ouvrées.", "Demande de billet d'avion"],
+  ["demande/hotel.html", "/demande/hotel", "Demande d'hôtel : un séjour sans vol", "Un hôtel au Maroc ou à l'étranger, sans vol : envoyez votre demande, un conseiller Follow Me Travel vous propose des hôtels et un prix ferme sous 24 h ouvrées.", "Demande d'hôtel"],
+  ["sur-mesure.html", "/sur-mesure", "Voyage sur mesure : noces, famille, groupes", "Voyage de noces, en famille, luxe, aventure, circuit privé ou groupe : décrivez votre projet, un conseiller Follow Me Travel vous envoie un devis détaillé sous 24 h ouvrées.", "Voyage sur mesure"],
+]) {
+  await write(
+    file,
+    render({
+      path,
+      title,
+      description,
+      body: `<h1>${esc(h1)}</h1><p>${esc(description)}</p>${footerInfo()}`,
+      jsonLd: [breadcrumbJsonLd([["Accueil", "/"], [h1, path]])],
+    }),
+  );
+  pages.push([path, "0.5", "monthly"]);
+}
+
 // Visiter le Maroc : seulement avec au moins un voyage au Maroc (sinon l'entrée du menu est cachée et la page non indexée).
 {
   const maroc = packages.filter((p) => /^(maroc|morocco|المغرب)$/i.test(String(p.country || "").trim()));

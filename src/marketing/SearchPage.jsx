@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTravelData } from "../context/TravelDataContext";
 import { isSiteDoc } from "../services/siteDocs";
@@ -19,6 +19,7 @@ import FaqSection from "./FaqSection";
 import MediaImg from "./MediaImg";
 import { useEvents } from "../context/EventsContext";
 import { SiteGridSkeleton } from "../components/skeleton/SiteSkeletons";
+import { NO_FILTERS, activeFilterCount, matchesFilters, readFilters, searchFacets, toggleIn, tripFacts, writeFilters } from "./searchFilters";
 import "./marketing.css";
 
 const SEARCH_LD = breadcrumbJsonLd([["Accueil", "/"], ["Voyages", "/search"]]);
@@ -63,7 +64,7 @@ export default function SearchPage() {
   const loading = fetching || !ready;
   const { t, locale } = useLocale();
   const navigate = useNavigate();
-  const [searchParams] = useSearchParams();
+  const [searchParams, setSearchParams] = useSearchParams();
   const nf = useMemo(() => new Intl.NumberFormat(locale === "ar" ? "ar-MA" : "fr-MA"), [locale]);
 
   const seoPage = useSeoPage("search");
@@ -78,7 +79,8 @@ export default function SearchPage() {
       (packages || [])
         .filter((p) => !isSiteDoc(p))
         .map((p) => {
-          const d = localizeData(parse(p), locale);
+          const raw = parse(p);
+          const d = localizeData(raw, locale);
           return {
             id: p.$id,
             title: p.title || d.destination || "—",
@@ -94,6 +96,8 @@ export default function SearchPage() {
             departures: Array.isArray(d.departureDates) ? d.departureDates.length : 0,
             featured: !!p.featured,
             tagline: d.tagline || d.subtitleItalic || "",
+            // Mois de départ, durée, départ confirmé, pension, étoiles (données non traduites).
+            facts: tripFacts(raw),
           };
         }),
     [packages, locale]
@@ -108,17 +112,24 @@ export default function SearchPage() {
   /* filters */
   const [view, setView] = useState("grid");
   const [sortBy, setSortBy] = useState("default");
-  const [destId, setDestId] = useState(searchParams.get("dest") || "");
-  const [country, setCountry] = useState(searchParams.get("country") || "");
+  const [page, setPage] = useState(1);
+  // Filtres dans l'URL (lien partageable) : destination, pays, envies, mois de départ
+  // (repris de ?date= de la recherche de l'accueil), durée, départ confirmé, pension, étoiles.
+  const filters = useMemo(() => readFilters(searchParams), [searchParams]);
+  const { dest: destId, country } = filters;
+  const selAdv = useMemo(() => Object.fromEntries(filters.adventures.map((id) => [id, true])), [filters.adventures]);
+  /** Change des filtres : `patch` (objet, ou fonction des filtres actuels) ; retour à la page 1. */
+  const update = useCallback((patch) => {
+    setSearchParams((prev) => {
+      const cur = readFilters(prev);
+      return writeFilters(prev, { ...cur, ...(typeof patch === "function" ? patch(cur) : patch) });
+    }, { replace: true });
+    setPage(1);
+  }, [setSearchParams]);
   const [minRating, setMinRating] = useState(0);
   // Aucun voyage noté : le tri et le filtre par note n'ont pas de sens, on les masque.
   const hasRatings = items.some((i) => Number(i.rating) > 0);
   const [range, setRange] = useState(null); // [lo, hi] | null = full
-  const [selAdv, setSelAdv] = useState(() => {
-    const adv = searchParams.get("adventures");
-    return adv ? Object.fromEntries(adv.split(",").map((id) => [id, true])) : {};
-  });
-  const [page, setPage] = useState(1);
   const [drawer, setDrawer] = useState(false);
   const [featuredOnly, setFeaturedOnly] = useState(false);
   const [pill, setPill] = useState(null); // 'price' | 'moods' | null
@@ -141,7 +152,7 @@ export default function SearchPage() {
           key: d.$id, label: d.name,
           count: items.filter((i) => i.destId === d.$id).length,
           active: destId === d.$id,
-          toggle: () => { setDestId((v) => (v === d.$id ? "" : d.$id)); setPage(1); },
+          toggle: () => update((f) => ({ dest: f.dest === d.$id ? "" : d.$id })),
         }))
         .filter((f) => f.count > 0 || f.active);
     }
@@ -149,9 +160,9 @@ export default function SearchPage() {
       key: c, label: c,
       count: items.filter((i) => i.country === c).length,
       active: country === c,
-      toggle: () => { setCountry((v) => (v === c ? "" : c)); setPage(1); },
+      toggle: () => update((f) => ({ country: f.country === c ? "" : c })),
     }));
-  }, [destinations, countries, items, destId, country]);
+  }, [destinations, countries, items, destId, country, update]);
 
   const geoMarkers = useMemo(() => {
     const groups = {};
@@ -164,9 +175,9 @@ export default function SearchPage() {
     return Object.values(groups).map((g) => ({
       ...g,
       active: country === g.country,
-      onClick: () => { setCountry((v) => (v === g.country ? "" : g.country)); setPage(1); },
+      onClick: () => update((f) => ({ country: f.country === g.country ? "" : g.country })),
     }));
-  }, [items, country]);
+  }, [items, country, update]);
 
   const quick = useMemo(() => {
     const [a, b] = bounds;
@@ -193,8 +204,20 @@ export default function SearchPage() {
     return buckets.map((v) => v / max);
   }, [items, bounds]);
 
+  // Filtres proposés : chacun n'apparaît que s'il a au moins 2 valeurs dans le catalogue.
+  const facets = useMemo(() => searchFacets(items.map((i) => i.facts), filters), [items, filters]);
+  const monthFmt = useMemo(
+    () => new Intl.DateTimeFormat(locale === "ar" ? "ar-MA" : locale === "en" ? "en-GB" : "fr-FR", { month: "long", year: "numeric" }),
+    [locale]
+  );
+  const monthLabel = (key) => {
+    const [y, m] = key.split("-").map(Number);
+    const s = monthFmt.format(new Date(y, m - 1, 1));
+    return s.charAt(0).toUpperCase() + s.slice(1);
+  };
+
   const results = useMemo(() => {
-    let list = [...items];
+    let list = items.filter((i) => matchesFilters(i.facts, filters));
     if (featuredOnly) list = list.filter((i) => i.featured);
     if (destId) list = list.filter((i) => i.destId === destId);
     if (country) list = list.filter((i) => i.country === country);
@@ -207,7 +230,7 @@ export default function SearchPage() {
     if (sortBy === "rating") list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     if (sortBy === "name") list.sort((a, b) => a.title.localeCompare(b.title));
     return list;
-  }, [items, destId, country, selAdv, lo, hi, minRating, sortBy, featuredOnly]);
+  }, [items, filters, destId, country, selAdv, lo, hi, minRating, sortBy, featuredOnly]);
 
   // Recherche par filtres : ce que les visiteurs cherchent et, surtout, ce
   // qu'ils ne trouvent pas (results: 0) — suivi après 1,5 s sans changement.
@@ -217,7 +240,11 @@ export default function SearchPage() {
     if (loading) return;
     const destName = destinations.find((d) => d.$id === destId)?.name;
     const moods = adventures.filter((a) => selAdv[a.$id]).map((a) => a.name);
-    const parts = [destName, country, ...moods, range ? `${lo}-${hi} DH` : null].filter(Boolean);
+    const parts = [
+      destName, country, ...moods, range ? `${lo}-${hi} DH` : null,
+      ...filters.months, ...filters.durations.map((k) => `durée ${k}`), filters.guaranteed ? "départ confirmé" : null,
+      ...filters.boards.map((k) => `pension ${k}`), ...filters.stars.map((n) => `${n}★`),
+    ].filter(Boolean);
     if (!parts.length) return;
     const label = parts.join(" · ");
     const timer = setTimeout(() => {
@@ -226,20 +253,34 @@ export default function SearchPage() {
       trackSearch({ label, action: "filters", results: results.length });
     }, 1500);
     return () => clearTimeout(timer);
-  }, [loading, destinations, adventures, destId, country, selAdv, range, lo, hi, results.length, trackSearch]);
+  }, [loading, destinations, adventures, destId, country, selAdv, filters, range, lo, hi, results.length, trackSearch]);
 
   const pageSize = view === "list" ? 5 : view === "grid" ? 9 : 12;
   const pages = Math.max(1, Math.ceil(results.length / pageSize));
   const slice = results.slice((page - 1) * pageSize, page * pageSize);
   useEffect(() => { if (page > pages) setPage(1); }, [pages, page]);
 
-  const activeCount =
-    (destId ? 1 : 0) + (country ? 1 : 0) + (range ? 1 : 0) + (minRating ? 1 : 0) + (featuredOnly ? 1 : 0) +
-    Object.values(selAdv).filter(Boolean).length;
+  const activeCount = activeFilterCount(filters) + (range ? 1 : 0) + (minRating ? 1 : 0) + (featuredOnly ? 1 : 0);
 
   const reset = () => {
-    setDestId(""); setCountry(""); setMinRating(0); setRange(null); setSelAdv({}); setSortBy("default"); setFeaturedOnly(false); setPage(1);
+    update(NO_FILTERS); setMinRating(0); setRange(null); setSortBy("default"); setFeaturedOnly(false);
   };
+
+  /** Bloc de filtre à choix multiple (pastilles) ; rien si le filtre n'a pas de valeurs. */
+  const chipBlock = (title, options, isOn, onToggle) => options.length > 0 && (
+    <section className="mk-sr-block">
+      <h4>{title}</h4>
+      <ul className="mk-sr-fchips" role="group" aria-label={title}>
+        {options.map((o) => (
+          <li key={o.key}>
+            <button type="button" aria-pressed={isOn(o.key)} className={`mk-sr-fchip${isOn(o.key) ? " is-on" : ""}`} onClick={() => onToggle(o.key)}>
+              {o.label} <span>({o.count})</span>
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
 
   // carry the hero-form context (travellers, wished date) into the package page
   const hrefOf = (it) => packageHref(it.id, it.title, { adults: searchParams.get("adults"), date: searchParams.get("date") });
@@ -270,6 +311,37 @@ export default function SearchPage() {
       </section>
       )}
 
+      {chipBlock(
+        t("sr_f_month"),
+        facets.months.map((m) => ({ ...m, label: monthLabel(m.key) })),
+        (k) => filters.months.includes(k),
+        (k) => update((f) => ({ months: toggleIn(f.months, k) }))
+      )}
+      {chipBlock(
+        t("sr_duration"),
+        facets.durations.map((d) => ({ ...d, label: t(`dur_${d.key}`) })),
+        (k) => filters.durations.includes(k),
+        (k) => update((f) => ({ durations: toggleIn(f.durations, k) }))
+      )}
+      {facets.guaranteed.show && chipBlock(
+        t("sr_f_guaranteed"),
+        [{ key: "1", count: facets.guaranteed.count, label: t("sr_f_guaranteed_only") }],
+        () => filters.guaranteed,
+        () => update((f) => ({ guaranteed: !f.guaranteed }))
+      )}
+      {chipBlock(
+        t("sr_f_board"),
+        facets.boards.map((b) => ({ ...b, label: t(`board_${b.key}`) })),
+        (k) => filters.boards.includes(k),
+        (k) => update((f) => ({ boards: toggleIn(f.boards, k) }))
+      )}
+      {chipBlock(
+        t("sr_f_stars"),
+        facets.stars.map((s) => ({ ...s, label: t("stars_n").replace("{n}", String(s.key)) })),
+        (k) => filters.stars.includes(k),
+        (k) => update((f) => ({ stars: toggleIn(f.stars, k) }))
+      )}
+
       {adventures?.length > 0 && (
         <section className="mk-sr-block">
           <h4>{t("sr_moods")}</h4>
@@ -278,7 +350,7 @@ export default function SearchPage() {
               <li key={a.$id}>
                 <button
                   className={selAdv[a.$id] ? "is-active" : ""}
-                  onClick={() => { setSelAdv((p) => ({ ...p, [a.$id]: !p[a.$id] })); setPage(1); }}
+                  onClick={() => update((f) => ({ adventures: toggleIn(f.adventures, a.$id) }))}
                 >
                   <i /> {a.name}
                 </button>
@@ -301,7 +373,7 @@ export default function SearchPage() {
         <h4>{hasRatings ? `${t("sr_country")} · ${t("flt_rating")}` : t("sr_country")}</h4>
         <div className="mk-sr-selects">
           <div className="mk-sr-selectwrap">
-            <select value={country} onChange={(e) => { setCountry(e.target.value); setPage(1); }}>
+            <select value={country} aria-label={t("sr_country")} onChange={(e) => update({ country: e.target.value })}>
               <option value="">{t("sr_all_countries")}</option>
               {countries.map((c) => <option key={c} value={c}>{c}</option>)}
             </select>
@@ -542,7 +614,7 @@ export default function SearchPage() {
                     {adventures.map((a) => (
                       <button key={a.$id}
                         className={`mk-fl-check ${selAdv[a.$id] ? "is-on" : ""}`}
-                        onClick={() => { setSelAdv((prev) => ({ ...prev, [a.$id]: !prev[a.$id] })); setPage(1); }}>
+                        onClick={() => update((f) => ({ adventures: toggleIn(f.adventures, a.$id) }))}>
                         <i>{selAdv[a.$id] ? "✓" : ""}</i>
                         <img src={a.emoji} alt="" />
                         <span>{a.name}</span>
@@ -587,9 +659,12 @@ export default function SearchPage() {
         <div className={`mk-sr-drawer ${drawer ? "is-open" : ""}`}>
           <div className="mk-sr-drawer-head">
             <b>{t("search_filters")}</b>
-            <button onClick={() => setDrawer(false)} aria-label="Close">✕</button>
+            <button onClick={() => setDrawer(false)} aria-label={t("bk_close")}>✕</button>
           </div>
           {sidebar}
+          <button type="button" className="mk-btn mk-btn--sm mk-sr-drawer-go" onClick={() => setDrawer(false)}>
+            {t("sr_show").replace("{n}", loading ? "…" : String(results.length))}
+          </button>
         </div>
       </main>
       <Footer />

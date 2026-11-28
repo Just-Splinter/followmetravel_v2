@@ -9,6 +9,7 @@ import { destinationEntries } from "./destinations";
 import MediaImg from "./MediaImg";
 import { LangSwitcher } from "./ui";
 import { useUnreadMessages } from "../services/inboxUnread";
+import { REQUEST_PATHS } from "./requests";
 
 const CARET = (
   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
@@ -35,6 +36,18 @@ function useMenuDestinations() {
   })), [destinations, packages, seo, t]);
 }
 
+/**
+ * Menu « Sur demande » : demandes traitées par un conseiller (pas de réservation
+ * en ligne). « Groupes et entreprises » ouvre le formulaire sur mesure avec le
+ * type « Groupe / entreprise » choisi, en attendant une page dédiée.
+ */
+const REQUEST_ENTRIES = [
+  { k: "nav_rq_custom", d: "nav_rq_custom_d", href: REQUEST_PATHS.custom },
+  { k: "nav_rq_flight", d: "nav_rq_flight_d", href: REQUEST_PATHS.flight },
+  { k: "nav_rq_hotel", d: "nav_rq_hotel_d", href: REQUEST_PATHS.hotel },
+  { k: "nav_rq_group", d: "nav_rq_group_d", href: REQUEST_PATHS.group },
+];
+
 export default function Header({ light = false }) {
   const { t } = useLocale();
   const { user, loading, logout } = useAuth();
@@ -43,10 +56,12 @@ export default function Header({ light = false }) {
   // PageSpeed). Au montage la page est en haut (ScrollReset, Starter.jsx).
   const [solid, setSolid] = useState(false);
   const [open, setOpen] = useState(false);
-  // Menu « Destinations » : liste déroulante (ordinateur) ou sous-liste du menu mobile.
-  const [destOpen, setDestOpen] = useState(false);
-  const destBtnRef = useRef(null);
-  const destPanelRef = useRef(null);
+  // Menus « Destinations » et « Sur demande » : liste déroulante (ordinateur) ou
+  // sous-liste du menu mobile ; un seul ouvert à la fois ("dest" | "req" | null).
+  const [sub, setSub] = useState(null);
+  const btnRefs = useRef({});
+  const panelRefs = useRef({});
+  const toggleSub = (key) => setSub((s) => (s === key ? null : key));
   const dests = useMenuDestinations();
   // « Visiter le Maroc » : seulement quand au moins un voyage au Maroc est publié.
   const travel = useTravelDataOptional();
@@ -75,15 +90,15 @@ export default function Header({ light = false }) {
   // Liste déroulante (ordinateur) : Échap la ferme (focus rendu au bouton), un clic ailleurs aussi.
   // Pas dans le menu mobile : ses liens sont hors de la liste déroulante.
   useEffect(() => {
-    if (!destOpen || open) return undefined;
+    if (!sub || open) return undefined;
     const onKey = (e) => {
       if (e.key !== "Escape") return;
-      setDestOpen(false);
-      destBtnRef.current?.focus();
+      setSub(null);
+      btnRefs.current[sub]?.focus();
     };
     const onDown = (e) => {
-      if (destPanelRef.current?.contains(e.target) || destBtnRef.current?.contains(e.target)) return;
-      setDestOpen(false);
+      if (panelRefs.current[sub]?.contains(e.target) || btnRefs.current[sub]?.contains(e.target)) return;
+      setSub(null);
     };
     document.addEventListener("keydown", onKey);
     document.addEventListener("mousedown", onDown);
@@ -91,14 +106,17 @@ export default function Header({ light = false }) {
       document.removeEventListener("keydown", onKey);
       document.removeEventListener("mousedown", onDown);
     };
-  }, [destOpen, open]);
+  }, [sub, open]);
 
+  // 7 entrées au plus au premier niveau (avec « Visiter le Maroc »).
   const links = [
     // Sans destination publiée : lien direct vers la recherche.
-    { k: "nav_destinations", href: "/search", menu: dests.length > 0 },
+    { k: "nav_destinations", href: "/search", menu: dests.length > 0 ? "dest" : null },
     { k: "nav_trips", href: "/#trips" },
     { k: "nav_omra", href: "/omra", gold: true },
     hasMorocco && { k: "nav_morocco", href: MOROCCO_PATH },
+    // Sur mesure, billet d'avion, hôtel, groupes : demandes traitées par un conseiller.
+    { k: "nav_on_request", href: REQUEST_PATHS.custom, menu: "req" },
     // Témoignages : retirés du menu, la section reste sur l'accueil et sur /agence.
     { k: "nav_agency", href: "/agence" },
     { k: "nav_contact", href: "/contact" },
@@ -115,7 +133,7 @@ export default function Header({ light = false }) {
 
   const go = (href) => {
     setOpen(false);
-    setDestOpen(false);
+    setSub(null);
     if (href.startsWith("/#")) {
       if (window.location.pathname !== "/") { navigate(href.slice(1) ? "/" + href.slice(1) : "/"); return; }
       // wait for the menu's body scroll-lock to release before scrolling
@@ -137,18 +155,46 @@ export default function Header({ light = false }) {
             </a>
 
             <nav className="mk-nav" aria-label="principal">
-              {links.map((l) => l.menu ? (
+              {links.map((l) => l.menu === "dest" ? (
                 <button
                   key={l.k}
-                  ref={destBtnRef}
+                  ref={(el) => { btnRefs.current.dest = el; }}
                   type="button"
-                  className={`mk-nav-btn ${destOpen ? "is-open" : ""}`}
-                  aria-expanded={destOpen}
+                  className={`mk-nav-btn ${sub === "dest" ? "is-open" : ""}`}
+                  aria-expanded={sub === "dest"}
                   aria-controls="mk-destmenu"
-                  onClick={() => setDestOpen((o) => !o)}
+                  onClick={() => toggleSub("dest")}
                 >
                   {t(l.k)} {CARET}
                 </button>
+              ) : l.menu === "req" ? (
+                <div key={l.k} className="mk-nav-drop">
+                  <button
+                    ref={(el) => { btnRefs.current.req = el; }}
+                    type="button"
+                    className={`mk-nav-btn ${sub === "req" ? "is-open" : ""}`}
+                    aria-expanded={sub === "req"}
+                    aria-controls="mk-reqmenu"
+                    onClick={() => toggleSub("req")}
+                  >
+                    {t(l.k)} {CARET}
+                  </button>
+                  {sub === "req" && !open && (
+                    <div className="mk mk-reqmenu" id="mk-reqmenu" ref={(el) => { panelRefs.current.req = el; }}>
+                      <ul>
+                        {REQUEST_ENTRIES.map((r) => (
+                          <li key={r.k}>
+                            <a href={r.href} onClick={(e) => { e.preventDefault(); go(r.href); }}>
+                              <b>{t(r.k)}</b>
+                              <small>{t(r.d)}</small>
+                            </a>
+                          </li>
+                        ))}
+                      </ul>
+                      <p className="mk-reqmenu-note">{t("nav_rq_note")}</p>
+                    </div>
+                  )}
+                </div>
               ) : (
                 <a
                   key={l.k}
@@ -172,7 +218,7 @@ export default function Header({ light = false }) {
 
               <button
                 className={`mk-burger ${open ? "is-open" : ""}`}
-                onClick={() => { setOpen((o) => !o); setDestOpen(false); }}
+                onClick={() => { setOpen((o) => !o); setSub(null); }}
                 aria-label="Menu"
                 aria-expanded={open}
               >
@@ -181,8 +227,8 @@ export default function Header({ light = false }) {
             </div>
           </div>
         </div>
-        {destOpen && !open && (
-          <div className="mk mk-destmenu" id="mk-destmenu" ref={destPanelRef} role="region" aria-label={t("dest_band")}>
+        {sub === "dest" && !open && (
+          <div className="mk mk-destmenu" id="mk-destmenu" ref={(el) => { panelRefs.current.dest = el; }} role="region" aria-label={t("dest_band")}>
             <div className="mk-destmenu-in">
               <div className="mk-destmenu-head">
                 <span className="mk-eyebrow">{t("dest_band")}</span>
@@ -213,16 +259,16 @@ export default function Header({ light = false }) {
             <div key={l.k} className="mk-menu-group">
               <button
                 type="button"
-                className={`mk-menu-link ${destOpen ? "is-open" : ""}`}
+                className={`mk-menu-link ${sub === l.menu ? "is-open" : ""}`}
                 style={{ transitionDelay: open ? `${120 + i * 70}ms` : "0ms" }}
-                aria-expanded={destOpen}
-                aria-controls="mk-menu-dests"
-                onClick={() => setDestOpen((o) => !o)}
+                aria-expanded={sub === l.menu}
+                aria-controls={`mk-menu-${l.menu}`}
+                onClick={() => toggleSub(l.menu)}
               >
                 <i>0{i + 1}</i> {t(l.k)} <span className="mk-menu-caret">{CARET}</span>
               </button>
-              {destOpen && open && (
-                <ul className="mk-menu-sub" id="mk-menu-dests">
+              {sub === "dest" && l.menu === "dest" && open && (
+                <ul className="mk-menu-sub" id="mk-menu-dest">
                   {dests.map((d) => (
                     <li key={d.key}>
                       <a href={d.to} onClick={(e) => { e.preventDefault(); go(d.to); }}>{d.name}</a>
@@ -231,6 +277,15 @@ export default function Header({ light = false }) {
                   <li>
                     <a className="is-all" href="/search" onClick={(e) => { e.preventDefault(); go("/search"); }}>{t("trips_all")} →</a>
                   </li>
+                </ul>
+              )}
+              {sub === "req" && l.menu === "req" && open && (
+                <ul className="mk-menu-sub mk-menu-sub--req" id="mk-menu-req">
+                  {REQUEST_ENTRIES.map((r) => (
+                    <li key={r.k}>
+                      <a href={r.href} onClick={(e) => { e.preventDefault(); go(r.href); }}>{t(r.k)}</a>
+                    </li>
+                  ))}
                 </ul>
               )}
             </div>
