@@ -4,8 +4,8 @@ import { useAuth } from "../context/AuthContext";
 import { useTravelDataOptional } from "../context/TravelDataContext";
 import { destinationPagePath, useSeoPages } from "../services/seoPages";
 import { useLocale } from "./i18n";
-import { packageCards } from "./homeData";
 import { MOROCCO_PATH, moroccoPackages } from "./morocco";
+import { destinationEntries } from "./destinations";
 import MediaImg from "./MediaImg";
 import { LangSwitcher } from "./ui";
 import { useUnreadMessages } from "../services/inboxUnread";
@@ -15,34 +15,28 @@ const CARET = (
 );
 
 /**
- * Destinations publiées du CMS pour le menu : page destination (API SEO) si
- * elle existe, sinon la recherche filtrée. Photo : l'image de la destination,
- * sinon celle d'un voyage du même pays.
+ * Destinations du menu : seulement celles qui ont au moins un voyage publié aujourd'hui
+ * (destinationEntries, mêmes règles que les pages destination), avec le nombre réel de
+ * voyages. Lien : page destination (API SEO) si elle existe, sinon la recherche filtrée.
+ * Photo : l'image de la destination, sinon celle d'un de ses voyages.
  */
-function useMenuDestinations(locale) {
+function useMenuDestinations() {
+  const { t } = useLocale();
   const data = useTravelDataOptional();
   const packages = data?.packages;
-  const seo = useSeoPages();
   const destinations = data?.destinations;
-  return useMemo(() => {
-    const isUrl = (v) => typeof v === "string" && /^(https?:|\/)/.test(v);
-    const published = (destinations || []).filter((d) => d.status !== "draft" && d.name);
-    if (!published.length) return [];
-    const cards = packageCards(packages, [], locale);
-    const photo = (name) => cards.find((c) => c.img && c.country && c.country.toLowerCase() === String(name).toLowerCase())?.img || "";
-    return published
-      .map((d) => ({
-        key: d.$id,
-        name: d.name,
-        img: isUrl(d.emoji) ? d.emoji : photo(d.name),
-        count: d.listing || "",
-        to: destinationPagePath(seo, d.$id) || `/search?dest=${encodeURIComponent(d.$id)}`,
-      }));
-  }, [destinations, packages, seo, locale]);
+  const seo = useSeoPages();
+  return useMemo(() => destinationEntries(destinations, packages).map((e) => ({
+    key: e.id,
+    name: e.name,
+    img: e.image,
+    count: t(e.packages.length > 1 ? "cg_count" : "cg_count_one").replace("{n}", String(e.packages.length)),
+    to: destinationPagePath(seo, e.id) || `/search?dest=${encodeURIComponent(e.id)}`,
+  })), [destinations, packages, seo, t]);
 }
 
 export default function Header({ light = false }) {
-  const { t, locale } = useLocale();
+  const { t } = useLocale();
   const { user, loading, logout } = useAuth();
   // Mis à jour à chaque défilement seulement : la lecture de scrollY juste
   // après le montage forçait un calcul de mise en page (« forced reflow » de
@@ -53,7 +47,7 @@ export default function Header({ light = false }) {
   const [destOpen, setDestOpen] = useState(false);
   const destBtnRef = useRef(null);
   const destPanelRef = useRef(null);
-  const dests = useMenuDestinations(locale);
+  const dests = useMenuDestinations();
   // « Visiter le Maroc » : seulement quand au moins un voyage au Maroc est publié.
   const travel = useTravelDataOptional();
   const hasMorocco = useMemo(() => moroccoPackages(travel?.packages, travel?.destinations).length > 0, [travel?.packages, travel?.destinations]);

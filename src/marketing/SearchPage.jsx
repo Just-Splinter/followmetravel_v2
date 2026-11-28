@@ -135,12 +135,15 @@ export default function SearchPage() {
   /* destination facet (CMS names when readable, else countries) */
   const facet = useMemo(() => {
     if (destinations?.length) {
-      return destinations.map((d) => ({
-        key: d.$id, label: d.name,
-        count: items.filter((i) => i.destId === d.$id).length,
-        active: destId === d.$id,
-        toggle: () => { setDestId((v) => (v === d.$id ? "" : d.$id)); setPage(1); },
-      }));
+      // Destinations sans voyage en ligne masquées (sauf celle choisie, pour pouvoir la retirer).
+      return destinations
+        .map((d) => ({
+          key: d.$id, label: d.name,
+          count: items.filter((i) => i.destId === d.$id).length,
+          active: destId === d.$id,
+          toggle: () => { setDestId((v) => (v === d.$id ? "" : d.$id)); setPage(1); },
+        }))
+        .filter((f) => f.count > 0 || f.active);
     }
     return countries.map((c) => ({
       key: c, label: c,
