@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { initialLocale, LEGACY_LOCALE_KEY, LOCALE_CHOICE_KEY } from "./localeInit";
 import { BOOKING_TEXT } from "./booking/bookingI18n";
+import { REQUEST_TEXT } from "./requestI18n";
 
 // ─── Quiet Atlas i18n — fr (default) / en / ar with RTL ──────────────────────
 
@@ -1685,6 +1686,8 @@ const DICT = {
 
 // Parcours de réservation (pré-réservation, dossier client) : textes à part, même dictionnaire.
 for (const code of Object.keys(BOOKING_TEXT)) Object.assign(DICT[code], BOOKING_TEXT[code]);
+// Recherche filtrée, menu « Sur demande », demandes de billet / d'hôtel, sur mesure typé.
+for (const code of Object.keys(REQUEST_TEXT)) Object.assign(DICT[code], REQUEST_TEXT[code]);
 
 export const LOCALES = [
   { code: "fr", label: "Français", short: "FR" },
