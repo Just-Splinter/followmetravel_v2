@@ -79,6 +79,7 @@ export default defineConfig({
     globals: false,
     // pdfIngest.test.js uses node:test (run: node --test src/services/pdfIngest.test.js)
     // api/, mobile/ and wweb/ have their own vitest config (cd api && npm test, cd mobile && npm test, cd wweb && npm test)
-    exclude: [...configDefaults.exclude, '**/pdfIngest.test.js', 'api/**', 'mobile/**', 'wweb/**'],
+    // .claude/** : copies de travail des agents (worktrees), pas le code du site.
+    exclude: [...configDefaults.exclude, '**/pdfIngest.test.js', 'api/**', 'mobile/**', 'wweb/**', '.claude/**'],
   },
 })
