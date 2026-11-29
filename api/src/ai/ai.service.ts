@@ -314,10 +314,11 @@ export class AiService {
         try {
           return parseModelJson(reply);
         } catch {
-          throw new UpstreamError("réponse de l'agent SEO illisible (JSON invalide)", 200, false);
+          // JSON tronqué (limite de jetons) ou bruité : une seconde tentative du même modèle, puis le suivant.
+          throw new UpstreamError("réponse de l'agent SEO illisible (JSON invalide)", 200, true, 1000);
         }
       },
-      next: modelRejected,
+      next: (err) => err.nextModel || modelRejected(err),
       info: `${context.length} car.`,
     });
     return { json: out.value, model: out.model, provider: out.provider };

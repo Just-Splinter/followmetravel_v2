@@ -24,6 +24,11 @@ export const MAX_RESEARCH_QUERIES = 150;
 export const RESEARCH_DELAY_MS = 250;
 const SUGGEST_TIMEOUT_MS = 5_000;
 const MAX_KEYWORDS = 200;
+/**
+ * Pages envoyées au modèle par appel : chaque page appelle une proposition complète (titre,
+ * description, H1, intro, FAQ, mots-clés) ; 6 pages tiennent sous la limite de 8 000 jetons de sortie.
+ */
+export const AGENT_PAGES_PER_CALL = 6;
 
 export type Lang = "fr" | "ar";
 
@@ -509,8 +514,33 @@ export class SeoAgentService implements OnApplicationBootstrap, BeforeApplicatio
         return;
       }
 
-      const { json, model: llm } = await this.ai.seoAgent(buildAgentContext(model, r.keywords));
-      const out = validateAgentOutput(json, model);
+      // Pages analysées par lots : une seule réponse pour tout le site dépassait la limite de
+      // jetons du modèle (JSON tronqué, « réponse illisible »). Un lot en échec n'annule pas les autres.
+      const batches: (typeof model.pages)[] = [];
+      for (let i = 0; i < model.pages.length; i += AGENT_PAGES_PER_CALL) batches.push(model.pages.slice(i, i + AGENT_PAGES_PER_CALL));
+      if (!batches.length) batches.push([]);
+      const out: ReturnType<typeof validateAgentOutput> = { proposals: [], opportunities: [], rejected: [] };
+      const failedPages: string[] = [];
+      let llm = "";
+      let lastError: unknown = null;
+      for (const pages of batches) {
+        try {
+          const res = await this.ai.seoAgent(buildAgentContext({ ...model, pages }, r.keywords));
+          llm = res.model;
+          const part = validateAgentOutput(res.json, model);
+          // Seules les pages du lot comptent (une proposition hors lot serait faite sans leur contexte).
+          const inBatch = new Set(pages.map((p) => p.key));
+          for (const p of part.proposals) if (inBatch.has(p.key) && !out.proposals.some((x) => x.key === p.key)) out.proposals.push(p);
+          out.rejected.push(...part.rejected.filter((x) => inBatch.has(x.key)));
+          for (const o of part.opportunities) if (!out.opportunities.some((x) => slugify(x.title) === slugify(o.title))) out.opportunities.push(o);
+        } catch (err) {
+          lastError = err;
+          failedPages.push(...pages.map((p) => p.label || p.key));
+          this.logger.warn(`analyse SEO ${id} : lot de ${pages.length} page(s) en échec (${(err as Error).message})`);
+        }
+      }
+      if (failedPages.length && failedPages.length >= model.pages.length) throw lastError;
+      if (failedPages.length) notes.push(`${failedPages.length} page(s) non analysée(s), à relancer : ${failedPages.slice(0, 6).join(", ")}${failedPages.length > 6 ? "…" : ""}.`);
       await this.db.transaction(async (client) => {
         // Les propositions en attente d'une analyse précédente sur les mêmes pages sont remplacées.
         if (out.proposals.length) {

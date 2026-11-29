@@ -13,7 +13,7 @@ import { SEO_AGENT_PROMPT } from "../src/ai/prompts";
 import { ldKit, renderSitemap, renderSnapshot } from "../src/seo/seo.render";
 import { INDEXNOW_URL, SeoService } from "../src/seo/seo.service";
 import {
-  NO_AI_MESSAGE, SeoAgentService, buildAgentContext, clusterOf, numbersIn, placesOf, researchSeeds, scoreSuggestions, validateAgentOutput,
+  AGENT_PAGES_PER_CALL, NO_AI_MESSAGE, SeoAgentService, buildAgentContext, clusterOf, numbersIn, placesOf, researchSeeds, scoreSuggestions, validateAgentOutput,
 } from "../src/seo/seo.agent";
 import { SeoController } from "../src/seo/seo.controller";
 
@@ -875,9 +875,9 @@ describe("SeoAgentService", () => {
     await expect(agent.listProposals("bidon")).rejects.toMatchObject({ status: 400 });
   });
 
-  it("échec du LLM : statut failed, recherche conservée ; démarrage → exécution interrompue", async () => {
+  it("échec du LLM sur tous les lots : statut failed, recherche conservée ; démarrage → exécution interrompue", async () => {
     const { agent, ai, db } = makeAgent(true);
-    ai.seoAgent.mockRejectedValueOnce(new HttpException({ message: "Agent SEO en erreur : délai dépassé." }, 502));
+    ai.seoAgent.mockRejectedValue(new HttpException({ message: "Agent SEO en erreur : délai dépassé." }, 502));
     const { id } = await agent.startRun(null);
     await agent.running;
     const run = await agent.getRun(id);
@@ -887,6 +887,40 @@ describe("SeoAgentService", () => {
     db.runs.set("old", { ...db.runs.get(id)!, id: "old", status: "running" });
     await agent.onApplicationBootstrap();
     expect(db.runs.get("old")).toMatchObject({ status: "failed", error: expect.stringMatching(/interrompue/) });
+  });
+});
+
+describe("SeoAgentService : pages analysées par lots", () => {
+  it("un appel par lot de pages ; un lot en échec n'annule pas les autres (note avec les pages à relancer)", async () => {
+    const s = makeSeo();
+    const model = await s.seo.model();
+    const total = model.pages.length;
+    const lots = Math.ceil(total / AGENT_PAGES_PER_CALL);
+    expect(lots).toBeGreaterThan(1); // le catalogue de test couvre plusieurs lots
+    const contexts: string[] = [];
+    const ai = {
+      available: vi.fn(async () => true),
+      seoAgent: vi.fn(async (ctx: string) => {
+        contexts.push(ctx);
+        if (contexts.length === 1) throw new HttpException({ message: "Agent SEO en erreur : réponse de l'agent SEO illisible (JSON invalide)" }, 502);
+        const keys = JSON.parse(ctx).pages.map((p: { key: string }) => p.key);
+        return { json: { proposals: keys.map((key: string) => ({ key, fields: {} })), opportunities: [] }, model: "deepseek-chat" };
+      }),
+    };
+    const agent = new SeoAgentService(s.db as never, s.seo, ai as never, s.audit as never);
+    agent.sleep = async () => {};
+    agent.fetchImpl = vi.fn(async () => new Response(JSON.stringify(["x", []]), { status: 200 })) as never;
+    const { id } = await agent.startRun(null);
+    await agent.running;
+    const run = await agent.getRun(id);
+    expect(ai.seoAgent).toHaveBeenCalledTimes(lots);
+    for (const ctx of contexts) expect(JSON.parse(ctx).pages.length).toBeLessThanOrEqual(AGENT_PAGES_PER_CALL);
+    if (lots > 1) {
+      expect(run.status).toBe("done");
+      expect(run.error).toMatch(/page\(s\) non analysée\(s\), à relancer/);
+    } else {
+      expect(run.status).toBe("failed");
+    }
   });
 });
 
