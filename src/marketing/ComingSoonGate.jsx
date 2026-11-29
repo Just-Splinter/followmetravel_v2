@@ -1,3 +1,4 @@
+import { useLocation } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 import { isStaff } from "../services/roles";
 import { useAgencyState } from "../services/useAgency";
@@ -26,6 +27,14 @@ function previewMode() {
  * un rappel discret.
  */
 export default function ComingSoonGate({ children }) {
+  const { pathname } = useLocation();
+  // Pages légales (CGV, confidentialité, cookies) : toujours publiques — exigées
+  // par Google (écran de connexion) et liées depuis la page d'attente.
+  if (pathname.startsWith("/legal/")) return children;
+  return <Gate>{children}</Gate>;
+}
+
+function Gate({ children }) {
   const { agency, loaded } = useAgencyState();
   const { user, loading } = useAuth();
   const preview = previewMode();

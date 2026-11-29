@@ -288,12 +288,6 @@ for (const [file, path, title, description, h1] of [
   }
 }
 
-// Pages légales
-for (const [slug, title] of [["cgv", "Conditions générales de vente"], ["confidentialite", "Politique de confidentialité"], ["cookies", "Politique des cookies"]]) {
-  await write(`legal/${slug}.html`, render({ path: `/legal/${slug}`, title, body: `<h1>${esc(title)}</h1>${footerInfo()}` }));
-  pages.push([`/legal/${slug}`, "0.3", "yearly"]);
-}
-
 // Une page par voyage publié
 for (const p of packages) {
   const deps = depsByPkg.get(p.id) || [];
@@ -326,6 +320,34 @@ for (const p of packages) {
   );
   pages.push([p.path, "0.8", "weekly", p.updatedAt, p.images]);
 }
+}
+
+// Pages légales : toujours publiées, même en « Bientôt en ligne », avec leur texte
+// complet lisible sans JavaScript (moteurs de recherche, validation par Google de
+// l'écran de connexion OAuth). Mêmes textes que LegalPage.jsx (legalContent.js).
+{
+  const { LEGAL_CONTENT, LEGAL_UPDATED_LABEL } = await import("../src/marketing/legalContent.js");
+  const { CGV_EFFECTIVE_LABEL } = await import("../src/marketing/cgvContent.js");
+  const block = (b) =>
+    typeof b === "string" ? `<p>${esc(b)}</p>`
+    : b.sub ? `<h3>${esc(b.sub)}</h3>`
+    : `<ul>${(b.list || []).map((li) => `<li>${esc(li)}</li>`).join("")}</ul>`;
+  for (const [slug, doc] of Object.entries(LEGAL_CONTENT)) {
+    // CGV saisies dans la Fiche agence : elles remplacent le texte par défaut (comme sur le site).
+    const custom = slug === "cgv" ? String(agency.cgvText || "").trim() : "";
+    const notice = slug === "cgv" && !custom ? `En vigueur depuis le ${CGV_EFFECTIVE_LABEL}.` : `Dernière mise à jour : ${LEGAL_UPDATED_LABEL}.`;
+    const content = custom
+      ? custom.split(/\n{2,}/).map((par) => (/^#+\s/.test(par) ? `<h2>${esc(par.replace(/^#+\s*/, ""))}</h2>` : `<p>${esc(par).replace(/\n/g, "<br />")}</p>`)).join("")
+      : doc.sections.map((sec) => `<h2>${esc(sec.heading)}</h2>${sec.body.map(block).join("")}`).join("");
+    const first = doc.sections.flatMap((sec) => sec.body).find((b) => typeof b === "string") || doc.title;
+    await write(`legal/${slug}.html`, render({
+      path: `/legal/${slug}`,
+      title: doc.title,
+      description: first.length > 155 ? `${first.slice(0, 152).replace(/\s+\S*$/, "")}…` : first,
+      body: `<h1>${esc(doc.title)}</h1><p>${esc(notice)}</p>${content}${footerInfo()}`,
+    }));
+    pages.push([`/legal/${slug}`, "0.3", "yearly"]);
+  }
 }
 
 // ── Sitemap ──────────────────────────────────────────────────────────
