@@ -79,7 +79,7 @@ function ConciergeLauncher({ departure, pax }) {
   const agency = useAgency();
   const { t } = useLocale();
   const { track, flush } = useEvents();
-  const { open, page, heroInView } = useConcierge();
+  const { open, dock, page, heroInView } = useConcierge();
   const config = useChatConfig(open);
   const [code] = useState(() => refCode());
   const { packageTitle, packageId } = page;
@@ -91,9 +91,14 @@ function ConciergeLauncher({ departure, pax }) {
   };
   const label = packageTitle ? `Bouton flottant — ${packageTitle}` : "Bouton flottant";
 
+  // Conversation dans le bloc de l'accueil (ordinateur) : pas de panneau par-dessus.
+  // Bloc sorti de l'écran : la pastille reste, et reprend la même conversation en panneau.
+  const inHero = open && dock === "hero";
+  if (inHero && heroInView) return null;
+
   // Ouvert depuis la barre de l'accueil : le panneau s'affiche même si les réglages ne sont pas encore lus
   // (chat fermé → le panneau le dit et propose WhatsApp).
-  if (open) {
+  if (open && !inHero) {
     return (
       <Suspense fallback={null}>
         <ChatPanel config={config} packageId={packageId || null} packageTitle={packageTitle || null} whatsappHref={href} onWhatsapp={onWhatsapp} onClose={closeConcierge} />

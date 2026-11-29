@@ -125,8 +125,12 @@ function OfferCard({ card, t, locale, index, onOpen }) {
  * la session est ouverte. Réponses par sondage : toutes les 2,5 s quand une
  * réponse est attendue, toutes les 8 s sinon, arrêt quand le panneau est fermé
  * ou l'onglet caché.
+ *
+ * `inline` : conversation affichée dans le bloc de l'accueil (ordinateur) au
+ * lieu du panneau flottant ; les cartes d'offres ne sont pas répétées dans le
+ * fil (elles s'affichent dans la sélection à côté), Échap ne ferme rien.
  */
-export default function ChatPanel({ config, packageId, packageTitle, whatsappHref, onWhatsapp, onClose }) {
+export default function ChatPanel({ config, packageId, packageTitle, whatsappHref, onWhatsapp, onClose, inline = false }) {
   const { locale, dir, t: siteT } = useLocale();
   const { track } = useEvents();
   const navigate = useNavigate();
@@ -178,17 +182,17 @@ export default function ChatPanel({ config, packageId, packageTitle, whatsappHre
   useEffect(() => {
     const onVis = () => setHidden(document.hidden);
     document.addEventListener("visibilitychange", onVis);
-    const onKey = (e) => e.key === "Escape" && onClose();
+    const onKey = (e) => !inline && e.key === "Escape" && onClose();
     document.addEventListener("keydown", onKey);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       document.removeEventListener("keydown", onKey);
     };
-  }, [onClose]);
+  }, [onClose, inline]);
 
   // Mobile : feuille plein écran à la hauteur visible (clavier ouvert), page figée derrière.
   useEffect(() => {
-    if (!isSheet()) return undefined;
+    if (inline || !isSheet()) return undefined;
     const root = document.documentElement;
     const prev = root.style.overflow;
     root.style.overflow = "hidden";
@@ -207,7 +211,7 @@ export default function ChatPanel({ config, packageId, packageTitle, whatsappHre
       vv?.removeEventListener("resize", fit);
       vv?.removeEventListener("scroll", fit);
     };
-  }, []);
+  }, [inline]);
 
   const lastId = [...messages].reverse().find((m) => !m.pending)?.id ?? null;
   const waiting = awaitingReply(messages);
@@ -326,7 +330,7 @@ export default function ChatPanel({ config, packageId, packageTitle, whatsappHre
     e.preventDefault();
     navigate(href);
     // Réservation, ou mobile (la feuille couvre la page) : on referme ; sinon la conversation suit le client sur la fiche.
-    if (kind === "book" || isSheet()) onClose();
+    if (kind === "book" || (!inline && isSheet())) onClose();
   };
 
   const submitContact = async (e) => {
@@ -354,7 +358,15 @@ export default function ChatPanel({ config, packageId, packageTitle, whatsappHre
   const ready = state === "ready";
 
   return (
-    <section ref={panelRef} className="fmt-chat" dir={dir} role="dialog" aria-modal={isSheet() ? "true" : undefined} aria-labelledby="fmt-chat-name" lang={locale}>
+    <section
+      ref={panelRef}
+      className={`fmt-chat${inline ? " fmt-chat--inline" : ""}`}
+      dir={dir}
+      role={inline ? "region" : "dialog"}
+      aria-modal={!inline && isSheet() ? "true" : undefined}
+      aria-labelledby="fmt-chat-name"
+      lang={locale}
+    >
       <header className="fmt-chat__head">
         <ConciergeAvatar url={concierge.avatarUrl} className="fmt-chat__avatar" />
         <div className="fmt-chat__id">
@@ -381,7 +393,8 @@ export default function ChatPanel({ config, packageId, packageTitle, whatsappHre
                   <Rich text={m.text} />
                 </div>
               )}
-              {cards.length > 0 && (
+              {cards.length > 0 && inline && <p className="fmt-chat__beside">{t("offersBeside")}</p>}
+              {cards.length > 0 && !inline && (
                 <ul className="fmt-cards" aria-label={t("offers")}>
                   {cards.map((c, i) => <OfferCard key={c.packageId} card={c} t={t} locale={locale} index={i} onOpen={openCard} />)}
                 </ul>

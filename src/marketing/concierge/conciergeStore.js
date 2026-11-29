@@ -6,6 +6,12 @@ import { useEffect, useSyncExternalStore } from "react";
 
 let state = {
   open: false,
+  /**
+   * Où la conversation s'affiche : "hero" (dans le bloc de l'accueil, sur
+   * ordinateur, sélection de voyages à côté) ou "panel" (panneau flottant,
+   * feuille plein écran sur mobile, autres pages).
+   */
+  dock: "panel",
   /** Première action du visiteur à envoyer dès que la session est ouverte : { text, answer? }. */
   pending: null,
   /** Voyage consulté (fiche) : contexte des messages et du message WhatsApp. */
@@ -30,18 +36,26 @@ const snapshot = () => state;
 
 export const conciergeState = snapshot;
 
-/** Ouvre le panneau ; `action` (facultative) est envoyée à l'ouverture de la session. */
-export function openConcierge({ action = null, focusBack = null } = {}) {
+/** Ouvre la conversation ; `action` (facultative) est envoyée à l'ouverture de la session. */
+export function openConcierge({ action = null, focusBack = null, dock = "panel" } = {}) {
   returnFocus = focusBack || (typeof document !== "undefined" ? document.activeElement : null);
-  emit({ open: true, pending: action || state.pending });
+  emit({ open: true, dock, pending: action || state.pending });
 }
 
 /** Ferme le panneau et rend le focus à l'élément qui l'a ouvert. */
 export function closeConcierge() {
-  emit({ open: false, pending: null });
+  emit({ open: false, dock: "panel", pending: null });
   const el = returnFocus;
   returnFocus = null;
   if (el && typeof el.focus === "function" && el.isConnected) setTimeout(() => el.focus(), 0);
+}
+
+/**
+ * Le bloc de l'accueil disparaît (autre page) pendant une conversation qui s'y
+ * déroulait : elle continue dans le panneau, sans être perdue.
+ */
+export function undockConcierge() {
+  if (state.open && state.dock === "hero") emit({ dock: "panel" });
 }
 
 /** Action en attente, lue une seule fois par le panneau. */

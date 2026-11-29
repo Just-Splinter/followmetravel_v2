@@ -1,14 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import { useEvents } from "../../context/EventsContext";
-import { cachedChatConfig, fetchFeaturedOffers, loadChatConfig } from "../../services/chatPublic";
+import { whatsappLink } from "../../services/agency";
+import { analyticsSessionId, cachedChatConfig, fetchFeaturedOffers, loadChatConfig, prefilledText, refCode, registerRef } from "../../services/chatPublic";
+import { useAgency } from "../../services/useAgency";
 import HeroSearch from "../HeroSearch";
 import { useLocale } from "../i18n";
 import MediaImg from "../MediaImg";
 import { packagePath } from "../seo";
 import { cardInitial, cardMeta, conciergeSettings, featuredFallbackCards, formatDh, isInternalHref, selectionCards } from "./concierge";
-import { openConcierge, queueAction, setHeroInView, useConcierge } from "./conciergeStore";
+import { closeConcierge, openConcierge, queueAction, setHeroInView, undockConcierge, useConcierge } from "./conciergeStore";
 import "./concierge.css";
+
+// Conversation du bloc (ordinateur) : même panneau que le lanceur, chargé au premier message.
+const ChatPanel = lazy(() => import("../chat/ChatPanel.jsx"));
+
+/** Bloc en deux colonnes (conversation + sélection) : la conversation y reste ; sinon panneau / plein écran. */
+const DOCK_MQ = "(min-width: 1024px)";
+const dockFor = () => (typeof window !== "undefined" && window.matchMedia?.(DOCK_MQ).matches ? "hero" : "panel");
 
 const ARROW = (
   <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -96,7 +105,12 @@ export default function HeroConcierge({ destinations, heroSlides, homeCards }) {
   const [mode, setMode] = useState("search"); // recherche par défaut, l'agent IA au choix du visiteur
   const showAssistant = available && mode === "assistant";
   const featured = useFeaturedOffers(showAssistant);
-  const { open, cards: conversation } = useConcierge();
+  const { open, dock, cards: conversation } = useConcierge();
+  const inlineChat = showAssistant && open && dock === "hero";
+  const agency = useAgency();
+  const [code] = useState(() => refCode());
+  const waHref = whatsappLink(agency, prefilledText({ code }));
+  const onWhatsapp = () => registerRef({ code, packageId: null, sessionId: analyticsSessionId(), page: window.location.pathname, departure: null, pax: null });
   const [text, setText] = useState("");
   const inputRef = useRef(null);
   const sectionRef = useRef(null);
@@ -124,16 +138,22 @@ export default function HeroConcierge({ destinations, heroSlides, homeCards }) {
     };
   }, [showAssistant]);
 
+  // Départ de l'accueil (clic sur un voyage…) : la conversation passe dans le panneau.
+  useEffect(() => () => undockConcierge(), []);
+
   const changeMode = (next) => {
     if (next === mode) return;
     setMode(next);
     track({ event: "chat", category: "chat", action: next === "search" ? "mode_classic" : "mode_assistant", label: "accueil" });
   };
 
-  /** Première action : ouvre le panneau (ou l'alimente s'il est déjà ouvert) avec ce message. */
+  /**
+   * Première action : ouvre la conversation avec ce message — dans le bloc sur
+   * ordinateur, en panneau sur mobile — ou l'alimente si elle est déjà ouverte.
+   */
   const start = (action, kind, focusBack) => {
     if (open) queueAction(action);
-    else openConcierge({ action, focusBack });
+    else openConcierge({ action, focusBack, dock: dockFor() });
     track({ event: "chat", category: "chat", action: kind === "chip" ? "chip" : "open", label: kind === "chip" ? `mood:${action.answer.value}` : "accueil", data: { from: "hero" } });
     flush?.();
   };
@@ -169,8 +189,15 @@ export default function HeroConcierge({ destinations, heroSlides, homeCards }) {
   }
 
   return (
-    <section ref={sectionRef} className={`mk-cg${selection.cards.length ? " has-sel" : ""}`} aria-label={t("cg_region")}>
+    <section ref={sectionRef} className={`mk-cg${selection.cards.length ? " has-sel" : ""}${inlineChat ? " is-chat" : ""}`} aria-label={t("cg_region")}>
       <ModeSwitch mode={mode} onChange={changeMode} t={t} />
+      {inlineChat ? (
+        <div className="mk-cg-main mk-cg-main--chat">
+          <Suspense fallback={<div className="mk-cg-chat-wait" aria-busy="true" />}>
+            <ChatPanel inline config={config} packageId={null} packageTitle={null} whatsappHref={waHref} onWhatsapp={onWhatsapp} onClose={closeConcierge} />
+          </Suspense>
+        </div>
+      ) : (
       <div className="mk-cg-main">
         <div className="mk-cg-head">
           <Avatar url={concierge.avatarUrl} />
@@ -204,6 +231,7 @@ export default function HeroConcierge({ destinations, heroSlides, homeCards }) {
           ))}
         </div>
       </div>
+      )}
 
       {selection.cards.length > 0 && (
         <div className="mk-cg-sel">
