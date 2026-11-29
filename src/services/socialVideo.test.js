@@ -31,7 +31,7 @@ import {
 const S3 = "https://s3.example/followmetravel/";
 const imgs = (n) => Array.from({ length: n }, (_, i) => `${S3}img-${i + 1}`);
 const ready = (patch = {}) => ({
-  ...initialVideoState({ networks: ["instagram"], media: imgs(3), linkUrl: "https://www.followmetravel.ma/voyages/p1/bali" }),
+  ...initialVideoState({ networks: ["instagram"], media: imgs(3), linkUrl: "https://www.asfari.ma/voyages/p1/bali" }),
   texts: { title: "Bali", subtitle: "", price: "À partir de 14 900 DH", dates: "", cta: DEFAULT_CTA.fr },
   ...patch,
 });
@@ -82,10 +82,10 @@ describe("durées", () => {
 
 describe("modèle, langue, textes", () => {
   it("propose le modèle d'après la page liée", () => {
-    expect(templateForLink("https://www.followmetravel.ma/voyages/abc/bali-evasion")).toBe("depart");
-    expect(templateForLink("https://www.followmetravel.ma/voyages-organises/indonesie")).toBe("destination");
-    expect(templateForLink("https://www.followmetravel.ma/omra")).toBe("omra");
-    expect(templateForLink("https://www.followmetravel.ma/contact")).toBe("libre");
+    expect(templateForLink("https://www.asfari.ma/voyages/abc/bali-evasion")).toBe("depart");
+    expect(templateForLink("https://www.asfari.ma/voyages-organises/indonesie")).toBe("destination");
+    expect(templateForLink("https://www.asfari.ma/omra")).toBe("omra");
+    expect(templateForLink("https://www.asfari.ma/contact")).toBe("libre");
     expect(templateForLink("")).toBe("libre");
   });
   it("l'appel à l'action par défaut suit la langue, sauf s'il a été modifié", () => {

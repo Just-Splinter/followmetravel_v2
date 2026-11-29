@@ -15,7 +15,7 @@
 .btn-primary { background: var(--navy); color: #fff; border-color: var(--navy); }
 .btn-primary:hover { background: var(--navy-mid); }
 
-.btn-gold { background: var(--gold); color: #fff; border-color: var(--gold); }
+.btn-gold { background: var(--gold-deep); color: #fff; border-color: var(--gold-deep); }
 .btn-gold:hover { opacity: 0.88; }
 
 .btn-danger { background: var(--danger); color: #fff; border-color: var(--danger); }
@@ -37,7 +37,7 @@
 .badge-danger  { background: var(--danger-bg);  color: var(--danger); }
 .badge-info    { background: var(--info-bg);     color: var(--info); }
 .badge-neutral { background: var(--surface-3);   color: var(--slate); }
-.badge-gold    { background: var(--gold-pale);   color: var(--gold); }
+.badge-gold    { background: var(--gold-pale);   color: var(--gold-deep); }
 
 /* ─── Card ───────────────────────────────────────────────────────────────── */
 .card {

@@ -100,7 +100,7 @@ describe("client API du parcours de réservation", () => {
   });
 
   it("accessUrl → chemin du site", () => {
-    expect(accessPath("https://followmetravel.ma/dossier/r1?t=abc", "r1")).toBe("/dossier/r1?t=abc");
+    expect(accessPath("https://asfari.ma/dossier/r1?t=abc", "r1")).toBe("/dossier/r1?t=abc");
     expect(accessPath("", "r1")).toBe("/dossier/r1");
     expect(accessPath(undefined)).toBe("/profil");
   });

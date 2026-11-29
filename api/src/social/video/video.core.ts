@@ -71,11 +71,12 @@ export const BG_SCALE = 1.5;
 export const TEXT_LIMITS = { title: 70, subtitle: 90, price: 40, dates: 90, cta: 60, perImage: 60 } as const;
 
 export const BRAND = {
-  orange: "#F9871D",
+  /** Accent des vidéos (hors Omra) : or Asfari (clé gardée). */
+  orange: "#C9A227",
   gold: "#C9A24A",
   cream: "#FFF7EF",
   ink: "#1F1A14",
-  site: "followmetravel.ma",
+  site: "asfari.ma",
 };
 
 /* ── Validation ───────────────────────────────────────────────────────── */
@@ -370,8 +371,8 @@ export function blockSvg(lines: Line[], width: number, language: VideoLanguage, 
 }
 
 const LABELS: Record<VideoLanguage, { from: string; departures: string; cta: string }> = {
-  fr: { from: "À partir de", departures: "Départs", cta: "Réservez sur followmetravel.ma" },
-  ar: { from: "ابتداءً من", departures: "مواعيد الانطلاق", cta: "احجزوا الآن على followmetravel.ma" },
+  fr: { from: "À partir de", departures: "Départs", cta: "Réservez sur asfari.ma" },
+  ar: { from: "ابتداءً من", departures: "مواعيد الانطلاق", cta: "احجزوا الآن على asfari.ma" },
 };
 export const defaultCta = (language: VideoLanguage) => LABELS[language].cta;
 

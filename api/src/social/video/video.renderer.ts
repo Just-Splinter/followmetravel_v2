@@ -10,7 +10,7 @@ import {
 } from "./video.core";
 
 const ASSETS = join(__dirname, "..", "..", "..", "assets");
-export const LOGO_PATH = join(ASSETS, "logo-followme.png");
+export const LOGO_PATH = join(ASSETS, "logo-asfari.png");
 export const FONTS_DIR = join(ASSETS, "fonts");
 
 // Polices du conteneur (latin + arabe) : fontconfig (pango, via librsvg dans
@@ -140,7 +140,7 @@ export class VideoRenderer {
     return { video, thumbnail, plan, duration: plan.duration, width, height, size };
   }
 
-  /** Scène finale : fond crème, logo Follow Me Travel au-dessus du texte (zone de sécurité respectée). */
+  /** Scène finale : fond crème, logo Asfari Voyage au-dessus du texte (zone de sécurité respectée). */
   private async finalBackground(path: string, params: VideoParams, bw: number, bh: number, textTop: number) {
     const box = safeBox(params.format);
     const k = bw / DIMENSIONS[params.format].width;

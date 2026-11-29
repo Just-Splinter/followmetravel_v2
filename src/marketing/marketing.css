@@ -1,5 +1,5 @@
 /* ═══════════════════════════════════════════════════════════════════════════
-   QUIET ATLAS — Follow Me Travel marketing system
+   QUIET ATLAS — Asfari Voyage marketing system
    Editorial quiet-luxury: warm paper, warm ink, terracotta used sparingly.
    Mobile-first. RTL-ready via logical properties. No glows, no gradients.
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -34,14 +34,14 @@
   --ink-2: #6b6259;
   --line: rgba(27, 23, 19, 0.14);
   --line-soft: rgba(27, 23, 19, 0.08);
-  --accent: #f9871d;
-  --accent-deep: #b85b05;
-  /* Orange de la marque : #f9871d (décor, repères, pastilles à texte encre : 7,2:1).
-     Boutons d'action (voir « Règle des boutons ») : même teinte foncée,
-     texte blanc à 4,6:1 (#f9871d avec du blanc : 2,5:1, sous le minimum AA
+  --accent: #c9a227;
+  --accent-deep: #8a6326;
+  /* Or de la marque Asfari : #c9a227 (décor, repères, pastilles à texte encre : 7,4:1).
+     Boutons d'action (voir « Règle des boutons ») : or foncé #8a6326,
+     texte blanc à 5,4:1 (#c9a227 avec du blanc : 2,4:1, sous le minimum AA
      de 4,5:1 pour un texte de bouton). */
-  --action: #b85b05;
-  --action-hover: #9f4f04;
+  --action: #8a6326;
+  --action-hover: #6f4f1e;
   --on-action: #ffffff;
   --paper-on-ink: #f2ede3;
 
@@ -275,14 +275,14 @@
 
 /* ─── Buttons & links ───────────────────────────────────────────────────────
    Règle des boutons :
-   - ORANGE + texte blanc (.mk-btn--action) : le bouton FAIT une action —
+   - OR FONCÉ + texte blanc (.mk-btn--action) : le bouton FAIT une action —
      envoyer, rechercher, réserver, valider, payer, s'inscrire, se connecter.
      Un seul par bloc.
    - NOIR (.mk-btn par défaut) : le bouton EMMÈNE ailleurs ou change la vue —
      navigation (« Voir… », « Nous contacter », « Retour à l'accueil »),
      segments et onglets (état choisi en noir), options sélectionnées.
    - Clair (--paper, --ghost) : action secondaire à côté d'un bouton principal.
-   - Une action destructive (annuler une réservation) n'est jamais orange.
+   - Une action destructive (annuler une réservation) n'est jamais en or.
    ────────────────────────────────────────────────────────────────────────── */
 .mk .mk-btn {
   display: inline-flex;
@@ -421,17 +421,27 @@
 .mk-logo-img--foot {
   height: 56px;
 }
+/* Logo Asfari (texte noir) : version claire tant que l'en-tête est transparent sur la photo. */
+.mk-logo .mk-logo-img--clair {
+  display: none;
+}
+.mk-header.is-light:not(.is-solid):not(.is-menu) .mk-logo-img--clair {
+  display: block;
+}
+.mk-header.is-light:not(.is-solid):not(.is-menu) .mk-logo-img--sombre {
+  display: none;
+}
 .mk-header.is-light:not(.is-solid) {
   color: #fff;
 }
 .mk-header.is-light:not(.is-solid) .mk-logo b {
-  color: #ffb27d;
+  color: #e3c46f;
 }
 .mk-header.is-menu.is-light:not(.is-solid) {
   color: var(--ink, #1b1713);
 }
 .mk-header.is-menu.is-light:not(.is-solid) .mk-logo b {
-  color: var(--accent, #f9871d);
+  color: var(--accent, #c9a227);
 }
 
 .mk-nav {
@@ -1386,7 +1396,7 @@
 }
 .mk-chip--hot {
   border-color: transparent;
-  background: rgba(249, 135, 29, 0.12);
+  background: rgba(201, 162, 39, 0.12);
   color: var(--accent-deep);
 }
 .mk-chip--ok {
@@ -1777,7 +1787,7 @@
 }
 .mk-cta .mk-h2 em {
   font-style: italic;
-  color: #f0a26a;
+  color: #e3c46f;
 }
 [dir="rtl"] .mk-cta .mk-h2 em {
   font-style: normal;
@@ -3513,7 +3523,7 @@ body:has(.mk) .grecaptcha-badge {
   height: 9px;
   border-radius: 50%;
   background: var(--accent);
-  box-shadow: 0 0 0 4px rgba(249, 135, 29, 0.15);
+  box-shadow: 0 0 0 4px rgba(201, 162, 39, 0.15);
 }
 .mk-pk-route-cap span {
   font-size: 10.5px;
@@ -4392,7 +4402,7 @@ body:has(.mk) .grecaptcha-badge {
   color: var(--paper);
 }
 .mk-bk-pills button.is-active em {
-  color: #f0a26a;
+  color: #e3c46f;
 }
 .mk-bk-roomgrid {
   border-top: 1px solid var(--line-soft);
@@ -4725,7 +4735,7 @@ body:has(.mk) .grecaptcha-badge {
   background: var(--paper-2);
 }
 .mk-cal-day.is-mid {
-  background: rgba(249, 135, 29, 0.12);
+  background: rgba(201, 162, 39, 0.12);
   border-radius: 0;
 }
 .mk-cal-day.is-edge {
@@ -5282,7 +5292,7 @@ body:has(.mk) .grecaptcha-badge {
   transition: background 200ms;
 }
 .mk-fl-histo i.is-on {
-  background: rgba(249, 135, 29, 0.38);
+  background: rgba(201, 162, 39, 0.38);
 }
 .mk-fl-pop--checks {
   display: grid;
@@ -5551,7 +5561,7 @@ body:has(.mk) .grecaptcha-badge {
   color: var(--ink-2);
 }
 .mk-pf-badge.is-pending {
-  border-color: rgba(249, 135, 29, 0.4);
+  border-color: rgba(201, 162, 39, 0.4);
   color: var(--accent-deep);
 }
 .mk-pf-badge.is-ok {
@@ -5830,14 +5840,14 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-ticket-meta i { display: inline-flex; align-items: center; gap: 7px; font-style: normal; font-size: 12.5px; font-weight: 600; line-height: 1.2; padding: 5px 12px 5px 8px; border-radius: 99px; background: var(--paper-2); color: var(--ink-2); }
 [dir="rtl"] .mk-pk-ticket-meta i { padding: 5px 8px 5px 12px; }
 .mk-pk-ticket-meta i svg { flex: none; }
-.mk-pk-ticket-meta i.is-low { background: #fff2e5; color: #834307; }
-.mk-pk-ticket-meta i.is-low svg { color: #f9871d; }
+.mk-pk-ticket-meta i.is-low { background: #f7f0e1; color: #5e4416; }
+.mk-pk-ticket-meta i.is-low svg { color: #c9a227; }
 .mk-pk-ticket-meta i.is-ok { background: #e7f6ec; color: #146c34; }
 .mk-pk-ticket-meta i.is-ok svg { color: #17803d; }
 .mk-pk-ticket-meta i.is-full { background: #fde8e8; color: #b42318; }
-/* Libellé du départ (« Haute saison · Noël ») : étoile orange, fond neutre. */
+/* Libellé du départ (« Haute saison · Noël ») : étoile or, fond neutre. */
 .mk-pk-ticket-meta i.is-season { background: var(--paper-2); color: var(--ink); }
-.mk-pk-ticket-meta i.is-season svg { color: #f9871d; }
+.mk-pk-ticket-meta i.is-season svg { color: #c9a227; }
 /* Prix « dès » du départ, pour comparer les dates. */
 .mk-pk-ticket-price { display: block; margin-top: 6px; font-size: 12.5px; color: var(--ink-2); }
 .mk-pk-ticket-price b { font-size: 15px; font-weight: 700; color: var(--ink); font-variant-numeric: tabular-nums; }
@@ -5849,7 +5859,7 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-ticket-days { display: block; margin-top: 2px; font-size: 12.5px; color: var(--ink-2); text-transform: capitalize; }
 .mk .mk-pk-ticket .mk-pk-ticket-check { position: absolute; top: 14px; inset-inline-end: 14px; bottom: auto; width: 20px; height: 20px; display: grid; place-items: center; border-radius: 50%; border: 1.5px solid var(--line); background: #fff; color: #fff; opacity: 1; transform: none; transition: background 200ms, border-color 200ms; }
 .mk .mk-pk-ticket:hover .mk-pk-ticket-check { border-color: var(--ink); transform: none; }
-.mk .mk-pk-ticket.is-on, .mk .mk-pk-ticket.is-on:hover { border: 2px solid #f9871d; padding: 13px 43px 13px 15px; box-shadow: none; }
+.mk .mk-pk-ticket.is-on, .mk .mk-pk-ticket.is-on:hover { border: 2px solid #c9a227; padding: 13px 43px 13px 15px; box-shadow: none; }
 [dir="rtl"] .mk .mk-pk-ticket.is-on { padding: 13px 15px 13px 43px; }
 .mk .mk-pk-ticket.is-on em { color: var(--ink); }
 .mk .mk-pk-ticket.is-on .mk-pk-ticket-check { background: var(--ink); border-color: var(--ink); }
@@ -5860,9 +5870,9 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pk-month-h { display: flex; align-items: center; gap: 12px; margin: 0 0 12px; font-family: var(--serif); font-weight: 500; font-size: 18px; color: var(--ink); text-transform: capitalize; }
 .mk-pk-month-h::after { content: ""; flex: 1; height: 1px; background: var(--line-soft); }
 /* Résumé du départ choisi (réservation) : la carte du départ sélectionné de la vue des dates
-   (« Votre départ », bord orange, sans ombre), sans rond ni effet au survol ; « Changer » à la place du rond. */
+   (« Votre départ », bord or, sans ombre), sans rond ni effet au survol ; « Changer » à la place du rond. */
 .mk .mk-pk-ticket.is-summary { cursor: default; }
-.mk .mk-pk-ticket.is-summary:hover { transform: none; border-color: #f9871d; box-shadow: none; }
+.mk .mk-pk-ticket.is-summary:hover { transform: none; border-color: #c9a227; box-shadow: none; }
 /* Départ choisi + bouton d'action, sous les dates. */
 .mk-pk-datebar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px 20px; margin-top: 18px; padding: 16px 18px; border-radius: 14px; background: var(--paper-2); }
 .mk-pk-datebar p { margin: 0; display: grid; gap: 2px; min-width: 0; }
@@ -6355,7 +6365,7 @@ body:has(.mk) .grecaptcha-badge {
   }
 }
 .mk-header .mk-logo-img {
-  height: 38px;
+  height: 44px;
 }
 
 /* ── Rail horizontal (défilement + aimantation) ──
@@ -8566,7 +8576,7 @@ h1.mk-h2 {
 .mk-ct-field textarea:focus-visible,
 .mk-ct-field select:focus-visible {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.35);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.35);
 }
 .mk-rq-field > label {
   font-size: 12px;
@@ -8747,7 +8757,7 @@ h1.mk-h2 {
 .mk-qm-stories::-webkit-scrollbar { display: none; }
 .mk-qm-stories li { flex: none; scroll-snap-align: start; }
 .mk .mk-qm-stories a { display: grid; justify-items: center; gap: 6px; width: 76px; text-decoration: none; color: var(--ink); }
-.mk-qm-ring { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; padding: 3px; background: conic-gradient(from 210deg, #f9871d, #b85b05, #f9871d); }
+.mk-qm-ring { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; padding: 3px; background: conic-gradient(from 210deg, #c9a227, #8a6326, #c9a227); }
 .mk-qm-ring img, .mk-qm-ring > span { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid var(--paper); display: grid; place-items: center; background: var(--paper-2); font-family: var(--serif); font-size: 24px; color: var(--ink-2); }
 .mk-qm-stories b { font-size: 12px; font-weight: 600; text-align: center; line-height: 1.2; max-width: 76px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
 /* Bannières photo pleine largeur : Omra, Visiter le Maroc, Tous nos voyages. */
@@ -8763,7 +8773,7 @@ h1.mk-h2 {
 /* Sur demande : 4 icônes. */
 .mk-qm-icons { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; padding: 0; }
 .mk .mk-qm-icons a { display: grid; justify-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 14px; background: var(--paper-2); color: var(--ink); text-decoration: none; text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.2; }
-.mk-qm-icons i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #fff2e5; color: #b85b05; }
+.mk-qm-icons i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #f7f0e1; color: #8a6326; }
 /* Agence, contact. */
 .mk-qm-list { display: grid; }
 .mk .mk-qm-list a { display: flex; align-items: center; justify-content: space-between; padding: 14px 2px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: none; }

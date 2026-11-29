@@ -7,12 +7,17 @@ metadata:
   name: api-config
 data:
   PORT: "3000"
-  FRONT_ORIGINS: "https://followmetravel.ma,https://www.followmetravel.ma,http://localhost:5173"
+  # Nouveau domaine asfari.ma ajouté ; l'ancien reste accepté pendant la transition (redirections 301).
+  FRONT_ORIGINS: "https://asfari.ma,https://www.asfari.ma,https://followmetravel.ma,https://www.followmetravel.ma,http://localhost:5173"
+  # TODO rebrand : passer à https://api.asfari.ma (+ Ingress / TLS, redirections OAuth Google, Meta, TikTok,
+  # webhook Kapso, COOKIE_SAMESITE "lax") une fois le DNS api.asfari.ma pointé sur le cluster.
   API_PUBLIC_URL: "https://api-followmetravel.oneiro-lego.com"
+  # Site public (liens des emails, PDF, WhatsApp, sitemap) : nouveau domaine.
+  SITE_URL: "https://www.asfari.ma"
   COOKIE_SECURE: "true"
-  # "none" tant que le front (followmetravel.ma) et l'API (oneiro-lego.com) sont sur
+  # "none" tant que le front (asfari.ma) et l'API (oneiro-lego.com) sont sur
   # deux sites différents. Passer à "lax" (et API_PUBLIC_URL) une fois
-  # api.followmetravel.ma pointé sur le cluster.
+  # api.asfari.ma pointé sur le cluster.
   COOKIE_SAMESITE: "none"
   S3_ENDPOINT: "http://minio:9000"
   S3_BUCKET: "followmetravel"
@@ -20,12 +25,14 @@ data:
   S3_PRIVATE_BUCKET: "followmetravel-private"
   MEDIA_PUBLIC_URL: "https://s3-followmetravel.oneiro-lego.com/followmetravel"
   # Adresse de la boîte SMTP authentifiée (sinon refus / spam).
-  MAIL_FROM: "Follow Me Travel <admin@followmetravel.ma>"
+  # Nom affiché Asfari Voyage ; adresse inchangée tant que la boîte @asfari.ma n'a pas SPF / DKIM / DMARC.
+  MAIL_FROM: "Asfari Voyage <admin@followmetravel.ma>"
   # PHASE DE TEST : tous les emails partent vers cette adresse (sujet préfixé
   # des vrais destinataires). À supprimer au lancement.
   MAIL_REDIRECT_TO: "admin@followmetravel.ma"
   RECAPTCHA_MIN_SCORE: "0.5"
   # Fiche Google de l'agence (avis de la page d'accueil) ; la clé est dans api-env.
+  # Ancien nom tant que la fiche Google Business n'est pas renommée (le CID ci-dessous suffit).
   GOOGLE_PLACE_QUERY: "Follow Me Travel Casablanca"
   GOOGLE_PLACE_CID: "10922541886631090037"
   # Appels IA : la 1re connexion vers api.deepseek.com expire parfois depuis le cluster ;

@@ -19,9 +19,9 @@ describe("code [ref:…] du bouton WhatsApp", () => {
 
   it("message pré-rempli : voyage, départ, voyageurs, puis le code", () => {
     expect(prefilledText({ packageTitle: "Istanbul", departure: "12/03", pax: 2, code: "ABCDEF" })).toBe(
-      "Bonjour Follow Me Travel, je suis intéressé(e) par « Istanbul », départ du 12/03, 2 voyageur(s). [ref:ABCDEF]",
+      "Bonjour Asfari Voyage, je suis intéressé(e) par « Istanbul », départ du 12/03, 2 voyageur(s). [ref:ABCDEF]",
     );
-    expect(prefilledText({})).toBe("Bonjour Follow Me Travel, je souhaite des informations sur vos voyages.");
+    expect(prefilledText({})).toBe("Bonjour Asfari Voyage, je souhaite des informations sur vos voyages.");
     expect(prefilledText({ code: "XYZ234" })).toMatch(/\[ref:XYZ234\]$/);
   });
 });

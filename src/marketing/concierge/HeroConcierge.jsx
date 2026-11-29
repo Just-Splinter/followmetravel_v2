@@ -75,7 +75,7 @@ function Avatar({ url }) {
   const photo = url && !broken;
   return (
     <span className="mk-cg-avatar" aria-hidden="true">
-      <img src={photo ? url : "/logo-w140.webp"} alt="" width="44" height="44" className={photo ? "is-photo" : "is-logo"} onError={() => setBroken(true)} />
+      <img src={photo ? url : "/logo-symbole-w96.webp"} alt="" width="44" height="44" className={photo ? "is-photo" : "is-logo"} onError={() => setBroken(true)} />
     </span>
   );
 }

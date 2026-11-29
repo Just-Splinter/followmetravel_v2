@@ -12,7 +12,7 @@ import { ChatService } from "./chat.service";
 import { ChatStore } from "./chat.store";
 
 /**
- * Chat du site (« FollowmeAgent ») — routes publiques, sans secret :
+ * Chat du site (« Assistant Asfari ») — routes publiques, sans secret :
  *   GET  /v1/chat/config     le chat est-il ouvert, accueil, nom de l'assistant, Concierge (puces, tranches)
  *   GET  /v1/chat/featured-offers  sélection d'accueil du Concierge (cartes du catalogue, sans session)
  *   POST /v1/chat/session    visiteur anonyme → jeton signé (gardé par le navigateur)

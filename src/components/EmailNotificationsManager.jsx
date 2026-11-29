@@ -125,7 +125,7 @@ export default function EmailNotificationsManager() {
                 className="cms-input"
                 value={adminEmails}
                 onChange={(e) => setAdminEmails(e.target.value)}
-                placeholder="reservations@followmetravel.ma"
+                placeholder="reservations@asfari.ma"
               />
               <span className="cms-help">Reçoivent les notifications « Agence ». Séparés par des virgules.</span>
             </label>

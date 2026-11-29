@@ -10,7 +10,7 @@ import { TIKTOK_MODES, TIKTOK_MODE_KEYS, TIKTOK_OPTIONAL_SCOPES, TIKTOK_SCOPES, 
 import { API_URL } from "../../services/api";
 import { CopyValue, Field, Help, NetworkDot } from "./SocialShared";
 
-const SITE_HOST = "followmetravel.ma";
+const SITE_HOST = "asfari.ma";
 const SITE = `https://www.${SITE_HOST}`;
 const tiktokFallbackRedirect = () => tiktokRedirectFallback(API_URL);
 
@@ -279,7 +279,7 @@ export function TiktokGuide({ redirectUri }) {
             <b>Confirm</b>.
           </li>
           <li>
-            <b>App details</b> → <b>Basic information</b> : <b>App icon</b> (logo carré 1024 × 1024 px), <b>App name</b> « Follow Me Travel »,{" "}
+            <b>App details</b> → <b>Basic information</b> : <b>App icon</b> (logo carré 1024 × 1024 px), <b>App name</b> « Asfari Voyage »,{" "}
             <b>Category</b> (voyage), <b>Description</b> (affichée sur la page d'autorisation). <b>Terms of Service URL</b> :{" "}
             <CopyValue value={`${SITE}/legal/cgv`} label="l'adresse des conditions" /> ; <b>Privacy Policy URL</b> :{" "}
             <CopyValue value={`${SITE}/legal/confidentialite`} label="l'adresse de la politique de confidentialité" />. <b>Platforms</b> : cochez{" "}

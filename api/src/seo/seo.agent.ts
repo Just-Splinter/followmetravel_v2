@@ -337,7 +337,7 @@ export function buildAgentContext(model: SeoModel, keywords: KeywordHit[], maxCh
     JSON.stringify({
       today: model.today,
       year: [model.year, model.year + 1],
-      brand: "Follow Me Travel (ajoutée automatiquement au titre)",
+      brand: "Asfari Voyage (ajoutée automatiquement au titre)",
       pages: model.pages.slice(0, maxPages).map((p) => {
         const { noindex: _noindex, ...fields } = p.effective;
         // fields : textes bruts (avec variables) ; variables : valeurs du jour (null = sans valeur, phrase retirée).

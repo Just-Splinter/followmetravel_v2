@@ -1049,7 +1049,7 @@ select.ed-input { cursor: pointer; }
 .ed-rates-table td .ed-input { width: 110px; }
 .ed-rates-table td small { display: block; margin-top: 4px; font-size: 11.5px; color: var(--adm-muted); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .ed-rates-table td small.is-set { color: var(--adm-brand-fg); font-weight: 600; }
-.ed-rates-table td .ed-input.is-custom { border-color: var(--adm-brand, #f9871d); background: var(--adm-brand-bg, #fff4e8); font-weight: 600; }
+.ed-rates-table td .ed-input.is-custom { border-color: var(--adm-brand, #c9a227); background: var(--adm-brand-bg, #f9f3e6); font-weight: 600; }
 /* Hôtels & Formules : onglets « Prix par défaut » / « Par date de départ ». */
 .ed-price-view { margin: 14px 0 10px; }
 .ed-fdp { display: grid; gap: 10px; margin-bottom: 12px; }
@@ -1057,7 +1057,7 @@ select.ed-input { cursor: pointer; }
 .ed-fdp-deps button { position: relative; display: inline-flex; align-items: center; gap: 6px; height: 30px; padding: 0 12px; border: 1px solid var(--adm-line); border-radius: 999px; background: var(--adm-surface); color: var(--adm-text); font: inherit; font-size: 12.5px; cursor: pointer; white-space: nowrap; }
 .ed-fdp-deps button:hover { border-color: var(--adm-line-strong); }
 .ed-fdp-deps button.is-on { background: var(--adm-primary); border-color: var(--adm-primary); color: var(--adm-on-primary); }
-.ed-fdp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--adm-brand, #f9871d); }
+.ed-fdp-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--adm-brand, #c9a227); }
 .ed-fdp-bar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .ed-fdp-bar select.ed-input { height: 32px; max-width: 280px; font-size: 13px; }
 .ed-fdp-state { flex: 1 1 220px; font-size: 13px; color: var(--adm-text-2); }

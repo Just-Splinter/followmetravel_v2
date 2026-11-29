@@ -16,7 +16,7 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
     heading: "Préambule",
     body: [
       "Les présentes Conditions Générales de Vente (CGV) régissent les relations contractuelles entre ASFARI VOYAGE, agence de voyages agréée sous le numéro ODV 13736, et toute personne physique ou morale souhaitant réserver ou acheter une prestation touristique auprès de l'Agence.",
-      "ASFARI VOYAGE commercialise ses prestations touristiques notamment sous sa marque commerciale FOLLOW ME TRAVEL, à travers son site internet www.followmetravel.ma, ses réseaux sociaux, ses services commerciaux et ses bureaux.",
+      "ASFARI VOYAGE commercialise ses prestations touristiques à travers son site internet www.asfari.ma, ses réseaux sociaux, ses services commerciaux et ses bureaux.",
       "Toute réservation effectuée auprès de l'Agence implique la prise de connaissance et l'acceptation des présentes Conditions Générales de Vente, sous réserve des dispositions légales impératives applicables."
     ]
   },
@@ -41,8 +41,8 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
           "Téléphone : +212 6 64 63 91 11",
           "Téléphone : +212 6 64 58 64 25",
           "E-mail : contact@asfari.ma",
-          "Site internet : www.followmetravel.ma",
-          "Réseaux sociaux : FOLLOW ME TRAVEL"
+          "Site internet : www.asfari.ma",
+          "Réseaux sociaux : ASFARI VOYAGE"
         ]
       }
     ]
@@ -50,10 +50,10 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
   {
     heading: "Objet",
     body: [
-      "Les présentes Conditions Générales de Vente ont pour objet de définir les droits et obligations des parties dans le cadre de la commercialisation et de la réservation de prestations touristiques par ASFARI VOYAGE, notamment à travers sa marque commerciale FOLLOW ME TRAVEL.",
+      "Les présentes Conditions Générales de Vente ont pour objet de définir les droits et obligations des parties dans le cadre de la commercialisation et de la réservation de prestations touristiques par ASFARI VOYAGE, notamment à travers son site internet www.asfari.ma.",
       "Les prestations concernées comprennent notamment les séjours touristiques, circuits organisés, forfaits de voyage, réservations hôtelières, billets d'avion, transferts, excursions et autres services liés au tourisme.",
-      "FOLLOW ME TRAVEL est une marque commerciale appartenant à ASFARI VOYAGE et exploitée par cette dernière. Elle ne constitue pas une entité juridique distincte.",
-      "Dans le cadre des présentes conditions, les termes « ASFARI VOYAGE », « FOLLOW ME TRAVEL » et « l'Agence » désignent ASFARI VOYAGE."
+      "« Asfari Voyage » et « Asfari Omra » sont des noms commerciaux d'ASFARI VOYAGE. Ils ne constituent pas des entités juridiques distinctes.",
+      "Dans le cadre des présentes conditions, les termes « ASFARI VOYAGE », « Asfari Omra » et « l'Agence » désignent ASFARI VOYAGE."
     ]
   },
   {
@@ -63,9 +63,9 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
       {
         list: [
           "L'Agence : ASFARI VOYAGE, agence de voyages agréée sous le numéro ODV 13736.",
-          "FOLLOW ME TRAVEL : marque commerciale appartenant à ASFARI VOYAGE.",
+          "Asfari Omra : nom commercial d'ASFARI VOYAGE pour ses offres de Omra.",
           "Le Client : toute personne physique ou morale effectuant une réservation ou achetant une prestation auprès de l'Agence.",
-          "Le Site : plateforme internet accessible à l'adresse www.followmetravel.ma.",
+          "Le Site : plateforme internet accessible à l'adresse www.asfari.ma.",
           "La Réservation : demande d'achat ou de réservation d'une prestation touristique.",
           "Les Prestataires : compagnies aériennes, hôtels, transporteurs, guides, organisateurs locaux et autres fournisseurs intervenant dans la réalisation des prestations.",
           "Le Bon de commande : document récapitulatif précisant les caractéristiques, le prix et les conditions de la prestation réservée."
@@ -76,12 +76,12 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
   {
     heading: "Article 1 – Généralités",
     body: [
-      "Le site internet www.followmetravel.ma est exploité par ASFARI VOYAGE, agence de voyages agréée sous le numéro ODV 13736, qui commercialise ses prestations sous la marque FOLLOW ME TRAVEL.",
-      "La marque FOLLOW ME TRAVEL appartient à ASFARI VOYAGE et constitue son identité commerciale pour la commercialisation et la distribution de ses offres touristiques.",
+      "Le site internet www.asfari.ma est exploité par ASFARI VOYAGE, agence de voyages agréée sous le numéro ODV 13736.",
+      "Le nom ASFARI VOYAGE constitue l'identité commerciale de l'agence pour la commercialisation et la distribution de ses offres touristiques.",
       "Les présentes CGV s'appliquent à toutes les réservations effectuées auprès de l'Agence, que ce soit :",
       {
         list: [
-          "Sur le site internet www.followmetravel.ma ;",
+          "Sur le site internet www.asfari.ma ;",
           "Par téléphone ;",
           "Via WhatsApp ;",
           "Par courrier électronique ;",
@@ -129,7 +129,7 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
       {
         sub: "3.1 – Demande de réservation"
       },
-      "Le Client peut effectuer une demande de réservation directement sur le site www.followmetravel.ma ou auprès des services commerciaux d'ASFARI VOYAGE.",
+      "Le Client peut effectuer une demande de réservation directement sur le site www.asfari.ma ou auprès des services commerciaux d'ASFARI VOYAGE.",
       "Toute demande de réservation est soumise à la vérification préalable des disponibilités auprès des prestataires concernés.",
       "La validation d'une demande sur le site ne constitue pas automatiquement une confirmation définitive de la réservation.",
       "L'Agence communique au Client les disponibilités, le tarif définitif, les modalités de paiement et les éventuelles conditions particulières applicables.",
@@ -202,7 +202,7 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
   {
     heading: "Article 4 – Tarification",
     body: [
-      "Les prix affichés sur le site www.followmetravel.ma sont exprimés en dirhams marocains (MAD/DH), sauf indication contraire.",
+      "Les prix affichés sur le site www.asfari.ma sont exprimés en dirhams marocains (MAD/DH), sauf indication contraire.",
       "Les tarifs sont établis en fonction des disponibilités et des conditions tarifaires communiquées par les fournisseurs.",
       "Les prix affichés peuvent évoluer en fonction de la période de voyage, de la disponibilité des vols, des hôtels, du nombre de participants et des conditions commerciales des prestataires.",
       "Le prix définitif est celui communiqué et accepté par le Client au moment de la confirmation de la réservation.",
@@ -239,7 +239,7 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
       {
         sub: "5.4 – Litiges et réclamations"
       },
-      "ASFARI VOYAGE assure le suivi des réclamations relatives aux prestations commercialisées sous sa marque FOLLOW ME TRAVEL.",
+      "ASFARI VOYAGE assure le suivi des réclamations relatives aux prestations qu'elle commercialise.",
       "Lorsque la réclamation concerne une prestation exécutée par un partenaire ou un fournisseur, l'Agence intervient auprès de celui-ci afin de rechercher une solution dans la limite de ses obligations contractuelles et légales.",
       "La responsabilité de chaque intervenant est appréciée en fonction de ses obligations respectives, du contrat conclu et de la réglementation applicable.",
       "Le Client est invité à signaler tout incident dans les meilleurs délais afin de faciliter le traitement de sa réclamation."
@@ -277,7 +277,7 @@ export const DEFAULT_CGV: { heading: string; body: CgvBlock[] }[] = [
   {
     heading: "Article 8 – Acceptation des conditions générales de vente",
     body: [
-      "Toute réservation effectuée auprès d'ASFARI VOYAGE, sous la marque commerciale FOLLOW ME TRAVEL, implique la prise de connaissance et l'acceptation des présentes Conditions Générales de Vente.",
+      "Toute réservation effectuée auprès d'ASFARI VOYAGE implique la prise de connaissance et l'acceptation des présentes Conditions Générales de Vente.",
       "Le Client reconnaît avoir eu accès aux informations relatives aux prestations réservées, aux tarifs et aux conditions particulières applicables avant la confirmation de sa commande.",
       "Les présentes CGV sont complétées, le cas échéant, par les conditions particulières figurant sur le devis, le contrat de voyage ou la confirmation de réservation.",
       "En cas de contradiction entre les présentes CGV et une disposition légale impérative, cette dernière prévaut."
@@ -313,7 +313,7 @@ export async function renderCgv(agency: Agency, r: Record<string, any>, pkgPolic
   const l = new Layout(agency, "Conditions de vente", [
     { label: "Dossier", value: String(r.ref || "") },
     { label: "Client", value: String(r.userName || "") },
-  ], { brand: GOLD.brand, brandFooter: "DES VOYAGES QUI RAPPROCHENT" });
+  ], { brand: GOLD.brand, brandFooter: "AGENCE DE VOYAGE ET TOURISME" });
 
   l.paragraph(
     `Conditions applicables au dossier ${r.ref || ""}${r.packageTitle ? ` (${r.packageTitle})` : ""}, conclu avec ${agency.legalName || agency.tradeName}${agency.licenceNumber ? `, agence de voyages titulaire de la licence n° ${agency.licenceNumber}` : ""}.`,

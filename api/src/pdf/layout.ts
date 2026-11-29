@@ -6,15 +6,17 @@ import type { Agency } from "../agency/agency";
 // Mise en page commune des documents (devis, facture, voucher…) : en-tête
 // logo + agence, titre, pied de page légal (fiche agence) numéroté.
 
-export const BRAND = "#0f766e";
+/** Couleur des titres et filets : or Asfari (même valeur que GOLD.brand). */
+export const BRAND = "#8a6326";
 const INK = "#1e293b";
 const MUTED = "#64748b";
 const LINE = "#e2e8f0";
 const ASSETS = join(__dirname, "..", "..", "assets");
-export const LOGO = join(ASSETS, "logo-followme.png");
-export const LOGO_ASFARI = join(ASSETS, "logo-asfari.png");
+/** Logo Asfari Voyage (690×276, fond transparent). */
+export const LOGO = join(ASSETS, "logo-asfari.png");
+export const LOGO_ASFARI = LOGO;
 
-/** Thème « doré » de la fiche de réservation (charte Asfari Voyage × Follow Me Travel). */
+/** Thème « doré » (charte Asfari Voyage : or, noir). */
 export const GOLD = { brand: "#8a6326", accent: "#b8893d", soft: "#f3ead8", line: "#e6d6b6", ink: "#1f1a14" };
 
 /**
@@ -45,7 +47,7 @@ export const frDate = (iso?: string | null) => {
 export type Doc = PDFKit.PDFDocument;
 
 export interface LayoutOptions {
-  /** Couleur des titres et filets (défaut : vert de la charte documents). */
+  /** Couleur des titres et filets (défaut : or de la charte Asfari). */
   brand?: string;
   /** Pas d'en-tête standard : la première page est dessinée par l'appelant. */
   customHeader?: boolean;
@@ -84,15 +86,22 @@ export class Layout {
   private header(title: string) {
     const { doc } = this;
     const top = 40;
-    if (existsSync(LOGO)) doc.image(LOGO, this.left, top, { width: 54 });
-    doc.font("Helvetica-Bold").fontSize(13).fillColor(INK).text(clean(this.agency.tradeName), this.left + 64, top + 4, { width: 240 });
+    // Logo large (≈ 2,5:1) : il porte le nom ; le nom écrit ne sert que s'il manque.
+    let contactTop = top + 22;
+    if (existsSync(LOGO)) {
+      doc.image(LOGO, this.left, top - 2, { fit: [150, 52] });
+      contactTop = top + 56;
+    } else {
+      doc.font("Helvetica-Bold").fontSize(13).fillColor(INK).text(clean(this.agency.tradeName), this.left, top + 4, { width: 240 });
+    }
     doc.font("Helvetica").fontSize(8.5).fillColor(MUTED);
     const contact = [this.agency.address, this.agency.city].filter(Boolean).join(", ");
     // Téléphones deux par ligne : la colonne est étroite (titre du document à droite).
     const phones = this.agency.phones || [];
     const phoneLines = Array.from({ length: Math.ceil(phones.length / 2) }, (_, i) => phones.slice(i * 2, i * 2 + 2).join(" · "));
     const lines = [contact, ...phoneLines, [this.agency.email, this.agency.website].filter(Boolean).join(" · ")].filter(Boolean);
-    doc.text(clean(lines.join("\n")), this.left + 64, top + 22, { width: 240 });
+    doc.text(clean(lines.join("\n")), this.left, contactTop, { width: 240 });
+    const contactBottom = doc.y;
 
     doc.font("Helvetica-Bold").fontSize(18).fillColor(this.brand).text(clean(title).toUpperCase(), this.left + 250, top, { width: this.width - 250, align: "right" });
     doc.font("Helvetica").fontSize(9).fillColor(INK);
@@ -109,7 +118,7 @@ export class Layout {
       doc.font("Helvetica").fillColor(MUTED).text(`${clean(m.label)} :`, metaX, y, { width: metaW - valueW - 4, align: "right", lineBreak: false });
       y += 13;
     }
-    const bottom = Math.max(top + 70, y + 8);
+    const bottom = Math.max(top + 70, y + 8, contactBottom + 8);
     doc.moveTo(this.left, bottom).lineTo(this.left + this.width, bottom).lineWidth(1.5).strokeColor(this.brand).stroke();
     doc.y = bottom + 16;
     doc.x = this.left;
@@ -221,7 +230,7 @@ export class Layout {
     const h = doc.heightOfString(value, { width: this.width - 20 }) + 14;
     this.ensure(h + 6);
     const y = doc.y;
-    doc.rect(this.left, y, this.width, h).fill(this.brand === BRAND ? "#f0fdfa" : GOLD.soft);
+    doc.rect(this.left, y, this.width, h).fill(GOLD.soft);
     doc.rect(this.left, y, 3, h).fill(this.brand);
     doc.fillColor(INK).text(value, this.left + 12, y + 7, { width: this.width - 20 });
     doc.y = y + h + 6;
@@ -266,7 +275,7 @@ export class Layout {
       doc.moveTo(this.left, y - 6).lineTo(this.left + this.width, y - 6).lineWidth(0.5).strokeColor(LINE).stroke();
       if (this.opts.brandFooter) {
         doc.font("Helvetica-Bold").fontSize(7.5).fillColor(this.brand).text(clean(a.website || ""), this.left, y - 18, { width: 160, lineBreak: false });
-        doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(clean(this.opts.brandFooter), this.left + 160, y - 18, { width: this.width - 320, align: "center", characterSpacing: 2, lineBreak: false });
+        doc.font("Helvetica").fontSize(7).fillColor(MUTED).text(clean(this.opts.brandFooter), this.left + 160, y - 18, { width: this.width - 320, align: "center", characterSpacing: 1.2, lineBreak: false });
       }
       doc.font("Helvetica").fontSize(7).fillColor(MUTED);
       doc.text(clean(legal), this.left, y, { width: this.width - 50, lineBreak: true });

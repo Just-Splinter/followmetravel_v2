@@ -67,7 +67,7 @@ describe("réglages de l'agent", () => {
     expect(s.thresholds).toEqual({ maxAmount: 0, maxPax: 200, omraAlwaysHuman: true });
     expect(s.tools.quote_price).toBe(false);
     expect(s.tools.handoff_to_human).toBe(true);
-    expect(s.persona.name).toBe("FollowmeAgent");
+    expect(s.persona.name).toBe("Assistant Asfari");
     expect(s.persona.languages).toEqual(["fr"]);
     expect(s.rateCapPerHour).toBe(1);
     expect(s.hours.week["1"]).toEqual([{ from: "09:00", to: "18:00" }]);

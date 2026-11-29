@@ -48,7 +48,7 @@ export default function AuthRecovery() {
 
   return (
     <AuthShell>
-      <span className="mk-eyebrow">{client ? t("au_eyebrow") : "Follow Me Travel"}</span>
+      <span className="mk-eyebrow">{client ? t("au_eyebrow") : "Asfari Voyage"}</span>
       {invalidLink ? (
         <>
           <h1>{t("ar_bad_t")}</h1>

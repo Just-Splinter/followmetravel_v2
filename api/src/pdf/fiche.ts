@@ -6,11 +6,11 @@ import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formul
 import { isOmraData } from "../reservations/omra";
 import { extraLinePrefix, lineItems, normalizeSupplements, type PackageData } from "../reservations/pricing";
 import { renderDepartureSections, type DepartureDetails } from "./departure";
-import { GOLD, LOGO, LOGO_ASFARI, Layout, clean, frDate, money } from "./layout";
+import { GOLD, LOGO, Layout, clean, frDate, money } from "./layout";
 import { hotelStays } from "./stays";
 
-// Fiche de réservation — document remis au client (charte Asfari Voyage ×
-// Follow Me Travel) : page 1 en cartes comme la fiche papier de l'agence,
+// Fiche de réservation — document remis au client (charte Asfari Voyage) :
+// page 1 en cartes comme la fiche papier de l'agence,
 // puis le détail complet (voyageurs, suppléments, échéancier, programme,
 // conditions d'annulation, validation).
 
@@ -81,7 +81,7 @@ export class FicheRenderer {
   private readonly gap = 14;
 
   constructor(private readonly f: FicheInput) {
-    this.l = new Layout(f.agency, "Fiche de réservation", [], { brand: GOLD.brand, customHeader: true, brandFooter: "DES VOYAGES QUI RAPPROCHENT" });
+    this.l = new Layout(f.agency, "Fiche de réservation", [], { brand: GOLD.brand, customHeader: true, brandFooter: "AGENCE DE VOYAGE ET TOURISME" });
     this.w = this.l.doc.page.width - this.x0 * 2;
   }
 
@@ -98,9 +98,7 @@ export class FicheRenderer {
     const { doc } = this;
     const a = this.f.agency;
     const top = 30;
-    if (existsSync(LOGO_ASFARI)) doc.image(LOGO_ASFARI, this.x0, top + 4, { fit: [118, 46] });
-    doc.moveTo(this.x0 + 128, top + 2).lineTo(this.x0 + 128, top + 50).lineWidth(0.8).strokeColor(GOLD.accent).stroke();
-    if (existsSync(LOGO)) doc.image(LOGO, this.x0 + 138, top, { fit: [72, 52] });
+    if (existsSync(LOGO)) doc.image(LOGO, this.x0, top, { fit: [200, 54] });
 
     const cx = this.x0 + 236;
     const cw = this.w - 236;

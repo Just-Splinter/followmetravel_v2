@@ -15,8 +15,8 @@ const card = (id, extra = {}) => ({
 
 describe("réglages du Concierge (config publique du chat)", () => {
   it("défauts du site quand l'API ne fournit pas `concierge`", () => {
-    const s = conciergeSettings({ enabled: true, name: "FollowmeAgent" }, "fr");
-    expect(s.name).toBe("Votre assistant voyage Follow Me");
+    const s = conciergeSettings({ enabled: true, name: "Assistant Asfari" }, "fr");
+    expect(s.name).toBe("Votre assistant voyage Asfari");
     expect(s.promise).toBe("Réponses immédiates · conseillers aux heures d'ouverture");
     expect(s.avatarUrl).toBe("");
     expect(s.inspirations.map((o) => o.value)).toEqual(["soleil", "famille", "omra", "luxe", "culture"]);

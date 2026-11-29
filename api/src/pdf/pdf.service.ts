@@ -367,7 +367,7 @@ export class PdfService {
       { label: "N°", value: proforma ? `PRO-${c.r.ref || c.row.id}` : String(c.r.invoiceNumber) },
       { label: "Date", value: frDate(proforma ? todayIso() : String(c.r.invoiceDate || todayIso())) },
       { label: "Dossier", value: c.r.ref || c.row.id },
-    ], { brand: GOLD.brand, brandFooter: "DES VOYAGES QUI RAPPROCHENT" });
+    ], { brand: GOLD.brand, brandFooter: "AGENCE DE VOYAGE ET TOURISME" });
     this.clientBlock(l, c);
     this.tripBlock(l, c);
     l.section("Détail");

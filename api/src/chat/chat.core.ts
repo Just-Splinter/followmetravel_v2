@@ -172,7 +172,7 @@ const DEFAULT_SLOTS: TimeSlot[] = [{ from: "09:00", to: "19:00" }];
 
 export const DEFAULT_AGENT: AgentSettings = {
   enabled: false,
-  persona: { name: "FollowmeAgent", tone: "chaleureux, précis, concis", languages: ["fr", "ar", "darija", "en"] },
+  persona: { name: "Assistant Asfari", tone: "chaleureux, précis, concis", languages: ["fr", "ar", "darija", "en"] },
   whatsapp: {
     intents: { info: "suggestion", package: "suggestion", pricing: "suggestion", booking: "suggestion", omra: "suggestion", after_sales: "suggestion", complaint: "off", other: "suggestion" },
   },
@@ -191,7 +191,7 @@ export const DEFAULT_AGENT: AgentSettings = {
 export const DEFAULT_ROUTING: RoutingSettings = { pauseMinutesAfterHuman: 720, slaMinutes: 30 };
 export const DEFAULT_QUIET: QuietHours = { enabled: true, from: "21:30", to: "08:30" };
 export const DEFAULT_CONCIERGE: ConciergeSettings = {
-  name: "Votre assistant voyage Follow Me",
+  name: "Votre assistant voyage Asfari",
   promise: "Réponses immédiates · conseillers aux heures d'ouverture",
   avatarUrl: null,
   inspirations: [
@@ -212,9 +212,9 @@ export const DEFAULT_CONCIERGE: ConciergeSettings = {
 export const DEFAULT_WEBCHAT: WebchatSettings = {
   enabled: false,
   greeting: {
-    fr: "Bonjour ! Je suis FollowmeAgent, l'assistant virtuel de Follow Me Travel. Je peux vous renseigner sur nos voyages, nos départs et nos prix. Un conseiller peut prendre le relais à tout moment.",
-    en: "Hello! I'm FollowmeAgent, Follow Me Travel's virtual assistant. I can help with our trips, departures and prices. A travel advisor can take over at any time.",
-    ar: "مرحبا! أنا FollowmeAgent، المساعد الافتراضي لـ Follow Me Travel. يمكنني مساعدتك في رحلاتنا ومواعيد الانطلاق والأسعار. يمكن لمستشار أن يتولى المحادثة في أي وقت.",
+    fr: "Bonjour ! Je suis l'Assistant Asfari, l'assistant virtuel d'Asfari Voyage. Je peux vous renseigner sur nos voyages, nos départs et nos prix. Un conseiller peut prendre le relais à tout moment.",
+    en: "Hello! I'm the Asfari Assistant, Asfari Voyage's virtual assistant. I can help with our trips, departures and prices. A travel advisor can take over at any time.",
+    ar: "مرحبا! أنا المساعد الافتراضي لأسفاري. يمكنني مساعدتك في رحلاتنا ومواعيد الانطلاق والأسعار. يمكن لمستشار أن يتولى المحادثة في أي وقت.",
   },
   askContact: true,
   offerWhatsapp: true,

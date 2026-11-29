@@ -13,9 +13,9 @@
   --ink-2: #6b6259;
   --line: rgba(27, 23, 19, 0.14);
   --line-soft: rgba(27, 23, 19, 0.08);
-  --accent: #f9871d;
-  --accent-deep: #b85b05;
-  --accent-soft: rgba(249, 135, 29, 0.1);
+  --accent: #c9a227;
+  --accent-deep: #8a6326;
+  --accent-soft: rgba(201, 162, 39, 0.1);
   --danger: #a32d2d;
   --danger-bg: rgba(163, 45, 45, 0.08);
   --serif: "Fraunces", "Times New Roman", serif;
@@ -136,7 +136,7 @@
 }
 
 .btn {
-  background: var(--accent);
+  background: var(--accent-deep);
   color: #fff;
   font-size: 13px;
   font-weight: 600;
@@ -208,7 +208,7 @@
 }
 
 .googleBtn:hover {
-  border-color: rgba(249, 135, 29, 0.4);
+  border-color: rgba(201, 162, 39, 0.4);
   background: var(--accent-soft);
   transform: translateY(-1px);
 }

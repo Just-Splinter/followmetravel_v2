@@ -3,7 +3,7 @@ import { buildInsights, change, periodFor } from "./analyticsInsights";
 import { contactKind, detectAcquisition } from "./acquisition";
 
 describe("provenance des visites", () => {
-  const host = "followmetravel.ma";
+  const host = "asfari.ma";
   it("utm_* prioritaires", () => {
     expect(detectAcquisition("?utm_source=Facebook&utm_medium=paid_social&utm_campaign=Bali-Ete", "https://google.com/", host))
       .toEqual({ source: "facebook", medium: "paid_social", campaign: "bali-ete" });
@@ -16,14 +16,14 @@ describe("provenance des visites", () => {
     expect(detectAcquisition("", "https://l.instagram.com/x", host)).toMatchObject({ source: "instagram", medium: "social" });
     expect(detectAcquisition("", "https://www.google.co.ma/", host)).toMatchObject({ source: "google", medium: "organic" });
     expect(detectAcquisition("", "https://blog-voyage.ma/article", host)).toMatchObject({ source: "blog-voyage.ma", medium: "referral" });
-    expect(detectAcquisition("", "https://www.followmetravel.ma/search", host).source).toBe("direct");
+    expect(detectAcquisition("", "https://www.asfari.ma/search", host).source).toBe("direct");
     expect(detectAcquisition("", "", host).source).toBe("direct");
   });
   it("liens de contact", () => {
     expect(contactKind("tel:+212664586425")).toBe("phone");
-    expect(contactKind("mailto:contact@followmetravel.ma")).toBe("email");
+    expect(contactKind("mailto:contact@asfari.ma")).toBe("email");
     expect(contactKind("https://wa.me/212664586425?text=Bonjour")).toBe("whatsapp");
-    expect(contactKind("https://followmetravel.ma/contact")).toBeNull();
+    expect(contactKind("https://asfari.ma/contact")).toBeNull();
   });
 });
 

@@ -5,7 +5,7 @@ import { DbService } from "../db/db.service";
 import { USER_COLUMNS, UserRow, rolesOf } from "./users";
 
 /**
- * Sessions de l'application mobile « Follow Me Agence » : jeton porteur
+ * Sessions de l'application mobile de l'équipe (« Follow Me Agence », nom en cours de changement) : jeton porteur
  * (`Authorization: Bearer …`) sur la même table `sessions` que le site
  * (provider = 'mobile', jeton gardé en SHA-256), avec l'appareil, une
  * expiration glissante de 30 jours, la rotation (ancien jeton valable 60 s)

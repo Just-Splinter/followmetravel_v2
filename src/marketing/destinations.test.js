@@ -156,7 +156,7 @@ describe("champs SEO effectifs et titre complet", () => {
     expect(mergeSeoFields(d, { title: "", description: "Neuve", faq: [], noindex: true })).toEqual({ ...d, description: "Neuve", noindex: true });
   });
   it("ajoute la marque si le total tient en 65 caractères", () => {
-    expect(fullSeoTitle("Voyage organisé Bali")).toBe("Voyage organisé Bali | Follow Me Travel");
+    expect(fullSeoTitle("Voyage organisé Bali")).toBe("Voyage organisé Bali | Asfari Voyage");
     const long = "Voyage organisé Thaïlande au départ du Maroc (2026)";
     expect(fullSeoTitle(long)).toBe(long);
   });
@@ -168,7 +168,7 @@ describe("champs SEO effectifs et titre complet", () => {
 
 describe("pages SEO de l'API côté site", () => {
   const seo = indexSeoPages([
-    { key: "home", type: "static", path: "/", fullTitle: "Accueil | Follow Me Travel", fields: { description: "Desc", noindex: false } },
+    { key: "home", type: "static", path: "/", fullTitle: "Accueil | Asfari Voyage", fields: { description: "Desc", noindex: false } },
     { key: "destination:d-thai", type: "destination", path: "/voyages-organises/thailande", entityId: "d-thai", label: "Thaïlande", fields: {} },
     { key: "destination:d-indo", type: "destination", path: "/voyages-organises/indonesie", entityId: "d-indo", label: "Indonésie", fields: {} },
   ]);
@@ -180,7 +180,7 @@ describe("pages SEO de l'API côté site", () => {
     expect(destinationPageForPackage(null, { destinations: "d-thai" })).toBeNull();
   });
   it("passe le titre complet tel quel à usePageMeta, ou garde les valeurs de la page", () => {
-    expect(withSeo(seo.byKey.get("home"), undefined, undefined, { path: "/" })).toEqual(["Accueil | Follow Me Travel", "Desc", { path: "/", exactTitle: true, noindex: false }]);
+    expect(withSeo(seo.byKey.get("home"), undefined, undefined, { path: "/" })).toEqual(["Accueil | Asfari Voyage", "Desc", { path: "/", exactTitle: true, noindex: false }]);
     expect(withSeo(null, "T", "D", { path: "/x" })).toEqual(["T", "D", { path: "/x" }]);
   });
 });

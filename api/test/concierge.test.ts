@@ -100,7 +100,7 @@ describe("réglages du Concierge (chat du site)", () => {
   it("valeurs par défaut du gérant : nom, promesse sans 24h/24, pas de mascotte, 5 puces, 4 tranches par personne", () => {
     const w = parseWebchat(undefined);
     expect(w.concierge).toEqual(DEFAULT_CONCIERGE);
-    expect(w.concierge.name).toBe("Votre assistant voyage Follow Me");
+    expect(w.concierge.name).toBe("Votre assistant voyage Asfari");
     expect(w.concierge.promise).toBe("Réponses immédiates · conseillers aux heures d'ouverture");
     expect(w.concierge.avatarUrl).toBeNull();
     expect(w.concierge.inspirations.map((i) => i.value)).toEqual(["soleil", "famille", "omra", "luxe", "culture"]);

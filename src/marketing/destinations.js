@@ -196,7 +196,7 @@ export function destinationDefaults(name, packages, { now = new Date(), departur
   const price = f.minPrice > 0 ? `prix dès ${formatDh(f.minPrice)}, ` : "";
   const upcoming = f.departures.filter((x) => x.start >= today && !x.closed).slice(0, 4);
   const intro = [
-    `Follow Me Travel organise vos voyages ${where} au départ de Casablanca : ${f.titles.length > 1 ? `${f.titles.length} circuits au programme` : "un circuit au programme"} (${f.titles.slice(0, 3).join(", ")}${f.titles.length > 3 ? "…" : ""}), avec vols et hôtels inclus et un conseiller dédié du devis au retour.`,
+    `Asfari Voyage organise vos voyages ${where} au départ de Casablanca : ${f.titles.length > 1 ? `${f.titles.length} circuits au programme` : "un circuit au programme"} (${f.titles.slice(0, 3).join(", ")}${f.titles.length > 3 ? "…" : ""}), avec vols et hôtels inclus et un conseiller dédié du devis au retour.`,
     [
       upcoming.length ? `Prochains départs : ${upcoming.map((x) => dateFr(x.start)).join(", ")}.` : "Dates de départ communiquées sur demande par nos conseillers.",
       f.minPrice > 0 ? `Prix à partir de ${formatDh(f.minPrice)} par personne, règlement possible en plusieurs fois.` : "Règlement possible en plusieurs fois.",
@@ -257,8 +257,8 @@ export const introParagraphs = (intro) =>
     .map((p) => p.trim())
     .filter(Boolean);
 
-/** Titre complet : « titre | Follow Me Travel » si le total tient en 65 caractères (fullTitleOf de l'API). */
-export function fullSeoTitle(title, brand = "Follow Me Travel") {
+/** Titre complet : « titre | Asfari Voyage » si le total tient en 65 caractères (fullTitleOf de l'API). */
+export function fullSeoTitle(title, brand = "Asfari Voyage") {
   const t = String(title || "").trim();
   if (!t) return brand;
   if (t.includes(brand)) return t;

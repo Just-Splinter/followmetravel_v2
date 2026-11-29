@@ -132,10 +132,10 @@ const TOURS = [
 for (const t of TOURS) await upsert("tours", t.id, { ...t, id: undefined, emoji: img(t.emoji), status: "published" });
 
 const TEAM = [
-  { id: "seed-team-1", name: "Yassine Bennani", role: "Directeur d'agence", email: "direction@followmetravel.ma", emoji: "office/office-1.jpg" },
-  { id: "seed-team-2", name: "Salma El Idrissi", role: "Conseillère voyages Asie", email: "asie@followmetravel.ma", emoji: "office/office-2.jpg" },
-  { id: "seed-team-3", name: "Karim Alaoui", role: "Responsable Omra", email: "omra@followmetravel.ma", emoji: "office/office-3.jpg" },
-  { id: "seed-team-4", name: "Nadia Tazi", role: "Service client", email: "contact@followmetravel.ma", emoji: "logo-256.png", status: "inactive" },
+  { id: "seed-team-1", name: "Yassine Bennani", role: "Directeur d'agence", email: "direction@asfari.ma", emoji: "office/office-1.jpg" },
+  { id: "seed-team-2", name: "Salma El Idrissi", role: "Conseillère voyages Asie", email: "asie@asfari.ma", emoji: "office/office-2.jpg" },
+  { id: "seed-team-3", name: "Karim Alaoui", role: "Responsable Omra", email: "omra@asfari.ma", emoji: "office/office-3.jpg" },
+  { id: "seed-team-4", name: "Nadia Tazi", role: "Service client", email: "contact@asfari.ma", emoji: "logo-256.png", status: "inactive" },
 ];
 for (const m of TEAM) await upsert("team", m.id, { name: m.name, role: m.role, email: m.email, emoji: img(m.emoji), status: m.status || "active" });
 
@@ -143,7 +143,7 @@ const TESTIMONIALS = [
   { name: "Imane R.", role: "Voyage à Bali, juillet", rating: "5", text: "Organisation parfaite du début à la fin. Les hôtels étaient exactement comme sur les photos et l'assistance a répondu à chaque question en quelques minutes." },
   { name: "Mehdi & Ghita", role: "Voyage de noces en Thaïlande", rating: "5", text: "Un voyage de noces inoubliable. Mention spéciale pour l'excursion à Phi Phi et pour l'accueil à l'aéroport." },
   { name: "Famille Berrada", role: "Singapour, vacances de printemps", rating: "4", text: "Très bon séjour en famille, programme adapté aux enfants. Seul bémol : un vol retour un peu tôt le matin." },
-  { name: "Hajj Abdelkader", role: "Omra Ramadan", rating: "5", text: "Hôtels très proches du Haram, encadrement sérieux et bienveillant. Je recommande Follow Me Travel les yeux fermés." },
+  { name: "Hajj Abdelkader", role: "Omra Ramadan", rating: "5", text: "Hôtels très proches du Haram, encadrement sérieux et bienveillant. Je recommande Asfari Voyage les yeux fermés." },
   { name: "Sofia L.", role: "Java & Bromo", rating: "5", text: "Le lever de soleil sur le Bromo restera gravé. Guide local excellent, rythme bien dosé." },
 ];
 for (const [i, t] of TESTIMONIALS.entries()) {
@@ -193,13 +193,13 @@ const day = (num, title, theme, activities, image = null, badge = "") => ({
 });
 const commonBlob = {
   agency1: "Asfari Voyage", agency1Sub: "Agence de voyage et tourisme",
-  agency2: "Follow Me Travel", agency2Sub: "www.followmetravel.ma",
+  agency2: "", agency2Sub: "",
   currency: "DH", priceFromLabel: "À partir de",
   tabs: [
     { id: "itinerary", label: "Itinéraire" }, { id: "gallery", label: "Galerie" },
     { id: "hotels", label: "Hôtels & Tarifs" }, { id: "dates", label: "Dates" },
   ],
-  ctaLabel: "Réserver maintenant", phone1: "0664 586 425", phone2: "0608 800 854", website: "www.followmetravel.ma",
+  ctaLabel: "Réserver maintenant", phone1: "0664 586 425", phone2: "0608 800 854", website: "www.asfari.ma",
 };
 const sections = (flight, extras, optionBadge, options) => [
   { id: 1, title: "Offre comprend", icon: "🧳", items: [
@@ -398,7 +398,7 @@ log("fiche agence (Asfari Voyage — identifiants légaux à saisir dans Paramè
 const BRAND = "#0f766e";
 const layout = (title, body, cta) => `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
   <div style="background:${BRAND};padding:24px 32px;color:#ffffff">
-    <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.8">Follow Me Travel</div>
+    <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.8">Asfari Voyage</div>
     <h1 style="margin:8px 0 0;font-size:22px">${title}</h1>
   </div>
   <div style="padding:28px 32px;color:#334155;font-size:15px;line-height:1.6">
@@ -406,7 +406,7 @@ const layout = (title, body, cta) => `<div style="font-family:'Segoe UI',Arial,s
     ${cta ? `<p style="margin:28px 0 8px"><a href="{{client_space_url}}" style="background:${BRAND};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">${cta}</a></p>` : ""}
   </div>
   <div style="background:#f8fafc;padding:16px 32px;color:#94a3b8;font-size:12px">
-    Follow Me Travel · 0664 586 425 · 0608 800 854 · www.followmetravel.ma
+    Asfari Voyage · 0664 586 425 · 0608 800 854 · www.asfari.ma
   </div>
 </div>`;
 const recap = `<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
@@ -423,7 +423,7 @@ const TEMPLATES = [
     subject: "Nous avons bien reçu votre demande {{reservation_ref}}",
     preheader: "Un conseiller vous appelle sous 24 h pour confirmer votre voyage.",
     html: layout("Merci pour votre réservation !", `<p>Bonjour {{client_name}},</p>
-    <p>Votre demande de réservation pour <b>{{package_title}}</b> a bien été enregistrée. Un conseiller Follow Me Travel vous contactera sous 24 h pour confirmer les disponibilités et le règlement.</p>
+    <p>Votre demande de réservation pour <b>{{package_title}}</b> a bien été enregistrée. Un conseiller Asfari Voyage vous contactera sous 24 h pour confirmer les disponibilités et le règlement.</p>
     ${recap}
     <p>Vous trouverez en pièces jointes votre <b>fiche de réservation</b> (détail complet), votre <b>facture</b> avec l'état de paiement et nos <b>conditions de vente et d'annulation</b>. Merci de les vérifier puis de <b>valider votre réservation</b> — ou de l'annuler — depuis votre espace client.</p>
     <p>Aucun paiement n'a été débité à ce stade.</p>`, "Valider ou annuler ma réservation"),
@@ -493,7 +493,7 @@ for (const t of TEMPLATES) {
   const keys = [...new Set([...`${t.subject} ${t.preheader} ${t.html}`.matchAll(/\{\{(\w+)\}\}/g)].map((m) => m[1]))];
   await upsert("email_templates", id, {
     name: t.name, category: t.category, subject: t.subject, preheader: t.preheader,
-    fromName: "Follow Me Travel", fromEmail: "noreply@followmetravel.ma", replyTo: "contact@followmetravel.ma",
+    fromName: "Asfari Voyage", fromEmail: "noreply@asfari.ma", replyTo: "contact@asfari.ma",
     ccEmails: "", bccEmails: "", html: t.html,
     variables: JSON.stringify(VARS(keys)), tags: JSON.stringify([t.category.toLowerCase()]),
     createdAt: new Date().toISOString().slice(0, 10), updatedAt: new Date().toISOString().slice(0, 10),
@@ -501,10 +501,10 @@ for (const t of TEMPLATES) {
   templateIds[t.trigger] = id;
 }
 await upsert("products", "seed-email-settings", emailSettingsDocumentAttrs({
-  adminEmails: "contact@followmetravel.ma",
+  adminEmails: "contact@asfari.ma",
   triggers: Object.fromEntries(EMAIL_TRIGGERS.map((t) => [t.key, { enabled: true, templateId: templateIds[t.key] }])),
 }));
-log(`${TEMPLATES.length} templates d'email, réglages : ${EMAIL_TRIGGERS.length} déclencheurs actifs, alerte agence → contact@followmetravel.ma`);
+log(`${TEMPLATES.length} templates d'email, réglages : ${EMAIL_TRIGGERS.length} déclencheurs actifs, alerte agence → contact@asfari.ma`);
 
 
 // ── Clients (prospects, sans réservation) ────────────────────────────
@@ -691,7 +691,7 @@ for (let s = 0; s < 180; s++) {
   }
   if (rnd() < 0.05) push({ event: "lead", category: "lead", action: "contact", label: "Voyage sur mesure", page: "/contact" });
   if (rnd() < 0.06) push({ event: "lead", category: "lead", action: "newsletter", label: "footer" });
-  if (rnd() < 0.04) push({ event: "contact", category: "contact", action: "email", label: "contact@followmetravel.ma", page: "/contact" });
+  if (rnd() < 0.04) push({ event: "contact", category: "contact", action: "email", label: "contact@asfari.ma", page: "/contact" });
 }
 sql.push(`DELETE FROM documents WHERE collection = 'events' AND id LIKE 'seed-ev-%';`);
 sql.push(`INSERT INTO documents (collection, id, data, created_at, updated_at)

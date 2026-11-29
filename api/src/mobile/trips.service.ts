@@ -297,7 +297,7 @@ export class TripsService {
     const target = String(body?.packageId ?? "");
     const next = target ? await this.repo.findRowOrNull("products", target) : null;
     if (!next) throw notFound("document_not_found", "Voyage proposé introuvable.");
-    const site = (this.config.seo?.siteUrl ?? "https://www.followmetravel.ma").replace(/\/$/, "");
+    const site = (this.config.seo?.siteUrl ?? "https://www.asfari.ma").replace(/\/$/, "");
     const out = await this.sendTemplate(d.rows, "MARKETING", body, caller, `offer:${packageId}:${d.start}`, { package_title: String(next.data.title ?? ""), package_url: `${site}/voyages/${encodeURIComponent(target)}?utm_source=whatsapp&utm_medium=offre&utm_campaign=retour` });
     if (!out.dryRun) await this.audit.record({ caller, collection: "products", documentId: packageId, action: "whatsapp", message: `Proposition « ${String(next.data.title ?? target)} » aux voyageurs du ${d.start} : ${out.queued} envoi(s), ${out.withoutConsent} sans accord offres` });
     return out;

@@ -6,6 +6,8 @@ import { cleanNodes } from "./svgNodes";
 export const ICON_COLORS = [
   ["Par défaut", ""],
   ["Encre", "#1b1713"],
+  ["Or", "#c9a227"],
+  ["Or foncé", "#8a6326"],
   ["Orange", "#f9871d"],
   ["Orange foncé", "#b85b05"],
   ["Vert", "#17803d"],

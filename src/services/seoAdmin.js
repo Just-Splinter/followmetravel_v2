@@ -37,9 +37,9 @@ export const TYPE_LABELS = { static: "Page fixe", package: "Voyage", destination
 
 /** Longueurs conseillées (mêmes seuils que les contrôles de l'API). */
 export const LIMITS = { title: [30, 65], description: [70, 160] };
-export const BRAND = "Follow Me Travel";
+export const BRAND = "Asfari Voyage";
 
-/** Titre affiché par Google : « titre | Follow Me Travel » si le total tient en 65 caractères. */
+/** Titre affiché par Google : « titre | Asfari Voyage » si le total tient en 65 caractères. */
 export function fullTitleOf(title) {
   const t = String(title || "").trim();
   if (!t) return BRAND;
@@ -154,9 +154,9 @@ export function stepLabel(run) {
   return label;
 }
 
-/** « followmetravel.ma › voyages-organises › thailande » (aperçu Google). */
+/** « asfari.ma › voyages-organises › thailande » (aperçu Google). */
 export function breadcrumbUrl(siteUrl, path) {
-  const host = String(siteUrl || "https://www.followmetravel.ma").replace(/^https?:\/\//, "").replace(/\/$/, "");
+  const host = String(siteUrl || "https://www.asfari.ma").replace(/^https?:\/\//, "").replace(/\/$/, "");
   const parts = String(path || "/").split("?")[0].split("/").filter(Boolean).map(decodeURIComponent);
   return [host, ...parts].join(" › ");
 }

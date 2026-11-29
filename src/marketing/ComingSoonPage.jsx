@@ -68,7 +68,7 @@ export default function ComingSoonPage({ agency }) {
     <div className="mk mk-cs">
       <div className="mk-cs-bg" aria-hidden="true" />
       <header className="mk-cs-top">
-        <img src="/logo-followme.png" alt="Follow Me Travel" className="mk-cs-logo" />
+        <img src="/logo-256-clair.png" alt="Asfari Voyage" className="mk-cs-logo" />
         <LangSwitcher />
       </header>
 
@@ -126,7 +126,7 @@ export default function ComingSoonPage({ agency }) {
           {phone && <a href={`tel:${phone.replace(/\s/g, "")}`} dir="ltr">{phone}</a>}
           {agency.email && <a href={`mailto:${agency.email}`}>{agency.email}</a>}
         </div>
-        <small>© {new Date().getFullYear()} {agency.tradeName || "Follow Me Travel"}{agency.legalName ? ` · ${agency.legalName}` : ""}</small>
+        <small>© {new Date().getFullYear()} {agency.tradeName || "Asfari Voyage"}{agency.legalName ? ` · ${agency.legalName}` : ""}</small>
       </footer>
     </div>
   );

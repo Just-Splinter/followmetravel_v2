@@ -1,4 +1,4 @@
-/* Service worker de Follow Me Travel : notifications push uniquement.
+/* Service worker de Asfari Voyage : notifications push uniquement.
  *
  * Aucune mise en cache : pas de gestionnaire « fetch », le site est toujours
  * servi par le réseau (et public/stale-asset.js garde son rôle pour les
@@ -14,7 +14,7 @@
  */
 "use strict";
 
-var DEFAULT_ICON = "/logo-256.png";
+var DEFAULT_ICON = "/pwa/icon-192.png"; // carré (le logo Asfari est large)
 var DEFAULT_BADGE = "/pwa/badge-96.png";
 
 /** URL de l'API, passée à l'enregistrement (?api=…). */
@@ -39,7 +39,7 @@ function parsePush(raw, origin) {
     }
   }
   data = data || {};
-  var title = typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "Follow Me Travel";
+  var title = typeof data.title === "string" && data.title ? data.title.slice(0, 120) : "Asfari Voyage";
   var options = {
     body: typeof data.body === "string" ? data.body.slice(0, 300) : "",
     icon: data.icon || DEFAULT_ICON,

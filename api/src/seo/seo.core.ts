@@ -15,11 +15,11 @@ import {
 /** Montant lisible : « 13 900 DH » (même format que le site) — défini avec les variables SEO. */
 export { money };
 
-export const SITE_NAME = "Follow Me Travel";
+export const SITE_NAME = "Asfari Voyage";
 export const BRAND_SUFFIX = ` | ${SITE_NAME}`;
 /** Titre complet au-delà duquel la marque n'est plus ajoutée (et Google tronque). */
 export const MAX_FULL_TITLE = 65;
-export const DEFAULT_TITLE = "Follow Me Travel — Agence de voyages au Maroc : circuits, séjours et Omra";
+export const DEFAULT_TITLE = "Asfari Voyage — Agence de voyage et tourisme au Maroc : circuits, séjours et Omra";
 export const DEFAULT_DESCRIPTION =
   "Agence de voyages marocaine : circuits organisés au départ de Casablanca, séjours, Omra et voyages sur mesure. Dates fixes, prix détaillés, règlement en plusieurs fois.";
 export const DEFAULT_IMAGE = "/hero/indonesia.jpg";
@@ -67,9 +67,9 @@ export const FIELD_LIMITS = {
 
 const oneLine = (s: string) => s.replace(/\s+/g, " ").trim();
 
-/** « Titre | Follow Me Travel » collé par erreur : la marque est ajoutée par l'API. */
+/** « Titre | Asfari Voyage » collé par erreur : la marque est ajoutée par l'API (ancien nom compris). */
 function stripBrand(title: string) {
-  return title.replace(/\s*[|—–-]\s*Follow Me Travel\s*$/i, "").trim();
+  return title.replace(/\s*[|—–-]\s*(?:Asfari Voyage|Follow Me Travel)\s*$/i, "").trim();
 }
 
 function textField(name: string, value: unknown, max: number, multiline = false): string {
@@ -157,7 +157,7 @@ export function mergeFields(defaults: SeoFields, override: PartialFields | null 
   return out;
 }
 
-/** Titre affiché : « Titre | Follow Me Travel » si le total tient en 65 caractères. */
+/** Titre affiché : « Titre | Asfari Voyage » si le total tient en 65 caractères. */
 export function fullTitleOf(title: string): string {
   const t = (title || "").trim();
   if (!t) return DEFAULT_TITLE;
@@ -474,7 +474,7 @@ function destinationDefaults(d: DestinationInfo, agency: Record<string, any>, to
   const titles = d.packages.map((p) => p.title);
   const upcoming = d.departures.filter((x) => x.start >= today && !x.closed).slice(0, 4);
   const intro = [
-    `Follow Me Travel organise vos voyages ${where} au départ de Casablanca : ${titles.length > 1 ? `${titles.length} circuits au programme` : "un circuit au programme"} (${titles.slice(0, 3).join(", ")}${titles.length > 3 ? "…" : ""}), avec vols et hôtels inclus et un conseiller dédié du devis au retour.`,
+    `Asfari Voyage organise vos voyages ${where} au départ de Casablanca : ${titles.length > 1 ? `${titles.length} circuits au programme` : "un circuit au programme"} (${titles.slice(0, 3).join(", ")}${titles.length > 3 ? "…" : ""}), avec vols et hôtels inclus et un conseiller dédié du devis au retour.`,
     [
       upcoming.length ? `Prochains départs : ${upcoming.map((x) => dateFr(x.start)).join(", ")}.` : "Dates de départ communiquées sur demande par nos conseillers.",
       d.minPrice > 0 ? "Prix à partir de {prix} par personne, règlement possible en plusieurs fois." : "Règlement possible en plusieurs fois.",
@@ -600,7 +600,7 @@ export function buildModel(input: CatalogInput): SeoModel {
   });
   {
     // Longueur vérifiée sur le texte réel ; année et prix en variables ({annee}, {prix}).
-    const base = "Omra {annee} avec Follow Me Travel : Makkah et Madinah, vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.";
+    const base = "Omra {annee} avec Asfari Omra : Makkah et Madinah, vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.";
     const real = base.replace("{annee}", String(omraYear));
     const fits = !!omra && omra.minPrice > 0 && `${real} Dès ${money(omra.minPrice)}.`.length <= 160;
     raw.push({

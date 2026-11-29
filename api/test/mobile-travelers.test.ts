@@ -38,7 +38,7 @@ describe("passeports (M5, U-PASS-02)", () => {
 
   it("lien sécurisé vers l'espace client : partage, email ; WhatsApp indisponible sans module", async () => {
     const env = seed();
-    expect(await env.travelers.requestLink("r1", "1", AGENT, {})).toEqual({ url: "https://www.followmetravel.ma/profil#reservations", channel: null, sent: false });
+    expect(await env.travelers.requestLink("r1", "1", AGENT, {})).toEqual({ url: "https://www.asfari.ma/profil#reservations", channel: null, sent: false });
     const mail = await env.travelers.requestLink("r1", "1", AGENT, { channel: "email" });
     expect(mail.sent).toBe(true);
     expect(env.emails.sendToClient).toHaveBeenCalledWith(expect.objectContaining({ to: "sara@example.com", link: { url: mail.url, label: "Compléter mon dossier" } }));

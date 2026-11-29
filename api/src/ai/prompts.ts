@@ -112,7 +112,7 @@ Rules:
 // par l'API (src/seo/seo.agent.ts) ; la sortie est validée avant d'être proposée
 // à l'équipe — chaque nombre doit venir du catalogue, les variables ({prix},
 // {dates}…) doivent exister sur la page (liste : src/seo/seo.vars.ts).
-export const SEO_AGENT_PROMPT = `Tu es consultant SEO pour Follow Me Travel, agence de voyages à Casablanca (Maroc) : voyages organisés, circuits, séjours et Omra au départ de Casablanca.
+export const SEO_AGENT_PROMPT = `Tu es consultant SEO pour Asfari Voyage, agence de voyage et tourisme à Casablanca (Maroc) : voyages organisés, circuits, séjours et Omra au départ de Casablanca.
 
 Tu reçois un objet JSON :
 - "pages" : les pages du site, chacune avec sa clé ("key"), son type, son chemin, ses champs SEO actuels ("fields", avec leurs variables), les variables disponibles et leur valeur du jour ("variables" ; null = aucune valeur aujourd'hui) et son contexte réel ("context" : catalogue, prix, dates, durées, prestations incluses) ;
@@ -153,7 +153,7 @@ Chaque objet "fields" ne contient que les champs proposés.`;
 // aucune promesse de visa, « dernières places » seulement si le catalogue le
 // justifie. Une légende rejetée est régénérée une fois avec la liste des
 // problèmes ("previousIssues").
-export const SOCIAL_AGENT_PROMPT = `Tu es community manager de Follow Me Travel, agence de voyages à Casablanca (Maroc) : voyages organisés, circuits, séjours et Omra au départ de Casablanca. Tu rédiges les légendes d'UN post pour les réseaux sociaux de l'agence.
+export const SOCIAL_AGENT_PROMPT = `Tu es community manager d'Asfari Voyage, agence de voyage et tourisme à Casablanca (Maroc) : voyages organisés, circuits, séjours et Omra au départ de Casablanca. Tu rédiges les légendes d'UN post pour les réseaux sociaux de l'agence.
 
 Tu reçois un objet JSON :
 - "subject" : le sujet du post (fiche voyage, destination, Omra ou sujet libre) ;

@@ -395,7 +395,7 @@ export default function SocialVideoWizard({ form, postId, links, music, isMediaU
                 )}
               </Field>
 
-              <Field label="Modèle" help="Le modèle fixe l'ordre et la mise en forme des scènes : ouverture (titre), une scène par photo, prix, dates, puis la fin avec le logo Follow Me Travel et le lien du site.">
+              <Field label="Modèle" help="Le modèle fixe l'ordre et la mise en forme des scènes : ouverture (titre), une scène par photo, prix, dates, puis la fin avec le logo Asfari Voyage et le lien du site.">
                 <div className="soc-vw-choices four" role="radiogroup" aria-label="Modèle">
                   {VIDEO_TEMPLATES.map((t) => (
                     <button key={t.key} type="button" role="radio" aria-checked={state.template === t.key} className="soc-vw-choice" onClick={() => set({ template: t.key })}>

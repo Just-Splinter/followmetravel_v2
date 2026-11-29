@@ -60,7 +60,7 @@ function Settings({ overview, reload }) {
       <Card label="Assistant">
         <div className="wa-card-head">
           <div>
-            <h2 className="wa-section-title">FollowmeAgent</h2>
+            <h2 className="wa-section-title">Assistant Asfari</h2>
             <p>Le même assistant répond sur WhatsApp et dans le chat du site. Il se présente comme assistant virtuel, ne cite que des prix, dates et liens fournis par le système (validateur), ne fait jamais de remise ni de confirmation de paiement ou d'annulation, et passe la main à un conseiller.</p>
           </div>
           <Badge cls={a.enabled ? "ok" : "muted"}>{a.enabled ? "Activé" : "Désactivé"}</Badge>
@@ -167,7 +167,7 @@ function Webchat({ overview, reload }) {
     <Card label="Chat du site">
       <div className="wa-card-head soc-anchor" id="wa-webchat">
         <div>
-          <h2 className="wa-section-title">Chat du site (Concierge FollowmeAgent)</h2>
+          <h2 className="wa-section-title">Chat du site (Concierge Assistant Asfari)</h2>
           <p>Barre de l'accueil et pastille « Discutez avec nous » sur les autres pages, avec WhatsApp dans le panneau. Chat fermé : bouton WhatsApp seul et recherche classique sur l'accueil. Le mode de l'assistant sur le site se règle dans « Réglages ». Assistant désactivé : le visiteur est prévenu qu'un conseiller répond depuis cet inbox.</p>
         </div>
         <Badge cls={w.enabled ? "ok" : "muted"}>{w.enabled ? "Ouvert" : "Fermé"}</Badge>

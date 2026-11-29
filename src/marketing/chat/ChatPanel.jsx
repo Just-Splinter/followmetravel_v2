@@ -63,7 +63,7 @@ const isSheet = () => typeof window !== "undefined" && window.matchMedia("(max-w
 /** Avatar du Concierge : image réglée au dashboard, sinon le logo de la marque. */
 export function ConciergeAvatar({ url, className }) {
   const [broken, setBroken] = useState(false);
-  const src = url && !broken ? url : "/logo-w140.webp";
+  const src = url && !broken ? url : "/logo-symbole-w96.webp";
   return (
     <span className={className} aria-hidden="true">
       <img src={src} alt="" width="40" height="40" onError={() => setBroken(true)} className={url && !broken ? "is-photo" : "is-logo"} />
@@ -117,7 +117,7 @@ function OfferCard({ card, t, locale, index, onOpen }) {
 }
 
 /**
- * Panneau du Concierge (chat du site, FollowmeAgent) : session anonyme (jeton
+ * Panneau du Concierge (chat du site, Assistant Asfari) : session anonyme (jeton
  * dans localStorage), messages, puces (questions du brief), cartes d'offres
  * construites par le serveur, relais par un conseiller, coordonnées
  * facultatives, suite sur WhatsApp. Ouvert depuis la barre de l'accueil ou le

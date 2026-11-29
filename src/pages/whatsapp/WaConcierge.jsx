@@ -17,7 +17,7 @@ function Preview({ c, inspirations, bands }) {
     <div className="wa-cg-preview" aria-label="Aperçu sur le site">
       <div className="wa-cg-head">
         <span className="wa-cg-avatar" aria-hidden="true">
-          <img src={avatar || "/logo-w140.webp"} alt="" className={avatar ? "is-photo" : "is-logo"} />
+          <img src={avatar || "/logo-symbole-w96.webp"} alt="" className={avatar ? "is-photo" : "is-logo"} />
         </span>
         <div>
           <b>{c.name?.trim() || D.name}</b>
@@ -113,7 +113,7 @@ export default function WaConcierge({ st, supported }) {
           <Field label="Avatar" htmlFor="wa-cg-avatar" hint="Photo carrée de préférence (JPG, PNG ou WebP). Sans photo : logo de l'agence.">
             <div className="wa-row">
               <span className="wa-cg-avatar" aria-hidden="true">
-                <img src={safeAvatarUrl(c.avatarUrl) || "/logo-w140.webp"} alt="" className={safeAvatarUrl(c.avatarUrl) ? "is-photo" : "is-logo"} />
+                <img src={safeAvatarUrl(c.avatarUrl) || "/logo-symbole-w96.webp"} alt="" className={safeAvatarUrl(c.avatarUrl) ? "is-photo" : "is-logo"} />
               </span>
               <label className="res-btn ghost small wa-file-btn" style={{ cursor: upload.busy ? "progress" : "pointer" }}>
                 <Upload size={14} aria-hidden="true" /> {upload.busy ? "Téléversement…" : c.avatarUrl ? "Changer la photo" : "Téléverser une photo"}

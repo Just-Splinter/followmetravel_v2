@@ -59,9 +59,9 @@ const SHORT_PREVIEW = `${SITE_URL}/go/${SAMPLE_SHORT_URL.split("/go/")[1]}`;
 /** Stockage public des médias : seules ses images sont acceptées par l'API. */
 const MEDIA_BASE = (import.meta.env.VITE_MEDIA_URL || "").replace(/\/$/, "");
 const inMediaStore = (url) => !MEDIA_BASE || String(url).startsWith(`${MEDIA_BASE}/`);
-const HANDLE = "followmetravel";
+const HANDLE = "asfarivoyage";
 const NETWORK_HOST_HINT = { facebook: "facebook.com", instagram: "instagram.com", tiktok: "tiktok.com", youtube: "youtube.com", linkedin: "linkedin.com", x: "x.com" };
-const BRAND = "Follow Me Travel";
+const BRAND = "Asfari Voyage";
 
 const STATIC_PAGES = [
   { url: `${SITE_URL}/`, label: "Accueil" },

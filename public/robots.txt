@@ -5,4 +5,4 @@ Disallow: /login
 Disallow: /auth/
 Disallow: /profil
 
-Sitemap: https://www.followmetravel.ma/sitemap.xml
+Sitemap: https://www.asfari.ma/sitemap.xml

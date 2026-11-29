@@ -40,7 +40,7 @@ export function GooglePreview({ title, path, description, siteUrl }) {
       <div className="seo-serp-site">
         <span className="seo-serp-fav" aria-hidden="true">F</span>
         <span className="seo-serp-host">
-          <b>Follow Me Travel</b>
+          <b>Asfari Voyage</b>
           <span>{breadcrumbUrl(siteUrl, path)}</span>
         </span>
       </div>

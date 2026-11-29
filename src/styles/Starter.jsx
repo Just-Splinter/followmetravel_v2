@@ -310,7 +310,7 @@ export default function Starter() {
                 </ProtectedRoute>
               }
             >
-            {/* ── Mode Admin : la gestion de Follow Me ─────────────────── */}
+            {/* ── Mode Admin : la gestion d'Asfari Voyage ─────────────────── */}
             <Route path="/dashboard">
               <Route index element={<Navigate to="/dashboard/home" replace />} />
               <Route path="home" element={<AnalyticsDashboard sections={TABS_OF.adminHome} title="Aujourd'hui" />} />

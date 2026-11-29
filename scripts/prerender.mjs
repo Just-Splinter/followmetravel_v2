@@ -210,7 +210,7 @@ pages.push(["/search", "0.9", "daily"]);
     render({
       path: "/omra",
       title: `Omra ${year} au départ du Maroc`, // i18n : om_meta_title / om_meta_desc
-      description: `Omra ${year} avec Follow Me Travel : Makkah et Madinah, vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.`,
+      description: `Omra ${year} avec Asfari Voyage : Makkah et Madinah, vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.`,
       image: "/omra/hero-makkah.jpg",
       body: `<h1>Omra ${year}</h1><p>Makkah et Madinah, préparées avec le soin qu'exige le voyage d'une vie : vols, hôtels, transferts et accompagnement.</p>${footerInfo()}`,
       jsonLd: [breadcrumbJsonLd([["Accueil", "/"], ["Omra", "/omra"]])],
@@ -240,10 +240,10 @@ pages.push(["/contact", "0.5", "monthly"]);
     "agence.html",
     render({
       path: "/agence",
-      title: "L'agence Follow Me Travel à Casablanca",
-      description: "Follow Me Travel, agence de voyages à Casablanca : circuits, séjours et Omra au départ du Maroc, voyages sur mesure, et des conseillers à votre écoute avant, pendant et après le voyage.",
+      title: "L'agence Asfari Voyage à Casablanca",
+      description: "Asfari Voyage, agence de voyages à Casablanca : circuits, séjours et Omra au départ du Maroc, voyages sur mesure, et des conseillers à votre écoute avant, pendant et après le voyage.",
       image: "/office/office-1.jpg",
-      body: `<h1>Follow Me Travel, votre agence de voyages à Casablanca</h1>${legal ? `<p>Follow Me Travel est une marque de l'agence ${esc(legal)}.</p>` : ""}<p>Nous organisons des circuits et des séjours au départ du Maroc, l'Omra, et des voyages sur mesure pour les familles, les groupes et les entreprises.</p>${footerInfo()}`,
+      body: `<h1>Asfari Voyage, votre agence de voyages à Casablanca</h1>${legal ? `<p>Agence de voyage et tourisme exploitée par ${esc(legal)}.</p>` : ""}<p>Nous organisons des circuits et des séjours au départ du Maroc, l'Omra, et des voyages sur mesure pour les familles, les groupes et les entreprises.</p>${footerInfo()}`,
       jsonLd: [agencyJsonLd(agency), breadcrumbJsonLd([["Accueil", "/"], ["L'agence", "/agence"]])],
     }),
   );
@@ -253,9 +253,9 @@ pages.push(["/contact", "0.5", "monthly"]);
 // Sur demande : demande de billet, demande d'hôtel, voyage sur mesure (mêmes textes que
 // RequestPage / CustomTripPage : i18n rq_fl_meta_*, rq_ho_meta_*, sm_meta_*).
 for (const [file, path, title, description, h1] of [
-  ["demande/billet.html", "/demande/billet", "Demande de billet d'avion au départ du Maroc", "Un vol seul au départ de Casablanca ou d'une autre ville du Maroc : envoyez votre demande, un conseiller Follow Me Travel vous répond avec un prix ferme sous 24 h ouvrées.", "Demande de billet d'avion"],
-  ["demande/hotel.html", "/demande/hotel", "Demande d'hôtel : un séjour sans vol", "Un hôtel au Maroc ou à l'étranger, sans vol : envoyez votre demande, un conseiller Follow Me Travel vous propose des hôtels et un prix ferme sous 24 h ouvrées.", "Demande d'hôtel"],
-  ["sur-mesure.html", "/sur-mesure", "Voyage sur mesure : noces, famille, groupes", "Voyage de noces, en famille, luxe, aventure, circuit privé ou groupe : décrivez votre projet, un conseiller Follow Me Travel vous envoie un devis détaillé sous 24 h ouvrées.", "Voyage sur mesure"],
+  ["demande/billet.html", "/demande/billet", "Demande de billet d'avion au départ du Maroc", "Un vol seul au départ de Casablanca ou d'une autre ville du Maroc : envoyez votre demande, un conseiller Asfari Voyage vous répond avec un prix ferme sous 24 h ouvrées.", "Demande de billet d'avion"],
+  ["demande/hotel.html", "/demande/hotel", "Demande d'hôtel : un séjour sans vol", "Un hôtel au Maroc ou à l'étranger, sans vol : envoyez votre demande, un conseiller Asfari Voyage vous propose des hôtels et un prix ferme sous 24 h ouvrées.", "Demande d'hôtel"],
+  ["sur-mesure.html", "/sur-mesure", "Voyage sur mesure : noces, famille, groupes", "Voyage de noces, en famille, luxe, aventure, circuit privé ou groupe : décrivez votre projet, un conseiller Asfari Voyage vous envoie un devis détaillé sous 24 h ouvrées.", "Voyage sur mesure"],
 ]) {
   await write(
     file,
@@ -279,7 +279,7 @@ for (const [file, path, title, description, h1] of [
       render({
         path: "/maroc",
         title: "Visiter le Maroc : circuits et séjours avec une agence locale",
-        description: "Circuits et séjours au Maroc organisés par Follow Me Travel, agence de voyages à Casablanca : itinéraires, hôtels, transferts et voyages sur mesure.",
+        description: "Circuits et séjours au Maroc organisés par Asfari Voyage, agence de voyages à Casablanca : itinéraires, hôtels, transferts et voyages sur mesure.",
         body: `<h1>Le Maroc, organisé par une agence locale</h1>${packageList(maroc)}${footerInfo()}`,
         jsonLd: [breadcrumbJsonLd([["Accueil", "/"], ["Visiter le Maroc", "/maroc"]])],
       }),

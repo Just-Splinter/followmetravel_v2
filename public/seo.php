@@ -217,9 +217,9 @@ function seo_fallback(string $path, string $reason): void
     seo_headers(503, 'text/html; charset=utf-8', 'none');
     header('Retry-After: 60');
     echo '<!doctype html><html lang="fr"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
-        . '<title>Follow Me Travel</title><meta name="robots" content="noindex"></head>'
+        . '<title>Asfari Voyage</title><meta name="robots" content="noindex"></head>'
         . '<body style="font-family:system-ui,sans-serif;max-width:640px;margin:15vh auto;padding:0 20px">'
-        . '<h1>Follow Me Travel</h1><p>Le site est momentanément indisponible. Merci de réessayer dans quelques instants.</p></body></html>';
+        . '<h1>Asfari Voyage</h1><p>Le site est momentanément indisponible. Merci de réessayer dans quelques instants.</p></body></html>';
 }
 
 /** Rendu de l'API injecté dans la coquille, comme render() de scripts/prerender.mjs. */

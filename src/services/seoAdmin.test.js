@@ -48,8 +48,8 @@ describe("comparaison avant / après d'une proposition", () => {
 
 describe("aides d'affichage", () => {
   it("titre complet, compteurs, contrôles, URL et étapes", () => {
-    expect(fullTitleOf("Omra 2026")).toBe("Omra 2026 | Follow Me Travel");
-    expect(fullTitleOf(defaults.title)).toBe(`${defaults.title} | Follow Me Travel`);
+    expect(fullTitleOf("Omra 2026")).toBe("Omra 2026 | Asfari Voyage");
+    expect(fullTitleOf(defaults.title)).toBe(`${defaults.title} | Asfari Voyage`);
     const long = "Voyage organisé Thaïlande au départ du Maroc (2026)";
     expect(fullTitleOf(long)).toBe(long);
     expect(lengthTone("title", 50)).toBe("ok");
@@ -58,7 +58,7 @@ describe("aides d'affichage", () => {
     expect(lengthTone("description", 170)).toBe("warn");
     expect(worstLevel([{ level: "ok" }, { level: "warn" }])).toBe("warn");
     expect(worstLevel([{ level: "error" }, { level: "warn" }])).toBe("error");
-    expect(breadcrumbUrl("https://www.followmetravel.ma", "/voyages-organises/thailande")).toBe("www.followmetravel.ma › voyages-organises › thailande");
+    expect(breadcrumbUrl("https://www.asfari.ma", "/voyages-organises/thailande")).toBe("www.asfari.ma › voyages-organises › thailande");
     expect(stepLabel({ status: "running", step: "research", progress: { done: 3, total: 12 } })).toBe("Recherche des mots-clés (3/12)");
     expect(stepLabel({ status: "running", step: "proposals" })).toBe("Rédaction des propositions");
   });

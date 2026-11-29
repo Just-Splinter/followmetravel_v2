@@ -78,7 +78,7 @@ describe("créneaux du plan → prochaines dates", () => {
 });
 
 describe("légendes : lien court et compteurs", () => {
-  const link = "https://www.followmetravel.ma/go/aZ3k9Qx";
+  const link = "https://www.asfari.ma/go/aZ3k9Qx";
   it("remplace {lien} ou ajoute le lien en fin de légende", () => {
     expect(withLink("Départ le 12 déc. Réservez ici : {lien}", "facebook", link)).toBe(`Départ le 12 déc. Réservez ici : ${link}`);
     expect(withLink("Bali 2026", "facebook", link)).toBe(`Bali 2026\n\n${link}`);
@@ -118,8 +118,8 @@ describe("légendes : lien court et compteurs", () => {
 });
 
 describe("posts", () => {
-  const fbLink = "https://www.followmetravel.ma/go/AAAAAAA";
-  const igLink = "https://www.followmetravel.ma/go/BBBBBBB";
+  const fbLink = "https://www.asfari.ma/go/AAAAAAA";
+  const igLink = "https://www.asfari.ma/go/BBBBBBB";
   // Forme réelle de l'API (api/src/social/social.service.ts → postView).
   const raw = {
     id: "p1",
@@ -130,7 +130,7 @@ describe("posts", () => {
     createdByName: "Salma",
     rejectionReason: null,
     media: ["https://media.example/a"],
-    linkUrl: "https://www.followmetravel.ma/voyages/x/bali",
+    linkUrl: "https://www.asfari.ma/voyages/x/bali",
     networks: ["facebook", "instagram"],
     targets: [
       { id: "t1", network: "facebook", caption: `Commune\n\n${fbLink}`, format: "landscape", status: "pending", mode: "auto", shortUrl: fbLink, shortCode: "AAAAAAA" },
@@ -198,7 +198,7 @@ describe("posts", () => {
     expect(validatePost({ ...ok, networks: ["instagram"] }, { now })).toContain("Instagram exige au moins une image ou une vidéo.");
     expect(validatePost({ ...ok, date: "2026-11-01" }, { now })).toContain("La date de programmation est passée.");
     expect(validatePost({ ...ok, networks: ["x"], caption: "a".repeat(300) }, { now })).toContain("Légende X trop longue.");
-    expect(validatePost({ ...ok, networks: ["x"], caption: "a".repeat(240), linkUrl: "https://www.followmetravel.ma/" }, { now })).toContain("Légende X trop longue."); // lien compris
+    expect(validatePost({ ...ok, networks: ["x"], caption: "a".repeat(262), linkUrl: "https://www.asfari.ma/" }, { now })).toContain("Légende X trop longue."); // lien compris
     expect(validatePost({ ...ok, caption: "" }, { now, submit: true })).toContain("Écrivez une légende.");
   });
   it("règles des médias (Instagram JPEG, Facebook JPEG/PNG/GIF)", () => {

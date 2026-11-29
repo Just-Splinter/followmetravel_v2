@@ -6,7 +6,7 @@
    — les deux doivent rester alignés.
 
    Règles :
-   • Accent unique : l'orange de la marque (--adm-brand). Pas d'autre couleur
+   • Accent unique : l'or de la marque Asfari (--adm-brand). Pas d'autre couleur
      « décorative » pour les actions.
    • Couleurs de sens seulement pour un état : succès (vert), attention
      (ambre), danger (rouge), info (bleu).
@@ -19,16 +19,16 @@
    ═══════════════════════════════════════════════════════════════════════ */
 
 :root {
-  /* Marque : l'orange sert aux repères (élément actif, barres, points),
-     les actions principales sont en encre (--adm-primary). Tout TEXTE orange,
-     et tout fond orange portant du texte blanc, utilise --adm-brand-text
-     (#f9871d ne fait que 2,47:1 sur blanc). */
-  --adm-brand: #f9871d;
-  --adm-brand-hover: #f47906;
-  --adm-brand-soft: #fff2e5;
-  --adm-brand-fg: #834307;   /* texte sur fond orange clair */
-  --adm-brand-text: #b85b05; /* texte orange sur blanc (4,63:1) et fond des pastilles à texte blanc */
-  --adm-brand-line: rgba(249, 135, 29, 0.3);
+  /* Marque (or Asfari) : l'or sert aux repères (élément actif, barres, points),
+     les actions principales sont en encre (--adm-primary). Tout TEXTE or,
+     et tout fond or portant du texte blanc, utilise --adm-brand-text
+     (#c9a227 ne fait que 2,4:1 sur blanc). */
+  --adm-brand: #c9a227;
+  --adm-brand-hover: #b8921f;
+  --adm-brand-soft: #f7f0e1;
+  --adm-brand-fg: #5e4416;   /* texte sur fond or clair (8,0:1) */
+  --adm-brand-text: #8a6326; /* texte or sur blanc (5,4:1) et fond des pastilles à texte blanc */
+  --adm-brand-line: rgba(201, 162, 39, 0.3);
 
   /* Action principale */
   --adm-primary: #18181b;
@@ -56,7 +56,7 @@
   --adm-info: #2563eb;     --adm-info-fg: #1d4ed8;     --adm-info-bg: #eff6ff;     --adm-info-line: #bfdbfe;
 
   /* Graphiques (ordre d'usage) */
-  --adm-chart-1: #f9871d;
+  --adm-chart-1: #c9a227;
   --adm-chart-2: #2563eb;
   --adm-chart-3: #16a34a;
   --adm-chart-4: #7c3aed;
@@ -110,7 +110,7 @@ body.adm {
 }
 
 /* ═══ Boutons : une seule famille visuelle ═══════════════════════════════
-   primary   : action principale de la page (orange plein)
+   primary   : action principale de la page (or plein)
    secondary : action courante (contour)
    danger    : suppression / action irréversible
    Les anciennes classes (em-*, res-*, ed-*) sont alignées ici. */
@@ -348,7 +348,7 @@ body.adm .ops-badge, body.adm .res-status {
 body.adm .ops-card { border-radius: var(--adm-radius-lg); box-shadow: none; border: 1px solid var(--adm-line); }
 
 
-/* ── Titres de page en Fraunces (charte Follow Me) ─────────────────────────
+/* ── Titres de page en Fraunces (charte Asfari Voyage) ─────────────────────────
    Tout ce qui se manipule reste en Geist ; seuls les titres de page portent la marque. */
 body.adm :is(.ops-title, .an-title, .cms-title, .mm-title) {
   font-family: var(--adm-display);

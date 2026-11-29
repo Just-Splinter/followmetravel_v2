@@ -1,5 +1,5 @@
 /* ─── Concierge de l'accueil (état 1 : barre, puces, sélection) ─────────────
-   Charte Quiet Atlas : encre, orange en aplat (texte encre dessus), Fraunces
+   Charte Quiet Atlas : encre, or en aplat (texte encre dessus), Fraunces
    pour les titres. Panneau « verre » assez opaque pour rester lisible sur
    n'importe quelle photo du hero ; fond plein sans backdrop-filter. */
 
@@ -130,7 +130,7 @@
 }
 .mk-cg-bar:focus-within {
   border-color: var(--ink);
-  box-shadow: 0 0 0 3px rgba(249, 135, 29, 0.18);
+  box-shadow: 0 0 0 3px rgba(201, 162, 39, 0.18);
 }
 .mk .mk-cg-bar input {
   flex: 1;
@@ -640,7 +640,7 @@
 }
 
 /* Lien du hero (« Explorer — … », « Voir le voyage ») : navigation, donc lien
-   blanc souligné dans les deux onglets ; l'orange reste aux actions de la carte. */
+   blanc souligné dans les deux onglets ; l'or reste aux actions de la carte. */
 
 /* Pastille du lanceur : libellé court sur mobile, au-dessus de la barre d'onglets (--mk-wa-bottom). */
 @media (max-width: 640px) {

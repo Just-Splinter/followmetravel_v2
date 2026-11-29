@@ -454,7 +454,7 @@ describe("PushService — notifications de l'équipe", () => {
     await svc.notifyStaff("reservation_cancelled", { reservationId: "r1", assignedTo: "agent2", packageTitle: "Égypte", pax: 3, ref: "FMT-1", actorId: "client" });
     expect(calls.map((c) => c.url).sort()).toEqual([agent2.endpoint, compta.endpoint].sort());
     const [msg] = received(calls, agent2);
-    expect(msg).toMatchObject({ title: "Réservation annulée par le client", body: "Égypte · 3 voyageurs · dossier FMT-1", url: "/dashboard/reservations?open=r1", icon: "/logo-256.png" });
+    expect(msg).toMatchObject({ title: "Réservation annulée par le client", body: "Égypte · 3 voyageurs · dossier FMT-1", url: "/dashboard/reservations?open=r1", icon: "/pwa/icon-192.png" });
     expect(msg.ping).toMatchObject({ u: "https://api.followmetravel.ma/v1/push/clicks", m: db.messages[0].id });
     expect(db.messages[0]).toMatchObject({ kind: "event", event: "reservation_cancelled", recipients: 2, sent_count: 2, status: "sent" });
 

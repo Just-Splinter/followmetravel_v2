@@ -81,7 +81,7 @@ export class CatalogueService {
   }
 
   private get site() {
-    return (this.config.seo?.siteUrl ?? "https://www.followmetravel.ma").replace(/\/$/, "");
+    return (this.config.seo?.siteUrl ?? "https://www.asfari.ma").replace(/\/$/, "");
   }
 
   private async product(id: string): Promise<Row> {

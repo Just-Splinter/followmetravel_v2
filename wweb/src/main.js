@@ -30,7 +30,7 @@ const createClient = () =>
     qrMaxRetries: cfg.qrMaxRetries,
     authTimeoutMs: cfg.authTimeoutMs,
     takeoverOnConflict: false,
-    deviceName: "Follow Me Travel",
+    deviceName: "Asfari Voyage",
     browserName: "Chrome",
   });
 

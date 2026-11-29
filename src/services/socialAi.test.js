@@ -27,7 +27,7 @@ import {
 import { filterPosts, normalizePost, normalizeSettings, postToForm } from "./socialFormat";
 import { socialSetupSteps } from "./socialSetup";
 
-const base = { source: { type: "package", id: "pkg-1", linkUrl: "https://www.followmetravel.ma/voyages/pkg-1/bali", brief: "" }, departureDate: "", goal: "nouveau_depart", tone: "chaleureux", languages: ["fr"], networks: ["facebook", "instagram"] };
+const base = { source: { type: "package", id: "pkg-1", linkUrl: "https://www.asfari.ma/voyages/pkg-1/bali", brief: "" }, departureDate: "", goal: "nouveau_depart", tone: "chaleureux", languages: ["fr"], networks: ["facebook", "instagram"] };
 
 describe("demande « Créer avec l'IA »", () => {
   it("part des réseaux du post et des langues du plan du 1er réseau", () => {
@@ -78,7 +78,7 @@ describe("demande « Créer avec l'IA »", () => {
 describe("résultat de l'IA", () => {
   const raw = {
     title: "Bali — départ du 12 décembre",
-    linkUrl: "https://www.followmetravel.ma/voyages/pkg-1/bali",
+    linkUrl: "https://www.asfari.ma/voyages/pkg-1/bali",
     captions: {
       instagram: { fr: "Bali 🌴", final: "Bali en décembre 🌴 Dès 14 900 DH.\n{lien}\n\n#Bali #Voyage" },
       facebook: { final: "Bali en décembre : 9 jours, dès 14 900 DH. {lien}" },

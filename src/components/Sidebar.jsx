@@ -57,9 +57,9 @@ export default function Sidebar({ pending = 0, open = false, onClose }) {
     {open && <div className={styles.scrim} onClick={onClose} aria-hidden="true" />}
     <aside className={`${styles.sidebar} ${open ? styles.open : ''} ${mode === 'console' ? styles.console : ''}`} id="adm-sidebar" data-mode={mode}>
       <div className={styles.brand}>
-        <img src="/logo-256.png" alt="" className={styles.brandLogo} />
+        <img src="/logo-asfari-symbole.png" alt="" className={styles.brandLogo} />
         <span className={styles.brandText}>
-          <b>Follow Me Travel</b>
+          <b>Asfari Voyage</b>
           <span>Back-office</span>
         </span>
       </div>

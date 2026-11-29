@@ -4,11 +4,11 @@
 // toute modification se fait dans les deux fichiers.
 
 export const ADM = {
-  brand: "#f9871d",
-  brandHover: "#f47906",
-  brandSoft: "#fff2e5",
-  brandFg: "#834307",
-  brandText: "#b85b05",
+  brand: "#c9a227",
+  brandHover: "#b8921f",
+  brandSoft: "#f7f0e1",
+  brandFg: "#5e4416",
+  brandText: "#8a6326",
   primary: "#18181b",
   ink: "#18181b",
   text: "#18181b",

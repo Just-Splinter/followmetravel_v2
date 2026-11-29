@@ -6,9 +6,9 @@ import {
 // Pages publiques (GET /v1/seo/pages), forme réduite.
 const PAGES = [
   { key: "home", type: "static", path: "/", label: "Accueil", fullTitle: "Agence de voyage à Casablanca : voyages organisés, circuits et Omra", fields: { description: "Agence de voyages à Casablanca.", keywords: ["agence de voyage casablanca"] } },
-  { key: "omra", type: "static", path: "/omra", label: "Omra", fullTitle: "Omra 2027 : prix et programmes au départ de Casablanca", fields: { description: "Omra 2027 avec Follow Me Travel.", keywords: ["omra 2027", "prix omra"] } },
+  { key: "omra", type: "static", path: "/omra", label: "Omra", fullTitle: "Omra 2027 : prix et programmes au départ de Casablanca", fields: { description: "Omra 2027 avec Asfari Voyage.", keywords: ["omra 2027", "prix omra"] } },
   { key: "destination:thai", type: "destination", path: "/voyages-organises/thailande", label: "Thaïlande", fullTitle: "Voyage organisé Thaïlande au départ du Maroc (2027)", fields: { description: "Circuits et séjours en Thaïlande.", keywords: ["circuit thaïlande"] } },
-  { key: "package:bali", type: "package", path: "/voyages/bali/bali-evasion", label: "Bali Évasion", fullTitle: "Bali Évasion — voyage organisé Indonésie | Follow Me Travel", fields: { description: "Rizières et plages de Bali, vols inclus.", keywords: [] } },
+  { key: "package:bali", type: "package", path: "/voyages/bali/bali-evasion", label: "Bali Évasion", fullTitle: "Bali Évasion — voyage organisé Indonésie | Asfari Voyage", fields: { description: "Rizières et plages de Bali, vols inclus.", keywords: [] } },
 ];
 
 const KEYWORDS = [

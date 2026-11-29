@@ -46,7 +46,7 @@ export default function ContactPage() {
   const { user } = useAuth();
   const agency = useAgency();
   const address = isFilled(agency.address) ? agency.address : AGENCY_ADDR;
-  const contactEmail = agency.email || "contact@followmetravel.ma";
+  const contactEmail = agency.email || "contact@asfari.ma";
   const name = form.name ?? user?.name ?? "";
   const email = form.email ?? user?.email ?? "";
   const [errors, setErrors] = useState({});
@@ -199,7 +199,7 @@ export default function ContactPage() {
               ))}
               <div className="mk-ct3-map">
                 <GeoMap
-                  markers={[{ lat: AGENCY.lat, lng: AGENCY.lng, label: "Follow Me Travel" }]}
+                  markers={[{ lat: AGENCY.lat, lng: AGENCY.lng, label: "Asfari Voyage" }]}
                   height="100%"
                   zoom={16}
                   className="mk-ct2-geomap"

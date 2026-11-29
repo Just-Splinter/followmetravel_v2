@@ -129,7 +129,7 @@ export function loadConfig(): Config {
       secret: required("SESSION_SECRET"),
       secure: optional("COOKIE_SECURE", "true") === "true",
       // "none" seulement si le front et l'API sont sur des sites différents
-      // (ex. api-followmetravel.oneiro-lego.com avant le DNS api.followmetravel.ma).
+      // (ex. api-followmetravel.oneiro-lego.com avant le DNS api.asfari.ma).
       sameSite: optional("COOKIE_SAMESITE", "lax") === "none" ? "none" : "lax",
       sessionDays: Number(optional("SESSION_DAYS", "30")),
     },
@@ -150,6 +150,7 @@ export function loadConfig(): Config {
     googlePlaces: {
       apiKey: optional("GOOGLE_PLACES_API_KEY"),
       placeId: optional("GOOGLE_PLACE_ID"),
+      // Ancien nom gardé tant que la fiche Google Business n'est pas renommée « Asfari Voyage ».
       query: optional("GOOGLE_PLACE_QUERY", "Follow Me Travel Casablanca"),
       cid: optional("GOOGLE_PLACE_CID"),
     },
@@ -163,9 +164,9 @@ export function loadConfig(): Config {
     },
     secrets: { encryptionKey: optional("SECRETS_ENCRYPTION_KEY").trim() },
     smtp: {
-      // ex. smtps://noreply%40followmetravel.ma:motdepasse@mail.followmetravel.ma:465
+      // ex. smtps://noreply%40asfari.ma:motdepasse@mail.asfari.ma:465
       url: optional("SMTP_URL"),
-      from: optional("MAIL_FROM", "Follow Me Travel <noreply@followmetravel.ma>"),
+      from: optional("MAIL_FROM", "Asfari Voyage <noreply@asfari.ma>"),
       redirectTo: optional("MAIL_REDIRECT_TO"),
     },
     recaptcha: {
@@ -175,7 +176,7 @@ export function loadConfig(): Config {
     },
     cronToken: optional("CRON_TOKEN"),
     seo: {
-      siteUrl: optional("SITE_URL", "https://www.followmetravel.ma").replace(/\/$/, ""),
+      siteUrl: optional("SITE_URL", "https://www.asfari.ma").replace(/\/$/, ""),
       indexNow: optional("SEO_INDEXNOW", "true") !== "false",
     },
     kapso: {

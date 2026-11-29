@@ -20,7 +20,7 @@ import { CopyValue, Field, Help, NetworkDot, Unavailable } from "./SocialShared"
 import { TiktokCard, TiktokGuide } from "./SocialTiktokCard";
 import { PostizCard, PostizGuide } from "./SocialPostizCard";
 
-const SITE_HOST = "followmetravel.ma";
+const SITE_HOST = "asfari.ma";
 const apiHost = () => API_URL.replace(/^https?:\/\//, "").replace(/[/:].*$/, "");
 const fallbackRedirect = () => `${API_URL}/v1/social/meta/callback`;
 
@@ -138,7 +138,7 @@ function MetaGuide({ redirectUri, appDomain, onCopiedRedirect }) {
           </li>
           <li>
             Menu <b>Mes apps</b> (My Apps) → <b>Créer une app</b> (Create App). Cas d'utilisation : <b>Autre</b> (Other), puis type d'app{" "}
-            <b>Entreprise</b> (Business). Nom : « Follow Me Travel — Publication », e-mail de contact de l'agence ; si Meta le demande, choisissez le
+            <b>Entreprise</b> (Business). Nom : « Asfari Voyage — Publication », e-mail de contact de l'agence ; si Meta le demande, choisissez le
             portefeuille business (Business Manager) de l'agence.
           </li>
           <li>

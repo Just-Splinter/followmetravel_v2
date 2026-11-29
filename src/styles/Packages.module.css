@@ -148,7 +148,7 @@
 .pkgPrice {
   font-size: 18px;
   font-weight: 700;
-  color: var(--gold);
+  color: var(--gold-deep);
   white-space: nowrap;
 }
 .pkgPrice span {
@@ -218,7 +218,7 @@
 }
 .newCard:hover {
   border-color: var(--gold);
-  color: var(--gold);
+  color: var(--gold-deep);
   background: var(--gold-bg, rgba(200,164,90,0.04));
 }
 .plus { font-size: 28px; line-height: 1; }

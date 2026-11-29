@@ -322,7 +322,7 @@ export const NETWORK_STYLE: Record<Network, NetworkStyle> = {
   youtube: { target: "200 à 600 caractères", hashtags: [3, 5], style: "description de vidéo, 2 à 4 phrases, appel à l'action" },
 };
 
-/** Longueur du lien court inséré à la place de « {lien} » (https://www.followmetravel.ma/go/XXXXXXX). */
+/** Longueur du lien court inséré à la place de « {lien} » (https://www.asfari.ma/go/XXXXXXX). */
 export const linkLength = (siteUrl: string) => `${siteUrl.replace(/\/$/, "")}/go/XXXXXXX`.length;
 
 /** Ligne du lien : Instagram ne rend pas les liens cliquables (« Lien dans la bio »). */
@@ -437,7 +437,7 @@ export function buildContext(
   return JSON.stringify({
     today: ctx.today,
     year: [ctx.year, ctx.year + 1],
-    brand: "Follow Me Travel — agence de voyages à Casablanca",
+    brand: "Asfari Voyage — agence de voyage et tourisme à Casablanca",
     subject: { type: subject.type, label: subject.label },
     facts: subject.facts.filter((f) => f.source !== SRC.team).map((f) => ({ label: f.label, value: f.value })),
     ...(brief ? { brief } : {}),

@@ -2,7 +2,7 @@ import { Injectable, Logger } from "@nestjs/common";
 import { AgencyService } from "../agency/agency";
 import { AiService, type ToolCall } from "../ai/ai.service";
 import { todayIso } from "../reservations/travel-dates";
-import { DISCLOSURE, agentSystemPrompt, guessIntent, guessLang } from "./agent.prompt";
+import { agentSystemPrompt, disclosure, guessIntent, guessLang } from "./agent.prompt";
 import { AgentTools, REPLY_TOOL, TOOL_DEFS, type ToolContext, type ToolEffect } from "./agent.tools";
 import {
   TOOL_NAMES, cleanText, estimateCost, factsFrom, isBusinessOpen, isIntent, nextOpening, parseAgentSettings, parseWebchat, validateReply,
@@ -12,7 +12,7 @@ import { ChatStore, type ContactRow, type ConversationRow, type MessageRow } fro
 import { MAX_CARDS, askFor, departureMonths, followUpAsk, langOf, nextSlot, parseBrief, type Ask, type Brief, type OfferCard } from "./concierge";
 
 /**
- * Agent conversationnel (FollowmeAgent), le même pour WhatsApp et le chat du
+ * Agent conversationnel (Assistant Asfari), le même pour WhatsApp et le chat du
  * site. Un tour = le fil récent → boucle d'appels d'outils (6 pas au plus)
  * → une réponse consolidée (outil `reply`) → validateur (montants, dates et
  * liens absents des résultats d'outils de CE tour, remises, confirmations de
@@ -287,7 +287,7 @@ export class ChatAgentService {
 
     // Première réponse sur WhatsApp : l'assistant se présente comme tel.
     if (reply && firstReply && input.channel === "whatsapp" && !/assistant|virtuel|virtual|افتراضي/i.test(reply)) {
-      reply = `${DISCLOSURE[lang] ?? DISCLOSURE.fr}\n\n${reply}`;
+      reply = `${disclosure(lang, agency.tradeName)}\n\n${reply}`;
     }
 
     const validation = validateReply(reply, factsFrom(results), { ...opts, intent, pax: effects.pax ?? null, omraQuoted: !!effects.omraQuoted });

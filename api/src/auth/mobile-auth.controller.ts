@@ -39,7 +39,7 @@ export class MobileAuthController {
     if ("error" in device) throw badRequest(device.error, "device_invalid");
     // Mauvais identifiants : même message que le site, sans dire si le compte existe.
     const user = await this.auth.verifyPassword(email, password);
-    if (!rolesOf(user.labels).length) throw new ApiError(403, "forbidden", "L'application Follow Me Agence est réservée à l'équipe de l'agence.");
+    if (!rolesOf(user.labels).length) throw new ApiError(403, "forbidden", "L'application de l'équipe Asfari Voyage est réservée aux conseillers de l'agence.");
     const { token, expiresAt } = await this.sessions.create(user, device, { ip: req.ip });
     await this.audit.record({
       caller: { id: user.id, name: user.name || user.email, roles: rolesOf(user.labels), isAdmin: user.labels.includes("admin"), isStaff: true },

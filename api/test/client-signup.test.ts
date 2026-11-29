@@ -232,7 +232,7 @@ describe("mot de passe oublié", () => {
     expect(await argon2.verify(db.users[0].password_hash!, "nouveau123")).toBe(true);
     expect(db.sessions).toHaveLength(0);
     expect(db.users[0].email_verification).toBe(true);
-  });
+  }, 20_000); // 3 hachages argon2 : lent quand toute la suite tourne en parallèle
 
   it("email inconnu : même réponse, aucun envoi", async () => {
     const { mailer, ctrl } = setup();

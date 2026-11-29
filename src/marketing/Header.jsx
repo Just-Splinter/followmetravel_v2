@@ -178,7 +178,9 @@ export default function Header({ light = false }) {
         <div className="mk-wrap">
           <div className="mk-header-in">
             <a className="mk-logo" href="/" onClick={(e) => { e.preventDefault(); go("/#top"); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-              <img className="mk-logo-img" src="/logo-w140.webp" srcSet="/logo-w140.webp 140w, /logo-w280.webp 280w" sizes="52px" width="348" height="256" alt="Follow Me Travel" />
+              <img className="mk-logo-img mk-logo-img--sombre" src="/logo-w140.webp" srcSet="/logo-w140.webp 140w, /logo-w280.webp 280w" sizes="110px" width="685" height="256" alt="Asfari Voyage" />
+              {/* Version claire : en-tête transparent sur la photo (CSS .mk-logo-img--clair). */}
+              <img className="mk-logo-img mk-logo-img--clair" src="/logo-clair-w140.webp" srcSet="/logo-clair-w140.webp 140w, /logo-clair-w280.webp 280w" sizes="110px" width="685" height="256" alt="" aria-hidden="true" />
             </a>
 
             <nav className="mk-nav" aria-label="principal">

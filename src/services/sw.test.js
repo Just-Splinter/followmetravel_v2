@@ -6,9 +6,9 @@ import vm from "node:vm";
 import { describe, expect, it, vi } from "vitest";
 
 const SOURCE = readFileSync(fileURLToPath(new URL("../../public/sw.js", import.meta.url)), "utf8");
-const ORIGIN = "https://www.followmetravel.ma";
+const ORIGIN = "https://www.asfari.ma";
 
-function loadWorker({ clientsList = [], api = "https://api.followmetravel.ma" } = {}) {
+function loadWorker({ clientsList = [], api = "https://api.asfari.ma" } = {}) {
   const listeners = {};
   const fetch = vi.fn(async (url) => ({ json: async () => ({ publicKey: "BCVxsr7N_eNgVRqvHtD0zTZsEc6-VV-JvLexhqUzORcxaOzi6-AYWXvTBHm4bjyPjs7Vd8pZGH6SRpkNtoIAiw4" }), url }));
   const fresh = { toJSON: () => ({ endpoint: "https://push.example.com/new", keys: { p256dh: "p", auth: "a" } }) };
@@ -44,15 +44,15 @@ describe("fonctions du service worker", () => {
     expect(n.title).toBe("Nouvelle réservation");
     expect(n.options).toMatchObject({
       body: "Thaïlande · 2 voyageurs",
-      icon: "/logo-256.png",
+      icon: "/pwa/icon-192.png",
       badge: "/pwa/badge-96.png",
       tag: "reservation_new:r1",
       renotify: true,
       timestamp: 5,
       data: { url: `${ORIGIN}/dashboard/reservations?open=r1`, ping: null },
     });
-    expect(lib.parsePush("texte brut", ORIGIN)).toMatchObject({ title: "Follow Me Travel", options: { body: "texte brut" } });
-    expect(lib.parsePush(null, ORIGIN).title).toBe("Follow Me Travel");
+    expect(lib.parsePush("texte brut", ORIGIN)).toMatchObject({ title: "Asfari Voyage", options: { body: "texte brut" } });
+    expect(lib.parsePush(null, ORIGIN).title).toBe("Asfari Voyage");
   });
 
   it("jamais de lien vers un autre site", () => {
@@ -76,13 +76,13 @@ describe("fonctions du service worker", () => {
   });
 
   it("ping de clic : API en https uniquement, sans cookie", () => {
-    const r = lib.clickRequest({ u: "https://api.followmetravel.ma/v1/push/clicks", m: "m1", s: "s1", t: "tok" }, "");
+    const r = lib.clickRequest({ u: "https://api.asfari.ma/v1/push/clicks", m: "m1", s: "s1", t: "tok" }, "");
     expect(r.init).toMatchObject({ method: "POST", credentials: "omit", keepalive: true });
     expect(JSON.parse(r.init.body)).toEqual({ m: "m1", s: "s1", t: "tok", a: "" });
     expect(r.init.headers["X-Fmt-Client"]).toBe("sw");
     expect(lib.clickRequest({ u: "http://evil.example/x" })).toBeNull();
     expect(lib.clickRequest(null)).toBeNull();
-    expect(lib.apiBase({ href: `${ORIGIN}/sw.js?api=https%3A%2F%2Fapi.followmetravel.ma%2F` })).toBe("https://api.followmetravel.ma");
+    expect(lib.apiBase({ href: `${ORIGIN}/sw.js?api=https%3A%2F%2Fapi.asfari.ma%2F` })).toBe("https://api.asfari.ma");
     expect(lib.apiBase({ href: `${ORIGIN}/sw.js` })).toBe("");
   });
 });
@@ -93,7 +93,7 @@ describe("événements du service worker", () => {
     await fire("push", { data: { json: () => ({ title: "Paiement enregistré", body: "Turquie", url: "/dashboard/reservations?open=r2" }) } });
     expect(self.registration.showNotification).toHaveBeenCalledWith("Paiement enregistré", expect.objectContaining({ body: "Turquie" }));
     await fire("push", { data: null });
-    expect(self.registration.showNotification).toHaveBeenLastCalledWith("Follow Me Travel", expect.any(Object));
+    expect(self.registration.showNotification).toHaveBeenLastCalledWith("Asfari Voyage", expect.any(Object));
   });
 
   it("clic : ping vers l'API, onglet du dashboard réutilisé et dirigé vers le dossier", async () => {
@@ -101,10 +101,10 @@ describe("événements du service worker", () => {
     const tab = { url: `${ORIGIN}/dashboard/home`, focus: vi.fn(async () => tab), navigate };
     const { self, fetch, fire } = loadWorker({ clientsList: [tab] });
     const close = vi.fn();
-    const data = { url: `${ORIGIN}/dashboard/reservations?open=r1`, ping: { u: "https://api.followmetravel.ma/v1/push/clicks", m: "m1", s: "s1", t: "t" } };
+    const data = { url: `${ORIGIN}/dashboard/reservations?open=r1`, ping: { u: "https://api.asfari.ma/v1/push/clicks", m: "m1", s: "s1", t: "t" } };
     await fire("notificationclick", { notification: { data, close }, action: "" });
     expect(close).toHaveBeenCalled();
-    expect(fetch).toHaveBeenCalledWith("https://api.followmetravel.ma/v1/push/clicks", expect.objectContaining({ method: "POST" }));
+    expect(fetch).toHaveBeenCalledWith("https://api.asfari.ma/v1/push/clicks", expect.objectContaining({ method: "POST" }));
     expect(tab.focus).toHaveBeenCalled();
     expect(navigate).toHaveBeenCalledWith(`${ORIGIN}/dashboard/reservations?open=r1`);
     expect(self.clients.openWindow).not.toHaveBeenCalled();
@@ -123,13 +123,13 @@ describe("événements du service worker", () => {
     await fire("pushsubscriptionchange", { oldSubscription, newSubscription: null });
     expect(self.registration.pushManager.subscribe).toHaveBeenCalledWith({ userVisibleOnly: true, applicationServerKey: key });
     const [url, init] = fetch.mock.calls.at(-1);
-    expect(url).toBe("https://api.followmetravel.ma/v1/push/subscriptions/renew");
+    expect(url).toBe("https://api.asfari.ma/v1/push/subscriptions/renew");
     expect(JSON.parse(init.body)).toEqual({ oldEndpoint: "https://push.example.com/old", oldAuth: "secret-auth", subscription: { endpoint: "https://push.example.com/new", keys: { p256dh: "p", auth: "a" } } });
   });
 
   it("bouton « Se désabonner » d'une notification d'offres : ouvre la page de désinscription", async () => {
     const { self, fetch, fire } = loadWorker();
-    const n = self.fmtPush.parsePush({ title: "Omra", url: "/omra?utm_source=push", actions: [{ action: "unsub", title: "Se désabonner", url: "/notifications?unsub=s1.tok" }], ping: { u: "https://api.followmetravel.ma/v1/push/clicks", m: "m", s: "s1", t: "t" } }, ORIGIN);
+    const n = self.fmtPush.parsePush({ title: "Omra", url: "/omra?utm_source=push", actions: [{ action: "unsub", title: "Se désabonner", url: "/notifications?unsub=s1.tok" }], ping: { u: "https://api.asfari.ma/v1/push/clicks", m: "m", s: "s1", t: "t" } }, ORIGIN);
     expect(n.options.actions).toEqual([{ action: "unsub", title: "Se désabonner" }]);
     await fire("notificationclick", { notification: { data: n.options.data, close: () => {} }, action: "unsub" });
     expect(self.clients.openWindow).toHaveBeenCalledWith(`${ORIGIN}/notifications?unsub=s1.tok`);

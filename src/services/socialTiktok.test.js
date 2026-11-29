@@ -22,7 +22,7 @@ import {
 } from "./socialTiktok";
 
 const CREATOR = {
-  creator_nickname: "Follow Me Travel",
+  creator_nickname: "Asfari Voyage",
   creator_username: "followmetravel",
   creator_avatar_url: "https://p16.tiktokcdn.com/a.jpeg",
   privacy_level_options: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY", "INCONNU"],
@@ -35,7 +35,7 @@ const CREATOR = {
 describe("TikTok : infos du créateur", () => {
   it("snake_case (réponse TikTok) ou camelCase (API), options inconnues écartées", () => {
     const a = normalizeCreatorInfo({ data: CREATOR });
-    expect(a).toMatchObject({ nickname: "Follow Me Travel", username: "followmetravel", privacyOptions: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], duetDisabled: true, maxDurationSec: 300, canPost: true });
+    expect(a).toMatchObject({ nickname: "Asfari Voyage", username: "followmetravel", privacyOptions: ["PUBLIC_TO_EVERYONE", "MUTUAL_FOLLOW_FRIENDS", "SELF_ONLY"], duetDisabled: true, maxDurationSec: 300, canPost: true });
     const b = normalizeCreatorInfo({ creatorNickname: "FMT", privacyLevelOptions: ["SELF_ONLY"], commentDisabled: true, canPost: false, reason: "spam_risk_too_many_posts" });
     expect(b).toMatchObject({ nickname: "FMT", privacyOptions: ["SELF_ONLY"], commentDisabled: true, canPost: false, maxDurationSec: null });
     // Forme de l'API du module (GET /v1/social/tiktok/creator-info).
@@ -49,7 +49,7 @@ describe("TikTok : infos du créateur", () => {
     });
     expect(api).toMatchObject({ nickname: "Follow Me", username: "followme", avatar: "https://x/c.jpg", privacyOptions: ["FOLLOWER_OF_CREATOR", "SELF_ONLY"], maxDurationSec: 600 });
     expect(normalizeCreatorInfo({ account: { name: "FMT" }, creator: null, canPost: false, reason: "TikTok indisponible." })).toMatchObject({ nickname: "FMT", canPost: false, reason: "TikTok indisponible." });
-    expect(tiktokAccount({ account: { name: "Compte" } }, { info: a })).toEqual({ name: "Follow Me Travel", username: "followmetravel", avatar: "https://p16.tiktokcdn.com/a.jpeg" });
+    expect(tiktokAccount({ account: { name: "Compte" } }, { info: a })).toEqual({ name: "Asfari Voyage", username: "followmetravel", avatar: "https://p16.tiktokcdn.com/a.jpeg" });
     expect(tiktokAccount({ account: { name: "Compte" } }, null)).toEqual({ name: "Compte" });
   });
 });

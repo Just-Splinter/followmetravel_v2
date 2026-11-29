@@ -36,12 +36,12 @@ describe("agencyFactRows", () => {
       rc: "12345",
       address: "",
       phones: ["+212 664 586 425", "[à compléter]"],
-      email: "contact@followmetravel.ma",
+      email: "contact@asfari.ma",
     });
     expect(rows.map((r) => r.key)).toEqual(["legal", "rc", "address", "phone", "email"]);
     expect(rows.find((r) => r.key === "address").items).toEqual([{ value: DEFAULT_AGENCY_ADDRESS }]);
     expect(rows.find((r) => r.key === "phone").items).toEqual([{ value: "+212 664 586 425", href: "tel:+212664586425" }]);
-    expect(rows.find((r) => r.key === "email").items[0].href).toBe("mailto:contact@followmetravel.ma");
+    expect(rows.find((r) => r.key === "email").items[0].href).toBe("mailto:contact@asfari.ma");
   });
   it("regroupe plusieurs numéros sur une seule ligne", () => {
     const rows = agencyFactRows({ phones: ["06 64 58 64 25", "05 20 65 55 75"], email: "" });

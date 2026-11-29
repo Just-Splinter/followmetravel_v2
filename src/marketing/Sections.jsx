@@ -217,7 +217,7 @@ export function Footer() {
         <div className="mk-footer-top">
           <div className="mk-footer-brand">
             <a className="mk-logo" href="/" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-              <img className="mk-logo-img mk-logo-img--foot" src="/logo-w140.webp" srcSet="/logo-w140.webp 140w, /logo-w280.webp 280w" sizes="76px" width="348" height="256" alt="Follow Me Travel" />
+              <img className="mk-logo-img mk-logo-img--foot" src="/logo-w140.webp" srcSet="/logo-w140.webp 140w, /logo-w280.webp 280w" sizes="140px" width="685" height="256" alt="Asfari Voyage" />
             </a>
             <p>{t("footer_tag")}</p>
             <div className="mk-footer-contact">

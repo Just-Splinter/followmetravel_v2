@@ -484,7 +484,7 @@ export function mediaWarnings(media, networks, types = {}) {
 }
 
 /** Lien court d'exemple, de la même longueur qu'un vrai (code de 7 caractères). */
-export const SAMPLE_SHORT_URL = "https://www.followmetravel.ma/go/aB3dE9x";
+export const SAMPLE_SHORT_URL = "https://www.asfari.ma/go/aB3dE9x";
 
 /** Erreurs bloquantes avant enregistrement / soumission. */
 export function validatePost(form, { now = new Date(), submit = false } = {}) {

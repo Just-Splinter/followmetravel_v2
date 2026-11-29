@@ -57,7 +57,8 @@ export const MAX_DEVICES_PER_USER = 10;
 /** Échecs consécutifs (hors 404 / 410) au-delà desquels l'abonnement est retiré. */
 export const MAX_CONSECUTIVE_FAILURES = 10;
 const CACHE_TTL_MS = 30_000;
-const ICON = "/logo-256.png";
+/** Symbole Asfari carré sur fond noir (logo-256.png est désormais le logo large). */
+const ICON = "/pwa/icon-192.png";
 const BADGE = "/pwa/badge-96.png";
 
 interface VapidRow {
@@ -271,7 +272,7 @@ export class PushService {
   async defaultSubject(): Promise<string> {
     const agency = await this.agency?.get().catch(() => null);
     const fromMail = /<([^>]+)>/.exec(this.config.smtp?.from ?? "")?.[1] ?? this.config.smtp?.from;
-    return normalizeSubject(agency?.email) ?? normalizeSubject(fromMail) ?? normalizeSubject(this.config.seo?.siteUrl) ?? "mailto:contact@followmetravel.ma";
+    return normalizeSubject(agency?.email) ?? normalizeSubject(fromMail) ?? normalizeSubject(this.config.seo?.siteUrl) ?? "mailto:contact@asfari.ma";
   }
 
   async subject(): Promise<string> {
@@ -654,7 +655,7 @@ export class PushService {
   async sendTest(caller: Caller) {
     const content: NotificationContent = {
       title: "Notification de test",
-      body: "Les notifications de Follow Me Travel arrivent bien sur cet appareil.",
+      body: "Les notifications d'Asfari Voyage arrivent bien sur cet appareil.",
       url: "/dashboard/notifications",
       tag: `test:${caller.id}`,
     };

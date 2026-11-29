@@ -1,5 +1,5 @@
 // Navigation du back-office en deux modes (docs/rapports/dashboard-deux-modes.html) :
-//   • Admin   (/dashboard/…) : la gestion de Follow Me au quotidien, ouvert par défaut ;
+//   • Admin   (/dashboard/…) : la gestion d'Asfari Voyage au quotidien, ouvert par défaut ;
 //   • Console (/console/…)   : la configuration de la plateforme, réservée au gérant.
 // Une seule définition pour la sidebar, le fil d'Ariane, le bouton « Créer » de la
 // barre du haut et la palette de recherche (⌘K).
@@ -14,7 +14,7 @@ const EDITORS = ["admin", "agent"];
 const ADMIN = ["admin"];
 
 export const MODES = {
-  admin: { key: "admin", label: "Admin", hint: "Gestion de Follow Me", home: "/dashboard/home" },
+  admin: { key: "admin", label: "Admin", hint: "Gestion d'Asfari Voyage", home: "/dashboard/home" },
   console: { key: "console", label: "Console", hint: "Configuration de la plateforme", home: "/console/mise-en-route", roles: ADMIN },
 };
 

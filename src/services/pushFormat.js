@@ -68,7 +68,7 @@ export function unblockSteps(browser) {
     case "samsung":
       return [
         "Menu ≡ → Paramètres → Sites et téléchargements → Notifications.",
-        "Autorisez le site Follow Me Travel.",
+        "Autorisez le site Asfari Voyage.",
         "Revenez sur cette page et touchez « Activer sur cet appareil ».",
       ];
     case "firefox":
@@ -80,19 +80,19 @@ export function unblockSteps(browser) {
     case "ios":
       return [
         "Ouvrez Réglages → Notifications.",
-        "Choisissez l'application Follow Me Travel (ajoutée à l'écran d'accueil) et activez « Autoriser les notifications ».",
+        "Choisissez l'application Asfari Voyage (ajoutée à l'écran d'accueil) et activez « Autoriser les notifications ».",
         "Rouvrez l'application depuis l'écran d'accueil.",
       ];
     case "safari":
       return [
         "Safari → Réglages → Sites web → Notifications.",
-        "Choisissez « Autoriser » pour le site Follow Me Travel.",
+        "Choisissez « Autoriser » pour le site Asfari Voyage.",
         "Rechargez la page puis cliquez sur « Activer sur cet appareil ».",
       ];
     default:
       return [
         "Ouvrez les réglages du site dans votre navigateur.",
-        "Autorisez les notifications pour Follow Me Travel.",
+        "Autorisez les notifications pour Asfari Voyage.",
         "Rechargez la page puis réessayez.",
       ];
   }
@@ -103,7 +103,7 @@ export const IOS_INSTALL_STEPS = [
   "Ouvrez ce site dans Safari.",
   "Touchez le bouton Partager (carré avec une flèche vers le haut).",
   "Choisissez « Sur l'écran d'accueil », puis « Ajouter ».",
-  "Ouvrez Follow Me Travel depuis l'icône de l'écran d'accueil et connectez-vous.",
+  "Ouvrez Asfari Voyage depuis l'icône de l'écran d'accueil et connectez-vous.",
   "Revenez dans « Mes notifications » et touchez « Activer sur cet appareil ».",
 ];
 

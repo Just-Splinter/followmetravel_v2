@@ -116,7 +116,7 @@ export default function LoginPage() {
         <img src="/hero/kerala.avif" alt="" fetchPriority="high" />
         <div className="mk-login-shade" />
         <a className="mk-login-logo" href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>
-          <img src="/logo-256.png" alt="Follow Me Travel" />
+          <img src="/logo-256-clair.png" alt="Asfari Voyage" />
         </a>
         <p className="mk-login-quote">
           <span className="mk-eyebrow">Espace équipe</span>
@@ -130,7 +130,7 @@ export default function LoginPage() {
           {mode === "forgot" ? (
             recoverySent ? (
               <>
-                <span className="mk-eyebrow">Follow Me Travel — Administration</span>
+                <span className="mk-eyebrow">Asfari Voyage — Administration</span>
                 <h1>Vérifiez vos emails</h1>
                 <p className="mk-login-sub">
                   Si un compte existe pour {recoveryEmail}, un lien de réinitialisation vient de lui être envoyé.
@@ -141,7 +141,7 @@ export default function LoginPage() {
               </>
             ) : (
               <>
-                <span className="mk-eyebrow">Follow Me Travel — Administration</span>
+                <span className="mk-eyebrow">Asfari Voyage — Administration</span>
                 <h1>Mot de passe oublié</h1>
                 <p className="mk-login-sub">Indiquez votre email, nous vous envoyons un lien de réinitialisation.</p>
 
@@ -176,7 +176,7 @@ export default function LoginPage() {
             )
           ) : (
             <>
-              <span className="mk-eyebrow">Follow Me Travel — Administration</span>
+              <span className="mk-eyebrow">Asfari Voyage — Administration</span>
               <h1>Bon retour</h1>
               <p className="mk-login-sub">Connectez-vous pour accéder au tableau de bord.</p>
 
@@ -228,14 +228,14 @@ export default function LoginPage() {
               </button>
 
               <p className="mk-login-note">
-                Accès réservé à l'équipe Follow Me Travel. Vous êtes client ?{" "}
+                Accès réservé à l'équipe Asfari Voyage. Vous êtes client ?{" "}
                 <a href="/connexion" onClick={(e) => { e.preventDefault(); navigate("/connexion"); }}>Espace client</a>
               </p>
             </>
           )}
         </div>
         <footer className="mk-login-foot">
-          <span>© {new Date().getFullYear()} Follow Me Travel</span>
+          <span>© {new Date().getFullYear()} Asfari Voyage</span>
           <a href="/" onClick={(e) => { e.preventDefault(); navigate("/"); }}>← Retour au site</a>
         </footer>
       </main>

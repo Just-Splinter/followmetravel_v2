@@ -167,7 +167,7 @@ export default function MetaAds({ packages = [] }) {
       headline:        '',
       description:     '',
       adText:          '',
-      destinationUrl:  'https://www.followmetravel.ma',
+      destinationUrl:  'https://www.asfari.ma',
       ctaType:         'BOOK_TRAVEL',
       creativeImage:   null,
       placement:       'feed',
@@ -657,7 +657,7 @@ function AdPreview({ cfg }) {
       <div style={{ padding: '10px 12px', display: 'flex', alignItems: 'center', gap: 8 }}>
         <div style={{ width: 32, height: 32, borderRadius: '50%', background: '#1877f2', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#fff', fontWeight: 700, fontSize: 14 }}>f</div>
         <div>
-          <div style={{ fontWeight: 600, fontSize: 12, color: '#0f172a' }}>Follow Me Travel</div>
+          <div style={{ fontWeight: 600, fontSize: 12, color: '#0f172a' }}>Asfari Voyage</div>
           <div style={{ fontSize: 11, color: '#64748b' }}>Sponsorisé · 🌍</div>
         </div>
       </div>

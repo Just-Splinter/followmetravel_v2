@@ -1,4 +1,4 @@
-// Concierge du site (FollowmeAgent présenté en barre, conversation et cartes).
+// Concierge du site (Assistant Asfari présenté en barre, conversation et cartes).
 // Logique pure, partagée par l'accueil (bundle d'entrée) et le panneau du chat
 // (chargé à la demande) : réglages par défaut, cartes d'offres, puces, payloads.
 // Les cartes viennent toujours du serveur (GET /v1/chat/messages,
@@ -8,7 +8,7 @@
 /** Textes par défaut quand le dashboard ne fournit pas `concierge` (Console › Chat du site). */
 export const CONCIERGE_DEFAULTS = {
   fr: {
-    name: "Votre assistant voyage Follow Me",
+    name: "Votre assistant voyage Asfari",
     promise: "Réponses immédiates · conseillers aux heures d'ouverture",
     inspirations: [
       { value: "soleil", label: "Vacances au soleil" },
@@ -19,7 +19,7 @@ export const CONCIERGE_DEFAULTS = {
     ],
   },
   en: {
-    name: "Your Follow Me travel assistant",
+    name: "Your Asfari travel assistant",
     promise: "Instant answers · advisors during opening hours",
     inspirations: [
       { value: "soleil", label: "Sunny holidays" },
@@ -30,7 +30,7 @@ export const CONCIERGE_DEFAULTS = {
     ],
   },
   ar: {
-    name: "مساعدك للسفر من Follow Me",
+    name: "مساعدك للسفر من أسفاري",
     promise: "ردود فورية · مستشارون خلال أوقات العمل",
     inspirations: [
       { value: "soleil", label: "عطلة تحت الشمس" },

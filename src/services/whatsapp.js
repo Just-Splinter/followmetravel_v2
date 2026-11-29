@@ -257,8 +257,8 @@ export const PROPOSED_TEMPLATES = {
   reservation_created: {
     name: "fmt_reservation_recue",
     vars: ["client_first_name", "reservation_ref", "package_title", "client_space_url"],
-    fr: "Bonjour {{1}}, nous avons bien reçu votre demande de réservation {{2}} pour « {{3}} ». Un conseiller Follow Me Travel vous contacte rapidement pour la confirmer. Suivi de votre dossier : {{4}}",
-    ar: "مرحبا {{1}}، توصلنا بطلب الحجز رقم {{2}} لرحلة « {{3}} ». سيتصل بك أحد مستشاري Follow Me Travel قريبا لتأكيده. تتبع ملفك: {{4}}",
+    fr: "Bonjour {{1}}, nous avons bien reçu votre demande de réservation {{2}} pour « {{3}} ». Un conseiller Asfari Voyage vous contacte rapidement pour la confirmer. Suivi de votre dossier : {{4}}",
+    ar: "مرحبا {{1}}، توصلنا بطلب الحجز رقم {{2}} لرحلة « {{3}} ». سيتصل بك أحد مستشاري أسفاري قريبا لتأكيده. تتبع ملفك: {{4}}",
   },
   reservation_confirmed: {
     name: "fmt_reservation_confirmee",
@@ -305,8 +305,8 @@ export const PROPOSED_TEMPLATES = {
   reservation_completed: {
     name: "fmt_voyage_termine",
     vars: ["client_first_name", "package_title"],
-    fr: "Bonjour {{1}}, bon retour de « {{2}} » ! Merci d'avoir voyagé avec Follow Me Travel. Une question ou un retour sur votre voyage ? Répondez simplement à ce message.",
-    ar: "مرحبا {{1}}، عودة ميمونة من « {{2}} »! شكرا لسفرك مع Follow Me Travel. لأي سؤال أو ملاحظة حول رحلتك، أجب ببساطة على هذه الرسالة.",
+    fr: "Bonjour {{1}}, bon retour de « {{2}} » ! Merci d'avoir voyagé avec Asfari Voyage. Une question ou un retour sur votre voyage ? Répondez simplement à ce message.",
+    ar: "مرحبا {{1}}، عودة ميمونة من « {{2}} »! شكرا لسفرك مع أسفاري. لأي سؤال أو ملاحظة حول رحلتك، أجب ببساطة على هذه الرسالة.",
   },
   booking_abandoned: {
     name: "fmt_relance_reservation",
@@ -468,7 +468,7 @@ export function whatsappSetup({ overview = null, aiConfigured = null, metaVerifi
     step("ai", "Clé du modèle IA de l'agent", aiConfigured === true, aiConfigured === false ? "Aucune clé pour le fournisseur choisi (DeepSeek par défaut) : Paramètres → Intégrations." : "Fournisseur et modèle : Paramètres → Intégrations → Modèles IA (« Agent conversationnel »).", { label: "Intégrations", href: "/console/ia" }, { optional: aiConfigured === null }),
     step("faq", "Rédiger la FAQ de l'agent", faq >= 5, faq ? `${faq} réponse(s) validée(s).` : "Au moins 5 réponses validées (acompte, RIB, annulation, documents, Omra) en français, arabe et darija.", { label: "Agent", tab: "agent", anchor: "wa-faq" }),
     step("agent", "Activer l'assistant", !!s.agent?.enabled, "Mode suggestion : chaque réponse est validée par un conseiller. Testez d'abord avec le simulateur.", { label: "Agent", tab: "agent" }),
-    step("webchat", "Ouvrir le chat du site", !!s.webchat?.enabled, "Bulle « FollowmeAgent » sur le site (mode du site : désactivé, suggestion ou automatique).", { label: "Agent", tab: "agent", anchor: "wa-webchat" }, { optional: true }),
+    step("webchat", "Ouvrir le chat du site", !!s.webchat?.enabled, "Bulle « Assistant Asfari » sur le site (mode du site : désactivé, suggestion ou automatique).", { label: "Agent", tab: "agent", anchor: "wa-webchat" }, { optional: true }),
   ];
   // WhatsApp Web : pas de Meta ni de Kapso, un QR code à scanner et des textes locaux.
   if (s.connection?.provider === "wweb") {
@@ -482,7 +482,7 @@ export function whatsappSetup({ overview = null, aiConfigured = null, metaVerifi
     ];
   }
   return [
-    step("meta", "Vérifier l'entreprise chez Meta", metaVerified, "Meta Business Suite → Paramètres → Centre de sécurité : vérification de Follow Me Travel (registre de commerce, ICE). Indispensable pour envoyer des modèles et lever les limites d'envoi.", { label: "C'est fait", tab: "automatisations", anchor: "wa-meta" }),
+    step("meta", "Vérifier l'entreprise chez Meta", metaVerified, "Meta Business Suite → Paramètres → Centre de sécurité : vérification de Asfari Voyage (registre de commerce, ICE). Indispensable pour envoyer des modèles et lever les limites d'envoi.", { label: "C'est fait", tab: "automatisations", anchor: "wa-meta" }),
     step("number", "Choisir le numéro WhatsApp", !!conn?.displayPhone, conn?.displayPhone ? `Numéro : ${conn.displayPhone}.` : "Un numéro dédié (non utilisé dans l'application WhatsApp classique), de préférence le numéro de l'agence affiché sur le site.", { label: "Renseigner", tab: "automatisations", anchor: "wa-connection" }),
     step("kapso", "Créer le compte Kapso et sa clé API", keyOk, keyOk ? "Clé Kapso enregistrée." : "app.kapso.ai : connectez le numéro (Embedded Signup Meta), puis créez une clé API et collez-la dans Paramètres → Intégrations.", { label: "Intégrations", href: "/console/ia" }),
     step("ids", "Phone Number ID et WABA ID", ids, ids ? `Numéro ${conn.phoneNumberId}, compte ${conn.wabaId}.` : "Dans Kapso (fiche du numéro) : copiez le Phone Number ID et le WhatsApp Business Account ID.", { label: "Renseigner", tab: "automatisations", anchor: "wa-connection" }),

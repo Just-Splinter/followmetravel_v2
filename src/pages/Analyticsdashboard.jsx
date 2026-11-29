@@ -22,7 +22,7 @@ import { ADM, GRID } from "../styles/adminTokens";
 
 // ─── Design Tokens ──────────────────────────────────────────────────────────
 // Couleurs du design system admin (styles/adminTokens.js). Les noms
-// historiques sont gardés : « purple » est l'accent principal (orange marque).
+// historiques sont gardés : « purple » est l'accent principal (or de la marque).
 const T = {
   purple: ADM.brand,
   purpleDim: ADM.brandSoft,
@@ -1340,9 +1340,9 @@ function Heatmap({ events }) {
               <td>{cat}</td>
               {types.map((evt) => {
                 const v = matrix[cat][evt] || 0;
-                // Intensité en orange de marque, texte toujours en encre (lisible).
+                // Intensité en or de marque, texte toujours en encre (lisible).
                 const alpha = v === 0 ? 0 : 0.08 + (v / maxV) * 0.62;
-                const bg = v === 0 ? ADM.surface2 : `rgba(249, 135, 29, ${alpha.toFixed(2)})`;
+                const bg = v === 0 ? ADM.surface2 : `rgba(201, 162, 39, ${alpha.toFixed(2)})`;
                 return (
                   <td
                     key={evt}

@@ -1,4 +1,4 @@
-// Chat du site (« FollowmeAgent ») et bouton WhatsApp — logique pure et
+// Chat du site (« Assistant Asfari ») et bouton WhatsApp — logique pure et
 // appels de l'API publique /v1/chat/* (api/src/chat/webchat.controller.ts).
 // Les fonctions pures sont testées dans chatPublic.test.js ; ce module est
 // importé par le lanceur (bundle d'entrée) : il doit rester minuscule.
@@ -19,7 +19,7 @@ export const isRefCode = (v) => typeof v === "string" && v.length === REF_LENGTH
 
 /** Message pré-rempli du bouton WhatsApp : voyage consulté (départ, voyageurs) + code de contexte. */
 export function prefilledText({ packageTitle, departure, pax, code } = {}) {
-  const parts = ["Bonjour Follow Me Travel,"];
+  const parts = ["Bonjour Asfari Voyage,"];
   if (packageTitle) {
     parts.push(`je suis intéressé(e) par « ${packageTitle} »${departure ? `, départ du ${departure}` : ""}${pax ? `, ${pax} voyageur(s)` : ""}.`);
   } else {

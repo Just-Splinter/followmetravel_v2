@@ -56,7 +56,7 @@ const CL_CSS = `
 .cl-table .num { text-align: right; font-variant-numeric: tabular-nums; }
 .cl-row { cursor: pointer; }
 .cl-row:hover td { background: var(--adm-surface-2); }
-.cl-row.is-selected td { background: #fffaf5; }
+.cl-row.is-selected td { background: #fcf8ef; }
 .cl-row:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: -2px; }
 .cl-who { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .cl-avatar { width: 30px; height: 30px; flex-shrink: 0; border-radius: 999px; background: var(--adm-surface-3); color: var(--adm-text-2); display: flex; align-items: center; justify-content: center; font-size: 11.5px; font-weight: 600; }

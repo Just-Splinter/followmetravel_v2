@@ -1,4 +1,4 @@
-# Site public Follow Me Travel (cPanel / Apache) — généré avec le build Vite.
+# Site public Asfari Voyage (cPanel / Apache) — généré avec le build Vite.
 # Pages publiques gérées par le SEO dynamique (/, /search, /omra, /contact,
 # /voyages/*, /voyages-organises/*), sitemap.xml, clé IndexNow et liens courts
 # des réseaux sociaux (/go/<code>) : servis par
@@ -20,9 +20,11 @@ DirectorySlash Off
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
-  # Domaine canonique : followmetravel.ma → www.followmetravel.ma
-  RewriteCond %{HTTP_HOST} ^followmetravel\.ma$ [NC]
-  RewriteRule ^ https://www.followmetravel.ma%{REQUEST_URI} [L,R=301]
+  # Domaine canonique : www.asfari.ma. asfari.ma et les anciens domaines
+  # (asfari.ma, www.asfari.ma) y sont redirigés (301, liens déjà envoyés).
+  RewriteCond %{HTTP_HOST} ^asfari\.ma$ [NC,OR]
+  RewriteCond %{HTTP_HOST} ^(www\.)?followmetravel\.ma$ [NC]
+  RewriteRule ^ https://www.asfari.ma%{REQUEST_URI} [L,R=301]
 
   # /page/ → /page (une seule URL par page)
   RewriteCond %{REQUEST_FILENAME} !-d

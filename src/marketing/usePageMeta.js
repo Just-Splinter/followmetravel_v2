@@ -44,7 +44,7 @@ function setJsonLd(data) {
  * le HTML statique de chaque page publique ; ce hook les tient à jour une fois
  * l'application chargée (navigation interne, langue, pages non pré-rendues).
  *
- * `title` est complété par « — Follow Me Travel » s'il ne contient pas déjà la marque.
+ * `title` est complété par « — Asfari Voyage » s'il ne contient pas déjà la marque.
  * Options : `path` (canonique, défaut : chemin courant sans paramètres),
  * `image`, `jsonLd` (objet ou tableau), `noindex`, `exactTitle` (titre complet
  * fourni par l'API SEO, posé tel quel).

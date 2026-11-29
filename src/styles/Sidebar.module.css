@@ -1,5 +1,5 @@
 /* Sidebar du back-office — style v2 (maquette dashboard) : fond blanc,
-   neutres zinc, élément actif sur orange clair. Couleurs : admin-theme.css. */
+   neutres zinc, élément actif sur or clair. Couleurs : admin-theme.css. */
 .sidebar {
   width: var(--sidebar-w, 248px);
   flex-shrink: 0;
@@ -207,7 +207,7 @@
 
 /* ── Deux modes : Admin (gestion) / Console (configuration, gérant) ──────────
    Sélecteur segmenté en tête de barre, jamais en bas (HIG › Sidebars). En Console,
-   la barre passe sur un fond neutre et la sélection perd l'orange : on sait toujours
+   la barre passe sur un fond neutre et la sélection perd l'or : on sait toujours
    si l'on règle la plateforme ou si l'on traite un dossier. */
 .modeSwitch {
   display: grid;

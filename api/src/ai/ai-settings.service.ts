@@ -107,7 +107,7 @@ export const FEATURES: Record<AiFeature, FeatureDef> = {
   },
   whatsappAgent: {
     label: "Agent conversationnel (WhatsApp et chat du site)",
-    usedFor: "Réponses proposées aux clients sur WhatsApp et dans le chat du site (FollowmeAgent), avec appels d'outils (catalogue, prix, disponibilités).",
+    usedFor: "Réponses proposées aux clients sur WhatsApp et dans le chat du site (Assistant Asfari), avec appels d'outils (catalogue, prix, disponibilités).",
     advice: "Le modèle doit gérer les appels d'outils (tools) : deepseek-chat convient. Prix et dates sont vérifiés par l'API avant tout envoi.",
     vision: false,
     defaults: { provider: "deepseek", model: "deepseek-chat", fallback: DEEPSEEK_VIA_OPENROUTER, maxTokens: 1200, temperature: 0.3 },

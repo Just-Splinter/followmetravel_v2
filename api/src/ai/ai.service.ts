@@ -738,7 +738,7 @@ export class AiService {
         headers: {
           Authorization: `Bearer ${key}`,
           "Content-Type": "application/json",
-          ...(provider === "openrouter" ? { "X-Title": "Follow Me Travel" } : {}),
+          ...(provider === "openrouter" ? { "X-Title": "Asfari Voyage" } : {}),
         },
         body: JSON.stringify(body),
         // interrompt la requête ET un corps de réponse qui ne finit jamais (json() rejette)

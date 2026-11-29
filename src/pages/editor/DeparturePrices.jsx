@@ -46,7 +46,7 @@ function PriceCell({ value, base, custom, label, onCommit }) {
 
 /**
  * Prix par personne de chaque hôtel d'une formule pour un départ, pré-remplis avec les prix par
- * défaut de la grille (« clone ») : on ne modifie que ce qui change. En orange : prix propres au
+ * défaut de la grille (« clone ») : on ne modifie que ce qui change. En or : prix propres au
  * départ. Enregistré en écart dans `hotelSupplements` (calcul de l'API inchangé).
  */
 export function DeparturePriceGrid({ d, cat, onRates, tripNights = 0 }) {
@@ -151,7 +151,7 @@ export function FormuleDatesPrices({ category, departures, onChange, focusDepId 
         <button type="button" className="res-btn ghost small" disabled={!count} onClick={reset}>Revenir aux prix par défaut</button>
       </div>
       <p className="ed-ops-hint">
-        Prix par personne pour ce départ, repris des prix par défaut : modifiez seulement ce qui change (en orange : prix propres à ce départ).
+        Prix par personne pour ce départ, repris des prix par défaut : modifiez seulement ce qui change (en or : prix propres à ce départ).
         {depSupp ? ` Le supplément du départ (${depSupp > 0 ? "+" : ""}${Number(depSupp).toLocaleString("fr-FR")} DH / pers., rubrique Dates de départ) s'ajoute en plus.` : ""}
       </p>
       <DeparturePriceGrid d={d} cat={category} onRates={setRates} tripNights={tripNights} />

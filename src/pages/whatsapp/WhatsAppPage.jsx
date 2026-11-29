@@ -41,7 +41,7 @@ const readMeta = () => {
  * réglages de l'agent, consentements et statistiques. Onglet dans l'URL
  * (?tab=templates), conversation ouverte par ?c=<id> (notifications push).
  */
-const SUBTITLE = "Conversations WhatsApp et du chat du site au même endroit. L'assistant FollowmeAgent prépare les réponses (prix et dates vérifiés par le système) ; un conseiller valide chaque réponse WhatsApp.";
+const SUBTITLE = "Conversations WhatsApp et du chat du site au même endroit. L'assistant Assistant Asfari prépare les réponses (prix et dates vérifiés par le système) ; un conseiller valide chaque réponse WhatsApp.";
 
 /**
  * `only` : onglets de cette place (Admin : boîte, contacts, statistiques ; Console : connexion,

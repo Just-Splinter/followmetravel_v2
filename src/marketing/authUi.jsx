@@ -53,7 +53,7 @@ export function AuthShell({ children }) {
         <img src="/hero/kerala.avif" alt="" fetchPriority="high" />
         <div className="mk-login-shade" />
         <Link className="mk-login-logo" to="/" tabIndex={-1}>
-          <img src="/logo-256.png" alt="Follow Me Travel" />
+          <img src="/logo-256-clair.png" alt="Asfari Voyage" />
         </Link>
         <p className="mk-login-quote">
           <span className="mk-eyebrow">{t("au_eyebrow")}</span>
@@ -64,7 +64,7 @@ export function AuthShell({ children }) {
       <main className="mk-login-sheet">
         <div className="mk-login-in">{children}</div>
         <footer className="mk-login-foot">
-          <span>© {new Date().getFullYear()} Follow Me Travel</span>
+          <span>© {new Date().getFullYear()} Asfari Voyage</span>
           <Link to="/">
             <span aria-hidden="true">{isRTL ? "→" : "←"}</span> {t("au_back_site")}
           </Link>

@@ -17,7 +17,7 @@ describe("WhatsApp Web : état de la connexion", () => {
     expect(scan.qr).toBe(qr);
     expect(scan.text).toMatch(/Appareils connectés › Connecter un appareil/);
     expect(wwebView({ configured: true, worker: { state: "qr", qr } }, now + 60_000).qr).toBeNull();
-    expect(wwebView({ configured: true, worker: { state: "ready", me: { number: "212664586425", pushname: "Follow Me Travel" } } })).toMatchObject({ tone: "ok", text: "Numéro connecté : Follow Me Travel · +212664586425.", canLogout: true });
+    expect(wwebView({ configured: true, worker: { state: "ready", me: { number: "212664586425", pushname: "Asfari Voyage" } } })).toMatchObject({ tone: "ok", text: "Numéro connecté : Asfari Voyage · +212664586425.", canLogout: true });
     expect(wwebView({ configured: true, worker: { state: "disconnected", phase: "banned", lastError: "restreint" } })).toMatchObject({ tone: "danger", title: "Numéro restreint par WhatsApp", canLogout: false });
     expect(sinceLabel("2026-11-19T09:57:00Z", now)).toBe("il y a 3 min");
     expect(sinceLabel(null, now)).toBe("—");

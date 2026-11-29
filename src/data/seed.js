@@ -7,7 +7,7 @@ export const initialPackages = [
     destination: 'Istanbul & Bursa',
     duration: 8,
     nights: 7,
-    image: "https://www.followmetravel.ma/images/upload/177486651965f18424f85a45807168c406-metropol-parasol-seville.jpg",
+    image: "https://www.asfari.ma/images/upload/177486651965f18424f85a45807168c406-metropol-parasol-seville.jpg",
     basePrice: 7690,
     airline: 'Royal Air Maroc',
     status: 'active',
@@ -61,7 +61,7 @@ export const initialPackages = [
     destination: 'Istanbul',
     duration: 8,
     nights: 7,
-    image: "https://www.followmetravel.ma/images/upload/177486651965f18424f85a45807168c406-metropol-parasol-seville.jpg",
+    image: "https://www.asfari.ma/images/upload/177486651965f18424f85a45807168c406-metropol-parasol-seville.jpg",
 
     basePrice: 8890,
     airline: 'Royal Air Maroc',
@@ -107,7 +107,7 @@ export const initialPackages = [
     destination: 'Istanbul',
     duration: 8,
     nights: 7,
-    image: "https://www.followmetravel.ma/images/upload/177486651965f18424f85a45807168c406-metropol-parasol-seville.jpg",
+    image: "https://www.asfari.ma/images/upload/177486651965f18424f85a45807168c406-metropol-parasol-seville.jpg",
 
     basePrice: 9350,
     airline: 'Royal Air Maroc',
@@ -170,13 +170,13 @@ export const initialClients = [
 
 // ─── AGENCY SETTINGS ─────────────────────────────────────────────────────────
 export const agencyDefaults = {
-  name: 'Follow Me Travel',
+  name: 'Asfari Voyage',
   tagline: 'Agence de Voyage et Tourisme',
-  website: 'www.followmetravel.ma',
+  website: 'www.asfari.ma',
   phone1: '0664586425',
   phone2: '0715171405',
   phone3: '0608800854',
-  email: 'contact@followmetravel.ma',
+  email: 'contact@asfari.ma',
   address: 'Casablanca, Maroc',
   currency: 'DH',
   airline: 'Royal Air Maroc',

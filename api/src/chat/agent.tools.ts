@@ -201,7 +201,7 @@ export class AgentTools {
   ) {}
 
   site() {
-    return this.config.seo?.siteUrl || "https://www.followmetravel.ma";
+    return this.config.seo?.siteUrl || "https://www.asfari.ma";
   }
 
   /** Exécute un outil ; une erreur devient un résultat { error } (le modèle peut s'en servir pour s'excuser ou passer la main). */

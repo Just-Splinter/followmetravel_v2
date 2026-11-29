@@ -102,7 +102,7 @@ export class QuotesService {
     if (priced.closed) throw conflict(priced.omra ? "formula_closed" : "departure_closed", priced.omra ? "Cette formule Omra est fermée : plus proposée en devis." : "Ce départ est fermé à la réservation.");
     if (!priced.verified) throw badRequest(`Prix non calculable : ${priced.reason}.`, "price_unverified");
     const id = uniqueId();
-    const bookingUrl = quoteBookingUrl(this.config.seo?.siteUrl ?? "https://www.followmetravel.ma", packageId, priced, id);
+    const bookingUrl = quoteBookingUrl(this.config.seo?.siteUrl ?? "https://www.asfari.ma", packageId, priced, id);
     const reservation = {
       ...priced.reservation,
       userName: prospect ? String(prospect.data.name ?? "") : String(body.clientName ?? "").slice(0, 120),

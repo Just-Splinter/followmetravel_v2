@@ -23,7 +23,7 @@ describe("Hôtels & Formules — onglet « Par date de départ »", () => {
     expect(html).toContain("ed-fdp-dot");
   });
 
-  it("départ personnalisé : prix réel, case en orange, écart affiché, supplément du départ rappelé", () => {
+  it("départ personnalisé : prix réel, case en or, écart affiché, supplément du départ rappelé", () => {
     const html = renderToStaticMarkup(<FormuleDatesPrices category={cat} departures={[noel]} onChange={() => {}} />);
     expect(html).toContain('value="8200"');
     expect(html).toContain("is-custom");

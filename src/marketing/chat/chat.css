@@ -1,5 +1,5 @@
-/* Concierge du site (FollowmeAgent) — chargé avec le panneau, jamais dans le bundle d'entrée.
-   Charte : encre #1B1713, orange #F9871D (aplats, texte orange en #B85B05), Fraunces + Instrument Sans.
+/* Concierge du site (Assistant Asfari) — chargé avec le panneau, jamais dans le bundle d'entrée.
+   Charte : encre #1B1713, or #c9a227 (aplats, texte or en #8a6326), Fraunces + Instrument Sans.
    Le panneau est monté hors de la racine .mk : les jetons sont redéclarés ici. */
 .fmt-chat {
   --c-ink: #1b1713;
@@ -7,8 +7,8 @@
   --c-paper: #ffffff;
   --c-paper-2: #f5f5f4;
   --c-line: rgba(27, 23, 19, 0.12);
-  --c-accent: #f9871d;
-  --c-accent-deep: #b85b05;
+  --c-accent: #c9a227;
+  --c-accent-deep: #8a6326;
   --c-ok: #17633a;
   --c-ok-bg: #e7f4ec;
   --c-ease: cubic-bezier(0.19, 1, 0.22, 1);
@@ -217,7 +217,7 @@
 .fmt-chat .fmt-card__btn--primary:hover { background: #2b241d; }
 .fmt-chat[dir="rtl"] .fmt-card article { direction: rtl; }
 
-.fmt-chat__banner { margin: 0 14px 8px; padding: 8px 10px; border-radius: 10px; background: #fff2e5; color: #7a3a06; font-size: 12.5px; }
+.fmt-chat__banner { margin: 0 14px 8px; padding: 8px 10px; border-radius: 10px; background: #f7f0e1; color: #5e4416; font-size: 12.5px; }
 .fmt-chat__form {
   display: flex;
   align-items: flex-end;

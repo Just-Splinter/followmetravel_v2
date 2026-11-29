@@ -18,7 +18,7 @@ import "./marketing.css";
 export const AGENCY_PATH = "/agence";
 
 /**
- * L'agence (/agence) : qui est Follow Me Travel (marque de l'agence de la
+ * L'agence (/agence) : qui est Asfari Voyage (marque de l'agence de la
  * raison sociale, Paramètres → Agence), ses valeurs, sa méthode, ses chiffres,
  * sa fiche d'identité (licence, ICE, RC, adresse, horaires) et les avis.
  * Mêmes blocs que l'accueil : l'accueil reste inchangé.

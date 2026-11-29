@@ -307,7 +307,7 @@ export class SecretsService {
       {
         method: "POST",
         headers: { ...headers, "X-Goog-FieldMask": "places.id" },
-        body: JSON.stringify({ textQuery: query || "Follow Me Travel Casablanca", pageSize: 1 }),
+        body: JSON.stringify({ textQuery: query || "Asfari Voyage Casablanca", pageSize: 1 }),
         signal,
       },
     ];

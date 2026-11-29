@@ -1,6 +1,7 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import * as argon2 from "argon2";
 import { createHash, randomBytes } from "node:crypto";
+import { AgencyService } from "../agency/agency";
 import { CONFIG, Config } from "../config";
 import { ApiError, badRequest, unauthorized } from "../common/errors";
 import { uniqueId } from "../common/ids";
@@ -28,6 +29,7 @@ export class AuthService {
     private readonly db: DbService,
     private readonly mailer: MailerService,
     @Inject(CONFIG) private readonly config: Config,
+    @Optional() private readonly agency?: AgencyService,
   ) {}
 
   // ── Sessions ─────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ export class AuthService {
     // Un échec d'envoi est journalisé, pas renvoyé : une erreur seulement pour
     // les comptes existants révélerait quels emails sont inscrits.
     await this.mailer
-      .send({ to: user.email, ...recoveryEmail(locale, user.name, link.toString()) })
+      .send({ to: user.email, ...recoveryEmail(locale, user.name, link.toString(), await this.agencyName()) })
       .catch((err: Error) => this.logger.error(`email de récupération non envoyé à ${user.id} : ${err.message}`));
   }
 
@@ -173,6 +175,15 @@ export class AuthService {
     await this.setPassword(userId, password);
     // Le lien est arrivé dans cette boîte : l'adresse est confirmée du même coup.
     await this.db.query("UPDATE users SET email_verification = true, updated_at = now() WHERE id = $1 AND NOT email_verification", [userId]);
+  }
+
+  /** Nom commercial de la Fiche agence pour les emails du compte (repli dans auth-emails). */
+  private async agencyName(): Promise<string | null> {
+    try {
+      return (await this.agency?.get())?.tradeName ?? null;
+    } catch {
+      return null;
+    }
   }
 
   // ── Confirmation de l'adresse email ──────────────────────────────
@@ -194,7 +205,7 @@ export class AuthService {
     link.searchParams.set("secret", secret);
     link.searchParams.set("expire", expiresAt.toISOString());
     try {
-      await this.mailer.send({ to: user.email, ...verificationEmail(locale, user.name, link.toString()) });
+      await this.mailer.send({ to: user.email, ...verificationEmail(locale, user.name, link.toString(), await this.agencyName()) });
       return true;
     } catch (err) {
       this.logger.error(`email de confirmation non envoyé à ${user.id} : ${(err as Error).message}`);

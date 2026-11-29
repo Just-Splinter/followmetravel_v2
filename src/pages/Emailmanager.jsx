@@ -53,7 +53,7 @@ const EMAIL_CSS = `
 
 .mm-item { display: flex; flex-direction: column; gap: 4px; padding: 12px 14px; border: 1px solid var(--adm-line); border-radius: var(--adm-radius-lg); background: var(--adm-surface); text-align: left; font: inherit; color: var(--adm-ink); cursor: pointer; width: 100%; transition: border-color .15s, background .15s; }
 .mm-item:hover { border-color: var(--adm-line-strong); }
-.mm-item.active { border-color: var(--adm-brand); background: #fffaf5; }
+.mm-item.active { border-color: var(--adm-brand); background: #fcf8ef; }
 .mm-item:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 1px; }
 .mm-item-top { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
 .mm-item-name { font-size: 13.5px; font-weight: 600; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
@@ -96,7 +96,7 @@ body.adm .mm-root .mm-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12.
 .mm-input.mono { font-family: var(--adm-mono); font-size: 12px; }
 
 /* Variables : étiquettes lisibles dans le texte ({{key}} enregistré), bouton « { } » et fenêtre */
-.mm-root .mm-v { display: inline-block; margin: 0 1px; padding: 0 6px; border-radius: 5px; background: #fff4e8; color: #b85b05; font-weight: 600; font-size: .93em; line-height: 1.55; white-space: nowrap; cursor: default; vertical-align: baseline; }
+.mm-root .mm-v { display: inline-block; margin: 0 1px; padding: 0 6px; border-radius: 5px; background: #f9f3e6; color: #8a6326; font-weight: 600; font-size: .93em; line-height: 1.55; white-space: nowrap; cursor: default; vertical-align: baseline; }
 .mm-root .mm-v.is-custom { background: var(--adm-surface-2); color: var(--adm-text-2); box-shadow: inset 0 0 0 1px var(--adm-line-strong); }
 .mm-varrow { position: relative; display: flex; gap: 8px; align-items: flex-start; }
 .mm-varrow > .mm-tokfield { flex: 1 1 auto; min-width: 0; }
@@ -104,7 +104,7 @@ body.adm .mm-root .mm-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12.
 .mm-tokfield:empty::before { content: attr(data-placeholder); color: var(--adm-muted); pointer-events: none; }
 .mm-varbtn { display: inline-flex; align-items: center; gap: 6px; flex: none; height: 36px; padding: 0 11px; border: 1px solid var(--adm-line); border-radius: var(--adm-radius); background: var(--adm-surface); font: inherit; font-size: 12.5px; font-weight: 600; color: var(--adm-ink); cursor: pointer; white-space: nowrap; }
 .mm-varbtn.sm { height: 28px; padding: 0 9px; border-radius: 6px; }
-.mm-varbtn code { font-family: var(--adm-mono); font-size: 12px; color: #b85b05; }
+.mm-varbtn code { font-family: var(--adm-mono); font-size: 12px; color: #8a6326; }
 .mm-varbtn:hover, .mm-varbtn.is-open { border-color: var(--adm-ink); }
 .mm-varbtn:focus-visible { outline: 2px solid var(--adm-ink); outline-offset: 2px; }
 .mm-field-rel { position: relative; }
@@ -122,7 +122,7 @@ body.adm .mm-root .mm-btn-sm { min-height: 32px; padding: 0 12px; font-size: 12.
 .mm-vp-opt.is-hl { background: var(--adm-surface-2); }
 .mm-vp-opt small { min-width: 0; max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 12px; color: var(--adm-muted); }
 .mm-vp-custom { border-top: 1px solid var(--adm-line-soft); margin-top: 4px; }
-.mm-vp-custom code { font-family: var(--adm-mono); font-size: 11.5px; color: #b85b05; }
+.mm-vp-custom code { font-family: var(--adm-mono); font-size: 11.5px; color: #8a6326; }
 .mm-vp-empty, .mm-vp-foot { margin: 0; padding: 4px 8px; font-size: 12px; color: var(--adm-muted); }
 @media (max-width: 560px) { .mm-varbtn:not(.sm) .mm-varbtn-label { display: none; } }
 
@@ -192,8 +192,8 @@ const emptyTemplate = () => ({
   category: "Réservation",
   subject: "",
   preheader: "",
-  fromName: "Follow Me Travel",
-  fromEmail: "hello@followmetravel.ma",
+  fromName: "Asfari Voyage",
+  fromEmail: "hello@asfari.ma",
   replyTo: "",
   ccEmails: "",
   bccEmails: "",
@@ -723,7 +723,7 @@ function TemplateEditor({
           <input
             className="mm-input"
             type="email"
-            placeholder="vous@followmetravel.ma"
+            placeholder="vous@asfari.ma"
             value={testEmail}
             onChange={(e) => setTestEmail(e.target.value)}
             onKeyDown={(e) => { if (e.key === "Enter") handleSendTest(); }}
@@ -864,7 +864,7 @@ function TemplateEditor({
               </label>
               <label className="mm-field">
                 <span className="mm-label">Nom de l'expéditeur</span>
-                <input className="mm-input" value={tpl.fromName} onChange={(e) => set("fromName", e.target.value)} placeholder="Follow Me Travel" />
+                <input className="mm-input" value={tpl.fromName} onChange={(e) => set("fromName", e.target.value)} placeholder="Asfari Voyage" />
               </label>
               <label className="mm-field">
                 <span className="mm-label">Adresse d'envoi</span>

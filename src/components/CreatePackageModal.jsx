@@ -132,7 +132,7 @@ function PdfImportSection({ importer }) {
       {(state.stage === "extract" || state.stage === "analyze" || state.stage === "apply") && (
         <div style={SI.progressBox}>
           <div style={SI.fileName}>
-            <TiFileText size={14} style={{ flexShrink: 0, color: C.orangeText }} aria-hidden="true" />
+            <TiFileText size={14} style={{ flexShrink: 0, color: C.brandText }} aria-hidden="true" />
             {state.fileName}
           </div>
           {IMPORT_STAGES.map((s, i) => (
@@ -158,7 +158,7 @@ function PdfImportSection({ importer }) {
       {state.stage === "checklist" && (
         <div style={SI.progressBox}>
           <div style={SI.checklistTitle}>
-            <TiListChecks size={14} style={{ flexShrink: 0, color: C.orangeText }} aria-hidden="true" />
+            <TiListChecks size={14} style={{ flexShrink: 0, color: C.brandText }} aria-hidden="true" />
             Nouveaux éléments à créer
           </div>
           <div style={SI.checklistHint}>
@@ -479,7 +479,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
             <div style={S.headerIcon}>
               {(() => {
                 const Icon = CATEGORY_ICON[form.category] || TiPackage;
-                return <Icon size={16} style={{ flexShrink: 0, color: C.orangeText }} aria-hidden="true" />;
+                return <Icon size={16} style={{ flexShrink: 0, color: C.brandText }} aria-hidden="true" />;
               })()}
             </div>
             <div>
@@ -696,9 +696,9 @@ function Field({ label, children, error, hint }) {
 const CATEGORY_ICON = { destinations: TiMapPin, adventures: TiMountain };
 
 const C = {
-  orange: "rgb(255 117 14)",
-  // Texte et icônes orange, et fonds des boutons à texte blanc : version lisible (5,18:1).
-  orangeText: "var(--adm-brand-text)",
+  brand: "rgb(201 162 39)",
+  // Texte et icônes or, et fonds des boutons à texte blanc : version lisible (5,18:1).
+  brandText: "var(--adm-brand-text)",
   dark: "#1a1a2e",
   border: "var(--color-border-tertiary)",
   bgSec: "var(--color-background-secondary)",
@@ -712,9 +712,9 @@ const SI = {
     display: "flex", alignItems: "center", gap: 8,
     width: "100%", padding: "10px 12px",
     borderRadius: C.radius,
-    border: `1px dashed rgb(255 117 14 / 0.5)`,
-    background: "rgb(255 117 14 / 0.05)",
-    color: C.orangeText, fontSize: 13, fontWeight: 600,
+    border: `1px dashed rgb(201 162 39 / 0.5)`,
+    background: "rgb(201 162 39 / 0.05)",
+    color: C.brandText, fontSize: 13, fontWeight: 600,
     cursor: "pointer",
   },
   importHint: {
@@ -737,8 +737,8 @@ const SI = {
   stageNote: { fontSize: 11, color: "var(--color-text-tertiary)", fontStyle: "italic" },
   spinner: {
     width: 12, height: 12, borderRadius: "50%",
-    border: `2px solid rgb(255 117 14 / 0.25)`,
-    borderTopColor: C.orange,
+    border: `2px solid rgb(201 162 39 / 0.25)`,
+    borderTopColor: C.brand,
     animation: "cpm-spin 0.8s linear infinite",
     display: "inline-block",
   },
@@ -774,7 +774,7 @@ const SI = {
     fontSize: 12, color: "var(--color-text-secondary)", cursor: "pointer",
   },
   doneStats: { fontSize: 11, color: "var(--color-text-secondary)" },
-  warnBox: { fontSize: 11.5, lineHeight: 1.45, color: "#834307", background: "#fff4e8", border: "1px solid rgba(249,135,29,.35)", borderRadius: 8, padding: "8px 10px" },
+  warnBox: { fontSize: 11.5, lineHeight: 1.45, color: "#5e4416", background: "#f9f3e6", border: "1px solid rgba(201,162,39,.35)", borderRadius: 8, padding: "8px 10px" },
 };
 
 // spinner keyframes (injected once — inline styles can't declare @keyframes)
@@ -838,8 +838,8 @@ const S = {
   destBtn: {
     display: "inline-flex", alignItems: "center", gap: 4,
     height: 26, padding: "0 10px", borderRadius: 999,
-    border: `1px solid ${C.orangeText}`, background: "transparent",
-    color: C.orangeText, fontSize: 12, fontWeight: 600, cursor: "pointer",
+    border: `1px solid ${C.brandText}`, background: "transparent",
+    color: C.brandText, fontSize: 12, fontWeight: 600, cursor: "pointer",
   },
 
   // Thèmes : pastilles à cocher (noir = sélectionné, comme les segments)
@@ -876,9 +876,9 @@ const S = {
     transition: "all 0.15s",
   },
   catBtnActive: {
-    background: "rgb(255 117 14 / 0.08)",
-    border: `0.5px solid rgb(255 117 14 / 0.5)`,
-    color: C.orangeText,
+    background: "rgb(201 162 39 / 0.08)",
+    border: `0.5px solid rgb(201 162 39 / 0.5)`,
+    color: C.brandText,
   },
 
   // Footer

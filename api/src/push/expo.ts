@@ -1,5 +1,5 @@
 /**
- * Notifications natives de l'app « Follow Me Agence » via l'API Expo Push
+ * Notifications natives de l'app de l'équipe (« Follow Me Agence ») via l'API Expo Push
  * (APNs / FCM) — fonctions pures, testées dans api/test/mobile-push.test.ts.
  * Documentation : https://docs.expo.dev/push-notifications/sending-notifications/
  */

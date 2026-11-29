@@ -104,7 +104,7 @@ describe("valeurs par défaut", () => {
       if (p.fullTitle.endsWith(BRAND_SUFFIX)) expect(p.fullTitle.length).toBeLessThanOrEqual(MAX_FULL_TITLE);
       else expect(`${p.rendered.title}${BRAND_SUFFIX}`.length).toBeGreaterThan(MAX_FULL_TITLE);
     }
-    expect(fullTitleOf("Contact")).toBe("Contact | Follow Me Travel");
+    expect(fullTitleOf("Contact")).toBe("Contact | Asfari Voyage");
     expect(page("home").rendered.title).toBe("Agence de voyage à Casablanca : voyages organisés, circuits et Omra");
     expect(page("home").fullTitle).toBe(page("home").rendered.title); // 67 caractères : pas de marque
   });
@@ -148,7 +148,7 @@ describe("fusion des surcharges", () => {
     const model = buildModel(input({ overrides: overrides({ "package:pkg-bali": { title: "Bali pas cher", description: "", faq: [] } }) }));
     const p = model.byKey.get("package:pkg-bali")!;
     expect(p.effective.title).toBe("Bali pas cher");
-    expect(p.fullTitle).toBe("Bali pas cher | Follow Me Travel");
+    expect(p.fullTitle).toBe("Bali pas cher | Asfari Voyage");
     expect(p.effective.description).toBe(p.defaults.description);
     expect(p.override).toEqual({ title: "Bali pas cher" });
     expect(p.updatedBy).toBe("Sara");
@@ -163,6 +163,7 @@ describe("fusion des surcharges", () => {
 
   it("sanitizeFields : marque retirée, plafonds et types contrôlés", () => {
     expect(sanitizeFields({ title: "  Bali   | Follow Me Travel ", other: 1 })).toEqual({ title: "Bali" });
+    expect(sanitizeFields({ title: "Bali — Asfari Voyage" })).toEqual({ title: "Bali" });
     expect(sanitizeFields({ intro: "Un.\r\n\r\nDeux.", keywords: "Omra, omra 2027" })).toEqual({ intro: "Un.\n\nDeux.", keywords: ["omra", "omra 2027"] });
     expect(() => sanitizeFields({ intro: "a\n\nb\n\nc\n\nd" })).toThrow(HttpException);
     expect(() => sanitizeFields({ description: "x".repeat(301) })).toThrow(HttpException);
@@ -478,7 +479,7 @@ describe("variables — valeur manquante", () => {
     expect(java.vars.values.prochain_depart).toBeNull();
     expect(java.rendered.description).toBe("Volcans de Java au départ de Casablanca. Dès 15 800 DH par personne.");
     expect(java.rendered.title).toBe(java.defaults.title); // repli
-    expect(java.fullTitle).toBe("Java Volcans — voyage organisé Indonésie | Follow Me Travel");
+    expect(java.fullTitle).toBe("Java Volcans — voyage organisé Indonésie | Asfari Voyage");
     expect(java.rendered.intro).toBe("Java Volcans part de Casablanca.");
     expect(java.rendered.faq).toEqual([{ q: "Quel prix ?", a: "Dès 15 800 DH." }]);
     expect(java.rendered.h1).toBe("Java Volcans"); // variable inconnue sur une fiche voyage → défaut
@@ -528,9 +529,9 @@ describe("variables — snapshot et contrôles sur le texte résolu", () => {
     }));
     const thai = model.byKey.get("package:pkg-thai")!;
     expect(thai.effective.title.length).toBeLessThan(30);
-    expect(thai.fullTitle).toBe("Voyage Thaïlande dès 14 900 DH | Follow Me Travel");
+    expect(thai.fullTitle).toBe("Voyage Thaïlande dès 14 900 DH | Asfari Voyage");
     const checks = pageChecks(thai, model.pages, 2026);
-    expect(checks.find((c) => /Longueur du titre correcte/.test(c.message))?.message).toContain("49 caractères");
+    expect(checks.find((c) => /Longueur du titre correcte/.test(c.message))?.message).toContain("46 caractères");
     expect(checks.find((c) => /Description trop longue/.test(c.message))?.level).toBe("error");
     expect(checks.some((c) => /en dur/.test(c.message))).toBe(false);
     const bali = pageChecks(model.byKey.get("package:pkg-bali")!, model.pages, 2026).find((c) => /en dur/.test(c.message));
@@ -745,12 +746,12 @@ describe("SeoService", () => {
     const view = await seo.saveOverride("destination:dest-thai", { title: "Circuit Thaïlande depuis Casablanca", description: defaults.description, intro: "Long texte.\n\nSecond paragraphe." }, { id: "u1", name: "Sara", roles: ["agent"], isAdmin: false, isStaff: true });
     expect(db.overrides.get("destination:dest-thai")!.fields).toEqual({ title: "Circuit Thaïlande depuis Casablanca", intro: "Long texte.\n\nSecond paragraphe." });
     expect(view.effective.title).toBe("Circuit Thaïlande depuis Casablanca");
-    expect(view.fullTitle).toBe("Circuit Thaïlande depuis Casablanca | Follow Me Travel");
+    expect(view.fullTitle).toBe("Circuit Thaïlande depuis Casablanca | Asfari Voyage");
     expect(view.updatedBy).toBe("Sara");
     expect(docs.allRows).toHaveBeenCalledTimes(4); // rechargé après l'écriture
     expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({
       collection: "seo", documentId: "destination:dest-thai", action: "update",
-      changes: { fields: ["title", "intro"] }, message: "Circuit Thaïlande depuis Casablanca | Follow Me Travel",
+      changes: { fields: ["title", "intro"] }, message: "Circuit Thaïlande depuis Casablanca | Asfari Voyage",
     }));
 
     const ping = await seo.lastPing;

@@ -1,6 +1,6 @@
 /* Notifications push du site public : encarts « Être prévenu », page
    /notifications, espace client, installation de l'app. Même langage que
-   marketing.css (fond blanc, encre, orange en accent, filets fins). */
+   marketing.css (fond blanc, encre, or en accent, filets fins). */
 
 .mk-push-offer {
   display: grid;
@@ -22,7 +22,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  background: #fff2e5;
+  background: #f7f0e1;
   color: var(--accent-deep);
 }
 .mk-push-body h3 { margin: 0; font-family: var(--sans); font-size: 16px; font-weight: 600; line-height: 1.35; letter-spacing: 0; }

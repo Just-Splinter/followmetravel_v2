@@ -209,7 +209,7 @@ export class PlanningExportService {
     };
 
     const wb = new ExcelJS.Workbook();
-    wb.creator = "Asfari Voyage — Follow Me Travel";
+    wb.creator = "Asfari Voyage";
     wb.created = new Date();
     const logoId = existsSync(LOGO) ? wb.addImage({ filename: LOGO, extension: "png" }) : null;
 
@@ -253,13 +253,13 @@ export class PlanningExportService {
     ws.getRow(1).height = 30;
     ws.getRow(2).height = 18;
     ws.getRow(3).height = 18;
-    if (logoId !== null) ws.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 92, height: 63 } });
+    if (logoId !== null) ws.addImage(logoId, { tl: { col: 0, row: 0 }, ext: { width: 150, height: 60 } });
     ws.mergeCells(1, 3, 1, last);
     const title = ws.getCell(1, 3);
     title.value = "ASFARI VOYAGE — PLANNING DE VOYAGE";
     title.font = { name: "Calibri", size: 18, bold: true, color: { argb: GOLD } };
     ws.mergeCells(2, 3, 2, last);
-    ws.getCell(2, 3).value = `Follow Me Travel · ${opts.start ? `Départ du ${fr(opts.start)}` : `Départs du ${fr(opts.from)} au ${fr(opts.to)}`} · Généré le ${fr(today)}`;
+    ws.getCell(2, 3).value = `Agence de voyage et tourisme · ${opts.start ? `Départ du ${fr(opts.start)}` : `Départs du ${fr(opts.from)} au ${fr(opts.to)}`} · Généré le ${fr(today)}`;
     ws.getCell(2, 3).font = { size: 10, color: { argb: "FF6B5D49" } };
     const active = rows.filter((x) => x.r.status !== "cancelled");
     const sum = (k: "total" | "paid" | "remaining") => active.reduce((a, x) => a + x.f[k], 0);

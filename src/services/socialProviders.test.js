@@ -52,7 +52,7 @@ describe("fournisseurs de publication", () => {
 
 describe("comptes Postiz", () => {
   const raw = [
-    { id: "i-yt", name: "Follow Me Travel", identifier: "youtube", picture: "https://x/yt.png", disabled: false, profile: "followmetravel", customer: { id: "c1", name: "Agence" } },
+    { id: "i-yt", name: "Asfari Voyage", identifier: "youtube", picture: "https://x/yt.png", disabled: false, profile: "followmetravel", customer: { id: "c1", name: "Agence" } },
     { id: "i-li", name: "FMT Page", identifier: "linkedin-page", disabled: true },
     { id: "i-ig", name: "FMT", providerIdentifier: "instagram-standalone", refreshNeeded: true },
     { id: "i-rd", name: "Reddit", identifier: "reddit" },
@@ -67,7 +67,7 @@ describe("comptes Postiz", () => {
     expect(list[2]).toMatchObject({ network: "instagram", refreshNeeded: true });
     expect(list[3].network).toBeNull();
     expect(integrationsFor(list, "linkedin").map((i) => i.id)).toEqual(["i-li"]);
-    expect(integrationLabel(list[0])).toBe("Follow Me Travel (@followmetravel)");
+    expect(integrationLabel(list[0])).toBe("Asfari Voyage (@followmetravel)");
     expect(networkOfIdentifier("X")).toBe("x");
   });
 
@@ -79,7 +79,7 @@ describe("comptes Postiz", () => {
     expect(networkRoute("tiktok", { accounts: [] })).toMatchObject({ provider: "direct", mode: "manual" });
     // Via Postiz.
     const yt = networkRoute("youtube", { settings: settings({ youtube: { provider: "postiz", postizIntegrationId: "i-yt" } }), integrations });
-    expect(yt).toMatchObject({ provider: "postiz", mode: "auto", account: { name: "Follow Me Travel", username: "followmetravel" }, issue: null });
+    expect(yt).toMatchObject({ provider: "postiz", mode: "auto", account: { name: "Asfari Voyage", username: "followmetravel" }, issue: null });
     expect(routeShort(yt)).toBe("Postiz");
     expect(networkRoute("youtube", { settings: settings({ youtube: { provider: "postiz", postizIntegrationId: "i-yt" } }, { postizApiKeySet: false }), integrations }).mode).toBe("manual");
     expect(networkRoute("youtube", { settings: settings({ youtube: { provider: "postiz" } }), integrations }).issue).toMatch(/Choisissez le compte/);

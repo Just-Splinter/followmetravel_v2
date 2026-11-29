@@ -410,7 +410,7 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
           <Card title="Coordonnées" aside={cityMissing && <span className="cms-card-warn">Ville manquante</span>}>
             <div className="cms-grid">
               <Field label="Nom commercial">{text("tradeName")}</Field>
-              <Field label="Raison sociale">{text("legalName", { placeholder: "FOLLOW ME TRAVEL SARL" })}</Field>
+              <Field label="Raison sociale">{text("legalName", { placeholder: "ASFARI VOYAGE SARL" })}</Field>
               <Field label="Adresse">{text("address")}</Field>
               <Field label="Ville" missing={cityMissing} help="Affichée dans le pied de page du site.">{text("city", { placeholder: "Ex. Casablanca" })}</Field>
               <Field label="Téléphones" help="Séparés par des virgules.">

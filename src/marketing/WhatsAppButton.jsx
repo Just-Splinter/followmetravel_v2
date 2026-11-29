@@ -18,9 +18,9 @@ const BASE = {
 };
 // Repli quand le chat est fermé : WhatsApp, vert foncé (texte blanc lisible).
 const WA_STYLE = { ...BASE, background: "#128C4A", color: "#fff", boxShadow: "0 10px 28px rgba(18,140,74,.3), 0 2px 6px rgba(0,0,0,.15)" };
-// Concierge : pastille encre, icône sur pastille orange (charte).
+// Concierge : pastille encre, icône sur pastille or (charte).
 const LAUNCHER = { ...BASE, background: "#1B1713", color: "#fff", padding: "8px 18px 8px 8px", boxShadow: "0 10px 28px rgba(27,23,19,.3), 0 2px 6px rgba(0,0,0,.15)" };
-const ICON_DOT = { width: 34, height: 34, borderRadius: "50%", background: "#F9871D", color: "#1B1713", display: "grid", placeItems: "center", flex: "none" };
+const ICON_DOT = { width: 34, height: 34, borderRadius: "50%", background: "#c9a227", color: "#1B1713", display: "grid", placeItems: "center", flex: "none" };
 
 const WA_ICON = (
   <svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
@@ -59,7 +59,7 @@ function useChatConfig(wanted) {
 }
 
 /**
- * Entrée unique du Concierge (FollowmeAgent) : pastille « Discutez avec nous »
+ * Entrée unique du Concierge (Assistant Asfari) : pastille « Discutez avec nous »
  * qui ouvre le panneau (même conversation, même jeton que la barre de
  * l'accueil). Montée dans PublicShell et, avec le voyage consulté, par la fiche
  * voyage (hors PublicShell) : l'état ouvert/fermé est partagé, la conversation

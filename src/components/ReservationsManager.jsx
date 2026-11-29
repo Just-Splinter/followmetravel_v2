@@ -1252,7 +1252,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
             <div style={{ animation: "resSlideDown .3s ease" }}>
               {draftSupplements.map((s, i) => (
                 <div key={i} style={{ display: "flex", gap: 8, alignItems: "center", padding: "10px 14px", background: "#f8fafc", border: "1px solid #e2e8f0", borderRadius: 9, marginBottom: 6 }}>
-                  <div style={{ width: 32, height: 32, borderRadius: 8, background: "rgba(249,135,29,.08)", color: "#f9871d", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
+                  <div style={{ width: 32, height: 32, borderRadius: 8, background: "rgba(201,162,39,.08)", color: "#c9a227", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0 }}>
                     <Gift size={15} />
                   </div>
                   <input className="res-input" style={{ flex: 1 }} placeholder="Nom du supplément" value={s.label || ""} onChange={e => updateSupplement(i, "label", e.target.value)} />

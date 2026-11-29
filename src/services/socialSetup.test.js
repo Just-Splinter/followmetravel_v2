@@ -39,7 +39,7 @@ describe("mise en route du module Réseaux", () => {
       metaAppSecretSet: true,
       plans: { facebook: { enabled: true, slots: ["19:00"], days: [2] } },
     });
-    const accounts = [{ network: "facebook", status: "connected", name: "Follow Me Travel" }];
+    const accounts = [{ network: "facebook", status: "connected", name: "Asfari Voyage" }];
     const posts = [{ status: "pending", targets: [] }];
     const s = stateOf(socialSetupSteps({ settings, accounts, posts }));
     expect(s).toMatchObject({ plan: "done", "meta-app": "done", "meta-keys": "done", redirect: "done", connect: "done", instagram: "todo", "first-post": "done", validate: "todo", measure: "blocked" });
@@ -97,7 +97,7 @@ describe("mise en route du module Réseaux", () => {
     expect(fresh.filter((x) => x.group).every((x) => x.optional)).toBe(true);
     expect(setupProgress(fresh).total).toBe(9);
     const settings = normalizeSettings({ tiktokClientKey: "awx1", tiktokClientSecretSet: true, tiktokMode: "direct", tiktokAudited: false });
-    const accounts = [{ network: "tiktok", status: "connected", name: "Follow Me Travel" }];
+    const accounts = [{ network: "tiktok", status: "connected", name: "Asfari Voyage" }];
     const posts = [{ status: "published", targets: [{ network: "tiktok", mode: "auto", status: "sent_to_inbox" }] }];
     const steps = socialSetupSteps({ settings, accounts, posts });
     expect(tt(steps)).toEqual({ "tiktok-app": "done", "tiktok-keys": "done", "tiktok-connect": "done", "tiktok-mode": "todo", "tiktok-first": "done" });

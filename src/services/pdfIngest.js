@@ -468,8 +468,8 @@ export function buildPackageData(llm, { title, warnings } = {}) {
     id: 1,
     agency1: "Asfari Voyage",
     agency1Sub: "Agence de voyage et tourisme",
-    agency2: "Follow Me Travel",
-    agency2Sub: "www.followmetravel.ma",
+    agency2: "Asfari Voyage",
+    agency2Sub: "www.asfari.ma",
     durationLabel: str(d.durationLabel),
     destination: str(d.destination, str(title, "").toUpperCase()),
     destinationAccent: str(d.destinationAccent),
@@ -496,6 +496,6 @@ export function buildPackageData(llm, { title, warnings } = {}) {
     ctaLabel: "Réserver maintenant",
     phone1: str(d.phone1, "0664 586 425"),
     phone2: str(d.phone2, "0608 800 854"),
-    website: str(d.website, "www.followmetravel.ma"),
+    website: str(d.website, "www.asfari.ma"),
   };
 }

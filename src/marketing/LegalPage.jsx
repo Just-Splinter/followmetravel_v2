@@ -43,7 +43,7 @@ const LEGAL_CONTENT = {
         heading: "4. Droits du Client",
         body: [
           "Conformément à la loi 09-08 relative à la protection des personnes physiques à l'égard du traitement des données à caractère personnel, le Client dispose d'un droit d'accès, de rectification et de suppression de ses données, exerçable en écrivant à contact@asfari.ma.",
-          "Le traitement des données d'ASFARI VOYAGE (Follow Me Travel) est déclaré auprès de la Commission Nationale de contrôle de la protection des Données à caractère Personnel (CNDP) sous le numéro [À COMPLÉTER].",
+          "Le traitement des données d'ASFARI VOYAGE (Asfari Voyage) est déclaré auprès de la Commission Nationale de contrôle de la protection des Données à caractère Personnel (CNDP) sous le numéro [À COMPLÉTER].",
         ],
       },
       {
@@ -110,7 +110,7 @@ export default function LegalPage() {
       <Header />
       <main style={{ minHeight: "60vh" }}>
         <div className="mk-wrap mk-page-head" style={{ paddingBottom: 28 }}>
-          <span className="mk-eyebrow">Follow Me Travel</span>
+          <span className="mk-eyebrow">Asfari Voyage</span>
           <h1 className="mk-h2" style={{ marginTop: 16 }}>{content.title}</h1>
         </div>
 

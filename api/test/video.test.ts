@@ -288,9 +288,9 @@ describe("textes superposés (SVG)", () => {
   it("scène finale : site ajouté sous l'appel à l'action, sans doublon", () => {
     const fin = (cta: string) => {
       const p = params({}, { cta });
-      return sceneOverlay(planScenes(p).scenes.at(-1)!, p)!.svg.match(/followmetravel\.ma/g)?.length ?? 0;
+      return sceneOverlay(planScenes(p).scenes.at(-1)!, p)!.svg.match(/asfari\.ma/g)?.length ?? 0;
     };
-    expect(fin("Réservez sur followmetravel.ma")).toBe(1);
+    expect(fin("Réservez sur asfari.ma")).toBe(1);
     expect(fin("Appelez-nous au 05 22 00 00 00")).toBe(1);
   });
 
@@ -373,7 +373,7 @@ describe("pré-remplissage (catalogue simulé)", () => {
     expect(p.texts.price).toBe("ابتداءً من 14 900 درهم");
     expect(p.texts.dates.startsWith("مواعيد الانطلاق:")).toBe(true);
     expect(p.texts.dates).toContain("19");
-    expect(p.texts.cta).toContain("followmetravel.ma");
+    expect(p.texts.cta).toContain("asfari.ma");
   });
 
   it("destination et Omra : prix minimal et dates à venir du catalogue", () => {

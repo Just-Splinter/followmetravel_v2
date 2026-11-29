@@ -45,9 +45,9 @@
 /* Départ déjà choisi : sa carte seule, lien « Changer » en haut à droite de la carte. */
 .bk2-depsel { display: flex; }
 .mk .bk2-depsel .mk-pk-ticket.is-summary.is-on { flex: 0 1 360px; min-width: 0; padding-inline-end: 96px; }
-.mk .bk2-depsel-change { position: absolute; top: 10px; inset-inline-end: 10px; padding: 4px 6px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 600; color: #b85b05; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.mk .bk2-depsel-change { position: absolute; top: 10px; inset-inline-end: 10px; padding: 4px 6px; border: 0; background: none; border-radius: 6px; font: inherit; font-size: 14px; font-weight: 600; color: #8a6326; text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
 .mk .bk2-depsel-change:hover { text-decoration-thickness: 2px; }
-.mk .bk2-depsel-change:focus-visible { outline: 2px solid #b85b05; outline-offset: 2px; }
+.mk .bk2-depsel-change:focus-visible { outline: 2px solid #8a6326; outline-offset: 2px; }
 /* Toute la largeur sur mobile. */
 @media (max-width: 559px) { .mk .bk2-depsel .mk-pk-ticket.is-summary.is-on { flex: 1 1 100%; } }
 @media (min-width: 640px) { .bk2-dates { flex-wrap: wrap; overflow: visible; } }
@@ -62,7 +62,7 @@
 .bk2-date small { font-size: 11.5px; color: var(--accent-deep); font-weight: 600; }
 .bk2-date.is-sure small { color: #2f7d4f; }
 .bk2-date:hover:not(:disabled) { border-color: var(--ink); }
-/* Départ choisi : fond orange, texte blanc — lisible d'un coup d'œil comme le choix fait. */
+/* Départ choisi : fond encre, texte blanc — lisible d'un coup d'œil comme le choix fait. */
 .bk2-date.is-on { border-color: var(--ink); background: var(--ink); color: #fff; box-shadow: 0 6px 16px -8px rgba(27, 23, 19, 0.45); }
 .bk2-date.is-on b, .bk2-date.is-on span, .bk2-date.is-on small, .bk2-date.is-on.is-sure small { color: #fff; }
 .bk2-date:disabled { opacity: 0.45; cursor: not-allowed; }
@@ -164,7 +164,7 @@
 .bk2-ccv-cap small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; }
 [dir="rtl"] .bk2-ccv-cap small { letter-spacing: 0; text-transform: none; font-size: 12px; }
 .bk2-ccv-cap b { font-family: var(--serif); font-weight: 500; font-size: 17px; line-height: 1.25; }
-.bk2-ccv-cap b span { color: #ffb36b; font-size: 12px; letter-spacing: 1px; }
+.bk2-ccv-cap b span { color: #e3c46f; font-size: 12px; letter-spacing: 1px; }
 .bk2-ccv-dots { position: absolute; z-index: 2; bottom: 10px; inset-inline-start: 14px; display: flex; gap: 6px; }
 .mk .bk2-ccv-dots button { width: 18px; height: 4px; padding: 0; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.45); cursor: pointer; transition: background 0.2s, width 0.2s; }
 .mk .bk2-ccv-dots button.is-on { width: 28px; background: #fff; }
@@ -180,7 +180,7 @@
 .bk2-meta b { color: var(--ink); }
 /* En-tête de la carte : étoiles à gauche, formule (package) en tag à droite. */
 .bk2-hotel-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 22px; }
-.bk2-hotel-tag { flex: none; max-width: 62%; padding: 3px 10px; border-radius: 999px; background: #fff2e5; color: #834307; font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bk2-hotel-tag { flex: none; max-width: 62%; padding: 3px 10px; border-radius: 999px; background: #f7f0e1; color: #5e4416; font-size: 11.5px; font-weight: 600; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 
 /* Tri et filtres des hôtels (puce choisie en noir : règle des boutons). */
 .bk2-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 18px; margin: 0 0 14px; padding: 12px 14px; border: 1px solid var(--line-soft); border-radius: 14px; background: var(--paper-2); }
@@ -222,7 +222,7 @@
 .bk2-sheet .bk2-chipgroup-l { flex-basis: 100%; font-size: 13px; color: var(--ink); }
 .bk2-sheet-foot { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line-soft); }
 .mk .bk2-sheet-foot .bk2-link:disabled { opacity: 0.45; cursor: default; }
-.mk .bk2-sheet-go { flex: 1; max-width: 220px; height: 46px; border: 0; border-radius: 999px; background: #b85b05; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
+.mk .bk2-sheet-go { flex: 1; max-width: 220px; height: 46px; border: 0; border-radius: 999px; background: #8a6326; color: #fff; font: inherit; font-size: 15px; font-weight: 600; cursor: pointer; }
 .mk .bk2-sheet-go:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .bk2-itin { margin: 4px 0; padding-inline-start: 18px; font-size: 12.5px; display: grid; gap: 2px; }
 .bk2-itin span { color: var(--ink-2); }
@@ -232,7 +232,7 @@
 .bk2-option-price { display: grid; text-align: end; gap: 1px; }
 .bk2-option-price small { font-size: 12px; color: var(--ink-2); }
 .bk2-option-price b { font-variant-numeric: tabular-nums; font-size: 15px; }
-.bk2-badge { justify-self: start; display: inline-block; font-style: normal; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #fff4e8; color: var(--accent-deep); }
+.bk2-badge { justify-self: start; display: inline-block; font-style: normal; font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #f9f3e6; color: var(--accent-deep); }
 .bk2-badge.is-neutral { background: var(--paper-2); color: var(--ink-2); }
 
 .bk2-skeleton { padding: 28px 16px; border-radius: 14px; background: linear-gradient(90deg, var(--paper-2), #fff, var(--paper-2)); background-size: 200% 100%; animation: bk2-shine 1.4s linear infinite; color: var(--ink-2); font-size: 13px; text-align: center; }
@@ -299,7 +299,7 @@
 .bk2-after { margin: 0; padding-inline-start: 20px; display: grid; gap: 8px; font-size: 14px; color: var(--ink-2); }
 
 /* Échéance */
-.bk2-deadline { display: grid; gap: 2px; padding: 14px 16px; border-radius: 12px; background: #fff4e8; border: 1px solid #f6d3b2; margin: 12px 0; }
+.bk2-deadline { display: grid; gap: 2px; padding: 14px 16px; border-radius: 12px; background: #f9f3e6; border: 1px solid #e8d6a6; margin: 12px 0; }
 .bk2-deadline span { font-size: 12.5px; color: var(--ink-2); }
 .bk2-deadline b { font-family: var(--serif); font-weight: 500; font-size: 20px; text-transform: capitalize; }
 .bk2-deadline em { font-style: normal; font-size: 13px; font-weight: 600; color: var(--accent-deep); }

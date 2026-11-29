@@ -271,12 +271,12 @@ describe("e-mail « Le site est en ligne »", () => {
     await svc.send(ADMIN as never, true);
     await svc.drain();
     const mail = mailer.send.mock.calls[0][0];
-    expect(mail.subject).toBe("Follow Me Travel est en ligne");
-    expect(mail.fromName).toBe("Follow Me Travel");
+    expect(mail.subject).toBe("Asfari Voyage est en ligne");
+    expect(mail.fromName).toBe("Asfari Voyage");
     expect(mail.cc).toBeUndefined();
     const link = unsubscribeUrl(CONFIG.apiPublicUrl, "sara@gmail.com", SECRET);
     expect(mail.html).toContain(link.replace(/&/g, "&amp;"));
-    expect(mail.html).toContain('href="https://www.followmetravel.ma"');
+    expect(mail.html).toContain('href="https://www.asfari.ma"');
     expect(mail.headers).toEqual({ "List-Unsubscribe": `<${link}>` });
     expect(inbox.record).toHaveBeenCalledWith(expect.objectContaining({ email: "sara@gmail.com", kind: SITE_LAUNCH_TRIGGER, status: "sent" }));
   });
@@ -293,7 +293,7 @@ describe("e-mail « Le site est en ligne »", () => {
   it("Notifications : « Modèle par défaut » enregistré sans template → modèle par défaut ; désactivé → rien", async () => {
     const { emails } = setup();
     (emails as any).settings = async () => ({ triggers: { site_launch: { enabled: true, templateId: "" } } });
-    expect(await emails.renderSiteLaunch()).toMatchObject({ enabled: true, templateId: "tpl-default-site-launch", subject: "Follow Me Travel est en ligne" });
+    expect(await emails.renderSiteLaunch()).toMatchObject({ enabled: true, templateId: "tpl-default-site-launch", subject: "Asfari Voyage est en ligne" });
     (emails as any).settings = async () => ({ triggers: { site_launch: { enabled: false, templateId: "" } } });
     expect(await emails.renderSiteLaunch()).toMatchObject({ enabled: false });
     await expect(emails.sendSiteLaunch("a@b.ma", { unsubscribe_url: "https://x" })).rejects.toMatchObject({ status: 400 });
@@ -311,7 +311,7 @@ describe("e-mail « Le site est en ligne »", () => {
     for (let i = 0; i < 7; i += 1) store.add(`c${i}`, { email: `client${i}@gmail.com`, newsletter: true });
     const { svc } = setup({ store, agency: { comingSoon: true } });
     const p = await svc.preview();
-    expect(p).toMatchObject({ recipients: 7, comingSoon: true, subject: "Follow Me Travel est en ligne", template: { trigger: "site_launch", enabled: true, isDefault: true, editPath: "/console/emails?trigger=site_launch" } });
+    expect(p).toMatchObject({ recipients: 7, comingSoon: true, subject: "Asfari Voyage est en ligne", template: { trigger: "site_launch", enabled: true, isDefault: true, editPath: "/console/emails?trigger=site_launch" } });
     expect(p.sample).toEqual(["cl•••@gmail.com", "cl•••@gmail.com", "cl•••@gmail.com", "cl•••@gmail.com", "cl•••@gmail.com"]);
   });
 });

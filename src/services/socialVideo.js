@@ -140,7 +140,7 @@ export function templateForLink(linkUrl) {
 }
 
 /** Appel à l'action proposé par langue (modifiable). */
-export const DEFAULT_CTA = { fr: "Réservez sur followmetravel.ma", ar: "احجزوا على followmetravel.ma" };
+export const DEFAULT_CTA = { fr: "Réservez sur asfari.ma", ar: "احجزوا على asfari.ma" };
 
 /** Champs texte de l'assistant et longueurs maximales (celles de l'API : TEXT_LIMITS). */
 export const VIDEO_TEXT_FIELDS = [

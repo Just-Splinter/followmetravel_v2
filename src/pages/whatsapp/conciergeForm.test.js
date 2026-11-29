@@ -18,7 +18,7 @@ describe("Console › Chat du site : réglages du Concierge", () => {
 
   it("valeur enregistrée : textes nettoyés, puces codées, tranches triées", () => {
     const v = normalizeConcierge({
-      name: "  Assistant Follow Me ",
+      name: "  Assistant Asfari ",
       promise: "",
       avatarUrl: "http://pas-sur.test/a.png",
       inspirations: [
@@ -36,7 +36,7 @@ describe("Console › Chat du site : réglages du Concierge", () => {
         { label: "", max: 20000 },
       ],
     });
-    expect(v.name).toBe("Assistant Follow Me");
+    expect(v.name).toBe("Assistant Asfari");
     expect(v.promise).toBe("");
     expect(v.avatarUrl).toBe("");
     expect(v.inspirations).toEqual([

@@ -87,7 +87,7 @@ export default function PushManagePage() {
       <Header />
       <main style={{ minHeight: "60vh" }}>
         <div className="mk-wrap mk-page-head" style={{ paddingBottom: 20 }}>
-          <span className="mk-eyebrow">Follow Me Travel</span>
+          <span className="mk-eyebrow">Asfari Voyage</span>
           <h1 className="mk-h2" style={{ marginTop: 16 }}>{t("mg_title")}</h1>
         </div>
         <div className="mk-wrap">

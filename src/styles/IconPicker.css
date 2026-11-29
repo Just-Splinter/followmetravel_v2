@@ -35,7 +35,7 @@
 .ip-swatch.is-default { background: linear-gradient(135deg, var(--adm-surface) 45%, var(--adm-line-strong) 45%, var(--adm-line-strong) 55%, var(--adm-surface) 55%); }
 .ip-swatch[aria-checked="true"] { box-shadow: 0 0 0 2px var(--adm-primary); }
 .ip-swatch:focus-visible { outline: 2px solid var(--adm-brand); outline-offset: 2px; }
-.ip-custom { position: relative; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--adm-line-strong); background: conic-gradient(#f9871d, #17803d, #1d4ed8, #6d28d9, #b42318, #f9871d); cursor: pointer; }
+.ip-custom { position: relative; width: 24px; height: 24px; border-radius: 50%; overflow: hidden; box-shadow: 0 0 0 1px var(--adm-line-strong); background: conic-gradient(#c9a227, #17803d, #1d4ed8, #6d28d9, #b42318, #c9a227); cursor: pointer; }
 .ip-custom input { position: absolute; inset: 0; width: 100%; height: 100%; opacity: 0; cursor: pointer; }
 .ip-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
 .ip-preview { display: inline-flex; align-items: center; gap: 8px; font-size: 13px; color: var(--adm-text-2); min-width: 0; }

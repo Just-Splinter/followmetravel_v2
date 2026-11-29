@@ -168,7 +168,7 @@ function SeoEditor({ page, onClose, onSaved }) {
           <VariablesHelp variables={page.variables} targetLabel={target ? fieldPathLabel(target) : null} onInsert={insert} />
 
           <Field label={FIELD_LABELS.title} field="title" {...fieldProps} counter={<Counter field="title" value={shownTitle} />}
-            hint={`Sans la marque : « | Follow Me Travel » est ajouté si le total tient en 65 caractères. Longueur comptée avec les valeurs des variables.`}>
+            hint={`Sans la marque : « | Asfari Voyage » est ajouté si le total tient en 65 caractères. Longueur comptée avec les valeurs des variables.`}>
             <input className="seo-input" data-field="title" value={form.title} onChange={set("title")} placeholder={defaults.title} />
           </Field>
           <Field label={FIELD_LABELS.description} field="description" {...fieldProps} counter={<Counter field="description" value={shownDesc} />}>

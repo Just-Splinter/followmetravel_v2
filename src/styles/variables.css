@@ -17,7 +17,7 @@
   --color-text-secondary:       #5f5e5a;
   --color-text-tertiary:        #9a9890;
 
-  --color-text-info:            rgb(249, 135, 29);
+  --color-text-info:            rgb(138, 99, 38);
   --color-text-success:         #3B6D11;
   --color-text-warning:         #854F0B;
   --color-text-danger:          #A32D2D;
@@ -38,8 +38,8 @@
   --font-serif: "Georgia", serif;
 
   /* ── Accents (app-specific) ── */
-  --color-accent:           #f9871d;
-  --color-accent-hover:     #f47906;
+  --color-accent:           #c9a227;
+  --color-accent-hover:     #b8921f;
   --color-accent-secondary: #6d28d9;
   --color-accent-secondary-hover: #5b21b6;
 
@@ -66,7 +66,7 @@
     --color-text-secondary:       #a8a7a0;
     --color-text-tertiary:        #6a6960;
 
-    --color-text-info:            rgb(249, 135, 29);
+    --color-text-info:            rgb(138, 99, 38);
     --color-text-success:         #97C459;
     --color-text-warning:         #EF9F27;
     --color-text-danger:          #F09595;
@@ -75,8 +75,8 @@
     --color-border-secondary:     rgba(255, 255, 255, 0.14);
     --color-border-primary:       rgba(255, 255, 255, 0.25);
 
-    --color-accent:           #f9871d;
-    --color-accent-hover:     #f47906;
+    --color-accent:           #c9a227;
+    --color-accent-hover:     #b8921f;
     --color-accent-secondary: #8b5cf6;
     --color-accent-secondary-hover: #7c3aed;
 
@@ -103,8 +103,10 @@
   --text-muted:      #94a3b8;
   --navy:            #1e293b;
   --navy-mid:        #334155;
-  --gold:            #f9871d;
-  --gold-pale:       rgba(249, 135, 29, 0.1);
+  --gold:            #c9a227;
+  /* Or foncé : texte or sur blanc et fond des boutons à texte blanc (5,4:1). */
+  --gold-deep:       #8a6326;
+  --gold-pale:       rgba(201, 162, 39, 0.1);
   --danger:          #dc2626;
   --danger-bg:       #fef2f2;
   --success:         #15803d;

@@ -1,7 +1,7 @@
 {
-  "name": "Follow Me Travel",
-  "short_name": "Follow Me",
-  "description": "Agence de voyages au Maroc : circuits, séjours et Omra.",
+  "name": "Asfari Voyage",
+  "short_name": "Asfari",
+  "description": "Agence de voyage et tourisme au Maroc : circuits, séjours et Omra.",
   "lang": "fr",
   "dir": "auto",
   "id": "/",
@@ -9,7 +9,7 @@
   "scope": "/",
   "display": "standalone",
   "background_color": "#ffffff",
-  "theme_color": "#f9871d",
+  "theme_color": "#ffffff",
   "icons": [
     { "src": "/pwa/icon-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/pwa/icon-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

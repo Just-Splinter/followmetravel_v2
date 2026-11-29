@@ -123,7 +123,7 @@ export function ErrorNote({ error }) {
   return <div className="ops-alert danger">{error.message || String(error)}</div>;
 }
 
-/** Barre de remplissage : gris < 70 %, orange ≥ 70 %, encre à 100 %. */
+/** Barre de remplissage : gris < 70 %, or (marque) ≥ 70 %, encre à 100 %. */
 export function FillBar({ value, max }) {
   const pct = max ? Math.min(100, Math.round((value / max) * 100)) : 0;
   const color = pct >= 100 ? "var(--adm-ink)" : pct >= 70 ? "var(--adm-brand)" : "#a1a1aa";

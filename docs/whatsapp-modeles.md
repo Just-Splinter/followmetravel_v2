@@ -46,12 +46,12 @@ besoin de modèle.
 | `total` / `paid` / `remaining` | 22 800 / 6 840 / 15 960 |
 | `deposit_amount` | 6 840 |
 | `deadline_at` | jeudi 19 novembre 2026 à 11 h 00 |
-| `dossier_url` | https://www.followmetravel.ma/dossier/… |
-| `client_space_url` | https://www.followmetravel.ma/profil |
+| `dossier_url` | https://www.asfari.ma/dossier/… |
+| `client_space_url` | https://www.asfari.ma/profil |
 | `payment_amount` | 6 840 |
 | `installment_label` / `installment_amount` / `installment_due_date` / `days_late` | Solde / 15 960 / 23/11/2026 / 3 |
 | `review_url` | https://g.page/r/…/review |
-| `agency_name` / `agency_phone` | Follow Me Travel / +212 664 586 425 |
+| `agency_name` / `agency_phone` | Asfari Voyage / +212 664 586 425 |
 
 ---
 

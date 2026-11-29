@@ -18,7 +18,7 @@ data:
   S3_BUCKET: "followmetravel-recette"
   S3_PRIVATE_BUCKET: "followmetravel-recette-private"
   MEDIA_PUBLIC_URL: "https://s3-followmetravel.oneiro-lego.com/followmetravel-recette"
-  MAIL_FROM: "Follow Me Travel recette <admin@followmetravel.ma>"
+  MAIL_FROM: "Asfari Voyage recette <admin@followmetravel.ma>"
   SMTP_URL: "log:"
   WHATSAPP_SCHEDULER: "off"
   # Worker WhatsApp Web de la recette (recette/wweb.yaml), jamais celui de la prod.

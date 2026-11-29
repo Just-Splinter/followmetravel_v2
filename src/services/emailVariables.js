@@ -18,7 +18,7 @@ export const EMAIL_VARIABLE_GROUPS = [
       { key: "client_email", label: "E-mail du client", description: "Email du compte connecté", preview: "sara.amrani@example.com" },
       { key: "participant_name", label: "Voyageur principal", description: "Nom du participant principal de la réservation", preview: "Sara Amrani" },
       { key: "participant_phone", label: "Téléphone du voyageur", description: "Téléphone du participant principal", preview: "06 12 34 56 78" },
-      { key: "client_space_url", label: "Lien espace client", description: "Lien vers l'espace client (valider ou annuler la réservation)", preview: "https://www.followmetravel.ma/profil#reservations" },
+      { key: "client_space_url", label: "Lien espace client", description: "Lien vers l'espace client (valider ou annuler la réservation)", preview: "https://www.asfari.ma/profil#reservations" },
     ],
   },
   {
@@ -44,8 +44,8 @@ export const EMAIL_VARIABLE_GROUPS = [
       { key: "package_duration", label: "Durée", description: "Durée affichée (ex: 08 Jours / 07 Nuits)", preview: "08 Jours / 07 Nuits" },
       { key: "package_price", label: "Prix de base", description: "Prix de base affiché sur la fiche package", preview: "4 990" },
       { key: "package_phone", label: "Téléphone du voyage", description: "Téléphone de contact configuré sur le package", preview: "0664 586 425" },
-      { key: "package_website", label: "Site du voyage", description: "Site web configuré sur le package", preview: "www.followmetravel.ma" },
-      { key: "package_url", label: "Lien vers la fiche", description: "Lien vers la fiche du voyage (relance d'abandon)", preview: "https://followmetravel.ma/packages/view?pkgId=…" },
+      { key: "package_website", label: "Site du voyage", description: "Site web configuré sur le package", preview: "www.asfari.ma" },
+      { key: "package_url", label: "Lien vers la fiche", description: "Lien vers la fiche du voyage (relance d'abandon)", preview: "https://asfari.ma/packages/view?pkgId=…" },
     ],
   },
   {
@@ -64,11 +64,11 @@ export const EMAIL_VARIABLE_GROUPS = [
   {
     label: "Agence",
     variables: [
-      { key: "company_name", label: "Nom de l'agence", description: "Nom de l'agence", preview: "Follow Me Travel" },
-      { key: "site_url", label: "Site de l'agence", description: "URL du site public", preview: "https://followmetravel.ma" },
+      { key: "company_name", label: "Nom de l'agence", description: "Nom de l'agence", preview: "Asfari Voyage" },
+      { key: "site_url", label: "Site de l'agence", description: "URL du site public", preview: "https://asfari.ma" },
       { key: "agency_phone", label: "Téléphone de l'agence", description: "Téléphones de l'agence (fiche agence)", preview: "+212 664 586 425" },
       { key: "agency_whatsapp", label: "WhatsApp de l'agence", description: "Numéro WhatsApp", preview: "+212664586425" },
-      { key: "agency_email", label: "E-mail de l'agence", description: "Email de l'agence", preview: "contact@followmetravel.ma" },
+      { key: "agency_email", label: "E-mail de l'agence", description: "Email de l'agence", preview: "contact@asfari.ma" },
     ],
   },
 ];

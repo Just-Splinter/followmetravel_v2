@@ -3,7 +3,7 @@
 const T = {
   fr: {
     title: "Assistant virtuel",
-    disclosure: "{name} est l'assistant virtuel de Follow Me Travel. Un conseiller peut prendre le relais à tout moment.",
+    disclosure: "{name} est l'assistant virtuel de Asfari Voyage. Un conseiller peut prendre le relais à tout moment.",
     privacy: "Vos messages sont conservés pour vous répondre. Ne partagez jamais de numéro de passeport ni de carte bancaire ici.",
     placeholder: "Écrivez votre message…",
     send: "Envoyer",
@@ -44,7 +44,7 @@ const T = {
   },
   en: {
     title: "Virtual assistant",
-    disclosure: "{name} is Follow Me Travel's virtual assistant. A travel advisor can take over at any time.",
+    disclosure: "{name} is Asfari Voyage's virtual assistant. A travel advisor can take over at any time.",
     privacy: "Your messages are kept so we can answer you. Never share a passport or card number here.",
     placeholder: "Type your message…",
     send: "Send",
@@ -85,7 +85,7 @@ const T = {
   },
   ar: {
     title: "المساعد الافتراضي",
-    disclosure: "{name} هو المساعد الافتراضي لـ Follow Me Travel. يمكن لمستشار أن يتولى المحادثة في أي وقت.",
+    disclosure: "{name} هو المساعد الافتراضي لأسفاري. يمكن لمستشار أن يتولى المحادثة في أي وقت.",
     privacy: "نحتفظ برسائلك للرد عليك. لا تشارك أبداً رقم جواز السفر أو البطاقة البنكية هنا.",
     placeholder: "اكتب رسالتك…",
     send: "إرسال",
@@ -128,5 +128,5 @@ const T = {
 
 export function chatText(locale, name) {
   const table = T[locale] || T.fr;
-  return (key) => String(table[key] ?? T.fr[key] ?? key).replace("{name}", name || "FollowmeAgent");
+  return (key) => String(table[key] ?? T.fr[key] ?? key).replace("{name}", name || "Assistant Asfari");
 }

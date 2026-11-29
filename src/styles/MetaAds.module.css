@@ -105,8 +105,8 @@
 }
 
 .done .stepCircle {
-  background: var(--gold);
-  border-color: var(--gold);
+  background: var(--gold-deep);
+  border-color: var(--gold-deep);
   color: #fff;
 }
 .done .stepLabel { color: var(--text-secondary); }
@@ -216,7 +216,7 @@
 }
 
 .link {
-  color: var(--gold);
+  color: var(--gold-deep);
   text-decoration: none;
   font-weight: 600;
 }
@@ -257,7 +257,7 @@
   cursor: pointer;
   transition: border-color 0.15s, color 0.15s;
 }
-.btnGhost:hover   { border-color: var(--gold); color: var(--gold); }
+.btnGhost:hover   { border-color: var(--gold); color: var(--gold-deep); }
 .btnGhost:disabled { opacity: 0.4; cursor: not-allowed; }
 
 .btnGhostSm {
@@ -357,7 +357,7 @@
 }
 .pkgOptionBody  { padding: 10px 12px; }
 .pkgOptionName  { font-size: 13px; font-weight: 700; color: var(--text-primary); margin-bottom: 3px; }
-.pkgOptionPrice { font-size: 14px; font-weight: 700; color: var(--gold); }
+.pkgOptionPrice { font-size: 14px; font-weight: 700; color: var(--gold-deep); }
 .pkgOptionMeta  { font-size: 11px; color: var(--text-muted); margin-top: 3px; }
 .pkgOptionCheck {
   position: absolute;
@@ -366,7 +366,7 @@
   width: 22px;
   height: 22px;
   border-radius: 50%;
-  background: var(--gold);
+  background: var(--gold-deep);
   color: #fff;
   font-size: 11px;
   font-weight: 700;

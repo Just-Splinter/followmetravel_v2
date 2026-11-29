@@ -25,7 +25,7 @@ calmes sont les mêmes avec les deux.
    puis activer les notifications voulues dans « Notifications du dossier ».
 
 Le téléphone doit rester allumé et connecté à Internet. Il apparaît dans « Appareils connectés »
-sous le nom « Follow Me Travel » : ne pas le supprimer. Les messages écrits directement sur le
+sous le nom « Asfari Voyage » (« Follow Me Travel » avant le nouveau scan du QR) : ne pas le supprimer. Les messages écrits directement sur le
 téléphone apparaissent dans l'inbox (l'assistant se met alors en pause).
 
 ## Garde-fous (WhatsApp → Automatisations → Garde-fous anti-blocage)

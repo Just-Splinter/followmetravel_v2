@@ -380,7 +380,7 @@ function CampaignEditor({ initial, admin, userId, audience, names, links, images
               <div className="pc-notif">
                 <img src="/pwa/icon-192.png" alt="" className="pc-notif-icon" />
                 <div className="pc-notif-text">
-                  <span className="pc-notif-app">Follow Me Travel · maintenant</span>
+                  <span className="pc-notif-app">Asfari Voyage · maintenant</span>
                   <b>{c.title || "Titre de la notification"}</b>
                   <span>{c.body || "Texte de la notification"}</span>
                 </div>

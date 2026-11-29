@@ -166,7 +166,7 @@ body.adm .wa-tabs { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; 
 .wa-cg-hello { margin: 0 0 2px; font-family: "Fraunces", "Times New Roman", serif; font-size: 20px; line-height: 1.2; }
 .wa-cg-promise { margin: 0 0 10px; color: #6b6259; font-size: 12px; }
 .wa-cg-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; height: 42px; padding: 0 4px 0 14px; border-radius: 999px; border: 1px solid rgba(27, 23, 19, 0.2); color: #857a6e; font-size: 12.5px; }
-.wa-cg-bar span { width: 34px; height: 34px; border-radius: 50%; background: #f9871d; flex: none; }
+.wa-cg-bar span { width: 34px; height: 34px; border-radius: 50%; background: #c9a227; flex: none; }
 .wa-cg-label { margin: 10px 0 6px; font-size: 12px; font-weight: 600; }
 .wa-cg-chips { display: flex; flex-wrap: wrap; gap: 6px; }
 .wa-cg-chips span { padding: 5px 11px; border-radius: 999px; border: 1px solid rgba(27, 23, 19, 0.18); font-size: 12px; }

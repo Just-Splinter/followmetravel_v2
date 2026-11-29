@@ -393,7 +393,7 @@ export class WhatsappService implements OnModuleInit, OnApplicationBootstrap, Be
   }
 
   private site(a: Agency) {
-    const w = a.website ? (a.website.startsWith("http") ? a.website : `https://${a.website}`) : "https://www.followmetravel.ma";
+    const w = a.website ? (a.website.startsWith("http") ? a.website : `https://${a.website}`) : "https://www.asfari.ma";
     return w.replace(/\/$/, "");
   }
 

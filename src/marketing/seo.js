@@ -4,9 +4,9 @@
 // par le pré-rendu au build (scripts/prerender.mjs, sous Node).
 
 // Sous Node (pré-rendu), la valeur vient de process.env (chargée depuis .env par le script).
-export const SITE_URL = (import.meta.env?.VITE_SITE_URL || globalThis.process?.env?.VITE_SITE_URL || "https://www.followmetravel.ma").replace(/\/$/, "");
-export const SITE_NAME = "Follow Me Travel";
-export const DEFAULT_TITLE = "Follow Me Travel — Agence de voyages au Maroc : circuits, séjours et Omra";
+export const SITE_URL = (import.meta.env?.VITE_SITE_URL || globalThis.process?.env?.VITE_SITE_URL || "https://www.asfari.ma").replace(/\/$/, "");
+export const SITE_NAME = "Asfari Voyage";
+export const DEFAULT_TITLE = "Asfari Voyage — Agence de voyages au Maroc : circuits, séjours et Omra";
 export const DEFAULT_DESCRIPTION =
   "Agence de voyages marocaine : circuits organisés au départ de Casablanca, séjours, Omra et voyages sur mesure. Dates fixes, prix détaillés, règlement en plusieurs fois.";
 export const DEFAULT_IMAGE = "/hero/indonesia.jpg";

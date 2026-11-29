@@ -44,14 +44,14 @@ export function weeklyOpenMinutes(hours) {
 }
 
 export const DEFAULT_AGENCY = {
-  tradeName: "Follow Me Travel",
-  legalName: "",
+  tradeName: "Asfari Voyage",
+  legalName: "ASFARI VOYAGE",
   address: "",
   city: "",
   phones: ["+212 664 586 425", "+212 520 655 575"],
   whatsapp: "+212664586425",
-  email: "contact@followmetravel.ma",
-  website: "www.followmetravel.ma",
+  email: "contact@asfari.ma",
+  website: "www.asfari.ma",
   licenceNumber: "",
   ice: "",
   rc: "",
