@@ -3206,6 +3206,56 @@ body:has(.mk) .grecaptcha-badge {
   border-bottom: 1px solid var(--line);
   margin-bottom: 26px;
 }
+/* Action à droite du titre de chapitre (Programme : « Tout déplier »). */
+.mk .mk-ch-head .mk-pk-days-all {
+  margin-inline-start: auto;
+  align-self: center;
+  flex-shrink: 0;
+  padding: 4px 2px;
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.mk .mk-ch-head .mk-pk-days-all:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
+/* Programme : jour replié = titre + chevron à droite ; ouvert = activités et photo. */
+.mk .mk-pk-leg-toggle {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  font: inherit;
+  color: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.mk .mk-pk-leg-toggle > span { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.mk .mk-pk-leg-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 6px; }
+.mk-pk-chev {
+  flex: none;
+  box-sizing: content-box;
+  padding: 6px;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: #ffffff;
+  color: var(--ink);
+  transition: transform 0.2s ease;
+}
+.mk .mk-pk-leg-toggle:hover .mk-pk-chev { border-color: var(--ink); }
+.mk-pk-chev.is-open { transform: rotate(180deg); }
+.mk-pk-leg.is-closed { padding-block: 30px 22px; }
+.mk-pk-leg.is-closed .mk-pk-leg-body h3 { margin-bottom: 0; font-size: clamp(20px, 2.2vw, 24px); }
+.mk-pk-leg.is-closed .mk-pk-leg-kicker { margin-bottom: 4px; }
+@media (prefers-reduced-motion: reduce) { .mk-pk-chev { transition: none; } }
 .mk-ch-head i {
   font-style: normal;
   font-family: var(--serif);
@@ -7668,6 +7718,13 @@ h1.mk-h2 {
 .mk-pk-tabs::-webkit-scrollbar {
   display: none;
 }
+/* D'autres onglets cachés : fondu sur le bord (début / fin, sens de lecture respecté). */
+.mk-pk-tabs.has-end { -webkit-mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, #000 calc(100% - 48px), transparent); }
+.mk-pk-tabs.has-start { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px); mask-image: linear-gradient(to right, transparent, #000 48px); }
+.mk-pk-tabs.has-start.has-end { -webkit-mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to right, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
+[dir="rtl"] .mk-pk-tabs.has-end { -webkit-mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to left, #000 calc(100% - 48px), transparent); }
+[dir="rtl"] .mk-pk-tabs.has-start { -webkit-mask-image: linear-gradient(to left, transparent, #000 48px); mask-image: linear-gradient(to left, transparent, #000 48px); }
+[dir="rtl"] .mk-pk-tabs.has-start.has-end { -webkit-mask-image: linear-gradient(to left, transparent, #000 48px, #000 calc(100% - 48px), transparent); mask-image: linear-gradient(to left, transparent, #000 48px, #000 calc(100% - 48px), transparent); }
 @media (min-width: 900px) {
   .mk-pk-tabs {
     top: 64px;
@@ -7752,6 +7809,17 @@ h1.mk-h2 {
 .mk .mk-pk-book-dep-change:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
 .mk-pk-book-dep b { font-family: var(--serif); font-weight: 500; font-size: 18px; line-height: 1.3; color: var(--ink); }
 .mk-pk-book-dep b::first-letter { text-transform: uppercase; }
+/* Aucun départ choisi : « Choisissez votre départ » ouvre la fenêtre des dates. */
+.mk-pk-book-dep.is-empty > span { font-size: 11px; font-weight: 700; letter-spacing: 0.14em; text-transform: uppercase; color: var(--ink-2); }
+[dir="rtl"] .mk-pk-book-dep.is-empty > span { letter-spacing: 0; font-size: 12.5px; }
+.mk .mk-pk-book-dep-pick {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%;
+  padding: 12px 14px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper);
+  font: inherit; font-size: 15px; font-weight: 600; color: var(--ink); cursor: pointer; text-align: start;
+}
+.mk .mk-pk-book-dep-pick:hover { border-color: var(--ink); }
+.mk .mk-pk-book-dep-pick:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+[dir="rtl"] .mk-pk-book-dep-pick svg { transform: scaleX(-1); }
 /* Barre mobile : le départ choisi à la place du prix seul. */
 .mk-pk-mobilebar-dep { display: grid; gap: 1px; min-width: 0; }
 .mk-pk-mobilebar .mk-pk-mobilebar-dep b { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

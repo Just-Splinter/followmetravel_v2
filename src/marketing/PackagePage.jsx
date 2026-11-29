@@ -12,7 +12,7 @@ import WhatsAppButton from "./WhatsAppButton";
 import { useAgency } from "../services/useAgency";
 import { getAvailability } from "../services/operations";
 import { cancellationLines, whatsappLink } from "../services/agency";
-import { departureEndIso, upcomingDepartures } from "./dates";
+import { departureEndIso, departureMonthsLabel, upcomingDepartures } from "./dates";
 import { dayLabel } from "./homeData";
 import DepartureCard, { DepartureMonths } from "./DepartureCard";
 import DatesDialog from "./DatesDialog";
@@ -137,7 +137,33 @@ const SHOW_HOTELS_CHAPTER = false;
    ré-affiche que cette barre, plus toute la fiche (défilement fluide). */
 function ChapterTabs({ chapters, label }) {
   const [active, setActive] = useState(null);
+  const [edges, setEdges] = useState({ start: false, end: false });
+  const navRef = useRef(null);
   const ids = chapters.map((c) => c.id).join(",");
+  // Onglets cachés à gauche / à droite (mobile) : fondu sur le bord concerné.
+  const measure = () => {
+    const nav = navRef.current;
+    if (!nav) return;
+    const max = nav.scrollWidth - nav.clientWidth;
+    const pos = Math.abs(nav.scrollLeft);
+    const next = { start: pos > 4, end: max - pos > 4 };
+    setEdges((e) => (e.start === next.start && e.end === next.end ? e : next));
+  };
+  useEffect(() => {
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [ids]);
+  // L'onglet du chapitre lu reste visible dans la barre : elle défile d'elle-même (pas la page).
+  useEffect(() => {
+    const nav = navRef.current;
+    const a = nav?.querySelector("a.is-active");
+    if (!nav || !a) return;
+    const nr = nav.getBoundingClientRect();
+    const ar = a.getBoundingClientRect();
+    if (ar.left >= nr.left + 24 && ar.right <= nr.right - 24) return;
+    nav.scrollTo({ left: nav.scrollLeft + (ar.left - nr.left) - (nr.width - ar.width) / 2, behavior: "smooth" });
+  }, [active]);
   useEffect(() => {
     const els = [...document.querySelectorAll("[data-chapter]")];
     if (!els.length) return undefined;
@@ -150,7 +176,7 @@ function ChapterTabs({ chapters, label }) {
   }, [ids]);
   const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
   return (
-    <nav className="mk-pk-tabs" aria-label={label}>
+    <nav ref={navRef} className={`mk-pk-tabs${edges.start ? " has-start" : ""}${edges.end ? " has-end" : ""}`} aria-label={label} onScroll={measure}>
       {chapters.map((c) => (
         <a
           key={c.id}
@@ -167,7 +193,7 @@ function ChapterTabs({ chapters, label }) {
 }
 
 /* ─── Chapter header ─────────────────────────────────────────────────────── */
-function ChapHead({ n, title, badge }) {
+function ChapHead({ n, title, badge, action = null }) {
   return (
     <header className="mk-ch-head">
       <i>{String(n).padStart(2, "0")}</i>
@@ -175,7 +201,17 @@ function ChapHead({ n, title, badge }) {
         {title}
         {badge && <span className="mk-sr-chip mk-sr-chip--accent">{badge}</span>}
       </h2>
+      {action}
     </header>
+  );
+}
+
+/* Chevron des jours repliés du programme (vers le bas = fermé). */
+function Chevron({ open }) {
+  return (
+    <svg className={`mk-pk-chev${open ? " is-open" : ""}`} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
+      <path d="M4.5 7 9 11.5 13.5 7" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
   );
 }
 
@@ -198,6 +234,9 @@ export default function PackagePage({ previewDoc = null }) {
   const [lb, setLb] = useState(null);
   const [descModal, setDescModal] = useState(null); // {title, text} | null
   const [catTab, setCatTab] = useState(0);
+  // Programme : jours repliés (titre seul), le premier ouvert ; « Tout déplier » / chevron par jour.
+  const [openDays, setOpenDays] = useState(() => new Set([0]));
+  const toggleDay = (i) => setOpenDays((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n; });
   // Carte de réservation : départ et voyageurs choisis avant d'ouvrir la page de réservation.
   const [selDate, setSelDate] = useState(null);
   const [datesOpen, setDatesOpen] = useState(false); // fenêtre « Choisir une autre date »
@@ -472,13 +511,18 @@ export default function PackagePage({ previewDoc = null }) {
   const descFull = String(pkg.description || pkg.tagline || pkg.subtitleItalic || "").trim();
   const desc = descFull ? clampWords(descFull) : null;
 
-  const kicker = [pkg.country, pkg.periodLabel ? `${t("pk_edition")} ${pkg.periodLabel}` : ""].filter(Boolean).join(" · ");
+  // Période : les mois des prochains départs (« Décembre 2026 · Janvier 2027 »), pas les dates
+  // exactes de la brochure ; le texte saisi seulement s'il n'y a aucun départ.
+  const period = departureMonthsLabel(dates.map((d) => isoOf(d)), locale, t("pk_period_range")) || pkg.periodLabel || "";
+  const kicker = [pkg.country, period ? `${t("pk_edition")} ${period}` : ""].filter(Boolean).join(" · ");
   // Accroche courte sous le titre, seulement si la description longue existe à part (sinon doublon).
   const lede = pkg.description ? String(pkg.tagline || pkg.subtitleItalic || "").trim() : "";
   // « En bref » : intro SEO personnalisée seulement (l'intro par défaut est l'accroche, déjà affichée).
   const brief = customIntro(seoPage, [descFull, lede, pkg.tagline, pkg.subtitleItalic]);
-  const firstOpen = Math.max(0, dates.findIndex((d) => !availOf(d)?.closed));
-  const dateValue = selDate ?? (dates.length ? firstOpen : null);
+  // Aucun départ choisi d'office : le client le choisit (fenêtre des dates). Seul un départ venu
+  // de la recherche (?date=AAAA-MM-JJ) est repris.
+  const wantedIdx = searchParams.get("date") ? dates.findIndex((d) => isoOf(d) === searchParams.get("date") && !availOf(d)?.closed) : -1;
+  const dateValue = selDate ?? (wantedIdx >= 0 ? wantedIdx : null);
   // Départ choisi, en clair : « samedi 5 décembre → samedi 12 décembre 2026 » (carte de réservation)
   // et « 5 déc. → 12 déc. » (barre mobile). La liste des dates (chapitre) sert à en changer.
   const selDep = dateValue !== null ? dates[dateValue] : null;
@@ -488,6 +532,8 @@ export default function PackagePage({ previewDoc = null }) {
   const selLong = depLabel({ weekday: "long", day: "numeric", month: "long" }, { weekday: "long", day: "numeric", month: "long", year: "numeric" });
   const selShort = depLabel({ day: "numeric", month: "short" }, { day: "numeric", month: "short" });
   const selFrom = (selDep && availOf(selDep)?.fromPrice) || priceFrom || 0;
+  // Pas encore de départ choisi : les boutons de réservation ouvrent d'abord la fenêtre des dates.
+  const needDate = !selDep && dates.length > 0;
   // Élément de section : son icône (choisie au dashboard, ou emoji d'avant reconnu) à la place de la puce.
   const sectionItem = (it) => {
     const withIcon = hasIcon(it.icon, it.iconData);
@@ -533,7 +579,7 @@ export default function PackagePage({ previewDoc = null }) {
 
   const specs = [
     pkg.durationLabel && { k: t("sr_duration"), v: pkg.durationLabel },
-    pkg.periodLabel && { k: t("pk_period"), v: pkg.periodLabel },
+    period && { k: t("pk_period"), v: period },
     pkg.country && { k: t("sr_country"), v: pkg.country },
     cats.length > 0 && { k: t("sr_formules"), v: String(cats.length).padStart(2, "0") },
     dates.length > 0 && { k: t("sr_departures"), v: String(dates.length).padStart(2, "0") },
@@ -607,19 +653,35 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Itinerary — "la route": dotted travel route with day stations */}
               {(pkg.days || []).length > 0 && (
                 <section className="mk-pk-chap" id="ch-days" data-chapter="">
-                  <ChapHead n={++chapN} title={t("pk_days")} />
+                  <ChapHead
+                    n={++chapN}
+                    title={t("pk_days")}
+                    action={pkg.days.length > 1 && (
+                      <button
+                        type="button"
+                        className="mk-pk-days-all"
+                        onClick={() => setOpenDays(openDays.size === pkg.days.length ? new Set() : new Set(pkg.days.map((_, i) => i)))}
+                      >
+                        {openDays.size === pkg.days.length ? t("pk_days_collapse") : t("pk_days_expand")}
+                      </button>
+                    )}
+                  />
                   <div className="mk-pk-route" ref={routeRef}>
                     <div className="mk-pk-route-cap" aria-hidden="true">
                       <i /><span>{t("pk_route_start")}</span>
                     </div>
                     <ol className="mk-pk-route-legs">
                       {pkg.days.map((d, i) => {
-                        const num = d.num || String(i + 1).padStart(2, "0");
+                        // Pastille : le numéro seul (« Jours 2 », « J5 » → « 02 », « 05 »), sinon le texte saisi.
+                        const digits = String(d.num || "").match(/\d+/)?.[0];
+                        const num = digits ? digits.padStart(2, "0") : d.num || String(i + 1).padStart(2, "0");
                         const dayTheme = String(d.theme || "").trim();
                         const dayKicker = dayTheme && dayTheme.split(/\s+/).length <= 8 ? dayTheme : null;
                         const dayDesc = dayTheme && !dayKicker ? clampWords(dayTheme) : null;
+                        const open = openDays.has(i);
+                        const bodyId = `mk-day-${i}`;
                         return (
-                          <li key={d.id ?? i} className={`mk-pk-leg ${i % 2 ? "is-flip" : ""}`}>
+                          <li key={d.id ?? i} className={`mk-pk-leg ${i % 2 ? "is-flip" : ""}${open ? "" : " is-closed"}`}>
                             <LegPath flip={i % 2 === 1} rtl={isRTL} />
                             <div className="mk-pk-leg-station" aria-hidden="true"><i>{num}</i></div>
                             <Reveal className="mk-pk-leg-grid" delay={60}>
@@ -629,9 +691,15 @@ export default function PackagePage({ previewDoc = null }) {
                                     clamped, with the full text in the modal. */}
                                 {dayKicker && <em className="mk-pk-leg-kicker">{dayKicker}</em>}
                                 <h3>
-                                  {d.title}
-                                  {d.badge && <span className="mk-sr-chip">{d.badge}</span>}
+                                  <button type="button" className="mk-pk-leg-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => toggleDay(i)}>
+                                    <span>
+                                      {d.title}
+                                      {d.badge && <span className="mk-sr-chip">{d.badge}</span>}
+                                    </span>
+                                    <Chevron open={open} />
+                                  </button>
                                 </h3>
+                                <div id={bodyId} hidden={!open}>
                                 {(d.activities || []).length > 0 && (
                                   <ul className="mk-pk-leg-acts">
                                     {d.activities.map((a, j) => (
@@ -657,8 +725,9 @@ export default function PackagePage({ previewDoc = null }) {
                                 ) : (
                                   <p className="mk-pk-leg-desc is-static">{dayDesc.text}</p>
                                 ))}
+                                </div>
                               </div>
-                              {d.image && (
+                              {open && d.image && (
                                 <figure className="mk-pk-leg-fig">
                                   <MediaImg src={d.image} alt="" sizes="(min-width: 760px) 380px, 90vw" loading="lazy" decoding="async" />
                                 </figure>
@@ -932,7 +1001,7 @@ export default function PackagePage({ previewDoc = null }) {
                   </div>
                   {!preview && <FavoriteButton id={pkg.$id} label={pkg.title || pkg.destination} className="mk-pk-fav" />}
                 </div>
-                {selDep && (
+                {selDep ? (
                   <div className="mk-pk-book-dep">
                     <div className="mk-pk-book-dep-top">
                       <span>{t("pk_date_selected")}</span>
@@ -941,6 +1010,14 @@ export default function PackagePage({ previewDoc = null }) {
                       </button>
                     </div>
                     <b aria-live="polite">{selLong}</b>
+                  </div>
+                ) : dates.length > 0 && (
+                  <div className="mk-pk-book-dep is-empty">
+                    <span>{t("pk_date_selected")}</span>
+                    <button type="button" className="mk-pk-book-dep-pick" aria-haspopup="dialog" onClick={openDates}>
+                      {t("pk_date_choose")}
+                      <Arrow size={14} />
+                    </button>
                   </div>
                 )}
                 <label className="mk-pk-field">
@@ -959,7 +1036,7 @@ export default function PackagePage({ previewDoc = null }) {
                     ))}
                   </select>
                 </label>
-                <button className="mk-btn mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>
+                <button className="mk-btn mk-btn--action" aria-haspopup={needDate ? "dialog" : undefined} onClick={(e) => (needDate ? openDates(e) : openBooking(dateValue, { adults: selPax, children: selKids }))}>
                   {t("pk_see_rooms")}
                   <span className="mk-btn-arrow"><Arrow size={14} /></span>
                 </button>
@@ -998,7 +1075,7 @@ export default function PackagePage({ previewDoc = null }) {
               <b>{nf.format(priceFrom || 0)} DH</b>
             </div>
           )}
-          <button className="mk-btn mk-btn--sm mk-btn--action" onClick={() => openBooking(dateValue, { adults: selPax, children: selKids })}>{t("pk_book")}</button>
+          <button className="mk-btn mk-btn--sm mk-btn--action" aria-haspopup={needDate ? "dialog" : undefined} onClick={(e) => (needDate ? openDates(e) : openBooking(dateValue, { adults: selPax, children: selKids }))}>{needDate ? t("pk_date_choose") : t("pk_book")}</button>
         </div>
       </main>
       {datesOpen && dates.length > 0 && (

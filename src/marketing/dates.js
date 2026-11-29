@@ -77,3 +77,23 @@ export function groupByMonth(list, isoOf) {
   });
   return groups;
 }
+
+/**
+ * Période d'un voyage d'après ses départs (dates ISO « AAAA-MM-JJ ») : les mois, pas les dates
+ * exactes. 1 à 3 mois : « Décembre 2026 · Janvier 2027 » (l'année une fois par année) ; au-delà,
+ * `range` (« De {a} à {b} ») avec le premier et le dernier mois. Vide sans départ.
+ */
+export function departureMonthsLabel(isoList, locale = "fr", range = "{a} – {b}") {
+  const tag = locale === "ar" ? "ar-MA" : locale === "en" ? "en-GB" : "fr-FR";
+  const months = [...new Set((isoList || []).filter((d) => /^\d{4}-\d{2}/.test(d || "")).map((d) => d.slice(0, 7)))].sort();
+  if (!months.length) return "";
+  const at = (ym) => new Date(Date.UTC(Number(ym.slice(0, 4)), Number(ym.slice(5, 7)) - 1, 1));
+  const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+  const name = (ym, withYear, upper = true) => {
+    const s = new Intl.DateTimeFormat(tag, { month: "long", ...(withYear ? { year: "numeric" } : {}), timeZone: "UTC" }).format(at(ym));
+    return upper ? cap(s) : s;
+  };
+  if (months.length > 3) return cap(range.replace("{a}", name(months[0], true, false)).replace("{b}", name(months[months.length - 1], true, false)));
+  // L'année seulement sur le dernier mois de chaque année : « Mars · Avril 2027 ».
+  return months.map((ym, i) => name(ym, i === months.length - 1 || months[i + 1].slice(0, 4) !== ym.slice(0, 4))).join(" · ");
+}

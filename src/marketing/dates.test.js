@@ -158,3 +158,14 @@ describe("groupByMonth", () => {
     expect(groupByMonth(undefined, (x) => x)).toEqual([]);
   });
 });
+
+describe("période d'après les départs (mois seulement)", () => {
+  it("1 à 3 mois, l'année une fois par année ; au-delà, du premier au dernier mois", async () => {
+    const { departureMonthsLabel } = await import("./dates");
+    expect(departureMonthsLabel(["2026-12-04", "2027-01-22"])).toBe("Décembre 2026 · Janvier 2027");
+    expect(departureMonthsLabel(["2027-03-01", "2027-04-10", "2027-04-20"])).toBe("Mars · Avril 2027");
+    expect(departureMonthsLabel(["2026-12-04", "2027-01-22", "2027-03-01", "2027-05-02"], "fr", "De {a} à {b}")).toBe("De décembre 2026 à mai 2027");
+    expect(departureMonthsLabel([], "fr")).toBe("");
+    expect(departureMonthsLabel(["2026-12-04"], "en")).toBe("December 2026");
+  });
+});
