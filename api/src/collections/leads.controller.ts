@@ -3,7 +3,8 @@ import { Throttle } from "@nestjs/throttler";
 import type { Request, Response } from "express";
 import { AgencyService } from "../agency/agency";
 import { escapeHtml } from "../auth/auth.service";
-import { badRequest, unauthorized } from "../common/errors";
+import { verifiedEmail } from "../auth/users";
+import { ApiError, badRequest, unauthorized } from "../common/errors";
 import { uniqueId } from "../common/ids";
 import { DbService } from "../db/db.service";
 import { MailerService } from "../mail/mailer.service";
@@ -105,8 +106,10 @@ export class LeadsController {
   @Get("newsletter")
   async newsletterStatus(@Req() req: Request) {
     if (!req.user) throw unauthorized();
-    const row = await this.clientByEmail(req.user.email);
-    return { subscribed: row?.data.newsletter === true };
+    // Email non confirmé : la fiche de cette adresse n'est ni lue ni modifiée.
+    const email = verifiedEmail(req.user);
+    const row = email ? await this.clientByEmail(email) : null;
+    return { subscribed: row?.data.newsletter === true, ...(email ? {} : { emailUnverified: true }) };
   }
 
   /**
@@ -119,7 +122,8 @@ export class LeadsController {
   async newsletterSet(@Req() req: Request, @Body() body: Record<string, unknown>) {
     if (!req.user) throw unauthorized();
     const subscribed = body.subscribed === true;
-    const email = String(req.user.email ?? "").trim().toLowerCase();
+    const email = verifiedEmail(req.user);
+    if (!email) throw new ApiError(403, "user_email_not_verified", "Confirmez d'abord votre adresse email (lien reçu à l'inscription).");
     if (!EMAIL.test(email)) throw badRequest("Adresse email invalide.");
     const note = `[newsletter — ${new Date().toISOString().slice(0, 10)}] ${subscribed ? "Inscription depuis l'espace client" : "Désinscription depuis l'espace client"}`;
     const row = await this.clientByEmail(email);

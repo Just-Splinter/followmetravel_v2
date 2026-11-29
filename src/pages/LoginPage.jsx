@@ -227,7 +227,10 @@ export default function LoginPage() {
                 Continuer avec Google
               </button>
 
-              <p className="mk-login-note">Accès réservé à l'équipe Follow Me Travel.</p>
+              <p className="mk-login-note">
+                Accès réservé à l'équipe Follow Me Travel. Vous êtes client ?{" "}
+                <a href="/connexion" onClick={(e) => { e.preventDefault(); navigate("/connexion"); }}>Espace client</a>
+              </p>
             </>
           )}
         </div>

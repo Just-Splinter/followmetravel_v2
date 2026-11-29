@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useAuth } from "../context/AuthContext";
 import { useReservation } from "../context/ReservationContext";
@@ -13,6 +13,7 @@ import { Footer, NewsletterToggle } from "./Sections";
 import { FavoriteButton, Arrow } from "./ui";
 import ReservationExtras from "./ProfileExtras";
 import WhatsAppPrefs from "./WhatsAppPrefs";
+import VerifyEmailBanner from "./VerifyEmailBanner";
 import Inbox from "./Inbox";
 import ClientPushPanel from "./ClientPushPanel";
 import { pushT } from "./pushI18n";
@@ -267,9 +268,15 @@ export default function ProfilePage() {
           ) : !user ? (
             <div className="mk-pf-gate">
               <p className="mk-lead">{t("bk_auth_d")}</p>
-              <button className="mk-btn mk-btn--action" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
+              <div className="mk-pf-gate-actions">
+                <Link className="mk-btn mk-btn--action" to="/connexion">{t("au_tab_login")}</Link>
+                <Link className="mk-btn mk-btn--ghost" to="/connexion?mode=inscription">{t("au_tab_signup")}</Link>
+              </div>
+              <button type="button" className="mk-login-forgot" onClick={loginWithGoogle}>{t("au_google")}</button>
             </div>
           ) : (
+            <>
+            <VerifyEmailBanner user={user} />
             <div className="mk-pf-layout">
               <aside className="mk-pf-side">
               <div className="mk-pf-idrow mk-pf-side-id">
@@ -372,6 +379,7 @@ export default function ProfilePage() {
               )}
               </div>
             </div>
+            </>
           )}
         </div>
       </main>

@@ -96,6 +96,8 @@ export class UsersController {
       password,
       name: String(body.name ?? "").trim(),
       labels: cleanRoles(body.roles ?? []),
+      // Créé par l'admin : email jugé sûr (dossiers et messages rattachés par email).
+      emailVerified: true,
     });
     await this.audit.record({ caller, collection: "users", documentId: user.id, action: "create", changes: { email, roles: rolesOf(user.labels) } });
     return toMember(user);

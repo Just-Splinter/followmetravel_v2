@@ -29,10 +29,11 @@ async function main() {
     const hash = await argon2.hash(password);
     const labels = admin ? ["admin"] : [];
     const { rows } = await pool.query<{ id: string; created: boolean }>(
-      `INSERT INTO users (id, email, name, password_hash, labels, password_updated_at)
-       VALUES ($1, $2, $3, $4, $5, now())
+      `INSERT INTO users (id, email, name, password_hash, labels, password_updated_at, email_verification)
+       VALUES ($1, $2, $3, $4, $5, now(), true)
        ON CONFLICT (lower(email)) DO UPDATE SET
          password_hash = EXCLUDED.password_hash,
+         email_verification = true,
          password_updated_at = now(),
          labels = CASE WHEN $6 THEN array(SELECT DISTINCT unnest(users.labels || EXCLUDED.labels)) ELSE users.labels END,
          name = CASE WHEN EXCLUDED.name = '' THEN users.name ELSE EXCLUDED.name END,

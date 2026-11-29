@@ -43,6 +43,7 @@ import {
   MoroccoPage,
   RequestPage,
   CustomTripPage,
+  AuthPage,
 } from "./publicPages";
 import ComingSoonGate from "../marketing/ComingSoonGate.jsx";
 import { reloadIfOutdated } from "../services/appVersion";
@@ -53,6 +54,7 @@ const LoginPage    = lazy(() => import("../pages/LoginPage"));
 const AuthError    = lazy(() => import("../communs/AuthError.jsx"));
 const AuthCallback = lazy(() => import("../communs/AuthCallback.jsx"));
 const AuthRecovery = lazy(() => import("../communs/AuthRecovery.jsx"));
+const AuthVerification = lazy(() => import("../communs/AuthVerification.jsx"));
 
 // The back-office is never seen by a visitor, so it must not ship to one.
 // recharts alone (AnalyticsDashboard) is a few hundred kB.
@@ -229,6 +231,17 @@ export default function Starter() {
             <Route path="/auth/callback" element={<AuthCallback />} />
             <Route path="/auth/error" element={<AuthError />} />
             <Route path="/auth/recovery" element={<AuthRecovery />} />
+            <Route path="/auth/verification" element={<AuthVerification />} />
+
+            {/* Espace client : connexion, création de compte, mot de passe oublié. */}
+            <Route
+              path="/connexion"
+              element={
+                <ComingSoonGate>
+                  <AuthPage />
+                </ComingSoonGate>
+              }
+            />
 
             {/* Fiche voyage : URL canonique /voyages/<id>/<slug> ; l'ancienne
                 /packages/view?pkgId= reste valide (liens partagés, emails). */}

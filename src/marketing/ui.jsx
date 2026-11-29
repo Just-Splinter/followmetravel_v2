@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { useNavigate } from "react-router-dom";
 import { toast } from "react-toastify";
 import { useLocale, LOCALES } from "./i18n";
 import { useAuth } from "../context/AuthContext";
@@ -157,12 +158,13 @@ export function Button({ children, onClick, href, variant = "", className = "" }
 }
 
 /* ─── Favorite toggle (heart) ───────────────────────────────────────────────
-   Logged-out click: remembers the current page (AuthCallback reads
-   "afterLogin" from sessionStorage) and sends the visitor to Google login
-   instead of silently doing nothing. ─────────────────────────────────────── */
+   Logged-out click: remembers the current page ("afterLogin" in
+   sessionStorage, read by /connexion and AuthCallback) and sends the visitor
+   to the sign-in page instead of silently doing nothing. ──────────────────── */
 export function FavoriteButton({ id, label, className = "" }) {
   const { t } = useLocale();
-  const { user, loginWithGoogle } = useAuth();
+  const { user } = useAuth();
+  const navigate = useNavigate();
   const { isFavorite, toggleFavorite } = useFavorites();
   const active = isFavorite(id);
 
@@ -172,7 +174,7 @@ export function FavoriteButton({ id, label, className = "" }) {
     if (!user) {
       sessionStorage.setItem("afterLogin", window.location.pathname + window.location.search);
       toast.info(t("fav_login"));
-      loginWithGoogle();
+      navigate("/connexion");
       return;
     }
     toggleFavorite({ id, label }).catch(() => toast.error(t("fav_err")));

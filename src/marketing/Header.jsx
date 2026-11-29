@@ -154,7 +154,7 @@ export default function Header({ light = false }) {
   const unread = useUnreadMessages(user);
   const onAuth = () => {
     if (loading) return;
-    if (!user) navigate("/login");
+    if (!user) navigate("/connexion");
     else navigate(unread ? "/profil#inbox" : "/profil#reservations");
   };
 

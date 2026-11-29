@@ -2,6 +2,7 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { initialLocale, LEGACY_LOCALE_KEY, LOCALE_CHOICE_KEY } from "./localeInit";
 import { BOOKING_TEXT } from "./booking/bookingI18n";
 import { REQUEST_TEXT } from "./requestI18n";
+import { AUTH_TEXT } from "./authText";
 
 // ─── Quiet Atlas i18n — fr (default) / en / ar with RTL ──────────────────────
 
@@ -1700,6 +1701,8 @@ const DICT = {
 for (const code of Object.keys(BOOKING_TEXT)) Object.assign(DICT[code], BOOKING_TEXT[code]);
 // Recherche filtrée, menu « Sur demande », demandes de billet / d'hôtel, sur mesure typé.
 for (const code of Object.keys(REQUEST_TEXT)) Object.assign(DICT[code], REQUEST_TEXT[code]);
+// Compte client : connexion, inscription, mot de passe oublié, confirmation de l'email.
+for (const code of Object.keys(AUTH_TEXT)) Object.assign(DICT[code], AUTH_TEXT[code]);
 
 export const LOCALES = [
   { code: "fr", label: "Français", short: "FR" },

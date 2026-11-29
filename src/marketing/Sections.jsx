@@ -389,7 +389,7 @@ export function MobileTabBar() {
     { k: "home", to: "/", label: t("pk_home"), on: pathname === "/" },
     { k: "search", to: "/search", label: t("nav_search"), on: pathname.startsWith("/search") },
     { k: "omra", to: "/omra", label: t("nav_omra"), on: pathname.startsWith("/omra") },
-    { k: "user", to: user ? (unread ? "/profil#inbox" : "/profil") : "/login", label: user ? t("nav_profile") : t("nav_signin"), on: pathname.startsWith("/profil"), badge: unread },
+    { k: "user", to: user ? (unread ? "/profil#inbox" : "/profil") : "/connexion", label: user ? t("nav_profile") : t("nav_signin"), on: pathname.startsWith("/profil"), badge: unread },
   ];
   return (
     <nav className="mk-tabbar" aria-label="Navigation">

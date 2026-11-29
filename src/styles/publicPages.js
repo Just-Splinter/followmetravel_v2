@@ -24,6 +24,7 @@ export const AgencyPage = lazyPage(() => import("../marketing/AgencyPage.jsx"));
 export const MoroccoPage = lazyPage(() => import("../marketing/MoroccoPage.jsx"));
 export const RequestPage = lazyPage(() => import("../marketing/RequestPage.jsx"));
 export const CustomTripPage = lazyPage(() => import("../marketing/CustomTripPage.jsx"));
+export const AuthPage = lazyPage(() => import("../marketing/AuthPage.jsx"));
 
 /** Page publique de `pathname` (mêmes chemins que les routes de Starter.jsx), ou null. */
 export function publicPageFor(pathname) {
@@ -41,6 +42,7 @@ export function publicPageFor(pathname) {
   if (p === "/sur-mesure") return CustomTripPage;
   if (/^\/voyages-organises\/[^/]+$/.test(p)) return DestinationPage;
   if (p === "/profil") return ProfilePage;
+  if (p === "/connexion") return AuthPage;
   if (/^\/legal\/[^/]+$/.test(p)) return LegalPage;
   if (p === "/notifications") return PushManagePage;
   if (/^\/dossier\/[^/]+$/.test(p)) return DossierPage;

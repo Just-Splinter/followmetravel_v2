@@ -3,7 +3,7 @@ import { AgencyService, type Agency } from "../agency/agency";
 import { defaultSchedule, depositPercentOf } from "../finance/schedule";
 import { autoStatus } from "../reservations/status-sync";
 import { AuditService } from "../audit/audit.service";
-import type { UserRow } from "../auth/users";
+import { verifiedEmail, type UserRow } from "../auth/users";
 import { ChatStore } from "../chat/chat.store";
 import { toDocument, type Row } from "../collections/documents.service";
 import type { Caller } from "../collections/policies";
@@ -384,7 +384,9 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
 
   private async dossierFor(id: string, token: unknown, user: UserRow | null | undefined): Promise<Row> {
     const row = /^[a-zA-Z0-9]{8,40}$/.test(id) ? await this.repo.findRow("reservations", id) : null;
-    const allowed = !!row && isFlowDossier(row.data) && (validDossierToken(id, token, this.config.dossierLinkSecret) || (!!user && sameEmail(user.email, row.data.userEmail)));
+    // Sans le lien : le compte qui a fait la demande, ou celui de l'email du dossier une fois cet email confirmé.
+    const owner = !!user && (row?.data.userId === user.id || sameEmail(verifiedEmail(user), row?.data.userEmail));
+    const allowed = !!row && isFlowDossier(row.data) && (validDossierToken(id, token, this.config.dossierLinkSecret) || owner);
     if (!allowed) throw notFound("document_not_found", "Dossier introuvable.");
     return row!;
   }

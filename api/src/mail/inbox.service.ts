@@ -3,6 +3,7 @@ import { notFound } from "../common/errors";
 import { uniqueId } from "../common/ids";
 import { DbService } from "../db/db.service";
 import { DocumentsService } from "../collections/documents.service";
+import { verifiedEmail } from "../auth/users";
 
 /** Message enregistré dans la boîte de réception du client. */
 export interface InboxMessage {
@@ -26,6 +27,8 @@ export interface InboxMessage {
 }
 
 const MAX_HTML = 200_000;
+
+type InboxUser = { id: string; email: string; email_verification?: boolean };
 
 /**
  * Boîte de réception de l'espace client : une copie de chaque email envoyé au
@@ -63,13 +66,16 @@ export class InboxService {
     }
   }
 
-  /** Messages du compte : par identifiant, ou par email (messages antérieurs au compte). */
-  async list(user: { id: string; email: string }) {
+  /**
+   * Messages du compte : par identifiant, ou par email (messages antérieurs au
+   * compte) une fois l'email confirmé — `= NULL` ne retient aucune ligne.
+   */
+  async list(user: InboxUser) {
     const { rows } = await this.db.query<{ id: string; data: Record<string, unknown>; created_at: Date }>(
       `SELECT id, data, created_at FROM documents
         WHERE collection = 'messages' AND (data->>'userId' = $1 OR lower(data->>'email') = $2)
         ORDER BY created_at DESC LIMIT 200`,
-      [user.id, String(user.email ?? "").toLowerCase()],
+      [user.id, verifiedEmail(user)],
     );
     return {
       messages: rows.map((r) => ({
@@ -85,20 +91,20 @@ export class InboxService {
     };
   }
 
-  async markRead(user: { id: string; email: string }, id: string) {
+  async markRead(user: InboxUser, id: string) {
     const { rows } = await this.db.query<{ id: string }>(
       `UPDATE documents SET data = data || jsonb_build_object('readAt', to_jsonb(now()::text)), updated_at = now()
         WHERE collection = 'messages' AND id = $1
           AND (data->>'userId' = $2 OR lower(data->>'email') = $3)
           AND data->>'readAt' IS NULL
         RETURNING id`,
-      [id, user.id, String(user.email ?? "").toLowerCase()],
+      [id, user.id, verifiedEmail(user)],
     );
     if (!rows.length) {
       // Déjà lu, ou pas à ce compte : on ne distingue pas (pas de fuite d'existence).
       const owned = await this.db.query(
         `SELECT 1 FROM documents WHERE collection = 'messages' AND id = $1 AND (data->>'userId' = $2 OR lower(data->>'email') = $3)`,
-        [id, user.id, String(user.email ?? "").toLowerCase()],
+        [id, user.id, verifiedEmail(user)],
       );
       if (!owned.rows.length) throw notFound("document_not_found", "Message introuvable.");
     }

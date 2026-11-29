@@ -2023,6 +2023,7 @@
   font-family: var(--serif);
   font-weight: 400;
   font-size: clamp(36px, 4vw, 52px);
+  line-height: 1.08;
   letter-spacing: -0.02em;
   margin: 16px 0 8px;
 }
@@ -2099,6 +2100,101 @@
 }
 .mk-login-foot a:hover {
   color: var(--accent-deep);
+}
+
+/* ── Espace client : connexion / création de compte (/connexion) ─────────── */
+.mk .mk-auth-tabs {
+  margin: 0 0 8px;
+}
+.mk .mk-auth-tabs button {
+  flex: 1;
+}
+.mk-auth-hint {
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mk-auth-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 16px;
+  margin: -8px 0 22px;
+}
+.mk-auth-check {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  font-size: 14px;
+  color: var(--ink);
+  cursor: pointer;
+  /* cible tactile confortable */
+  min-height: 32px;
+}
+.mk-auth-check input {
+  width: 17px;
+  height: 17px;
+  margin: 0;
+  accent-color: var(--accent-deep);
+  cursor: pointer;
+}
+.mk .mk-auth-back {
+  margin-top: 10px;
+}
+.mk-auth-terms {
+  margin: 16px 0 0;
+  font-size: 12.5px;
+  line-height: 1.55;
+  color: var(--ink-2);
+}
+.mk-auth-terms a,
+.mk-login-note a {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+.mk-auth-terms a:hover,
+.mk-login-note a:hover {
+  color: var(--accent-deep);
+}
+.mk-login-err .mk-login-forgot {
+  font-size: inherit;
+  color: inherit;
+  font-weight: 600;
+}
+.mk-pf-gate-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 12px;
+}
+/* Email du compte pas encore confirmé (espace client) */
+.mk-auth-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  margin-bottom: 28px;
+  padding: 16px 20px;
+  border: 1px solid var(--line);
+  border-inline-start: 3px solid var(--accent);
+  border-radius: 10px;
+  background: var(--paper);
+}
+.mk-auth-banner p {
+  margin: 0;
+  flex: 1 1 280px;
+  font-size: 14.5px;
+  color: var(--ink);
+}
+.mk-auth-banner .mk-auth-banner-note {
+  flex-basis: 100%;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.mk-auth-banner .mk-login-err {
+  color: #b3372c;
 }
 
 /* contact facts — hairline manuscript rows */
@@ -5588,6 +5684,11 @@ body:has(.mk) .grecaptcha-badge {
 .mk-pf-idrow span {
   font-size: 14px;
   color: var(--ink-2);
+  /* email long (compte créé par email) : coupé plutôt que de déborder de la carte */
+  overflow-wrap: anywhere;
+}
+.mk-pf-idrow > div {
+  min-width: 0;
 }
 .mk-pf-facts {
   margin: 0;

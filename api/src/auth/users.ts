@@ -40,6 +40,18 @@ export function toAccount(u: UserRow) {
   };
 }
 
+/**
+ * Email du compte (minuscules) seulement s'il est confirmé, sinon null.
+ * Sert à rattacher par email ce qui précède le compte (dossiers, messages,
+ * fiche newsletter) : un compte créé depuis le site avec l'email de quelqu'un
+ * d'autre ne voit rien tant qu'il n'a pas cliqué le lien reçu à cette adresse.
+ */
+export function verifiedEmail(u: { email?: string | null; email_verification?: boolean } | null | undefined): string | null {
+  if (!u?.email_verification) return null;
+  const email = String(u.email ?? "").trim().toLowerCase();
+  return email || null;
+}
+
 export function rolesOf(labels: string[]): Role[] {
   return ROLES.filter((r) => labels.includes(r));
 }

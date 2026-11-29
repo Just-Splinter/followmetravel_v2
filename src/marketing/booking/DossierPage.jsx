@@ -330,7 +330,7 @@ export default function DossierPage() {
   const token = search.get("t") || "";
   const navigate = useNavigate();
   const { t, locale } = useLocale();
-  const { user, loginWithGoogle } = useAuth();
+  const { user } = useAuth();
   const money = useMoney();
   const day = useDayLabel();
   usePageMeta(t("ds_title"), undefined, { noindex: true });
@@ -366,7 +366,19 @@ export default function DossierPage() {
         {errKind === "network" ? (
           <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={reload}>{t("pr_retry")}</button>
         ) : (
-          !user && <button type="button" className="mk-btn mk-btn--sm mk-btn--action" onClick={loginWithGoogle}>{t("bk_auth_google")}</button>
+          !user && (
+            <button
+              type="button"
+              className="mk-btn mk-btn--sm mk-btn--action"
+              onClick={() => {
+                // Retour sur ce dossier après connexion (/connexion, AuthCallback).
+                try { sessionStorage.setItem("afterLogin", window.location.pathname + window.location.search); } catch { /* stockage indisponible */ }
+                navigate("/connexion");
+              }}
+            >
+              {t("au_submit_login")}
+            </button>
+          )
         )}
       </section>
     );

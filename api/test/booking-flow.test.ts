@@ -129,12 +129,17 @@ describe("POST /v1/prereservations", () => {
 });
 
 describe("dossier client : accès et vue", () => {
-  it("par jeton, ou par session du même e-mail ; sinon 404", async () => {
-    const { svc, id } = await created();
+  it("par jeton, ou par session du même e-mail confirmé, ou par le compte qui l'a créé ; sinon 404", async () => {
+    const { svc, repo, id } = await created();
     await expect(svc.view(id, token(id))).resolves.toMatchObject({ id, step: "review" });
     await expect(svc.view(id, "x".repeat(32))).rejects.toMatchObject({ status: 404 });
-    await expect(svc.view(id, undefined, { id: "u9", email: "SARA@example.ma" } as never)).resolves.toMatchObject({ id });
-    await expect(svc.view(id, undefined, { id: "u9", email: "autre@example.ma" } as never)).rejects.toMatchObject({ status: 404 });
+    await expect(svc.view(id, undefined, { id: "u9", email: "SARA@example.ma", email_verification: true } as never)).resolves.toMatchObject({ id });
+    await expect(svc.view(id, undefined, { id: "u9", email: "autre@example.ma", email_verification: true } as never)).rejects.toMatchObject({ status: 404 });
+    // Compte créé sur le site avec cet email, pas encore confirmé : rien sans le lien.
+    await expect(svc.view(id, undefined, { id: "u9", email: "sara@example.ma", email_verification: false } as never)).rejects.toMatchObject({ status: 404 });
+    // Dossier fait depuis ce compte : visible même avant confirmation.
+    repo.get(id).userId = "u9";
+    await expect(svc.view(id, undefined, { id: "u9", email: "sara@example.ma", email_verification: false } as never)).resolves.toMatchObject({ id });
   });
   it("jamais de champ privé ; montants, PDF, historique des envois", async () => {
     const { svc, repo, id } = await created();
