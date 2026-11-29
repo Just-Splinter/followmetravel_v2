@@ -59,7 +59,6 @@ const QM_ICONS = {
   nav_rq_flight: svg(<path d="M16 10h4a2 2 0 0 1 0 4h-4l-4 7H9l2-7H7l-2 2H2l2-4-2-4h3l2 2h4L9 3h3z" />),
   nav_rq_hotel: svg(<><path d="M3 21h18" /><path d="M5 21V7l7-4 7 4v14" /><path d="M9 21v-4h6v4" /><path d="M10 9h1M13 9h1M10 13h1M13 13h1" /></>),
   nav_rq_group: svg(<><circle cx="9" cy="7" r="3.5" /><path d="M3 21v-1a6 6 0 0 1 12 0v1" /><path d="M16 3.5a3.5 3.5 0 0 1 0 7" /><path d="M21 21v-1a6 6 0 0 0-4-5.6" /></>),
-  search: svg(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>),
   chevron: svg(<path d="M9 6l6 6-6 6" />),
 };
 const OMRA_TILE_IMG = "/omra/makkah-kiswa.jpg";
@@ -275,15 +274,11 @@ export default function Header({ light = false }) {
         )}
       </header>
 
-      {/* Menu mobile en accès rapide : recherche, pays en ronds photo (comme des stories), tuiles
-          photo Omra / Maroc / voyages, demandes en icônes, agence et contact, WhatsApp / appel. */}
+      {/* Menu mobile « destinations d'abord » : pays en ronds photo (comme des stories), bannières
+          photo Omra / Maroc / voyages, demandes en icônes, agence et contact, WhatsApp / appel.
+          La recherche est dans la barre du bas. */}
       <div className={`mk mk-menu mk-qmenu ${open ? "is-open" : ""}`} aria-hidden={!open}>
         <div className="mk-qm">
-          <a className="mk-qm-search" href="/search" onClick={(e) => { e.preventDefault(); go("/search"); }}>
-            {QM_ICONS.search}
-            <span>{t("qm_search")}</span>
-          </a>
-
           {dests.length > 0 && (
             <section className="mk-qm-sec" aria-label={t("nav_destinations")}>
               <div className="mk-qm-head">
@@ -305,7 +300,7 @@ export default function Header({ light = false }) {
             </section>
           )}
 
-          <div className={`mk-qm-tiles${hasMorocco ? "" : " no-morocco"}`}>
+          <div className="mk-qm-tiles">
             <a className="mk-qm-tile is-gold" href="/omra" onClick={(e) => { e.preventDefault(); go("/omra"); }}>
               <img src={OMRA_TILE_IMG} alt="" loading="lazy" decoding="async" />
               <span><b>{t("nav_omra")}</b><small>{t("qm_omra_d")}</small></span>
@@ -316,7 +311,7 @@ export default function Header({ light = false }) {
                 <span><b>{t("nav_morocco")}</b><small>{t("qm_morocco_d")}</small></span>
               </a>
             )}
-            <a className="mk-qm-tile is-wide" href="/#trips" onClick={(e) => { e.preventDefault(); go("/#trips"); }}>
+            <a className="mk-qm-tile" href="/#trips" onClick={(e) => { e.preventDefault(); go("/#trips"); }}>
               {tripsImg ? <MediaImg src={tripsImg} sizes="360px" alt="" loading="lazy" decoding="async" /> : null}
               <span><b>{t("qm_trips")}</b><small>{t("qm_trips_d")}</small></span>
             </a>

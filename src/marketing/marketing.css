@@ -8637,7 +8637,6 @@ h1.mk-h2 {
 .mk-qmenu.is-open .mk-qm > *:nth-child(4) { transition-delay: 180ms; }
 .mk-qmenu.is-open .mk-qm > *:nth-child(n + 5) { transition-delay: 240ms; }
 @media (prefers-reduced-motion: reduce) { .mk-qm > * { transition: none; transform: none; } }
-.mk .mk-qm-search { display: flex; align-items: center; gap: 10px; height: 48px; padding: 0 16px; border-radius: 999px; background: var(--paper-2); color: var(--ink-2); font-size: 14.5px; text-decoration: none; }
 .mk-qm-head { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin-bottom: 10px; }
 .mk-qm-head h3 { margin: 0; font-family: var(--sans); font-size: 11.5px; font-weight: 700; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-2); }
 [dir="rtl"] .mk-qm-head h3 { letter-spacing: 0; font-size: 13px; }
@@ -8650,22 +8649,20 @@ h1.mk-h2 {
 .mk-qm-ring { display: grid; place-items: center; width: 70px; height: 70px; border-radius: 50%; padding: 3px; background: conic-gradient(from 210deg, #f9871d, #b85b05, #f9871d); }
 .mk-qm-ring img, .mk-qm-ring > span { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; border: 2px solid var(--paper); display: grid; place-items: center; background: var(--paper-2); font-family: var(--serif); font-size: 24px; color: var(--ink-2); }
 .mk-qm-stories b { font-size: 12px; font-weight: 600; text-align: center; line-height: 1.2; max-width: 76px; overflow: hidden; text-overflow: ellipsis; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
-/* Tuiles photo : Omra et Maroc côte à côte, tous les voyages en large. */
-.mk-qm-tiles { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.mk-qm-tiles.no-morocco .mk-qm-tile { grid-column: span 2; }
-.mk .mk-qm-tile { position: relative; display: block; height: 136px; border-radius: 16px; overflow: hidden; background: #2a2420; color: #fff; text-decoration: none; }
-.mk .mk-qm-tile.is-wide { grid-column: span 2; height: 112px; }
+/* Bannières photo pleine largeur : Omra, Visiter le Maroc, Tous nos voyages. */
+.mk-qm-tiles { display: grid; gap: 10px; }
+.mk .mk-qm-tile { position: relative; display: block; height: 118px; border-radius: 16px; overflow: hidden; background: #2a2420; color: #fff; text-decoration: none; }
 .mk-qm-tile img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; transition: transform 500ms var(--ease); }
 .mk-qm-tile:active img { transform: scale(1.04); }
 .mk-qm-tile::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to top, rgba(10, 8, 6, 0.74), rgba(10, 8, 6, 0) 62%); }
 .mk-qm-tile > span { position: absolute; z-index: 1; inset-inline: 12px; bottom: 10px; display: grid; gap: 2px; }
-.mk-qm-tile b { font-family: var(--serif); font-weight: 500; font-size: 20px; line-height: 1.15; }
+.mk-qm-tile b { font-family: var(--serif); font-weight: 500; font-size: 23px; line-height: 1.15; }
 .mk-qm-tile.is-gold b { color: #ffe3a3; }
 .mk-qm-tile small { font-size: 11.5px; opacity: 0.92; }
 /* Sur demande : 4 icônes. */
 .mk-qm-icons { list-style: none; display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin: 0; padding: 0; }
 .mk .mk-qm-icons a { display: grid; justify-items: center; gap: 7px; padding: 12px 4px 10px; border-radius: 14px; background: var(--paper-2); color: var(--ink); text-decoration: none; text-align: center; font-size: 11.5px; font-weight: 600; line-height: 1.2; }
-.mk-qm-icons i { display: grid; place-items: center; width: 40px; height: 40px; border-radius: 50%; background: #fff; border: 1px solid var(--line); color: var(--accent-deep); }
+.mk-qm-icons i { display: grid; place-items: center; width: 42px; height: 42px; border-radius: 12px; background: #fff2e5; color: #b85b05; }
 /* Agence, contact. */
 .mk-qm-list { display: grid; }
 .mk .mk-qm-list a { display: flex; align-items: center; justify-content: space-between; padding: 14px 2px; border-bottom: 1px solid var(--line); font-size: 16px; font-weight: 600; color: var(--ink); text-decoration: none; }
