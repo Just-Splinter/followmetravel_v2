@@ -10,6 +10,8 @@ import MediaImg from "./MediaImg";
 import { LangSwitcher } from "./ui";
 import { useUnreadMessages } from "../services/inboxUnread";
 import { REQUEST_PATHS } from "./requests";
+import { useAgency } from "../services/useAgency";
+import { whatsappLink } from "../services/agency";
 
 const CARET = (
   <svg width="10" height="10" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><polyline points="6 9 12 15 18 9" /></svg>
@@ -42,11 +44,25 @@ function useMenuDestinations() {
  * type « Groupe / entreprise » choisi, en attendant une page dédiée.
  */
 const REQUEST_ENTRIES = [
-  { k: "nav_rq_custom", d: "nav_rq_custom_d", href: REQUEST_PATHS.custom },
-  { k: "nav_rq_flight", d: "nav_rq_flight_d", href: REQUEST_PATHS.flight },
-  { k: "nav_rq_hotel", d: "nav_rq_hotel_d", href: REQUEST_PATHS.hotel },
-  { k: "nav_rq_group", d: "nav_rq_group_d", href: REQUEST_PATHS.group },
+  { k: "nav_rq_custom", d: "nav_rq_custom_d", short: "qm_rq_custom", href: REQUEST_PATHS.custom },
+  { k: "nav_rq_flight", d: "nav_rq_flight_d", short: "qm_rq_flight", href: REQUEST_PATHS.flight },
+  { k: "nav_rq_hotel", d: "nav_rq_hotel_d", short: "qm_rq_hotel", href: REQUEST_PATHS.hotel },
+  { k: "nav_rq_group", d: "nav_rq_group_d", short: "qm_rq_group", href: REQUEST_PATHS.group },
 ];
+
+/* Icônes du menu mobile (tracé type Tabler, 24 px, trait courant). */
+const svg = (paths) => (
+  <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{paths}</svg>
+);
+const QM_ICONS = {
+  nav_rq_custom: svg(<><path d="M4 20h4L18.5 9.5a2.8 2.8 0 0 0-4-4L4 16v4" /><path d="M13.5 6.5l4 4" /></>),
+  nav_rq_flight: svg(<path d="M16 10h4a2 2 0 0 1 0 4h-4l-4 7H9l2-7H7l-2 2H2l2-4-2-4h3l2 2h4L9 3h3z" />),
+  nav_rq_hotel: svg(<><path d="M3 21h18" /><path d="M5 21V7l7-4 7 4v14" /><path d="M9 21v-4h6v4" /><path d="M10 9h1M13 9h1M10 13h1M13 13h1" /></>),
+  nav_rq_group: svg(<><circle cx="9" cy="7" r="3.5" /><path d="M3 21v-1a6 6 0 0 1 12 0v1" /><path d="M16 3.5a3.5 3.5 0 0 1 0 7" /><path d="M21 21v-1a6 6 0 0 0-4-5.6" /></>),
+  search: svg(<><circle cx="11" cy="11" r="7" /><path d="M20 20l-3.5-3.5" /></>),
+  chevron: svg(<path d="M9 6l6 6-6 6" />),
+};
+const OMRA_TILE_IMG = "/omra/makkah-kiswa.jpg";
 
 export default function Header({ light = false }) {
   const { t } = useLocale();
@@ -67,6 +83,13 @@ export default function Header({ light = false }) {
   const travel = useTravelDataOptional();
   const hasMorocco = useMemo(() => moroccoPackages(travel?.packages, travel?.destinations).length > 0, [travel?.packages, travel?.destinations]);
   const navigate = useNavigate();
+  // Menu mobile : boutons WhatsApp / Appeler (réglages de l'agence).
+  const agency = useAgency();
+  const wa = whatsappLink(agency, "Bonjour, je souhaite des informations sur vos voyages.");
+  const phone = (agency.phones || [])[0] || "";
+  const plain = (x) => String(x || "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+  const moroccoImg = dests.find((d) => plain(d.name) === "maroc" || plain(d.name) === "morocco" || plain(d.key) === "maroc")?.img || "";
+  const tripsImg = (dests.find((d) => d.img && d.img !== moroccoImg) || dests[0])?.img || "";
 
   useEffect(() => {
     // Mise à jour seulement au passage du seuil (pas à chaque événement de défilement).
@@ -252,69 +275,91 @@ export default function Header({ light = false }) {
         )}
       </header>
 
-      {/* Mobile overlay */}
-      <div className={`mk mk-menu ${open ? "is-open" : ""}`} aria-hidden={!open}>
-        <nav style={{ display: "flex", flexDirection: "column", gap: 6 }}>
-          {links.map((l, i) => l.menu ? (
-            <div key={l.k} className="mk-menu-group">
-              <button
-                type="button"
-                className={`mk-menu-link ${sub === l.menu ? "is-open" : ""}`}
-                style={{ transitionDelay: open ? `${120 + i * 70}ms` : "0ms" }}
-                aria-expanded={sub === l.menu}
-                aria-controls={`mk-menu-${l.menu}`}
-                onClick={() => toggleSub(l.menu)}
-              >
-                <i>0{i + 1}</i> {t(l.k)} <span className="mk-menu-caret">{CARET}</span>
-              </button>
-              {sub === "dest" && l.menu === "dest" && open && (
-                <ul className="mk-menu-sub" id="mk-menu-dest">
-                  {dests.map((d) => (
-                    <li key={d.key}>
-                      <a href={d.to} onClick={(e) => { e.preventDefault(); go(d.to); }}>{d.name}</a>
-                    </li>
-                  ))}
-                  <li>
-                    <a className="is-all" href="/search" onClick={(e) => { e.preventDefault(); go("/search"); }}>{t("trips_all")} →</a>
+      {/* Menu mobile en accès rapide : recherche, pays en ronds photo (comme des stories), tuiles
+          photo Omra / Maroc / voyages, demandes en icônes, agence et contact, WhatsApp / appel. */}
+      <div className={`mk mk-menu mk-qmenu ${open ? "is-open" : ""}`} aria-hidden={!open}>
+        <div className="mk-qm">
+          <a className="mk-qm-search" href="/search" onClick={(e) => { e.preventDefault(); go("/search"); }}>
+            {QM_ICONS.search}
+            <span>{t("qm_search")}</span>
+          </a>
+
+          {dests.length > 0 && (
+            <section className="mk-qm-sec" aria-label={t("nav_destinations")}>
+              <div className="mk-qm-head">
+                <h3>{t("nav_destinations")}</h3>
+                <a href="/search" onClick={(e) => { e.preventDefault(); go("/search"); }}>{t("trips_all")}</a>
+              </div>
+              <ul className="mk-qm-stories">
+                {dests.map((d) => (
+                  <li key={d.key}>
+                    <a href={d.to} onClick={(e) => { e.preventDefault(); go(d.to); }}>
+                      <span className="mk-qm-ring">
+                        {d.img ? <MediaImg src={d.img} sizes="80px" alt="" loading="lazy" decoding="async" /> : <span aria-hidden="true">{d.name.charAt(0)}</span>}
+                      </span>
+                      <b>{d.name}</b>
+                    </a>
                   </li>
-                </ul>
-              )}
-              {sub === "req" && l.menu === "req" && open && (
-                <ul className="mk-menu-sub mk-menu-sub--req" id="mk-menu-req">
-                  {REQUEST_ENTRIES.map((r) => (
-                    <li key={r.k}>
-                      <a href={r.href} onClick={(e) => { e.preventDefault(); go(r.href); }}>{t(r.k)}</a>
-                    </li>
-                  ))}
-                </ul>
-              )}
-            </div>
-          ) : (
-            <a
-              key={l.k}
-              className="mk-menu-link"
-              href={l.href}
-              style={{ transitionDelay: open ? `${120 + i * 70}ms` : "0ms" }}
-              onClick={(e) => { e.preventDefault(); go(l.href); }}
-            >
-              <i>0{i + 1}</i> {t(l.k)}
+                ))}
+              </ul>
+            </section>
+          )}
+
+          <div className={`mk-qm-tiles${hasMorocco ? "" : " no-morocco"}`}>
+            <a className="mk-qm-tile is-gold" href="/omra" onClick={(e) => { e.preventDefault(); go("/omra"); }}>
+              <img src={OMRA_TILE_IMG} alt="" loading="lazy" decoding="async" />
+              <span><b>{t("nav_omra")}</b><small>{t("qm_omra_d")}</small></span>
             </a>
-          ))}
-        </nav>
-        <div className="mk-menu-foot">
-          <button onClick={() => { setOpen(false); onAuth(); }} style={{ fontSize: 15, fontWeight: 500 }}>
-            {user ? `${authLabel} — ${t("nav_bookings")}` : t("nav_signin")}
-          </button>
-          <LangSwitcher />
+            {hasMorocco && (
+              <a className="mk-qm-tile" href={MOROCCO_PATH} onClick={(e) => { e.preventDefault(); go(MOROCCO_PATH); }}>
+                {moroccoImg ? <MediaImg src={moroccoImg} sizes="200px" alt="" loading="lazy" decoding="async" /> : null}
+                <span><b>{t("nav_morocco")}</b><small>{t("qm_morocco_d")}</small></span>
+              </a>
+            )}
+            <a className="mk-qm-tile is-wide" href="/#trips" onClick={(e) => { e.preventDefault(); go("/#trips"); }}>
+              {tripsImg ? <MediaImg src={tripsImg} sizes="360px" alt="" loading="lazy" decoding="async" /> : null}
+              <span><b>{t("qm_trips")}</b><small>{t("qm_trips_d")}</small></span>
+            </a>
+          </div>
+
+          <section className="mk-qm-sec" aria-label={t("nav_on_request")}>
+            <div className="mk-qm-head"><h3>{t("nav_on_request")}</h3></div>
+            <ul className="mk-qm-icons">
+              {REQUEST_ENTRIES.map((r) => (
+                <li key={r.k}>
+                  <a href={r.href} onClick={(e) => { e.preventDefault(); go(r.href); }}>
+                    <i>{QM_ICONS[r.k]}</i>
+                    <span>{t(r.short)}</span>
+                  </a>
+                </li>
+              ))}
+            </ul>
+          </section>
+
+          <nav className="mk-qm-list" aria-label={t("nav_agency")}>
+            <a href="/agence" onClick={(e) => { e.preventDefault(); go("/agence"); }}>{t("nav_agency")}{QM_ICONS.chevron}</a>
+            <a href="/contact" onClick={(e) => { e.preventDefault(); go("/contact"); }}>{t("nav_contact")}{QM_ICONS.chevron}</a>
+          </nav>
+
+          {(wa || phone) && (
+            <div className="mk-qm-cta">
+              {wa && <a className="is-wa" href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}
+              {phone && <a className="is-tel" href={`tel:${phone.replace(/[^\d+]/g, "")}`}>{t("qm_call")}</a>}
+            </div>
+          )}
+
+          <div className="mk-menu-foot mk-qm-foot">
+            <button onClick={() => { setOpen(false); onAuth(); }}>
+              {user ? `${authLabel} — ${t("nav_bookings")}` : t("nav_signin")}
+            </button>
+            <LangSwitcher />
+          </div>
+          {user && (
+            <button className="mk-qm-signout" onClick={() => { setOpen(false); logout().then(() => window.location.reload()); }}>
+              {t("nav_signout")}
+            </button>
+          )}
         </div>
-        {user && (
-          <button
-            onClick={() => { setOpen(false); logout().then(() => window.location.reload()); }}
-            style={{ marginTop: 14, fontSize: 13, color: "var(--ink-2)", textAlign: "start" }}
-          >
-            {t("nav_signout")}
-          </button>
-        )}
       </div>
     </>
   );
