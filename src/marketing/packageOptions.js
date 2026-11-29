@@ -40,3 +40,24 @@ export function optionalActivities(pkg) {
     })
     .filter(Boolean);
 }
+
+/**
+ * Prix par voyageur d'une section-frais (Visa « 600 ») ; 0 si aucun. Même lecture que l'API
+ * (pricing.ts : sectionFeePrice) : chiffres seulement, « 600 DH » → 600.
+ */
+export function sectionFeePrice(section) {
+  const n = parseFloat(String(section?.price ?? "").replace(/[^\d,.]/g, "").replace(",", "."));
+  return Number.isFinite(n) && n > 0 ? Math.round(n) : 0;
+}
+
+/**
+ * Frais obligatoires d'un voyage (sections avec un prix et « Obligatoire », ex. Visa 600 DH) :
+ * ajoutés pour chaque voyageur à la réservation, annoncés à côté du prix « dès ».
+ * @returns {{ label: string, price: number }[]}
+ */
+export function mandatoryFees(pkg) {
+  return (Array.isArray(pkg?.sections) ? pkg.sections : [])
+    .filter((s) => s?.mandatory === true && clean(s.title))
+    .map((s) => ({ label: clean(s.title), price: sectionFeePrice(s) }))
+    .filter((f) => f.price > 0);
+}

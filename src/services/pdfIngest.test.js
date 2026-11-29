@@ -169,3 +169,20 @@ describe("buildPackageData", () => {
     assert.equal(data.basePrice, 1000);
   });
 });
+
+describe("import : frais de visa imprimé dans la brochure", () => {
+  it("section avec un prix → frais (obligatoire si indiqué), badge vidé, à vérifier", () => {
+    const warnings = [];
+    const data = buildPackageData({ basic: {}, data: { sections: [
+      { title: "Visa", icon: "🛂", badge: "600 DH", price: 600, mandatory: true, items: [{ text: "Passeport" }] },
+      { title: "Non inclus", items: [{ text: "Pourboires" }] },
+    ] } }, { warnings });
+    const [visa, other] = data.sections;
+    assert.equal(visa.price, "600");
+    assert.equal(visa.mandatory, true);
+    assert.equal(visa.badge, "");
+    assert.equal(other.price, undefined);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /Visa.*600 DH.*obligatoire/);
+  });
+});

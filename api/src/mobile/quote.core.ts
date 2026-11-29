@@ -1,6 +1,6 @@
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
-import { categoryHasPricedRooms, computeServerPrice, lineItems, parseJSON, unitPricesOf, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, computeServerPrice, lineItems, parseJSON, unitPricesOf, withMandatoryExtras, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -137,7 +137,9 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
     if (!pax) return fail("nombre de voyageurs manquant");
   }
   const body = { totalPax: pax, supplements: input.supplements ?? [], hotels: bodyHotels, category: category?.label, dateFrom: dep.departure.from, dateTo: dep.departure.to };
-  const price = computeServerPrice(blob, body);
+  // Frais obligatoires (visa…) et activités obligatoires : pour tous les voyageurs, comme sur le site.
+  const first = computeServerPrice(blob, body);
+  const price = first.verified ? computeServerPrice(blob, { ...body, supplements: withMandatoryExtras(blob, body.supplements, first.pax ?? pax) }) : first;
   if (!price.verified || price.total === null) return fail(price.reason ?? "prix non vérifiable", { departure: dep.departure, departureIndex: dep.index });
   const travelers = price.pax ?? pax;
   const suppTotal = (price.supplements ?? []).reduce((s, x) => s + x.price, 0);

@@ -9,7 +9,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
-import { categoryRoomTypes, computeServerPrice, groupPrice, normLabel, parsePrice, supplementList, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
+import { categoryRoomTypes, computeServerPrice, groupPrice, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
 
@@ -512,6 +512,8 @@ export interface SupplementOffer {
   label: string;
   pricePerPerson: number;
   mandatory: boolean;
+  /** « activity » (Activités & Sorties) ou « fee » (frais d'une section : visa…). */
+  kind: "activity" | "fee";
   /** Détail montré au client (éditeur du package) : texte, « ce qui est inclus », jours du programme liés. */
   description: string;
   includes: string[];
@@ -538,22 +540,32 @@ function linkedDays(pkg: Pkg, ids: unknown): SupplementDay[] {
     }));
 }
 
-/** Compléments du voyage (id stable : id de l'éditeur, sinon clé). */
+/**
+ * Compléments du voyage : activités (id stable : id de l'éditeur, sinon clé) puis frais des
+ * sections (visa…, id = clé `frais-…`). Détail d'un frais : les éléments de sa section.
+ */
 export function supplementOffers(pkg: Pkg): SupplementOffer[] {
-  const raw = Array.isArray(pkg.suppliments) ? (pkg.suppliments as Record<string, unknown>[]) : [];
-  return supplementList(pkg).map((s, i) => ({
-    id: String(raw[i]?.id || s.key || ""),
-    key: String(s.key ?? ""),
-    label: s.label,
-    pricePerPerson: s.pricePerPax,
-    mandatory: raw[i]?.mandatory === true,
-    description: String(raw[i]?.description ?? "").trim(),
-    includes: (Array.isArray(raw[i]?.includes) ? (raw[i].includes as unknown[]) : []).map((x) => String(x ?? "").trim()).filter(Boolean),
-    days: linkedDays(pkg, raw[i]?.dayIds),
-    icon: String(raw[i]?.icon ?? "").trim(),
-    iconData: Array.isArray(raw[i]?.iconData) ? (raw[i].iconData as unknown[]).slice(0, 60) : null,
-    iconColor: /^#[0-9a-f]{6}$/i.test(String(raw[i]?.iconColor ?? "")) ? String(raw[i].iconColor) : "",
-  })).filter((s) => s.id);
+  return packageExtras(pkg).map((e) => {
+    const raw = e.source;
+    const fee = e.kind === "fee";
+    const includes = fee
+      ? (Array.isArray(raw.items) ? (raw.items as { text?: unknown }[]) : []).map((x) => String(x?.text ?? "").trim()).filter(Boolean)
+      : (Array.isArray(raw.includes) ? (raw.includes as unknown[]) : []).map((x) => String(x ?? "").trim()).filter(Boolean);
+    return {
+      id: fee ? e.key : String(raw.id || e.key || ""),
+      key: e.key,
+      label: e.label,
+      pricePerPerson: e.pricePerPax,
+      mandatory: e.mandatory,
+      kind: e.kind,
+      description: fee ? "" : String(raw.description ?? "").trim(),
+      includes,
+      days: fee ? [] : linkedDays(pkg, raw.dayIds),
+      icon: String(raw.icon ?? "").trim(),
+      iconData: Array.isArray(raw.iconData) ? (raw.iconData as unknown[]).slice(0, 60) : null,
+      iconColor: /^#[0-9a-f]{6}$/i.test(String(raw.iconColor ?? "")) ? String(raw.iconColor) : "",
+    };
+  }).filter((s) => s.id);
 }
 
 /**

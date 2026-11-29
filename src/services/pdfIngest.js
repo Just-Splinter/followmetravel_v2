@@ -344,17 +344,24 @@ export function buildPackageData(llm, { title, warnings } = {}) {
   // Points à vérifier par l'équipe, affichés dans le résumé de l'import.
   const warn = (msg) => { if (Array.isArray(warnings)) warnings.push(msg); };
 
-  const sections = (Array.isArray(d.sections) ? d.sections : []).map((s) => ({
-    id: uid(),
-    title: str(s?.title, "Section"),
-    icon: str(s?.icon, "📌"),
-    badge: str(s?.badge),
-    items: (Array.isArray(s?.items) ? s.items : []).map((it) => ({
+  const sections = (Array.isArray(d.sections) ? d.sections : []).map((s) => {
+    // Frais imprimé pour ce bloc (« Frais de visa : 600 DH ») : prix par voyageur, compté partout.
+    const fee = Math.round(Number(s?.price) || 0);
+    const title = str(s?.title, "Section");
+    if (fee > 0) warn(`« ${title} » : frais de ${fee} DH par voyageur${s?.mandatory === true ? ", obligatoire (ajouté pour chaque voyageur, bébés compris)" : ", en option"}. Vérifiez le montant avec la brochure.`);
+    return {
       id: uid(),
-      icon: str(it?.icon, "⭐"),
-      text: str(it?.text),
-    })),
-  }));
+      title,
+      icon: str(s?.icon, "📌"),
+      badge: fee > 0 ? "" : str(s?.badge),
+      ...(fee > 0 ? { price: String(fee), mandatory: s?.mandatory === true } : {}),
+      items: (Array.isArray(s?.items) ? s.items : []).map((it) => ({
+        id: uid(),
+        icon: str(it?.icon, "⭐"),
+        text: str(it?.text),
+      })),
+    };
+  });
 
   const days = (Array.isArray(d.days) ? d.days : []).map((day, i) => ({
     id: uid(),

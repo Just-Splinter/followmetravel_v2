@@ -414,12 +414,38 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   );
 
   // Activités en option : juste sous l'hôtel choisi (voyage), ou après les places (Omra), pas en bas de page.
-  const extrasSection = (inline) => choiceOk && stay?.supplements.length > 0 && (
+  // Frais obligatoires (section Visa avec un prix…) : à part, pour chaque voyageur, jamais décochables.
+  const isFee = (s) => s.kind === "fee" && s.mandatory;
+  const feeList = (stay?.supplements || []).filter(isFee);
+  const extraList = (stay?.supplements || []).filter((s) => !isFee(s));
+  const extrasSection = (inline) => choiceOk && (feeList.length > 0 || extraList.length > 0) && (<>
+    {feeList.length > 0 && (
+    <section className={`bk2-sec${inline ? " bk2-extras-inline" : ""}`} aria-labelledby="bk2-fees">
+      <h3 id="bk2-fees">{t("pr_fees")}</h3>
+      <p className="bk2-hint">{t("pr_fees_hint")}</p>
+      <div className="bk2-card">
+        {feeList.map((s) => (
+          <div key={s.id} className="bk2-extra">
+            <div className="bk2-stepper-row">
+              <div className={`bk2-stepper-text${hasIcon(s.icon, s.iconData) ? " has-icon" : ""}`}>
+                {hasIcon(s.icon, s.iconData) && <Icon value={s.icon} data={s.iconData} color={s.iconColor} size={20} className="bk2-extra-ico" />}
+                <span>{s.label}</span>
+                <small>{money(s.pricePerPerson)} {t("pr_per_pers")} · {t("pr_fee_each")}</small>
+              </div>
+              <em className="bk2-badge is-neutral">{paxTotal} × {money(s.pricePerPerson)}</em>
+            </div>
+            <ExtraDetails extra={s} />
+          </div>
+        ))}
+      </div>
+    </section>
+    )}
+    {extraList.length > 0 && (
     <section className={`bk2-sec${inline ? " bk2-extras-inline" : ""}`} aria-labelledby="bk2-extras">
       <h3 id="bk2-extras">{t("pr_extras")}</h3>
       <p className="bk2-hint">{t("pr_extras_hint")}</p>
       <div className="bk2-card">
-        {stay.supplements.map((s) => (
+        {extraList.map((s) => (
           <div key={s.id} className="bk2-extra">
             {s.mandatory ? (
               <div className="bk2-stepper-row">
@@ -438,7 +464,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         ))}
       </div>
     </section>
-  );
+    )}
+  </>);
 
   const hotelsBlock = !omra && ready && (
     <section className="bk2-sec" aria-labelledby="bk2-hotels" aria-busy={loading}>

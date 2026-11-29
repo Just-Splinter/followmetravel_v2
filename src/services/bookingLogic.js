@@ -179,6 +179,8 @@ export function normalizeStayOptions(raw) {
         label: str(s.label),
         pricePerPerson: num(s.pricePerPerson),
         mandatory: !!s.mandatory,
+        // « fee » : frais d'une section (visa…), affiché à part ; « activity » sinon.
+        kind: s.kind === "fee" ? "fee" : "activity",
         // Détail montré au client : texte, « ce qui est inclus », jours du programme liés.
         description: str(s.description),
         includes: arr(s.includes).map(str).filter(Boolean),

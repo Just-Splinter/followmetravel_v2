@@ -34,6 +34,7 @@ import {
 
 import '../styles/PackageeditorPage.css'
 import { FORMULE_MODES, formuleMode, formuleNights, groupPrice, tripNightsOf } from "../services/formules";
+import { sectionFeePrice } from "../marketing/packageOptions";
 
 // Thème de la fiche : conservé tel quel à l'enregistrement (plus éditable ici).
 const DEFAULT_CUSTOM_THEME = {
@@ -402,7 +403,7 @@ function SectionsEditor({ pkg, update }) {
           <div className="ed-section-header" onClick={() => setOpenSection(openSection === section.id ? null : section.id)}>
             <span className="ed-section-icon"><Icon value={section.icon || "tabler:pin"} data={section.iconData} color={section.iconColor} size={16} emoji /></span>
             <span className="ed-section-title">{section.title}</span>
-            <span className="ed-section-count">{section.items.length} élém.</span>
+            <span className="ed-section-count">{sectionFeePrice(section) > 0 ? `${sectionFeePrice(section).toLocaleString("fr-FR")} DH/pax${section.mandatory ? " · obligatoire" : ""} · ` : ""}{section.items.length} élém.</span>
             <button
               className="ed-section-move-btn"
               onClick={e => { e.stopPropagation(); moveSection(section.id, -1); }}
@@ -425,7 +426,34 @@ function SectionsEditor({ pkg, update }) {
                 <IconField label="Icône" value={section.icon} data={section.iconData} color={section.iconColor} onChange={(v) => patchSection(section.id, v)} />
                 <Field label="Titre" value={section.title} onChange={v => updateSection(section.id, "title", v)} />
               </div>
-              <Field label="Badge (optionnel)" value={section.badge || ""} placeholder="ex: Pack 800 DH" onChange={v => updateSection(section.id, "badge", v)} />
+              {/* Frais (visa, taxes…) : prix par voyageur compté à la réservation, devis, factures et PDF ;
+                  « Obligatoire » = ajouté pour chaque voyageur, bébés compris. Badge alors calculé. */}
+              <Field label="Prix par voyageur (DH, optionnel)" value={section.price ?? ""} placeholder="ex. 600 pour des frais de visa" onChange={v => updateSection(section.id, "price", String(v).replace(/[^0-9]/g, ""))} />
+              {sectionFeePrice(section) > 0 && (
+                <label className="ed-field" style={{ display: "flex", gap: 8, alignItems: "center" }}>
+                  <input type="checkbox" checked={section.mandatory === true} onChange={e => updateSection(section.id, "mandatory", e.target.checked)} />
+                  <span>Obligatoire (s'applique à tous les voyageurs)</span>
+                </label>
+              )}
+              {sectionFeePrice(section) > 0 ? (
+                <div className="ed-gallery-hint">
+                  Badge affiché : <strong>{sectionFeePrice(section).toLocaleString("fr-FR")} DH / pers.{section.mandatory ? " · Obligatoire" : ""}</strong>.{" "}
+                  {section.mandatory
+                    ? "Ajouté au total pour chaque voyageur (bébés compris), sur le site, les devis, les factures et les PDF ; annoncé sous le prix « dès »."
+                    : "Proposé en option à la réservation, comme une activité."}
+                </div>
+              ) : (<>
+                <Field label="Badge (optionnel)" value={section.badge || ""} placeholder="ex: Pack 800 DH" onChange={v => updateSection(section.id, "badge", v)} />
+                {/* Badge saisi comme un prix (« 600 DH ») : il n'est compté nulle part — proposer d'en faire un frais. */}
+                {/^\s*\d[\d\s]*(dh|mad|dirhams?)\s*$/i.test(section.badge || "") && (
+                  <div className="ed-gallery-hint">
+                    Ce badge est un prix affiché seulement, il n'est compté nulle part.{" "}
+                    <button type="button" className="ed-btn" onClick={() => patchSection(section.id, { price: String(section.badge).replace(/[^0-9]/g, ""), mandatory: true, badge: "" })}>
+                      En faire un frais obligatoire de {String(section.badge).replace(/[^0-9]/g, "")} DH / voyageur
+                    </button>
+                  </div>
+                )}
+              </>)}
               <div className="ed-section-items-label">Éléments</div>
               {section.items.map(item => (
                 <div key={item.id} className="ed-section-item-row">

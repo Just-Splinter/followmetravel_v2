@@ -57,7 +57,9 @@ Reply with ONLY this JSON object (no markdown, no commentary):
     "basePrice": number|null,       // same as basic.basePrice
     "currency": string,             // "DH" unless the PDF clearly uses another currency
     "sections": [                   // bullet-list blocks: what's included, not included, formalities, important notes…
-      { "title": string, "icon": string /*one emoji*/, "badge": string /*e.g. "600 DH" or ""*/,
+      { "title": string, "icon": string /*one emoji*/, "badge": string /*e.g. "Pack 800 DH" or ""; leave "" when "price" is set*/,
+        "price": number|null,       /*per-person FEE in DH printed for this block (visa, taxes, entry fees: "Frais de visa : 600 DH" → 600); null when no amount is printed or it is not in DH*/
+        "mandatory": boolean,       /*true when that fee applies to every traveller (visa required for the trip)*/
         "items": [ { "icon": string /*one emoji*/, "text": string } ] }
     ],
     "itineraryTitle": string|null,  // heading of the day-by-day program if any
@@ -81,7 +83,7 @@ Reply with ONLY this JSON object (no markdown, no commentary):
         "label": string /*name printed for this departure, e.g. "Vacances scolaires", else ""*/,
         "supplement": number /*per-person surcharge printed for this departure only, else 0*/ }
     ],
-    "suppliments": [                // OPTIONAL or MANDATORY paid extras sold per person (excursions, packs, visa handled by the agency…)
+    "suppliments": [                // OPTIONAL or MANDATORY paid extras sold per person (excursions, packs…); fees such as visa go in a section with "price", never here
       { "key": string /*short-slug*/, "label": string, "icon": string /*one emoji*/,
         "pricePerPax": number|null  /*in DH; null when the price is not in DH (then set currency)*/,
         "currency": string          /*"DH", or the printed currency, e.g. "USD"*/,
@@ -101,6 +103,7 @@ Rules:
 - Circuit priced per formula (one price for the whole trip, several hotels): use "prices" for the formula and leave each hotel "cols" []. NEVER copy the whole-trip price onto every hotel.
 - Hotels: name and nights exactly as printed for EACH hotel (e.g. "(2 nuits)"). Self-check before answering: for a circuit, the nights of its hotels add up to the trip's nights; for each formula, the hotel names are the ones printed in that formula's own column or table.
 - Dates like "30 Mai" or "٣٠ مايو" → "30/05". A date range "30/05 - 06/06" is one departureDates entry.
+- Fees with a printed per-person amount (visa, taxes, entry fees) are a section with "price" (and "mandatory": true when required for every traveller), e.g. { "title": "Visa", "price": 600, "mandatory": true, "items": [documents required] }. A fee without an amount ("visa non inclus") stays a plain text item.
 - Paid options go ONLY in suppliments (do not duplicate them as a section). Items that are just "not included" (extras, tips, porters) stay in the "not included" section and are NOT suppliments.
 - hotelCategories: if the PDF has one hotel table without formulas, output a single category labelled by hotel class (e.g. "Hôtels 4★") or "Formule unique". Row nights: total nights at that hotel (from the duration if per-hotel nights are absent).
 - Do not output ids, images, galleries, colors or any field not listed above.`;

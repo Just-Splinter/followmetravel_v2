@@ -3102,6 +3102,16 @@ body:has(.mk) .grecaptcha-badge {
   color: var(--accent-deep);
   margin-inline-start: 4px;
 }
+/* Frais obligatoires (visa…) annoncés sous le prix « dès » : fiche et résultats de recherche. */
+.mk .mk-pk-hero-price .mk-pk-fee-note,
+.mk-sr-fee {
+  display: block;
+  margin-top: 4px;
+  font-size: 11.5px;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+.mk-sr-fee { max-width: 180px; margin-inline-start: auto; line-height: 1.3; }
 
 /* body: sticky chapter rail + reading column */
 .mk-pk-body {

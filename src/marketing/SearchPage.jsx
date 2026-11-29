@@ -21,6 +21,7 @@ import { useEvents } from "../context/EventsContext";
 import { SiteGridSkeleton } from "../components/skeleton/SiteSkeletons";
 import { NO_FILTERS, activeFilterCount, matchesFilters, readFilters, searchFacets, toggleIn, tripFacts, writeFilters } from "./searchFilters";
 import "./marketing.css";
+import { mandatoryFees } from "./packageOptions";
 
 const SEARCH_LD = breadcrumbJsonLd([["Accueil", "/"], ["Voyages", "/search"]]);
 
@@ -98,6 +99,8 @@ export default function SearchPage() {
             tagline: d.tagline || d.subtitleItalic || "",
             // Mois de départ, durée, départ confirmé, pension, étoiles (données non traduites).
             facts: tripFacts(raw),
+            // Frais obligatoires (visa…) annoncés sous le prix « dès ».
+            fees: mandatoryFees(d),
           };
         }),
     [packages, locale]
@@ -435,6 +438,9 @@ export default function SearchPage() {
     <div className="mk-sr-price">
       <b>{nf.format(it.price)}<i>DH</i></b>
       <span>{t("sr_per_person")}</span>
+      {it.fees.map((f) => (
+        <small key={f.label} className="mk-sr-fee">{t("pk_fee_note").replace("{price}", nf.format(f.price)).replace("{label}", f.label)}</small>
+      ))}
     </div>
   );
 

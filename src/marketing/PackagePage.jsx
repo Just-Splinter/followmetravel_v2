@@ -21,7 +21,7 @@ import { hasIcon } from "../icons/iconUtils";
 import GeoMap from "./GeoMap";
 import { resolvePlace } from "./geo";
 import { packageFromDoc } from "./packageDoc";
-import { optionalActivities } from "./packageOptions";
+import { mandatoryFees, optionalActivities, sectionFeePrice } from "./packageOptions";
 import { tripBookingPath } from "./booking/prefill";
 import { toIsoDay } from "../services/bookingLogic";
 import { usePageMeta } from "./usePageMeta";
@@ -452,6 +452,14 @@ export default function PackagePage({ previewDoc = null }) {
   }
 
   const priceFrom = pkg.basePrice || parsePrice(cats[0]?.basePrice);
+  // Frais obligatoires (section Visa avec un prix) : annoncés sous le prix « dès », qui reste celui de la brochure.
+  const fees = mandatoryFees(pkg);
+  const feeNotes = fees.map((f) => t("pk_fee_note").replace("{price}", nf.format(f.price)).replace("{label}", f.label));
+  // Badge d'une section : calculé depuis son prix (« 600 DH / pers. · Obligatoire »), sinon le texte saisi.
+  const badgeOf = (s) => {
+    const fee = sectionFeePrice(s);
+    return fee > 0 ? `${nf.format(fee)} DH ${t("pk_option_per_pax")}${s.mandatory === true ? ` · ${t("pk_option_mandatory")}` : ""}` : s.badge;
+  };
   const travelDocs = travelDocuments(pkg, agency);
   // Same derivation the booking wizard uses, so the price sheet and the
   // steppers can never show a different set of room columns.
@@ -671,7 +679,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Offre comprend (et variantes) : son propre chapitre, juste après le Programme. */}
               {sectionGroups(pkg.sections).included.map(({ section: s, index: i }) => (
                 <Reveal as="section" key={s.id ?? i} id={`ch-s${i}`} data-chapter="" className="mk-pk-chap">
-                  <ChapHead n={++chapN} title={s.title} badge={s.badge} />
+                  <ChapHead n={++chapN} title={s.title} badge={badgeOf(s)} />
                   <ul className="mk-pk-items">
                     {(s.items || []).map((it) => sectionItem(it))}
                   </ul>
@@ -721,11 +729,11 @@ export default function PackagePage({ previewDoc = null }) {
                       return (
                         <div key={s.id ?? i} id={`ch-s${i}`} className="mk-pk-act">
                           {own ? (
-                            s.badge && <p className="mk-pk-act-note"><span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span></p>
+                            badgeOf(s) && <p className="mk-pk-act-note"><span className="mk-sr-chip mk-sr-chip--accent">{badgeOf(s)}</span></p>
                           ) : (
                             <h3 className="mk-pk-act-head">
                               {s.title}
-                              {s.badge && <span className="mk-sr-chip mk-sr-chip--accent">{s.badge}</span>}
+                              {badgeOf(s) && <span className="mk-sr-chip mk-sr-chip--accent">{badgeOf(s)}</span>}
                             </h3>
                           )}
                           {list.length > 0 && (
@@ -920,6 +928,7 @@ export default function PackagePage({ previewDoc = null }) {
                     <span>{t("trips_from")}</span>
                     <b>{nf.format(priceFrom || 0)}<i>DH</i></b>
                     <span>{t("sr_per_person")} · {t("sr_night_note")}</span>
+                    {feeNotes.map((n) => <span key={n} className="mk-pk-fee-note">{n}</span>)}
                   </div>
                   {!preview && <FavoriteButton id={pkg.$id} label={pkg.title || pkg.destination} className="mk-pk-fav" />}
                 </div>

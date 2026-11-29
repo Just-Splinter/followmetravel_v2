@@ -10,6 +10,7 @@
 // en français, anglais ou arabe.
 import { normalizeRequiredDocs } from "../services/bookingLogic";
 import { sameName } from "./destinations";
+import { sectionFeePrice } from "./packageOptions";
 
 const INCLUDED = /comprend|inclu|what'?s included|يشمل|يتضمن/i;
 
@@ -24,7 +25,7 @@ export const isIncludedSection = (section) => INCLUDED.test(String(section?.titl
  */
 export function sectionGroups(sections = []) {
   const list = (sections || []).map((section, index) => ({ section, index }));
-  const filled = (x) => (x.section.items || []).some((it) => String(it?.text || "").trim()) || !!String(x.section.badge || "").trim();
+  const filled = (x) => (x.section.items || []).some((it) => String(it?.text || "").trim()) || !!String(x.section.badge || "").trim() || sectionFeePrice(x.section) > 0;
   return {
     activities: list.filter((x) => !isIncludedSection(x.section) && String(x.section.title || "").trim() && filled(x)),
     included: list.filter((x) => isIncludedSection(x.section)),

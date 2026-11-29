@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { optionalActivities } from "./packageOptions";
+import { mandatoryFees, optionalActivities, sectionFeePrice } from "./packageOptions";
+import { sectionGroups } from "./packageChapters";
 
 describe("activités en option sur la fiche voyage", () => {
   const pkg = {
@@ -28,5 +29,23 @@ describe("activités en option sur la fiche voyage", () => {
 
   it("voyage sans suppléments", () => {
     expect(optionalActivities({})).toEqual([]);
+  });
+});
+
+describe("frais des sections (visa…) sur la fiche et la recherche", () => {
+  const pkg = {
+    sections: [
+      { title: "Visa", price: "600", mandatory: true, items: [] },
+      { title: "Assurance", price: "200", mandatory: false, items: [] },
+      { title: "Formalités", badge: "600 DH", items: [{ text: "Passeport" }] },
+    ],
+  };
+  it("prix lu en chiffres, frais obligatoires seulement", () => {
+    expect(sectionFeePrice({ price: "1 200 DH" })).toBe(1200);
+    expect(sectionFeePrice({ price: "" })).toBe(0);
+    expect(mandatoryFees(pkg)).toEqual([{ label: "Visa", price: 600 }]);
+  });
+  it("une section avec seulement un prix reste affichée", () => {
+    expect(sectionGroups(pkg.sections).activities.map((x) => x.section.title)).toEqual(["Visa", "Assurance", "Formalités"]);
   });
 });

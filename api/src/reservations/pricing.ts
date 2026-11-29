@@ -226,6 +226,8 @@ export interface HotelSupplement {
 export interface PackageData {
   hotelCategories?: { label?: string; mode?: unknown; board?: string; tableHeaders?: unknown[]; hotels?: (Hotel & { name?: string; city?: string; stars?: unknown; nights?: unknown; allotment?: unknown[]; blockWhenFull?: unknown })[] }[];
   suppliments?: { id?: string; key?: string; label?: string; pricePerPax?: unknown; mandatory?: boolean }[];
+  /** Sections de la fiche ; une section avec un prix (Visa 600 DH) est un frais (packageExtras). */
+  sections?: { id?: string; title?: string; badge?: string; icon?: string; items?: { text?: string; icon?: string }[]; price?: unknown; mandatory?: boolean }[];
   basePrice?: unknown;
   /** Durée (« 08 Jours / 07 Nuits ») et nombre de jours : reconnaissance des hôtels au choix. */
   durationLabel?: unknown;
@@ -289,16 +291,84 @@ export interface HotelSupplementLine {
   amount: number;
 }
 
+/** Prix par voyageur saisi sur une section (« 600 », « 600 DH ») ; 0 si aucun. */
+export const sectionFeePrice = (section: { price?: unknown } | null | undefined) =>
+  Math.max(0, Math.round(parsePrice(String(section?.price ?? "").replace(/[^\d,.\s]/g, ""))));
+
+/** Clé stable d'un frais de section : `frais-<id>` (titre normalisé si la section n'a pas d'id). */
+export const sectionFeeKey = (section: { id?: unknown; title?: unknown }, index: number) => {
+  const base = String(section?.id ?? "").trim() || String(section?.title ?? "").normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || String(index);
+  return `frais-${base}`;
+};
+
+export interface PackageExtra {
+  key: string;
+  label: string;
+  pricePerPax: number;
+  mandatory: boolean;
+  /** activité (rubrique Activités & Sorties) ou frais (section avec un prix : visa, taxes…). */
+  kind: "activity" | "fee";
+  /** Objet source de l'éditeur (supplément ou section). */
+  source: Record<string, unknown>;
+}
+
 /**
- * Suppléments du package, avec leur libellé. Package sans suppléments : aucun,
- * sauf `legacy` (relecture d'une réservation existante) où l'ancienne liste
- * par défaut reste reconnue.
+ * Tout ce qui s'ajoute au prix du voyage, par voyageur : les activités (`suppliments`) puis les
+ * frais saisis dans une section (prix + « Obligatoire », ex. Visa 600 DH). Un seul calcul pour les
+ * deux : réservation du site, devis de l'app, Concierge, devis / facture / fiche PDF.
+ */
+export function packageExtras(pkgData: PackageData): PackageExtra[] {
+  const acts: PackageExtra[] = (Array.isArray(pkgData.suppliments) ? pkgData.suppliments : []).map((s) => ({
+    key: String(s.key || s.label || ""),
+    label: String(s.label || s.key || ""),
+    pricePerPax: Number(s.pricePerPax) || 0,
+    mandatory: s.mandatory === true,
+    kind: "activity",
+    source: s as Record<string, unknown>,
+  }));
+  const fees: PackageExtra[] = [];
+  (Array.isArray(pkgData.sections) ? pkgData.sections : []).forEach((sec, i) => {
+    const price = sectionFeePrice(sec);
+    const label = String(sec?.title ?? "").trim();
+    if (!(price > 0) || !label) return;
+    fees.push({ key: sectionFeeKey(sec, i), label, pricePerPax: price, mandatory: sec.mandatory === true, kind: "fee", source: sec as Record<string, unknown> });
+  });
+  return [...acts, ...fees];
+}
+
+/**
+ * Suppléments du package (activités et frais des sections), avec leur libellé. Package sans
+ * activités : ses frais seulement, plus l'ancienne liste par défaut pour `legacy` (relecture
+ * d'une réservation existante).
  */
 export function supplementList(pkgData: PackageData, legacy = false) {
-  if (Array.isArray(pkgData.suppliments) && pkgData.suppliments.length) {
-    return pkgData.suppliments.map((s) => ({ key: s.key || s.label, label: s.label || s.key || "", pricePerPax: Number(s.pricePerPax) || 0 }));
+  const extras = packageExtras(pkgData).map(({ key, label, pricePerPax }) => ({ key, label, pricePerPax }));
+  const hasActivities = Array.isArray(pkgData.suppliments) && pkgData.suppliments.length > 0;
+  if (hasActivities || !legacy) return extras;
+  return [...DEFAULT_SUPPLEMENTS.map((s) => ({ ...s, label: SUPPLEMENT_LABELS[s.key] ?? s.key })), ...extras];
+}
+
+/** Intitulé d'une ligne de supplément : « Frais obligatoires » / « Frais » pour un frais de section, sinon « Supplément ». */
+export function extraLinePrefix(pkgData: PackageData, key: string): string {
+  const fee = key ? packageExtras(pkgData).find((e) => e.kind === "fee" && e.key === key) : undefined;
+  return fee ? (fee.mandatory ? "Frais obligatoires" : "Frais") : "Supplément";
+}
+
+/**
+ * Lignes de suppléments avec les obligatoires ajoutés pour tous les voyageurs (`pax`) quand ils
+ * manquent : devis de l'app mobile et prix du Concierge (le site les ajoute via chosenSupplements).
+ */
+export function withMandatoryExtras(pkgData: PackageData, raw: unknown, pax: number): { key: string; qty: number }[] {
+  const list = (Array.isArray(raw) ? raw : parseJSON<unknown[]>(raw, [])) as unknown[];
+  const items = (Array.isArray(list) ? list : []).map((x) => (typeof x === "object" && x !== null ? (x as { key: string; qty: number }) : { key: String(x), qty: pax }));
+  for (const e of packageExtras(pkgData)) {
+    if (e.mandatory && pax > 0) {
+      const at = items.findIndex((x) => x.key === e.key);
+      if (at >= 0) items[at] = { ...items[at], qty: pax };
+      else items.push({ key: e.key, qty: pax });
+    }
   }
-  return legacy ? DEFAULT_SUPPLEMENTS.map((s) => ({ ...s, label: SUPPLEMENT_LABELS[s.key] ?? s.key })) : [];
+  return items;
 }
 
 export interface SupplementLine {
@@ -591,7 +661,7 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
   }
   for (const s of normalizeSupplements(pkgData, r.supplements, pax)) {
     items.push({
-      label: `Supplément : ${s.label}`,
+      label: `${extraLinePrefix(pkgData, s.key)} : ${s.label}`,
       quantity: s.qty ? `${s.qty} pers.` : "",
       ...(s.pricePerPax ? { unit: s.pricePerPax } : {}),
       amount: s.price,

@@ -4,7 +4,7 @@ import { cancellationLines } from "../agency/agency";
 import type { financeOf } from "../finance/schedule";
 import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { isOmraData } from "../reservations/omra";
-import { lineItems, normalizeSupplements, type PackageData } from "../reservations/pricing";
+import { extraLinePrefix, lineItems, normalizeSupplements, type PackageData } from "../reservations/pricing";
 import { renderDepartureSections, type DepartureDetails } from "./departure";
 import { GOLD, LOGO, LOGO_ASFARI, Layout, clean, frDate, money } from "./layout";
 import { hotelStays } from "./stays";
@@ -460,10 +460,10 @@ export class FicheRenderer {
     // Suppléments choisis
     const supps = normalizeSupplements(pkg, r.supplements, Number(r.totalPax) || 0);
     if (supps.length) {
-      l.section("Suppléments et excursions");
+      l.section("Suppléments, excursions et frais");
       l.table(
         [{ header: "Supplément", width: 50 }, { header: "Voyageurs", width: 16, align: "center" }, { header: "Prix / pers.", width: 17, align: "right" }, { header: "Montant", width: 17, align: "right" }],
-        supps.map((s) => [s.label, s.qty ? String(s.qty) : "—", s.pricePerPax ? money(s.pricePerPax) : "—", money(s.price)]),
+        supps.map((s) => [extraLinePrefix(pkg, s.key) === "Supplément" ? s.label : `${extraLinePrefix(pkg, s.key)} : ${s.label}`, s.qty ? String(s.qty) : "—", s.pricePerPax ? money(s.pricePerPax) : "—", money(s.price)]),
       );
     }
 

@@ -10,7 +10,7 @@ import { financeOf, reservationTravel } from "../finance/schedule";
 import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
-import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, groupPrice, parseJSON, parsePrice, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, groupPrice, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type PackageData } from "../reservations/pricing";
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
@@ -484,7 +484,8 @@ export class AgentTools {
         from_price_dh: this.fromPrice(row, blob),
         formulas,
         departures: this.nextDepartures(blob, 10),
-        supplements: (blob.suppliments || []).map((s) => ({ key: s.key || s.label, label: s.label, price_per_person_dh: Number(s.pricePerPax) || 0 })),
+        // Activités et frais des sections (visa…) ; `mandatory` : ajouté d'office pour chaque voyageur.
+        supplements: packageExtras(blob).map((e) => ({ key: e.key, label: e.label, kind: e.kind, mandatory: e.mandatory, price_per_person_dh: e.pricePerPax })),
         url: `${this.site()}${packagePath(row.id, String(row.data.title ?? ""))}`,
       },
       effect: { packageId: row.id },
@@ -534,8 +535,10 @@ export class AgentTools {
       const list = category.hotels || [];
       hotels = formuleMode(category, tripNightsOf(blob)) === "circuit" ? list.map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms })) : list.slice(0, 1).map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms }));
     }
-    const body = { totalPax: adults, category: category?.label, hotels, dateFrom: departure?.from, dateTo: departure?.to, supplements: [] };
-    const p = computeServerPrice(blob, body);
+    const body = { totalPax: adults, category: category?.label, hotels, dateFrom: departure?.from, dateTo: departure?.to, supplements: [] as unknown[] };
+    const first = computeServerPrice(blob, body);
+    // Frais et activités obligatoires (visa…) compris pour tous les voyageurs, comme à la réservation.
+    const p = first.verified ? computeServerPrice(blob, { ...body, supplements: withMandatoryExtras(blob, [], first.pax || adults) }) : first;
     if (!p.verified || p.total === null) return { data: { error: `prix non calculable (${p.reason})` } };
     const pax = p.pax || adults;
     return {
@@ -548,6 +551,7 @@ export class AgentTools {
         rooms: priced ? usedRooms : null,
         departure_supplement_per_person_dh: p.departureSupplement ?? 0,
         hotel_season_supplement_dh: (p.hotelSupplements ?? []).reduce((s, h) => s + h.amount, 0),
+        mandatory_fees: (p.supplements ?? []).map((x) => ({ label: x.label, per_person_dh: x.pricePerPax, travelers: x.qty, total_dh: x.price })),
         departure_label: p.departureLabel || null,
         total_dh: p.total,
         per_person_dh: pax ? Math.round(p.total / pax) : null,
