@@ -37,6 +37,7 @@ import { useDayLabel, useMoney } from "./hooks";
 import "./booking.css";
 import HotelCover from "../HotelGallery";
 import CircuitCover from "./CircuitCover";
+import FilterSheet from "./FilterSheet";
 import DepartureCard, { DepartureMonths } from "../DepartureCard";
 import DatesDialog from "../DatesDialog";
 import Icon from "../../icons/Icon";
@@ -143,6 +144,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const [formulaId, setFormulaId] = useState(() => prefill.formulaId || (formulas.length === 1 ? formulas[0].id : ""));
   const [selection, setSelection] = useState(null); // voyage : { hotelId, optionKey }
   const [hoverCard, setHoverCard] = useState(null); // carte survolée : ses photos défilent
+  const [filtersOpen, setFiltersOpen] = useState(false); // mobile : panneau des filtres
   // Liste des hôtels : filtres (formule, étoiles, ville, confirmation immédiate) et tri.
   const [hotelFilters, setHotelFilters] = useState(NO_FILTERS);
   const [hotelSort, setHotelSort] = useState("reco");
@@ -231,6 +233,9 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const activeFilters = effectiveFilters(hotelFilters, facets);
   const shownHotels = stay ? filterSortHotels(stay.hotels, activeFilters, hotelSort, { pinnedId: sel?.hotel.hotelId || null, preferredId: prefill.hotelId || null }) : [];
   const showTools = !!stay && stay.hotels.length > 1;
+  // Mobile : nombre de filtres choisis (bouton « Filtres · 2 ») ; filtres possibles (sinon pas de bouton).
+  const filterCount = ["formula", "stars", "city"].filter((k) => activeFilters[k] !== NO_FILTERS[k]).length + (activeFilters.instant ? 1 : 0);
+  const canFilter = facets.formulas.length > 0 || facets.stars.length > 0 || facets.cities.length > 0 || !!facets.instant;
   const setFilter = (key, value) => setHotelFilters((f) => ({ ...f, [key]: value }));
   const SORT_LABELS = { reco: "pr_sort_reco", price_asc: "pr_sort_price_asc", price_desc: "pr_sort_price_desc", stars_desc: "pr_sort_stars" };
   const chipGroup = (key, label, values, empty) => (
@@ -490,6 +495,46 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
             </>
           )}
         </div>
+      )}
+      {/* Mobile : une ligne (tri, « Filtres », nombre d'hôtels) ; les filtres dans un panneau du bas. */}
+      {showTools && (
+        <div className="bk2-mtools">
+          <select className="bk2-msort" aria-label={t("pr_sort")} value={hotelSort} onChange={(e) => setHotelSort(e.target.value)}>
+            {SORTS.map((k) => <option key={k} value={k}>{t(SORT_LABELS[k])}</option>)}
+          </select>
+          {canFilter && (
+            <button type="button" className={`bk2-mfilter${filterCount ? " is-on" : ""}`} aria-haspopup="dialog" onClick={() => setFiltersOpen(true)}>
+              <svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="M2 4h12M4.5 8h7M7 12h2" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" /></svg>
+              {t("pr_f_btn")}{filterCount ? ` · ${filterCount}` : ""}
+            </button>
+          )}
+          <span className="bk2-mcount" role="status">{fill(t(shownHotels.length === 1 ? "pr_f_hotels1" : "pr_f_hotels"), { n: shownHotels.length })}</span>
+        </div>
+      )}
+      {showTools && (
+        <FilterSheet
+          open={filtersOpen}
+          title={t("pr_f_label")}
+          closeLabel={t("pr_close")}
+          onClose={() => setFiltersOpen(false)}
+          footer={(
+            <>
+              <button type="button" className="bk2-link" disabled={!filterCount} onClick={() => setHotelFilters(NO_FILTERS)}>{t("pr_f_reset")}</button>
+              <button type="button" className="bk2-sheet-go" onClick={() => setFiltersOpen(false)}>
+                {fill(t(shownHotels.length === 1 ? "pr_f_show1" : "pr_f_show"), { n: shownHotels.length })}
+              </button>
+            </>
+          )}
+        >
+          {facets.formulas.length > 0 && chipGroup("formula", t("pr_f_formula"), facets.formulas.map((v) => [v, v]), "")}
+          {facets.stars.length > 0 && chipGroup("stars", t("pr_f_stars"), facets.stars.map((v) => [v, `${v} ★`]), 0)}
+          {facets.cities.length > 0 && chipGroup("city", t("pr_f_city"), facets.cities.map((v) => [v, v]), "")}
+          {facets.instant && (
+            <button type="button" className={`bk2-chip${activeFilters.instant ? " is-on" : ""}`} aria-pressed={activeFilters.instant} onClick={() => setFilter("instant", !activeFilters.instant)}>
+              {t("pr_f_instant")}
+            </button>
+          )}
+        </FilterSheet>
       )}
       {showTools && (
         <div className="bk2-tools" role="group" aria-label={t("pr_f_label")}>
