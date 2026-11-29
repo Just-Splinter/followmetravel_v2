@@ -7,6 +7,7 @@ import {
   destinationDefaults,
   destinationEntries,
   destinationPath,
+  destinationsWithTrips,
   faqJsonLd,
   fullSeoTitle,
   introParagraphs,
@@ -78,6 +79,16 @@ describe("rattachement des packages à une destination", () => {
     expect(entries[0].path).toBe("/voyages-organises/thailande");
     // « c » pointe vers une destination absente de la liste : rattaché par son pays (règle de l'API).
     expect(entries[0].packages.map((p) => p.$id)).toEqual(["a", "b", "c", "d", "h"]);
+  });
+  it("suggestions de la recherche : destinations avec un voyage en ligne, Omra comprise", () => {
+    const destinations = [
+      thai,
+      { $id: "d-ar", name: "Arabie Saoudite", status: "published" },
+      { $id: "d-vide", name: "Kenya", status: "published" },
+      { $id: "d-draft", name: "Japon", status: "draft" },
+    ];
+    const list = [pkg("a", { destinations: "d-thai" }), pkg("o", { destinations: "d-ar" }), pkg("j", { country: "Japon" })];
+    expect(destinationsWithTrips(destinations, list, NOW).map((d) => d.$id)).toEqual(["d-thai", "d-ar"]);
   });
   it("reconnaît la destination Omra", () => {
     expect(isOmraDestination({ name: "Arabie Saoudite" })).toBe(true);

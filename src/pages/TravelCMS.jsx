@@ -50,47 +50,30 @@ const SCHEMAS = {
   push: {
     nav: "Notifications push", custom: true, adminOnly: true,
   },
+  // Une destination = un pays (décision du 28/11). Elle n'apparaît sur le site
+  // (menu, page /voyages-organises, recherche) qu'avec au moins un voyage en ligne.
   destinations: {
     nav: "Destinations", title: "Destinations", label: "Destination", one: "une destination",
-    desc: "Destinations proposées sur le site : recherche, page d'accueil et pied de page.",
+    desc: "Une destination par pays. Visible sur le site (menu, page destination, recherche) dès qu'un voyage publié de ce pays existe.",
     actionsKey: "destinationActions", dataKey: "destinations",
     fields: [
       { key: "emoji", label: "Image", type: "image" },
-      { key: "name", label: "Nom", type: "text" },
-      { key: "listing", label: "Nombre d'offres (texte affiché)", type: "text" },
-      { key: "rating", label: "Note", type: "text" },
-      { key: "gradient", label: "Dégradé CSS", type: "text" },
+      { key: "name", label: "Pays", type: "text" },
       { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
     ],
-    cols: [["name", "Destination"], ["listing", "Offres"], ["rating", "Note"], ["status", "Statut"]], nameKey: "name",
+    cols: [["name", "Destination"], ["status", "Statut"]], nameKey: "name",
   },
-  tours: {
-    nav: "Circuits", title: "Circuits", label: "Circuit", one: "un circuit",
-    desc: "Fiches circuits de la collection « tours ».",
-    actionsKey: "tourActions", dataKey: "tours",
-    fields: [
-      { key: "emoji", label: "Image", type: "image" },
-      { key: "name", label: "Nom", type: "text" },
-      { key: "loc", label: "Lieu", type: "text" },
-      { key: "nights", label: "Durée", type: "text" },
-      { key: "price", label: "Prix", type: "text" },
-      { key: "offer", label: "Offre", type: "text" },
-      { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
-    ],
-    cols: [["name", "Circuit"], ["loc", "Lieu"], ["nights", "Durée"], ["price", "Prix"], ["status", "Statut"]], nameKey: "name",
-  },
+  // Collection « adventures » (nom technique conservé) : thèmes de voyage.
   adventures: {
-    nav: "Aventures", title: "Aventures", label: "Aventure", one: "une aventure",
-    desc: "Envies de voyage proposées comme filtres dans la recherche.",
+    nav: "Thèmes", title: "Thèmes", label: "Thème", one: "un thème",
+    desc: "Thèmes de voyage (plage, culture, lune de miel…) proposés comme filtres dans la recherche. Un voyage peut en avoir plusieurs.",
     actionsKey: "adventureActions", dataKey: "adventures",
     fields: [
       { key: "emoji", label: "Image", type: "image" },
-      { key: "name", label: "Titre", type: "text" },
-      { key: "category", label: "Catégorie", type: "text" },
-      { key: "gradient", label: "Dégradé CSS", type: "text" },
+      { key: "name", label: "Thème", type: "text" },
       { key: "status", label: "Statut", type: "select", opts: ["published", "draft"] },
     ],
-    cols: [["name", "Aventure"], ["category", "Catégorie"], ["status", "Statut"]], nameKey: "name",
+    cols: [["name", "Thème"], ["status", "Statut"]], nameKey: "name",
   },
   team: {
     nav: "Membres de l'équipe", title: "Membres de l'équipe", label: "Membre", one: "un membre",
@@ -124,7 +107,7 @@ const SCHEMAS = {
 // Navigation des rubriques, groupée comme sur la maquette.
 const NAV_GROUPS = [
   { label: "Agence", keys: ["agency", "contact", "team"] },
-  { label: "Accueil", keys: ["hero", "destinations", "tours", "adventures", "testimonials"] },
+  { label: "Accueil", keys: ["hero", "destinations", "adventures", "testimonials"] },
   { label: "Système", keys: ["notifications", "push", "integrations"] },
 ];
 

@@ -121,6 +121,11 @@ export default function SearchPage() {
   const filters = useMemo(() => readFilters(searchParams), [searchParams]);
   const { dest: destId, country } = filters;
   const selAdv = useMemo(() => Object.fromEntries(filters.adventures.map((id) => [id, true])), [filters.adventures]);
+  // Thèmes (collection « adventures ») avec au moins un voyage en ligne, ou cochés (pour pouvoir les retirer).
+  const themes = useMemo(
+    () => (adventures || []).filter((a) => selAdv[a.$id] || items.some((i) => i.advIds.includes(a.$id))),
+    [adventures, items, selAdv]
+  );
   /** Change des filtres : `patch` (objet, ou fonction des filtres actuels) ; retour à la page 1. */
   const update = useCallback((patch) => {
     setSearchParams((prev) => {
@@ -345,11 +350,11 @@ export default function SearchPage() {
         (k) => update((f) => ({ stars: toggleIn(f.stars, k) }))
       )}
 
-      {adventures?.length > 0 && (
+      {themes.length > 0 && (
         <section className="mk-sr-block">
           <h4>{t("sr_moods")}</h4>
           <ul className="mk-sr-radios">
-            {adventures.map((a) => (
+            {themes.map((a) => (
               <li key={a.$id}>
                 <button
                   className={selAdv[a.$id] ? "is-active" : ""}
@@ -607,7 +612,7 @@ export default function SearchPage() {
               )}
             </div>
 
-            {adventures?.length > 0 && (
+            {themes.length > 0 && (
               <div className="mk-fl-wrap">
                 <button className={`mk-fl-pill ${pill === "moods" ? "is-open" : ""} ${Object.values(selAdv).some(Boolean) ? "is-on" : ""}`}
                   onClick={() => setPill(pill === "moods" ? null : "moods")}>
@@ -617,12 +622,12 @@ export default function SearchPage() {
                 </button>
                 {pill === "moods" && (
                   <div className="mk-fl-pop mk-fl-pop--checks">
-                    {adventures.map((a) => (
+                    {themes.map((a) => (
                       <button key={a.$id}
                         className={`mk-fl-check ${selAdv[a.$id] ? "is-on" : ""}`}
                         onClick={() => update((f) => ({ adventures: toggleIn(f.adventures, a.$id) }))}>
                         <i>{selAdv[a.$id] ? "✓" : ""}</i>
-                        <img src={a.emoji} alt="" />
+                        {a.emoji && <img src={a.emoji} alt="" />}
                         <span>{a.name}</span>
                       </button>
                     ))}

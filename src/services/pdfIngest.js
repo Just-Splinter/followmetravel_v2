@@ -231,13 +231,14 @@ export function sameCountry(a, b) {
  * La destination d'un voyage est son PAYS (décision du 28/11) : elle est cherchée parmi les
  * destinations du catalogue d'après `basic.country` ; les villes du parcours (`basic.cities`,
  * ou l'ancien `basic.destinations`) ne deviennent jamais des destinations.
- * @returns {{ matches: {country, continent, destinationId, tourId, adventureId},
+ * Thèmes (collection « adventures ») : tous ceux reconnus sont gardés (un voyage peut en avoir plusieurs).
+ * @returns {{ matches: {country, continent, destinationId, adventureIds: string[]},
  *             missing: Array<{type, typeLabel, name}> }}
- * `type` ∈ country|continent|destinations|tours|adventures.
+ * `type` ∈ country|continent|destinations|adventures.
  */
-export function diffTaxonomy(basic, { countryOptions, continents, destinations, tours, adventures }) {
+export function diffTaxonomy(basic, { countryOptions, continents, destinations, adventures }) {
   const missing = [];
-  const matches = { country: null, continent: null, destinationId: "", tourId: "", adventureId: "" };
+  const matches = { country: null, continent: null, destinationId: "", adventureIds: [] };
 
   const findOption = (list, value) =>
     list.find((o) => normalizeName(o) === normalizeName(value)) || list.find((o) => sameCountry(o, value));
@@ -260,39 +261,31 @@ export function diffTaxonomy(basic, { countryOptions, continents, destinations, 
     else missing.push({ type: "continent", typeLabel: "Continent", name: basic.continent });
   }
 
-  const collections = [
-    { type: "tours", typeLabel: "Tour", values: basic.tours, docs: tours, idKey: "tourId" },
-    { type: "adventures", typeLabel: "Adventure", values: basic.adventures, docs: adventures, idKey: "adventureId" },
-  ];
-  for (const { type, typeLabel, values, docs, idKey } of collections) {
-    const seen = new Set();
-    for (const value of values || []) {
-      if (!value || seen.has(normalizeName(value))) continue;
-      seen.add(normalizeName(value));
-      const doc = findDoc(docs, value);
-      if (doc) {
-        if (!matches[idKey]) matches[idKey] = doc.$id; // first match feeds the select
-      } else {
-        missing.push({ type, typeLabel, name: value });
-      }
+  const seen = new Set();
+  for (const value of basic.adventures || []) {
+    if (!value || seen.has(normalizeName(value))) continue;
+    seen.add(normalizeName(value));
+    const doc = findDoc(adventures, value);
+    if (doc) {
+      if (!matches.adventureIds.includes(doc.$id)) matches.adventureIds.push(doc.$id);
+    } else {
+      missing.push({ type: "adventures", typeLabel: "Thème", name: value });
     }
   }
   return { matches, missing };
 }
 
 /**
- * Valeurs des fiches créées depuis la liste de l'import. La destination (le pays) est publiée :
- * le site ne la montre de toute façon qu'avec au moins un voyage en ligne. Tours et thèmes
- * restent en brouillon tant que l'équipe ne les a pas complétés (photo, texte).
+ * Valeurs des fiches créées depuis la liste de l'import ou le formulaire du voyage. Destination
+ * (le pays) et thème sont publiés : le site ne les montre qu'avec au moins un voyage en ligne,
+ * et l'image reste facultative (à ajouter ensuite dans Contenu).
  */
 export function taxonomyCreatePayload(type, name) {
   switch (type) {
     case "destinations":
-      return { name, emoji: "", listing: "", rating: "", gradient: "", status: "published" };
-    case "tours":
-      return { name, emoji: "", loc: "", nights: "", price: "", offer: "", status: "draft" };
+      return { name, emoji: "", status: "published" };
     case "adventures":
-      return { name, emoji: "", category: "", gradient: "", status: "draft" };
+      return { name, emoji: "", status: "published" };
     default:
       return { name, status: "draft" };
   }

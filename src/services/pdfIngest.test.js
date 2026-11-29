@@ -35,13 +35,12 @@ describe("diffTaxonomy — destination = pays", () => {
     countryOptions: ["Maroc", "Turquie", "Émirats Arabes Unis", "Égypte"],
     continents: ["Europe", "Asie", "Afrique"],
     destinations: [{ $id: "d-tr", name: "Turquie" }, { $id: "d-eg", name: "Égypte" }],
-    tours: [],
-    adventures: [],
+    adventures: [{ $id: "t-plage", name: "Plage" }, { $id: "t-culture", name: "Culture" }],
   };
 
   it("rattache le voyage à la destination du pays (accents, casse, alias) ; les villes ne sont jamais créées", () => {
     const { matches, missing } = diffTaxonomy(
-      { country: "Egypt", continent: "AFRIQUE", cities: ["Le Caire", "Louxor"], destinations: ["Le Caire"], tours: [], adventures: [] },
+      { country: "Egypt", continent: "AFRIQUE", cities: ["Le Caire", "Louxor"], destinations: ["Le Caire"], adventures: [] },
       ctx
     );
     assert.equal(matches.country, "Égypte");
@@ -56,17 +55,22 @@ describe("diffTaxonomy — destination = pays", () => {
     assert.deepEqual(missing, [{ type: "destinations", typeLabel: "Destination (pays)", name: "Espagne" }]);
   });
 
-  it("dedupes repeated missing tours", () => {
-    const { missing } = diffTaxonomy({ tours: ["Pack Discover", "pack discover"] }, ctx);
-    assert.equal(missing.filter((m) => normalizeName(m.name) === "pack discover").length, 1);
+  it("thèmes : tous ceux reconnus sont gardés, les inconnus proposés une seule fois", () => {
+    const { matches, missing } = diffTaxonomy({ adventures: ["plage", "Culture", "Plage", "Lune de miel", "lune de miel"] }, ctx);
+    assert.deepEqual(matches.adventureIds, ["t-plage", "t-culture"]);
+    assert.deepEqual(missing, [{ type: "adventures", typeLabel: "Thème", name: "Lune de miel" }]);
   });
 
-  it("alias de pays et créations : destination publiée, tours et thèmes en brouillon", () => {
+  it("anciennes réponses avec « tours » : ignorées (rubrique Circuits retirée)", () => {
+    const { missing } = diffTaxonomy({ tours: ["Pack Discover"] }, ctx);
+    assert.deepEqual(missing, []);
+  });
+
+  it("alias de pays et créations : destination et thème publiés", () => {
     assert.equal(sameCountry("Emirats arabes unis", "UAE"), true);
     assert.equal(sameCountry("Maroc", "Égypte"), false);
-    assert.equal(taxonomyCreatePayload("destinations", "Égypte").status, "published");
-    assert.equal(taxonomyCreatePayload("tours", "Pack").status, "draft");
-    assert.equal(taxonomyCreatePayload("adventures", "Quad").status, "draft");
+    assert.deepEqual(taxonomyCreatePayload("destinations", "Égypte"), { name: "Égypte", emoji: "", status: "published" });
+    assert.deepEqual(taxonomyCreatePayload("adventures", "Plage"), { name: "Plage", emoji: "", status: "published" });
   });
 });
 

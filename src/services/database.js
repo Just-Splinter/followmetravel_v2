@@ -11,7 +11,6 @@ import { request } from "./api";
 export const Collections = {
   PRODUCTS: "products",
   DESTINATIONS: "destinations",
-  TOURS: "tours",
   ADVENTURES: "adventures",
   TEAM: "team",
   TESTIMONIALS: "testimonials",

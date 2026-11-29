@@ -172,7 +172,7 @@ export const LEGACY = {
   settings: {
     agency: "/console/agence", notifications: "/console/envois-email", push: "/console/push", integrations: "/console/ia",
     contact: "/dashboard/contenu", team: "/dashboard/contenu", hero: "/dashboard/contenu", destinations: "/dashboard/contenu",
-    tours: "/dashboard/contenu", adventures: "/dashboard/contenu", testimonials: "/dashboard/contenu",
+    adventures: "/dashboard/contenu", testimonials: "/dashboard/contenu",
   },
 };
 
@@ -210,7 +210,7 @@ export const TABS_OF = {
   consoleSeo: ["pages", "indexation"],
   adminHome: ["business"],
   adminAnalyse: ["overview", "traffic", "conversion", "content", "events", "sessions"],
-  adminContenu: ["hero", "destinations", "tours", "adventures", "testimonials", "contact", "team"],
+  adminContenu: ["hero", "destinations", "adventures", "testimonials", "contact", "team"],
   // Fiche agence (AgencySettingsManager) en trois panneaux.
   agencyMain: ["coords", "launch", "legal", "cgv", "stats"],
   agencyBooking: ["booking", "payment", "cancel", "travelers"],

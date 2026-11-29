@@ -11,7 +11,7 @@ describe("policies", () => {
   it("couvre exactement les 13 collections du front (services/database.js)", () => {
     expect(Object.keys(POLICIES).sort()).toEqual([
       "adventures", "clients", "destinations", "email_templates", "events", "hotels",
-      "messages", "news", "products", "reservations", "team", "testimonials", "tours",
+      "messages", "news", "products", "reservations", "team", "testimonials",
     ]);
   });
 
@@ -99,7 +99,7 @@ describe("policies", () => {
       const sql = NOT_HIDDEN.sql((v) => { params.push(v); return "$" + params.length; });
       expect(sql).toBe("NOT (coalesce(data->>'status', '') = ANY($1::text[]))");
       expect(params).toEqual([["draft", "inactive"]]);
-      for (const c of ["destinations", "tours", "adventures", "team", "testimonials", "news"]) expect(POLICIES[c].publicView).toBe(NOT_HIDDEN);
+      for (const c of ["destinations", "adventures", "team", "testimonials", "news"]) expect(POLICIES[c].publicView).toBe(NOT_HIDDEN);
       expect(POLICIES.products.publicView).toBe(PUBLIC_PRODUCTS);
     });
   });

@@ -15,7 +15,7 @@ import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
 import { agencyJsonLd, websiteJsonLd } from "./seo";
 import { seoFaq, useSeoPage, withSeo } from "../services/seoPages";
-import { faqJsonLd } from "./destinations";
+import { destinationsWithTrips, faqJsonLd } from "./destinations";
 import FaqSection from "./FaqSection";
 import "./marketing.css";
 
@@ -23,6 +23,8 @@ const MAX_SLIDES = 6;
 
 export default function LandingPage() {
   const { packages, destinations, testimonials } = useTravelData();
+  // Suggestions de la recherche : seulement les destinations qui ont un voyage en ligne.
+  const searchDestinations = useMemo(() => destinationsWithTrips(destinations, packages), [destinations, packages]);
   const { locale } = useLocale();
   const agency = useAgency();
   const [departures, setDepartures] = useState([]);
@@ -79,7 +81,7 @@ export default function LandingPage() {
         <div className="mk-hero-zone">
           <Hero slides={heroSlides} />
           {/* Concierge (barre, puces, sélection) ou recherche classique, au choix du visiteur. */}
-          <HeroConcierge destinations={destinations} heroSlides={cmsSlides.length ? cmsSlides : fallbackHeroSlides()} homeCards={cards} />
+          <HeroConcierge destinations={searchDestinations} heroSlides={cmsSlides.length ? cmsSlides : fallbackHeroSlides()} homeCards={cards} />
         </div>
         <UpcomingDepartures departures={departures} />
         <TripsShowcase cards={cards} />

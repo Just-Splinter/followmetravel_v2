@@ -43,8 +43,7 @@ Reply with ONLY this JSON object (no markdown, no commentary):
     "country": string|null,     // destination COUNTRY, French name (e.g. "Turquie", "Égypte", "Émirats Arabes Unis", "Maroc"). It is the trip's destination in the catalogue.
     "continent": string|null,   // exactly one of: "Europe","Asie","Afrique","Amériques","Océanie"
     "cities": string[],         // visited cities, French spelling, in visiting order (e.g. ["Le Caire","Assouan","Louxor","Hurghada"]); NEVER the departure city (Casablanca…)
-    "tours": string[],          // name of a commercial circuit ONLY if the PDF brands one (e.g. "Pack Discover"); usually []
-    "adventures": string[],     // adventure activity themes (e.g. "Quad","Montgolfière") ONLY if central to the offer; usually []
+    "adventures": string[],     // travel THEMES of the offer, in French, 1 to 3 short generic words (e.g. "Plage","Culture","Nature","Lune de miel","Aventure","Famille"); [] if unclear
     "basePrice": number|null    // lowest ADULT per-person price in the document (digits only)
   },
   "data": {

@@ -122,7 +122,6 @@ const OPEN_STATUSES = ["pending", "confirmed"];
 export const POLICIES: Record<string, Policy> = {
   products: { ...PUBLIC_CATALOG, publicView: PUBLIC_PRODUCTS },
   destinations: PUBLIC_CATALOG,
-  tours: PUBLIC_CATALOG,
   adventures: PUBLIC_CATALOG,
   team: PUBLIC_CATALOG,
   testimonials: PUBLIC_CATALOG,

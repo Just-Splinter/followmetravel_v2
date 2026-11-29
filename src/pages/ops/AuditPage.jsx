@@ -13,7 +13,7 @@ const ACTIONS = {
 };
 const COLLECTIONS = {
   reservations: "Réservation", products: "Package / réglage", hotels: "Hôtel", clients: "Client", users: "Compte",
-  email_templates: "Template email", destinations: "Destination", tours: "Circuit", adventures: "Aventure",
+  email_templates: "Template email", destinations: "Destination", tours: "Circuit (supprimé)", adventures: "Thème",
   team: "Équipe (site)", testimonials: "Avis", news: "Actualité", integrations: "Intégration (clé API)",
 };
 

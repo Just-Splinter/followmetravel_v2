@@ -6,13 +6,14 @@ import { toast } from "react-toastify";
 import BrochureField from "./BrochureField";
 import { brochureDraft, brochureFileError, resolveBrochure } from "../services/brochure";
 // Icônes (ex-police Tabler, retirée du back-office) : lucide, comme le reste du dashboard.
-import { MapPin as TiMapPin, Route as TiRoute, Mountain as TiMountain, Package as TiPackage, AlertTriangle as TiAlertTriangle, Check as TiCheck, CheckCircle2 as TiCheckCircle2, ChevronDown as TiChevronDown, Circle as TiCircle, FileText as TiFileText, Info as TiInfo, ListChecks as TiListChecks, Save as TiSave, X as TiX } from "lucide-react";
+import { MapPin as TiMapPin, Mountain as TiMountain, Package as TiPackage, Plus as TiPlus, AlertTriangle as TiAlertTriangle, Check as TiCheck, CheckCircle2 as TiCheckCircle2, ChevronDown as TiChevronDown, Circle as TiCircle, FileText as TiFileText, Info as TiInfo, ListChecks as TiListChecks, Save as TiSave, X as TiX } from "lucide-react";
 import {
   pdfIngestConfigured,
   extractPdfContent,
   analyzePdf,
   buildPackageData,
   diffTaxonomy,
+  sameCountry,
   taxonomyCreatePayload,
 } from "../services/pdfIngest";
 
@@ -33,6 +34,13 @@ const COUNTRY_OPTIONS = [
 
 const CONTINENTS = ["Europe", "Asie", "Afrique", "Amériques", "Océanie"];
 
+/** Continent des pays de la liste : rempli au choix du pays si le continent est encore vide. */
+const CONTINENT_OF = {
+  Maroc: "Afrique", France: "Europe", Espagne: "Europe", Italie: "Europe", Turquie: "Europe",
+  "Égypte": "Afrique", "Thaïlande": "Asie", "Émirats Arabes Unis": "Asie", Portugal: "Europe", "Grèce": "Europe",
+  Maldives: "Asie", Japon: "Asie", "Indonésie": "Asie", Mexique: "Amériques", "États-Unis": "Amériques",
+};
+
 
 // Modèle neutre d'un nouveau package : la structure que lit l'éditeur, sans
 // contenu (sections, jours, hôtels, dates vides). Une fabrique — chaque
@@ -51,10 +59,16 @@ const EMPTY_FORM = {
   country: "",
   continent : "",
   destinations: "",
-  tours: "",
-  adventures: "",
+  adventures: [],
   basePrice: "",
 };
+
+/** Thèmes du voyage (collection « adventures ») : liste d'ids ; les anciens voyages en ont un seul (texte). */
+const themeIds = (v) => (Array.isArray(v) ? v.filter(Boolean) : v ? [v] : []);
+
+/** Destination du pays (une destination = un pays) : accents, casse et alias (UAE…) ignorés. */
+const destinationOfCountry = (destinations, country) =>
+  country ? (destinations || []).find((d) => sameCountry(d.name, country)) || null : null;
 
 // ── PDF import (Track 1b) ─────────────────────────────────────────────
 const IMPORT_STAGES = [
@@ -220,11 +234,31 @@ function PdfImportSection({ importer }) {
 // ── Main Component ────────────────────────────────────────────────────
 export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   const { createPackage, updatePackage } = usePackages();
-  const [form, setForm] = useState(pkg || EMPTY_FORM);
+  const [form, setForm] = useState(() => ({ ...(pkg || EMPTY_FORM), adventures: themeIds(pkg?.adventures) }));
   const [saving, setSaving] = useState(false);
   const [errors, setErrors] = useState({});
   const travelData = useTravelData();
-  const { tours, adventures, destinations } = travelData;
+  const { adventures, destinations } = travelData;
+  // Destination déduite du pays : plus de choix séparé qui pourrait le contredire.
+  const destination = destinationOfCountry(destinations, form.country);
+  const [creatingDest, setCreatingDest] = useState(false);
+  const createDestination = async () => {
+    if (!form.country || creatingDest) return;
+    setCreatingDest(true);
+    try {
+      await travelData.destinationActions.create(taxonomyCreatePayload("destinations", form.country));
+      toast.success(`Destination « ${form.country} » créée.`);
+    } catch (err) {
+      toast.error(`Création impossible — ${err.message}`);
+    } finally {
+      setCreatingDest(false);
+    }
+  };
+  const toggleTheme = (id) =>
+    setForm((f) => {
+      const ids = themeIds(f.adventures);
+      return { ...f, adventures: ids.includes(id) ? ids.filter((x) => x !== id) : [...ids, id] };
+    });
 
   // ── PDF import state ──
   const [importState, setImportState] = useState({ stage: "idle", missing: [] });
@@ -237,6 +271,15 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   const set = (key, val) => {
     setForm(f => ({ ...f, [key]: val }));
     if (errors[key]) setErrors(e => ({ ...e, [key]: false }));
+  };
+
+  // Continent suivi tant qu'il est vide ou celui proposé pour le pays précédent (pas choisi à la main).
+  const setCountry = (country) => {
+    setForm(f => {
+      const auto = !f.continent || f.continent === CONTINENT_OF[f.country];
+      return { ...f, country, continent: auto ? CONTINENT_OF[country] || f.continent : f.continent };
+    });
+    setErrors(e => ({ ...e, country: false, ...(CONTINENT_OF[country] ? { continent: false } : {}) }));
   };
 
   const patchImport = (patch) => setImportState(s => ({ ...s, ...patch }));
@@ -258,7 +301,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
         // Pays connus : la liste de base et les destinations du catalogue (destination = pays).
         countryOptions: [...new Set([...COUNTRY_OPTIONS, ...(destinations || []).map((d) => d.name).filter(Boolean)])],
         continents: CONTINENTS,
-        destinations, tours, adventures,
+        destinations, adventures,
       });
       importRef.current = { llm, data, matches, warnings };
       if (missing.length) {
@@ -291,14 +334,14 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
     }
     const actions = {
       destinations: travelData.destinationActions,
-      tours: travelData.tourActions,
       adventures: travelData.adventureActions,
     }[item.type];
     try {
       mark({ creating: true });
       const doc = await actions.create(taxonomyCreatePayload(item.type, item.name));
-      const idKey = { destinations: "destinationId", tours: "tourId", adventures: "adventureId" }[item.type];
-      if (!importRef.current.matches[idKey]) importRef.current.matches[idKey] = doc.$id;
+      const m = importRef.current.matches;
+      if (item.type === "adventures") m.adventureIds = [...new Set([...(m.adventureIds || []), doc.$id])];
+      else if (!m.destinationId) m.destinationId = doc.$id;
       mark({ approved: true, creating: false, created: true });
     } catch (err) {
       console.error("[pdfImport] création taxonomie", err);
@@ -319,8 +362,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
       country: matches.country || f.country,
       continent: matches.continent || f.continent,
       destinations: matches.destinationId || f.destinations,
-      tours: matches.tourId || f.tours,
-      adventures: matches.adventureId || f.adventures,
+      adventures: [...new Set([...themeIds(f.adventures), ...(matches.adventureIds || [])])],
       basePrice: basic.basePrice != null ? String(basic.basePrice) : f.basePrice,
     }));
     setErrors({});
@@ -380,9 +422,8 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
         country: form.country,
         continent: form.continent,
         tags: [],
-        destinations: form.destinations,
-        tours: form.tours,
-        adventures: form.adventures,
+        destinations: destination?.$id || "",
+        adventures: themeIds(form.adventures),
         basePrice: parseFloat(form.basePrice) || 0,
         publishAt: form.publishAt || "",
         unpublishAt: form.unpublishAt || "",
@@ -399,9 +440,8 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
           country: form.country,
           continent: form.continent,
           // tags : non envoyés (mise à jour partielle) — les ambiances déjà saisies sont conservées.
-          destinations: form.destinations,
-          tours: form.tours,
-          adventures: form.adventures,
+          destinations: destination?.$id || "",
+          adventures: themeIds(form.adventures),
           basePrice: parseFloat(form.basePrice) || 0,
           publishAt: form.publishAt || "",
           unpublishAt: form.unpublishAt || "",
@@ -454,161 +494,149 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
         {/* ── Body ── */}
         <div style={S.body}>
 
-          {/* Import PDF (création uniquement) */}
+          {/* Import PDF (création uniquement) : pré-remplit tout le formulaire. */}
           {!pkg && <PdfImportSection importer={importer} />}
 
-          {/* Brochure source (envoyée sur WhatsApp si partageable) */}
-          <div style={{ marginBottom: 14 }}>
-            <BrochureField draft={brochure} onChange={setBrochure} disabled={saving} />
-          </div>
+          {/* ── 1. Le voyage ── */}
+          <Section title="Le voyage">
+            <Field label="Titre *" error={errors.title} hint={errors.title ? "Ce champ est obligatoire" : null}>
+              <input
+                value={form.title}
+                onChange={e => set("title", e.target.value)}
+                placeholder="ex: Séjour luxe à Istanbul 8J/7N"
+                style={{ ...S.input, ...(errors.title ? S.inputError : {}) }}
+              />
+            </Field>
 
-          {/* Title */}
-          <Field label="Titre *" error={errors.title} hint={errors.title ? "Ce champ est obligatoire" : null}>
-            <input
-              value={form.title}
-              onChange={e => set("title", e.target.value)}
-              placeholder="ex: Séjour luxe à Istanbul 8J/7N"
-              style={{ ...S.input, ...(errors.title ? S.inputError : {}) }}
-            />
-          </Field>
- {/* ── Prix de base ── */}
-          <div style={S.row2}>
-            <Field label="Statut">
-              <div style={{ position: "relative" }}>
-                <select
-                  value={form.status}
-                  onChange={e => set("status", e.target.value)}
-                  style={{ ...S.input, paddingLeft: 30, appearance: "none", cursor: "pointer" }}
-                >
-                  {STATUS_OPTIONS.map(s => (
-                    <option key={s.value} value={s.value}>{s.label}</option>
-                  ))}
-                </select>
-                <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 8, height: 8, borderRadius: "50%", background: currentStatus.dot, pointerEvents: "none" }} />
-                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
+            <div style={S.row2}>
+              <Field label="Pays *" error={errors.country} hint={errors.country ? "Obligatoire" : null}>
+                <div style={{ position: "relative" }}>
+                  <select
+                    value={form.country}
+                    onChange={e => setCountry(e.target.value)}
+                    style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer", ...(errors.country ? S.inputError : {}) }}
+                  >
+                    <option value="">Sélectionner…</option>
+                    {[...new Set([...COUNTRY_OPTIONS, ...extraOptions.country, form.country].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
+                </div>
+              </Field>
+              <Field label="Continent *" error={errors.continent} hint={errors.continent ? "Obligatoire" : null}>
+                <div style={{ position: "relative" }}>
+                  <select
+                    value={form.continent}
+                    onChange={e => set("continent", e.target.value)}
+                    style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer", ...(errors.continent ? S.inputError : {}) }}
+                  >
+                    <option value="">Sélectionner…</option>
+                    {[...new Set([...CONTINENTS, ...extraOptions.continent, form.continent].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
+                  </select>
+                  <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
+                </div>
+              </Field>
+            </div>
+
+            {/* Destination du site : déduite du pays (une destination = un pays). */}
+            {form.country && (
+              <div style={S.destLine} role="status">
+                <TiMapPin size={13} style={{ flexShrink: 0 }} aria-hidden="true" />
+                {destination ? (
+                  <span>
+                    Destination du site : <b>{destination.name}</b>
+                    {["draft", "inactive"].includes(destination.status) ? " (en brouillon : pas encore visible)" : ""}
+                  </span>
+                ) : (
+                  <>
+                    <span>Aucune destination « {form.country} » : ce voyage n'apparaîtra pas dans le menu Destinations.</span>
+                    <button type="button" onClick={createDestination} disabled={creatingDest} style={S.destBtn}>
+                      <TiPlus size={12} aria-hidden="true" /> {creatingDest ? "Création…" : "Créer la destination"}
+                    </button>
+                  </>
+                )}
               </div>
-            </Field>
-            <Field label="En ligne à partir du" hint="Vide : dès que le statut est Actif / Publié">
-              <input type="date" value={form.publishAt || ""} onChange={e => set("publishAt", e.target.value)} style={S.input} />
-            </Field>
-            <Field label="Retiré du site le" hint="Vide : pas de fin programmée">
-              <input type="date" value={form.unpublishAt || ""} onChange={e => set("unpublishAt", e.target.value)} style={S.input} />
-            </Field>
-            <Field label="Page d'accueil" hint="Mis en avant en tête de l'accueil (carrousel et sélection)">
-              <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, minHeight: 38, cursor: "pointer" }}>
-                <input type="checkbox" checked={!!form.featured} onChange={e => set("featured", e.target.checked)} />
-                À la une
-              </label>
-            </Field>
-            <Field label="Prix de base (DH)">
-              <div style={{ position: "relative" }}>
-                <input
-                  type="number"
-                  min="0"
-                  step="1"
-                  value={form.basePrice}
-                  onChange={e => set("basePrice", e.target.value)}
-                  placeholder="ex: 7690"
-                  style={{ ...S.input, paddingRight: 36 }}
-                />
-                <span style={{
-                  position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
-                  fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)",
-                  pointerEvents: "none",
-                }}>DH</span>
+            )}
+
+            <div style={S.row2}>
+              <Field label="Prix de base (DH)" hint="Prix « dès » affiché sur le site">
+                <div style={{ position: "relative" }}>
+                  <input
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={form.basePrice}
+                    onChange={e => set("basePrice", e.target.value)}
+                    placeholder="ex: 7690"
+                    style={{ ...S.input, paddingRight: 36 }}
+                  />
+                  <span style={{
+                    position: "absolute", right: 10, top: "50%", transform: "translateY(-50%)",
+                    fontSize: 11, fontWeight: 600, color: "var(--color-text-tertiary)",
+                    pointerEvents: "none",
+                  }}>DH</span>
+                </div>
+              </Field>
+            </div>
+          </Section>
+
+          {/* ── 2. Thèmes : plusieurs possibles, filtres « Thèmes » de la recherche ── */}
+          <Section
+            title="Thèmes"
+            hint={adventures.length ? "Plusieurs possibles : le voyage sort sous chacun de ces filtres dans la recherche." : "Aucun thème : à créer dans Contenu › Thèmes."}
+          >
+            {adventures.length > 0 && (
+              <div style={S.chips} role="group" aria-label="Thèmes du voyage">
+                {adventures.map((o) => {
+                  const on = themeIds(form.adventures).includes(o.$id);
+                  return (
+                    <button key={o.$id} type="button" aria-pressed={on} onClick={() => toggleTheme(o.$id)} style={{ ...S.chip, ...(on ? S.chipOn : {}) }}>
+                      {on && <TiCheck size={12} aria-hidden="true" />}
+                      {o.name}
+                    </button>
+                  );
+                })}
               </div>
-            </Field>
-          </div>
+            )}
+          </Section>
 
+          {/* ── 3. Publication ── */}
+          <Section title="Publication">
+            <div style={S.row2}>
+              <Field label="Statut">
+                <div style={{ position: "relative" }}>
+                  <select
+                    value={form.status}
+                    onChange={e => set("status", e.target.value)}
+                    style={{ ...S.input, paddingLeft: 30, appearance: "none", cursor: "pointer" }}
+                  >
+                    {STATUS_OPTIONS.map(s => (
+                      <option key={s.value} value={s.value}>{s.label}</option>
+                    ))}
+                  </select>
+                  <span style={{ position: "absolute", left: 10, top: "50%", transform: "translateY(-50%)", width: 8, height: 8, borderRadius: "50%", background: currentStatus.dot, pointerEvents: "none" }} />
+                  <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
+                </div>
+              </Field>
+              <Field label="Page d'accueil" hint="En tête de l'accueil (carrousel et sélection)">
+                <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, minHeight: 36, cursor: "pointer" }}>
+                  <input type="checkbox" checked={!!form.featured} onChange={e => set("featured", e.target.checked)} />
+                  À la une
+                </label>
+              </Field>
+            </div>
+            <div style={S.row2}>
+              <Field label="En ligne à partir du" hint="Vide : dès que le statut est Actif / Publié">
+                <input type="date" value={form.publishAt || ""} onChange={e => set("publishAt", e.target.value)} style={S.input} />
+              </Field>
+              <Field label="Retiré du site le" hint="Vide : pas de fin programmée">
+                <input type="date" value={form.unpublishAt || ""} onChange={e => set("unpublishAt", e.target.value)} style={S.input} />
+              </Field>
+            </div>
+          </Section>
 
-          {/* Status + Country side by side */}
-          <div style={S.row2}>
+          {/* ── 4. Brochure source (envoyée sur WhatsApp si partageable) ── */}
+          <BrochureField draft={brochure} onChange={setBrochure} disabled={saving} />
 
-
-            <Field label="Continent *" error={errors.continent} hint={errors.continent ? "Obligatoire" : null}>
-              <div style={{ position: "relative" }}>
-                <select
-                  value={form.continent}
-                  onChange={e => set("continent", e.target.value)}
-                  style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer", ...(errors.continent ? S.inputError : {}) }}
-                >
-                  <option value="">Sélectionner…</option>
-                  {[...new Set([...CONTINENTS, ...extraOptions.continent, form.continent].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
-              </div>
-            </Field>
-
-            <Field label="Pays *" error={errors.country} hint={errors.country ? "Obligatoire" : null}>
-              <div style={{ position: "relative" }}>
-                <select
-                  value={form.country}
-                  onChange={e => set("country", e.target.value)}
-                  style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer", ...(errors.country ? S.inputError : {}) }}
-                >
-                  <option value="">Sélectionner…</option>
-                  {[...new Set([...COUNTRY_OPTIONS, ...extraOptions.country, form.country].filter(Boolean))].map(c => <option key={c} value={c}>{c}</option>)}
-                </select>
-                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
-              </div>
-            </Field>
-
-          </div>
-
-          {/* ── 3 Selects : Destinations / Tours / Adventures ── */}
-          <div style={S.row3}>
-
-            <Field label="Destinations">
-              <div style={{ position: "relative" }}>
-                <select
-                  value={form.destinations}
-                  onChange={e => set("destinations", e.target.value)}
-                  style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer" }}
-                >
-                  <option value="">Sélectionner…</option>
-                  {destinations.map(o => (
-                    <option key={o.$id} value={o.$id}>{o.name}</option>
-                  ))}
-                </select>
-                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
-              </div>
-            </Field>
-
-            <Field label="Tours">
-              <div style={{ position: "relative" }}>
-                <select
-                  value={form.tours}
-                  onChange={e => set("tours", e.target.value)}
-                  style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer" }}
-                >
-                  <option key={'empty'} value={""}>Sélectionner un tour...</option>
-                  {tours.map(o => (
-                    <option key={o.$id} value={o.$id}>{o.name}</option>
-                  ))}
-                </select>
-                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
-              </div>
-            </Field>
-
-            <Field label="Adventures">
-              <div style={{ position: "relative" }}>
-                <select
-                  value={form.adventures}
-                  onChange={e => set("adventures", e.target.value)}
-                  style={{ ...S.input, appearance: "none", paddingRight: 28, cursor: "pointer" }}
-                >
-                  <option value="">Sélectionner…</option>
-                  {adventures.map(o => (
-                    <option key={o.$id} value={o.$id}>{o.name}</option>
-                  ))}
-                </select>
-                <TiChevronDown size={12} style={{ flexShrink: 0, position: "absolute", right: 9, top: "50%", transform: "translateY(-50%)",  color: "var(--color-text-tertiary)", pointerEvents: "none" }} aria-hidden="true" />
-              </div>
-            </Field>
-
-          </div>
-
-         
         </div>
 
         {/* ── Footer ── */}
@@ -633,6 +661,19 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
   );
 }
 
+// ── Section du formulaire ─────────────────────────────────────────────
+function Section({ title, hint, children }) {
+  return (
+    <section style={S.section}>
+      <header style={S.sectionHead}>
+        <h3 style={S.sectionTitle}>{title}</h3>
+        {hint && <p style={S.sectionHint}>{hint}</p>}
+      </header>
+      {children}
+    </section>
+  );
+}
+
 // ── Field Wrapper ─────────────────────────────────────────────────────
 function Field({ label, children, error, hint }) {
   return (
@@ -652,7 +693,7 @@ function Field({ label, children, error, hint }) {
 
 // ── Design Tokens ─────────────────────────────────────────────────────
 /** Icône de l'en-tête selon la catégorie (ex-icônes Tabler). */
-const CATEGORY_ICON = { destinations: TiMapPin, tours: TiRoute, adventures: TiMountain };
+const CATEGORY_ICON = { destinations: TiMapPin, adventures: TiMountain };
 
 const C = {
   orange: "rgb(255 117 14)",
@@ -783,8 +824,33 @@ const S = {
   // Row 2-col
   row2: { display: "grid", gridTemplateColumns: "1fr 1fr", gap: 14 },
 
-  // Row 3-col
-  row3: { display: "grid", gridTemplateColumns: "1fr 1fr 1fr", gap: 12 },
+  // Sections du formulaire
+  section: { display: "flex", flexDirection: "column", gap: 14, paddingTop: 16, borderTop: `0.5px solid ${C.border}` },
+  sectionHead: { display: "flex", flexDirection: "column", gap: 3 },
+  sectionTitle: { margin: 0, fontSize: 13, fontWeight: 600, color: "var(--color-text-primary)" },
+  sectionHint: { margin: 0, fontSize: 11.5, color: "var(--color-text-tertiary)" },
+
+  // Destination déduite du pays (sous Pays / Continent)
+  destLine: {
+    display: "flex", alignItems: "center", flexWrap: "wrap", gap: 8,
+    marginTop: -4, fontSize: 12, color: "var(--color-text-secondary)",
+  },
+  destBtn: {
+    display: "inline-flex", alignItems: "center", gap: 4,
+    height: 26, padding: "0 10px", borderRadius: 999,
+    border: `1px solid ${C.orangeText}`, background: "transparent",
+    color: C.orangeText, fontSize: 12, fontWeight: 600, cursor: "pointer",
+  },
+
+  // Thèmes : pastilles à cocher (noir = sélectionné, comme les segments)
+  chips: { display: "flex", flexWrap: "wrap", gap: 6 },
+  chip: {
+    display: "inline-flex", alignItems: "center", gap: 4,
+    minHeight: 30, padding: "0 12px", borderRadius: 999,
+    border: `0.5px solid ${C.border}`, background: C.bgSec,
+    color: "var(--color-text-primary)", fontSize: 12.5, cursor: "pointer",
+  },
+  chipOn: { background: "#1b1713", borderColor: "#1b1713", color: "#fff" },
 
   // Input
   input: {

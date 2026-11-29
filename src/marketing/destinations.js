@@ -56,6 +56,17 @@ export function packagesForDestination(dest, products, now = new Date(), knownId
   });
 }
 
+/**
+ * Destinations à proposer au visiteur (suggestions de la recherche de l'accueil) :
+ * celles qui ont au moins un voyage publié, Omra comprise. Les autres mèneraient à « aucun résultat ».
+ */
+export function destinationsWithTrips(destinations, products, now = new Date()) {
+  const knownIds = new Set((destinations || []).map((d) => d?.$id).filter(Boolean));
+  return (destinations || []).filter(
+    (d) => !HIDDEN_STATUSES.includes(String(d?.status ?? "")) && packagesForDestination(d, products, now, knownIds).length > 0
+  );
+}
+
 const isUrl = (v) => typeof v === "string" && /^(https?:|\/)/.test(v);
 const packageImage = (p) => {
   const d = parse(p.data);

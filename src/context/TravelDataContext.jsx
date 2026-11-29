@@ -19,7 +19,6 @@ export function TravelDataProvider({ children }) {
 
   const [packages, setPackages] = useState([]);
   const [destinations, setDestinations] = useState([]);
-  const [tours, setTours] = useState([]);
   const [adventures, setAdventures] = useState([]);
   const [team, setTeam] = useState([]);
   const [testimonials, setTestimonials] = useState([]);
@@ -78,7 +77,6 @@ export function TravelDataProvider({ children }) {
   // ─── Per-collection actions ─────────────────────────────────────────────────
 
   const destinationActions = makeActions(Collections.DESTINATIONS, setDestinations);
-  const tourActions        = makeActions(Collections.TOURS,         setTours);
   const adventureActions   = makeActions(Collections.ADVENTURES,    setAdventures);
   const teamActions        = makeActions(Collections.TEAM,          setTeam);
   const testimonialActions = makeActions(Collections.TESTIMONIALS,  setTestimonials);
@@ -106,7 +104,6 @@ export function TravelDataProvider({ children }) {
 
   useEffect(() => {
     const core = [destinationActions.fetch(), packageActions.fetch()];
-    tourActions.fetch().catch(() => {});
     adventureActions.fetch().catch(() => {});
     teamActions.fetch().catch(() => {});
     testimonialActions.fetch().catch(() => {});
@@ -122,14 +119,12 @@ export function TravelDataProvider({ children }) {
     Query,
 
     destinations,
-    tours,
     adventures,
     team,
     testimonials,
     news,
     packages,
     destinationActions,
-    tourActions,
     adventureActions,
     teamActions,
     testimonialActions,
