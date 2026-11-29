@@ -3223,23 +3223,9 @@ body:has(.mk) .grecaptcha-badge {
   cursor: pointer;
 }
 .mk .mk-ch-head .mk-pk-days-all:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; border-radius: 4px; }
-/* Programme : jour replié = titre + chevron à droite ; ouvert = activités et photo. */
-.mk .mk-pk-leg-toggle {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 14px;
-  width: 100%;
-  padding: 0;
-  border: 0;
-  background: none;
-  font: inherit;
-  color: inherit;
-  text-align: start;
-  cursor: pointer;
-}
-.mk .mk-pk-leg-toggle > span { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
-.mk .mk-pk-leg-toggle:focus-visible { outline: 2px solid var(--ink); outline-offset: 4px; border-radius: 6px; }
+/* Programme replié : chevron à droite du bouton « Voir le programme ». */
+.mk .mk-ch-head .mk-pk-days-all { display: inline-flex; align-items: center; gap: 10px; text-decoration: none; }
+.mk .mk-ch-head .mk-pk-days-all:hover .mk-pk-chev { border-color: var(--ink); }
 .mk-pk-chev {
   flex: none;
   box-sizing: content-box;
@@ -3250,13 +3236,11 @@ body:has(.mk) .grecaptcha-badge {
   color: var(--ink);
   transition: transform 0.2s ease;
 }
-.mk .mk-pk-leg-toggle:hover .mk-pk-chev { border-color: var(--ink); }
 .mk-pk-chev.is-open { transform: rotate(180deg); }
-.mk-pk-leg.is-closed { padding-block: 30px 22px; }
-.mk-pk-leg.is-closed .mk-pk-leg-body h3 { margin-bottom: 0; font-size: clamp(20px, 2.2vw, 24px); }
-.mk-pk-leg.is-closed .mk-pk-leg-kicker { margin-bottom: 4px; }
+.mk-pk-route[hidden] { display: none; }
 @media (prefers-reduced-motion: reduce) { .mk-pk-chev { transition: none; } }
-.mk-ch-head i {
+.mk-ch-head > i {
+  display: none;
   font-style: normal;
   font-family: var(--serif);
   font-size: 15px;

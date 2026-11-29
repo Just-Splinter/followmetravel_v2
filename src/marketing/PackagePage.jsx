@@ -135,7 +135,7 @@ const SHOW_HOTELS_CHAPTER = false;
 /* ─── Onglets des chapitres (barre collante) ───────────────────────────────
    Garde lui-même le chapitre visible : en changer pendant le défilement ne
    ré-affiche que cette barre, plus toute la fiche (défilement fluide). */
-function ChapterTabs({ chapters, label }) {
+function ChapterTabs({ chapters, label, onGo }) {
   const [active, setActive] = useState(null);
   const [edges, setEdges] = useState({ start: false, end: false });
   const navRef = useRef(null);
@@ -174,7 +174,10 @@ function ChapterTabs({ chapters, label }) {
     els.forEach((el) => io.observe(el));
     return () => io.disconnect();
   }, [ids]);
-  const go = (id) => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  const go = (id) => {
+    onGo?.(id);
+    document.getElementById(id)?.scrollIntoView({ behavior: "smooth" });
+  };
   return (
     <nav ref={navRef} className={`mk-pk-tabs${edges.start ? " has-start" : ""}${edges.end ? " has-end" : ""}`} aria-label={label} onScroll={measure}>
       {chapters.map((c) => (
@@ -193,10 +196,9 @@ function ChapterTabs({ chapters, label }) {
 }
 
 /* ─── Chapter header ─────────────────────────────────────────────────────── */
-function ChapHead({ n, title, badge, action = null }) {
+function ChapHead({ title, badge, action = null }) {
   return (
     <header className="mk-ch-head">
-      <i>{String(n).padStart(2, "0")}</i>
       <h2>
         {title}
         {badge && <span className="mk-sr-chip mk-sr-chip--accent">{badge}</span>}
@@ -206,7 +208,7 @@ function ChapHead({ n, title, badge, action = null }) {
   );
 }
 
-/* Chevron des jours repliés du programme (vers le bas = fermé). */
+/* Chevron du programme replié (vers le bas = fermé). */
 function Chevron({ open }) {
   return (
     <svg className={`mk-pk-chev${open ? " is-open" : ""}`} width="18" height="18" viewBox="0 0 18 18" aria-hidden="true">
@@ -234,9 +236,8 @@ export default function PackagePage({ previewDoc = null }) {
   const [lb, setLb] = useState(null);
   const [descModal, setDescModal] = useState(null); // {title, text} | null
   const [catTab, setCatTab] = useState(0);
-  // Programme : jours repliés (titre seul), le premier ouvert ; « Tout déplier » / chevron par jour.
-  const [openDays, setOpenDays] = useState(() => new Set([0]));
-  const toggleDay = (i) => setOpenDays((o) => { const n = new Set(o); if (n.has(i)) n.delete(i); else n.add(i); return n; });
+  // Programme replié en entier par défaut (titre + chevron à droite) ; l'onglet « Programme » le déplie.
+  const [daysOpen, setDaysOpen] = useState(false);
   // Carte de réservation : départ et voyageurs choisis avant d'ouvrir la page de réservation.
   const [selDate, setSelDate] = useState(null);
   const [datesOpen, setDatesOpen] = useState(false); // fenêtre « Choisir une autre date »
@@ -503,7 +504,6 @@ export default function PackagePage({ previewDoc = null }) {
   // Same derivation the booking wizard uses, so the price sheet and the
   // steppers can never show a different set of room columns.
   const formula = hotelCards(cats[catTab], { catalog: hotelDocs, tripNights: tripNightsOf(pkg) });
-  let chapN = 0;
 
   /* The package's long description. `description` is the editor's dedicated
      long-text field; older documents only carry the hero `tagline` /
@@ -648,25 +648,22 @@ export default function PackagePage({ previewDoc = null }) {
                 </div>
               )}
 
-              {chapters.length > 1 && <ChapterTabs chapters={chapters} label={t("pk_toc")} />}
+              {chapters.length > 1 && <ChapterTabs chapters={chapters} label={t("pk_toc")} onGo={(id) => { if (id === "ch-days") setDaysOpen(true); }} />}
 
               {/* Itinerary — "la route": dotted travel route with day stations */}
               {(pkg.days || []).length > 0 && (
                 <section className="mk-pk-chap" id="ch-days" data-chapter="">
                   <ChapHead
-                    n={++chapN}
                     title={t("pk_days")}
-                    action={pkg.days.length > 1 && (
-                      <button
-                        type="button"
-                        className="mk-pk-days-all"
-                        onClick={() => setOpenDays(openDays.size === pkg.days.length ? new Set() : new Set(pkg.days.map((_, i) => i)))}
-                      >
-                        {openDays.size === pkg.days.length ? t("pk_days_collapse") : t("pk_days_expand")}
+                    action={(
+                      <button type="button" className="mk-pk-days-all" aria-expanded={daysOpen} aria-controls="mk-pk-route" onClick={() => setDaysOpen((o) => !o)}>
+                        {daysOpen ? t("pk_days_hide") : t("pk_days_show").replace("{n}", String(pkg.days.length))}
+                        <Chevron open={daysOpen} />
                       </button>
                     )}
                   />
-                  <div className="mk-pk-route" ref={routeRef}>
+                  {/* Replié : caché mais gardé dans la page (la route animée se mesure au chargement). */}
+                  <div className="mk-pk-route" id="mk-pk-route" ref={routeRef} hidden={!daysOpen}>
                     <div className="mk-pk-route-cap" aria-hidden="true">
                       <i /><span>{t("pk_route_start")}</span>
                     </div>
@@ -678,10 +675,8 @@ export default function PackagePage({ previewDoc = null }) {
                         const dayTheme = String(d.theme || "").trim();
                         const dayKicker = dayTheme && dayTheme.split(/\s+/).length <= 8 ? dayTheme : null;
                         const dayDesc = dayTheme && !dayKicker ? clampWords(dayTheme) : null;
-                        const open = openDays.has(i);
-                        const bodyId = `mk-day-${i}`;
                         return (
-                          <li key={d.id ?? i} className={`mk-pk-leg ${i % 2 ? "is-flip" : ""}${open ? "" : " is-closed"}`}>
+                          <li key={d.id ?? i} className={`mk-pk-leg ${i % 2 ? "is-flip" : ""}`}>
                             <LegPath flip={i % 2 === 1} rtl={isRTL} />
                             <div className="mk-pk-leg-station" aria-hidden="true"><i>{num}</i></div>
                             <Reveal className="mk-pk-leg-grid" delay={60}>
@@ -691,15 +686,9 @@ export default function PackagePage({ previewDoc = null }) {
                                     clamped, with the full text in the modal. */}
                                 {dayKicker && <em className="mk-pk-leg-kicker">{dayKicker}</em>}
                                 <h3>
-                                  <button type="button" className="mk-pk-leg-toggle" aria-expanded={open} aria-controls={bodyId} onClick={() => toggleDay(i)}>
-                                    <span>
-                                      {d.title}
-                                      {d.badge && <span className="mk-sr-chip">{d.badge}</span>}
-                                    </span>
-                                    <Chevron open={open} />
-                                  </button>
+                                  {d.title}
+                                  {d.badge && <span className="mk-sr-chip">{d.badge}</span>}
                                 </h3>
-                                <div id={bodyId} hidden={!open}>
                                 {(d.activities || []).length > 0 && (
                                   <ul className="mk-pk-leg-acts">
                                     {d.activities.map((a, j) => (
@@ -725,9 +714,8 @@ export default function PackagePage({ previewDoc = null }) {
                                 ) : (
                                   <p className="mk-pk-leg-desc is-static">{dayDesc.text}</p>
                                 ))}
-                                </div>
                               </div>
-                              {open && d.image && (
+                              {d.image && (
                                 <figure className="mk-pk-leg-fig">
                                   <MediaImg src={d.image} alt="" sizes="(min-width: 760px) 380px, 90vw" loading="lazy" decoding="async" />
                                 </figure>
@@ -748,7 +736,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Offre comprend (et variantes) : son propre chapitre, juste après le Programme. */}
               {sectionGroups(pkg.sections).included.map(({ section: s, index: i }) => (
                 <Reveal as="section" key={s.id ?? i} id={`ch-s${i}`} data-chapter="" className="mk-pk-chap">
-                  <ChapHead n={++chapN} title={s.title} badge={badgeOf(s)} />
+                  <ChapHead title={s.title} badge={badgeOf(s)} />
                   <ul className="mk-pk-items">
                     {(s.items || []).map((it) => sectionItem(it))}
                   </ul>
@@ -758,7 +746,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Activités & Sorties : toutes les sections créées au Catalogue, chacune comme un élément du chapitre. */}
               {(sectionGroups(pkg.sections).activities.length > 0 || optionalActivities(pkg).length > 0) && (
                 <Reveal as="section" id="ch-activities" data-chapter="" className="mk-pk-chap">
-                  <ChapHead n={++chapN} title={t("pk_activities")} />
+                  <ChapHead title={t("pk_activities")} />
                   <div className="mk-pk-acts">
                     {/* Activités & Sorties configurées au voyage (rubrique du même nom) : une carte par activité, avec son détail. */}
                     {optionalActivities(pkg).length > 0 && (
@@ -820,7 +808,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Documents de voyage : pièces demandées (voyage, sinon agence), validité du passeport, visa. */}
               {travelDocs.docs.length > 0 && (
                 <Reveal as="section" id="ch-docs" data-chapter="" className="mk-pk-chap">
-                  <ChapHead n={++chapN} title={t("pk_docs")} />
+                  <ChapHead title={t("pk_docs")} />
                   <p className="mk-pk-docs-intro">{t("pk_docs_intro")}</p>
                   <ul className="mk-pk-items">
                     {travelDocs.docs.map((d, i) => (
@@ -838,7 +826,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Formules & hotels — price sheet (masqué : SHOW_HOTELS_CHAPTER) */}
               {SHOW_HOTELS_CHAPTER && cats.length > 0 && (
                 <section className="mk-pk-chap" id="ch-hotels" data-chapter="">
-                  <ChapHead n={++chapN} title={t("pk_formules")} />
+                  <ChapHead title={t("pk_formules")} />
                   {cats.length > 1 && (
                     <div className="mk-bk-pills" style={{ marginBottom: 20 }}>
                       {cats.map((c, i) => (
@@ -909,7 +897,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Departure tickets */}
               {dates.length > 0 && (
                 <section className="mk-pk-chap" id="ch-dates" data-chapter="">
-                  <ChapHead n={++chapN} title={t("pk_dates")} />
+                  <ChapHead title={t("pk_dates")} />
                   {/* Choix du départ : une carte = une date ; la date choisie est la même
                       que celle de la carte de réservation et de la barre mobile (selDate). */}
                   <p className="mk-pk-dates-hint">{t("pk_dates_hint")}</p>
@@ -924,7 +912,7 @@ export default function PackagePage({ previewDoc = null }) {
 
               {/* Conditions & garanties : confiance avant de réserver */}
               <section className="mk-pk-chap" id="ch-terms" data-chapter="">
-                <ChapHead n={++chapN} title="Conditions & garanties" />
+                <ChapHead title="Conditions & garanties" />
                 <ul className="mk-pk-trust">
                   {(agency.trustBadges || []).map((b) => <li key={b}>✓ {b}</li>)}
                   {agency.licenceNumber && <li>✓ Licence d'agence de voyages n° {agency.licenceNumber}</li>}
@@ -942,7 +930,7 @@ export default function PackagePage({ previewDoc = null }) {
               {/* Location map */}
               {place && (
                 <section className="mk-pk-chap" id="ch-map" data-chapter="">
-                  <ChapHead n={++chapN} title={t("pk_map")} />
+                  <ChapHead title={t("pk_map")} />
                   <GeoMap
                     markers={[{ lat: place.latlng[0], lng: place.latlng[1], label: pkg.country }]}
                     height={340}
