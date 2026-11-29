@@ -1,0 +1,29 @@
+# Ancien site followmetravel.ma : page d'annonce « Follow Me Travel devient Asfari Voyage »
+# sur l'accueil seulement (redirection après le compte à rebours), tout le reste en 301
+# vers la même adresse sur www.asfari.ma (liens de dossier, voyages, emails déjà envoyés).
+#
+# À déposer avec index.html, asfari-followmetravel.png et favicon.png dans public_html de l'ANCIEN
+# compte cPanel (followmetravel), après avoir sauvegardé son contenu actuel.
+# Variante sans page d'annonce : ../followmetravel-redirection.htaccess.
+
+Options -MultiViews -Indexes
+DirectoryIndex index.html
+
+<IfModule mod_rewrite.c>
+  RewriteEngine On
+
+  # Validation des certificats (AutoSSL / Let's Encrypt) : jamais redirigée.
+  RewriteRule ^\.well-known/ - [L]
+
+  # HTTPS
+  RewriteCond %{HTTPS} !=on
+  RewriteCond %{HTTP:X-Forwarded-Proto} !=https
+  RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
+
+  # Accueil et fichiers de la page d'annonce : servis ici.
+  RewriteRule ^$ - [L]
+  RewriteRule ^(index\.html|asfari-followmetravel\.png|favicon\.png)$ - [L]
+
+  # Tout le reste : même chemin (et mêmes paramètres) sur www.asfari.ma.
+  RewriteRule ^ https://www.asfari.ma%{REQUEST_URI} [R=301,L]
+</IfModule>

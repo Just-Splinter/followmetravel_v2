@@ -1,0 +1,145 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Follow Me Travel devient Asfari Voyage</title>
+<meta name="description" content="Follow Me Travel devient Asfari Voyage, agence de voyage et tourisme. Retrouvez nos voyages, nos départs et la Omra sur www.asfari.ma.">
+<link rel="canonical" href="https://www.asfari.ma/">
+<link rel="icon" href="/favicon.png" type="image/png">
+<meta name="theme-color" content="#faf7f1">
+<!-- Sans JavaScript : redirection au bout du même délai. -->
+<noscript><meta http-equiv="refresh" content="10;url=https://www.asfari.ma/"></noscript>
+<style>
+  /* Fond clair : le logo double officiel (texte « ASFARI VOYAGE » noir) s'y lit tel quel. */
+  :root {
+    --ink: #1b1713;
+    --paper: #faf7f1;
+    --muted: #5f564c;
+    --gold: #c9a227;
+    --gold-deep: #8a6326;
+    --action: #8a6326;
+  }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; min-height: 100%; }
+  body {
+    min-height: 100vh;
+    min-height: 100dvh;
+    display: grid;
+    place-items: center;
+    padding: 32px 16px;
+    background: radial-gradient(120% 80% at 50% 0%, #ffffff 0%, var(--paper) 65%);
+    color: var(--ink);
+    font: 16px/1.6 "Helvetica Neue", Arial, sans-serif;
+    text-align: center;
+  }
+  main { width: min(560px, 100%); }
+  .logo { width: min(520px, 100%); height: auto; display: block; margin: 0 auto 36px; }
+  h1 {
+    margin: 0 0 12px;
+    font: 400 clamp(26px, 6vw, 38px)/1.2 Georgia, "Times New Roman", serif;
+    letter-spacing: -0.01em;
+  }
+  h1 b { color: var(--gold-deep); font-weight: 400; }
+  p { margin: 0 0 8px; color: var(--muted); }
+  .ar { margin-top: 18px; font-size: 17px; color: var(--ink); }
+  .ar span { display: block; color: var(--muted); font-size: 15px; }
+  .count {
+    position: relative;
+    width: 92px;
+    height: 92px;
+    margin: 34px auto 26px;
+  }
+  .count svg { width: 100%; height: 100%; transform: rotate(-90deg); }
+  .count circle { fill: none; stroke-width: 4; }
+  .count .track { stroke: rgba(27, 23, 19, 0.1); }
+  .count .bar { stroke: var(--gold); stroke-linecap: round; transition: stroke-dashoffset 1s linear; }
+  .count b {
+    position: absolute;
+    inset: 0;
+    display: grid;
+    place-items: center;
+    font-size: 28px;
+    font-weight: 600;
+    font-variant-numeric: tabular-nums;
+  }
+  .btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+    min-height: 50px;
+    padding: 0 28px;
+    border-radius: 999px;
+    background: var(--action);
+    color: #fff;
+    font-weight: 600;
+    text-decoration: none;
+  }
+  .btn:hover { background: #6f4f1e; }
+  .btn:focus-visible { outline: 2px solid var(--gold-deep); outline-offset: 3px; }
+  .stay { margin-top: 16px; }
+  .stay button {
+    background: none;
+    border: 0;
+    color: var(--muted);
+    font: inherit;
+    font-size: 14px;
+    text-decoration: underline;
+    cursor: pointer;
+  }
+  .note { margin-top: 30px; font-size: 13px; }
+  @media (prefers-reduced-motion: reduce) { .count .bar { transition: none; } }
+</style>
+</head>
+<body>
+<main>
+  <img class="logo" src="/asfari-followmetravel.png" alt="Asfari Voyage — Follow Me Travel" width="1400" height="391">
+
+  <h1>Follow Me Travel devient <b>Asfari&nbsp;Voyage</b></h1>
+  <p>Même équipe, mêmes voyages, même accompagnement. Nos offres, nos départs et la Omra sont désormais sur <strong>www.asfari.ma</strong>.</p>
+  <p class="ar" dir="rtl" lang="ar">فولو مي ترافل أصبحت أسفاري للأسفار<span>اكتشفوا عروضنا ورحلاتنا والعمرة على www.asfari.ma</span></p>
+
+  <div class="count" role="timer" aria-live="off">
+    <svg viewBox="0 0 100 100" aria-hidden="true">
+      <circle class="track" cx="50" cy="50" r="46"></circle>
+      <circle class="bar" cx="50" cy="50" r="46" stroke-dasharray="289.03" stroke-dashoffset="0"></circle>
+    </svg>
+    <b id="sec">10</b>
+  </div>
+  <p id="msg" aria-live="polite">Redirection vers asfari.ma dans <span id="sec2">10</span> secondes.</p>
+
+  <p style="margin-top:22px"><a class="btn" id="go" href="https://www.asfari.ma/">Aller sur asfari.ma maintenant <span aria-hidden="true">→</span></a></p>
+  <p class="stay"><button type="button" id="stop">Rester sur cette page</button></p>
+
+  <p class="note">Les liens de vos dossiers et de nos voyages continuent de fonctionner : ils vous mènent directement sur asfari.ma.</p>
+</main>
+<script>
+  (function () {
+    var SECONDS = 10; // durée de l'annonce avant la redirection
+    var TARGET = "https://www.asfari.ma/" + location.search;
+    var left = SECONDS;
+    var sec = document.getElementById("sec");
+    var sec2 = document.getElementById("sec2");
+    var bar = document.querySelector(".count .bar");
+    var full = 289.03;
+    document.getElementById("go").href = TARGET;
+    sec.textContent = sec2.textContent = left;
+    var timer = setInterval(function () {
+      left -= 1;
+      sec.textContent = sec2.textContent = Math.max(left, 0);
+      bar.style.strokeDashoffset = String(full * (1 - left / SECONDS));
+      if (left <= 0) {
+        clearInterval(timer);
+        location.replace(TARGET);
+      }
+    }, 1000);
+    document.getElementById("stop").addEventListener("click", function () {
+      clearInterval(timer);
+      document.getElementById("msg").textContent = "Redirection arrêtée.";
+      this.parentNode.style.display = "none";
+    });
+  })();
+</script>
+</body>
+</html>

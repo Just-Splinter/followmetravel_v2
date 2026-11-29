@@ -7,7 +7,8 @@
 #
 # Variables :
 #   CPANEL_USER        compte cPanel (obligatoire)
-#   CPANEL_URL         https://asfari.ma:2083 par défaut
+#   CPANEL_URL         https://asfari.ma:2083 par défaut ; tant que le certificat du service cPanel
+#                      d'asfari.ma est expiré : https://host.belsemtech.com:2083 (nom du serveur)
 #   CPANEL_TOKEN_FILE  ~/.ssh/cpanel_token_asfari.txt par défaut (cPanel › Sécurité › Gérer les jetons d'API)
 #   SITE_URL           https://www.asfari.ma par défaut (contrôle de version.json à la fin)
 #   SKIP_BUILD=1       réutiliser dist/ tel quel
@@ -55,8 +56,9 @@ T="$(tr -d '\r\n ' < "$CPANEL_TOKEN_FILE")"
 H="Authorization: cpanel $CPANEL_USER:$T"
 api2() { curl -sS -H "$H" "$CPANEL_URL/json-api/cpanel?cpanel_jsonapi_user=$CPANEL_USER&cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&$1"; }
 uapi() { curl -sS -H "$H" "$CPANEL_URL/execute/$1"; }
-res() { python -I -c "import sys,json; print((json.load(sys.stdin)['cpanelresult'].get('data') or [{}])[0].get('result'))"; }
-files_in() { uapi "Fileman/list_files?dir=$1" | python -I -c "import sys,json; d=json.load(sys.stdin); [print(f['file']) for f in (d.get('data') or []) if f.get('type')=='file']"; }
+# Python sous Windows écrit des fins de ligne CRLF : les \r sont retirés (sinon URL mal formées).
+res() { python -I -c "import sys,json; print((json.load(sys.stdin)['cpanelresult'].get('data') or [{}])[0].get('result'))" | tr -d '\r'; }
+files_in() { uapi "Fileman/list_files?dir=$1" | python -I -c "import sys,json; d=json.load(sys.stdin); [print(f['file']) for f in (d.get('data') or []) if f.get('type')=='file']" | tr -d '\r'; }
 
 uapi "Fileman/list_files?dir=public_html" | python -I -c "import sys,json; d=json.load(sys.stdin); sys.exit(0 if d.get('status')==1 else 1)" \
   || { echo "accès cPanel refusé (compte, jeton ou URL) : arrêt"; exit 1; }
@@ -83,7 +85,7 @@ api2 "cpanel_jsonapi_func=fileop&op=extract&sourcefiles=$HOME_DIR/deploy/$ZIP&de
   | python -I -c "import sys,json; r=json.load(sys.stdin)['cpanelresult']; d=(r.get('data') or [{}])[0]; print('extraction', d.get('result'), '· fichiers :', (d.get('output') or '').count('inflating'))"
 
 # 6. Anciens assets versionnés → sauvegarde (des onglets ouverts peuvent encore les demander).
-OLD="$(comm -23 <(files_in public_html/assets | sort) <(ls dist/assets | sort))"
+OLD="$(comm -23 <(files_in public_html/assets | sort) <(ls dist/assets | tr -d '\r' | sort))"
 if [ -n "$OLD" ]; then
   api2 "cpanel_jsonapi_func=mkdir&path=$BK&name=assets-old" >/dev/null
   moved=0
