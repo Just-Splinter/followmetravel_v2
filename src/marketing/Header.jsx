@@ -106,7 +106,12 @@ export default function Header({ light = false }) {
 
   useEffect(() => {
     document.body.style.overflow = open ? "hidden" : "";
-    return () => { document.body.style.overflow = ""; };
+    // Menu ouvert : barre du bas, bouton du chat et bandeau d'aperçu masqués (marketing.css).
+    document.body.classList.toggle("mk-menu-open", open);
+    return () => {
+      document.body.style.overflow = "";
+      document.body.classList.remove("mk-menu-open");
+    };
   }, [open]);
 
   // Liste déroulante (ordinateur) : Échap la ferme (focus rendu au bouton), un clic ailleurs aussi.

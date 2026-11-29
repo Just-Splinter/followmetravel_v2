@@ -8676,3 +8676,10 @@ h1.mk-h2 {
 .mk-qm-foot button { font-size: 15px; font-weight: 500; }
 .mk .mk-qm-signout { justify-self: start; font-size: 13px; color: var(--ink-2); }
 .mk .mk-qm a:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+/* Menu mobile ouvert : rien par-dessus (barre du bas, chat, WhatsApp, bandeau « Bientôt en ligne »). */
+body.mk-menu-open .mk-tabbar,
+body.mk-menu-open .mk-cg-launcher,
+body.mk-menu-open .mk-wa-float,
+body.mk-menu-open .mk-cs-flag { display: none !important; }
+body.mk-menu-open .mk-qm { padding-bottom: 32px; }

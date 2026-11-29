@@ -111,6 +111,7 @@ function ConciergeLauncher({ departure, pax }) {
         href={href}
         target="_blank"
         rel="noreferrer"
+        className="mk-wa-float"
         style={WA_STYLE}
         aria-label="Discuter avec un conseiller sur WhatsApp"
         onClick={onWhatsapp}
