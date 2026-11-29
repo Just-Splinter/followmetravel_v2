@@ -12,7 +12,7 @@ import RequiredDocsEditor from "../components/RequiredDocsEditor";
 import { useClickOutside } from "../components/ClickOutSide";
 import StorageService from "../services/storage";
 import { normLabel, parsePriceCell, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
-import { copyRates, customPricesCount, departureFromPrice, departurePrice, departureStatus, getHotelRate, hotelRatesCount, keepCustomPrices, nextOccurrence, primaryRoomType, seriesDates } from "../services/departureRates";
+import { copyRates, customPricesCount, departureFromPrice, departureStatus, groupDeparturePrice, hotelRatesCount, keepCustomPrices, nextOccurrence, priceGroups, primaryRoomType, seriesDates } from "../services/departureRates";
 import { FormuleDatesPrices } from "./editor/DeparturePrices";
 import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 
 import '../styles/PackageeditorPage.css'
-import { FORMULE_MODES, formuleMode, formuleNights } from "../services/formules";
+import { FORMULE_MODES, formuleMode, formuleNights, groupPrice } from "../services/formules";
 
 // Thème de la fiche : conservé tel quel à l'enregistrement (plus éditable ici).
 const DEFAULT_CUSTOM_THEME = {
@@ -801,13 +801,24 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
     onUpdate("hotels", hotels.map(h => h.id === id ? { ...h, ...defined } : h));
   };
 
+  // Circuit : vendu au prix de la formule, saisi une fois (1re ligne) et recopié sur chaque
+  // étape — les étapes ne s'additionnent pas (même règle que l'API : groupPrice).
+  const isCircuit = formuleMode(category) === "circuit";
+  const circuitRows = isCircuit && hotels.length > 1;
+  const circuitCell = (ci) => {
+    const same = hotels.every((h) => parsePriceCell(h.cols?.[ci]) === parsePriceCell(hotels[0].cols?.[ci]));
+    return same ? hotels[0].cols?.[ci] ?? "0" : String(groupPrice(hotels, ci));
+  };
+
   const updateHotelCol = (id, colIdx, val) => {
-    const row = hotels.find((h) => h.id === id);
-    onUpdate("hotels", hotels.map(h => h.id === id ? { ...h, cols: h.cols.map((c, i) => i === colIdx ? val : c) } : h));
+    const row = circuitRows ? hotels[0] : hotels.find((h) => h.id === id);
+    const oldBase = circuitRows ? groupPrice(hotels, colIdx) : parsePriceCell(row?.cols?.[colIdx]);
+    const setCol = (h) => ({ ...h, cols: h.cols.map((c, i) => i === colIdx ? val : c) });
+    onUpdate("hotels", hotels.map(h => circuitRows || h.id === id ? setCol(h) : h));
     // Les départs aux prix personnalisés gardent leur prix ; les autres suivent le nouveau prix par défaut.
     const rt = catRoomTypes.find((t) => t.colIdx === colIdx);
     if (row && rt && onDeparturesChange) {
-      const next = keepCustomPrices(departures, category.label, row, rt.label, parsePriceCell(row.cols?.[colIdx]), parsePriceCell(val));
+      const next = keepCustomPrices(departures, category.label, row, rt.label, oldBase, parsePriceCell(val));
       if (next !== departures) onDeparturesChange(next);
     }
   };
@@ -824,7 +835,8 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
     onUpdate("hotels", [...hotels, {
       // Nom vide : le sélecteur propose alors tout le catalogue d'hôtels.
       id: uid(), name: "", city: "", stars: 4, nights: 1,
-      cols: headers.slice(priceColStart).map(() => "0"),
+      // Circuit : la nouvelle étape reprend le prix de la formule.
+      cols: isCircuit && hotels[0]?.cols ? [...hotels[0].cols] : headers.slice(priceColStart).map(() => "0"),
       allotment: [], blockWhenFull: false,
     }]);
 
@@ -868,6 +880,12 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
     // Saisie libre : le lien au catalogue tombe, le reste de la ligne est gardé.
     if (!id) {
       updateHotelFields(hotelRowId, { hotelId: null, name });
+      return;
+    }
+    // Circuit : l'hôtel est relié (stock, photos) mais garde le prix de la formule — les
+    // tarifs propres de l'hôtel ne s'appliquent pas à un circuit vendu au forfait.
+    if (isCircuit) {
+      updateHotelFields(hotelRowId, { hotelId: id, name, city, stars });
       return;
     }
     const row = hotels.find((h) => h.id === hotelRowId) || {};
@@ -920,7 +938,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
 
           <div className="ed-gallery-hint">
             {formuleMode(category) === "circuit"
-              ? <>Circuit : le groupe passe par chaque hôtel (une étape par ligne). Durée calculée : <strong>{totalNights} Nuits / {totalNights + 1} Jours</strong></>
+              ? <>Circuit : le groupe passe par chaque hôtel (une étape par ligne). Durée calculée : <strong>{totalNights} Nuits / {totalNights + 1} Jours</strong>. Le circuit se vend au <strong>prix de la formule</strong>, saisi sur la première ligne : les étapes ne s'additionnent pas.</>
               : <>Séjour dans une ville : les hôtels sont au choix du client, chacun avec ses tarifs. Durée : <strong>{totalNights} Nuits / {totalNights + 1} Jours</strong></>}
           </div>
 
@@ -995,12 +1013,17 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
                   title="Étoiles"
                 />
                 {hotel.cols.map((col, ci) => (
-                  <input
-                    key={ci}
-                    value={col}
-                    onChange={e => updateHotelCol(hotel.id, ci, e.target.value)}
-                    className="ed-hotel-col-input"
-                  />
+                  circuitRows && idx > 0 ? (
+                    <span key={ci} className="ed-hotel-col-inherit" title="Compris dans le prix du circuit (1re ligne)">compris</span>
+                  ) : (
+                    <input
+                      key={ci}
+                      value={circuitRows ? circuitCell(ci) : col}
+                      onChange={e => updateHotelCol(hotel.id, ci, e.target.value)}
+                      className="ed-hotel-col-input"
+                      aria-label={circuitRows ? `Prix du circuit — ${headers[ci + priceColStart] || ""}` : undefined}
+                    />
+                  )
                 ))}
                 <button className="ed-section-move-btn" onClick={() => moveHotel(hotel.id, -1)} disabled={idx === 0} aria-label="Monter"><ChevronUp size={14} /></button>
                 <button className="ed-section-move-btn" onClick={() => moveHotel(hotel.id, 1)} disabled={idx === hotels.length - 1} aria-label="Descendre"><ChevronDown size={14} /></button>
@@ -1545,7 +1568,8 @@ function DatesEditor({ pkg, packageId, update }) {
   const togglePick = (id) => setPicked((p) => (p.includes(id) ? p.filter((x) => x !== id) : [...p, id]));
   const totalSold = dates.reduce((a, d) => a + soldOf(d), 0);
   const matrixCats = (pkg.hotelCategories || [])
-    .map((cat) => ({ cat, type: primaryRoomType(cat), hotels: (cat.hotels || []).filter((h) => h?.name || h?.hotelId) }))
+    // Circuit : une colonne pour tout le circuit (prix de la formule), pas une par étape.
+    .map((cat) => ({ cat, type: primaryRoomType(cat), hotels: priceGroups({ ...cat, hotels: (cat.hotels || []).filter((h) => h?.name || h?.hotelId) }) }))
     .filter((x) => x.type && x.hotels.length);
 
   return (
@@ -1661,8 +1685,8 @@ function DatesEditor({ pkg, packageId, update }) {
                   <tr>
                     <th>Départ</th>
                     <th>Suppl. départ</th>
-                    {matrixCats.map(({ cat, hotels }) => hotels.map((h, hi) => (
-                      <th key={`${cat.label}-${hi}`}><span>{h.name || `Hôtel ${hi + 1}`}</span><small>{cat.label}</small></th>
+                    {matrixCats.map(({ cat, hotels }) => hotels.map((g, hi) => (
+                      <th key={`${cat.label}-${hi}`}><span>{g.name}</span><small>{cat.label}</small></th>
                     )))}
                   </tr>
                 </thead>
@@ -1674,13 +1698,12 @@ function DatesEditor({ pkg, packageId, update }) {
                       <tr key={d.id}>
                         <th scope="row">{per ? `${fmtDay(per.a, { day: "numeric", month: "short" })} → ${fmtDay(per.b, { day: "numeric", month: "short" })}` : `${d.from || "—"} → ${d.to || "—"}`}</th>
                         <td>{supp ? `${supp > 0 ? "+" : "−"}${Math.abs(supp).toLocaleString("fr-FR")}` : "—"}</td>
-                        {matrixCats.map(({ cat, hotels, type }) => hotels.map((h, hi) => {
-                          const v = Number(getHotelRate(d, cat.label, h, type.label)) || 0;
-                          const base = parsePriceCell(h?.cols?.[type.colIdx]);
+                        {matrixCats.map(({ cat, hotels, type }) => hotels.map((g, hi) => {
+                          const { base, delta: v, price } = groupDeparturePrice(d, cat.label, g.stages, type.label, type.colIdx);
                           return (
                             <td key={`${cat.label}-${hi}`} className={v > 0 ? "up" : v < 0 ? "down" : ""}>
-                              <button type="button" aria-label={`Tarifs ${h.name || ""} — ${d.from} → ${d.to}`} title={v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")} DH vs prix par défaut (${base.toLocaleString("fr-FR")})` : "Prix par défaut"} onClick={() => goToPrices(d.id)}>
-                                {base > 0 ? departurePrice(d, cat.label, h, type.label, base).toLocaleString("fr-FR") : "—"}
+                              <button type="button" aria-label={`Tarifs ${g.name} — ${d.from} → ${d.to}`} title={v ? `${v > 0 ? "+" : "−"}${Math.abs(v).toLocaleString("fr-FR")} DH vs prix par défaut (${base.toLocaleString("fr-FR")})` : "Prix par défaut"} onClick={() => goToPrices(d.id)}>
+                                {base > 0 ? price.toLocaleString("fr-FR") : "—"}
                               </button>
                             </td>
                           );

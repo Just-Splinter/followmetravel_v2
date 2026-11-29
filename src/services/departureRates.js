@@ -4,7 +4,7 @@
 // et par type de chambre (libellé de la colonne). Même reconnaissance de
 // l'hôtel que l'API (api/src/reservations/pricing.ts : hotelRoomSupplement).
 import { parseDDMM } from "../marketing/dates";
-import { formuleMode } from "./formules";
+import { formuleMode, groupPrice } from "./formules";
 import { childBand, normLabel, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
 
 const list = (d) => (Array.isArray(d?.hotelSupplements) ? d.hotelSupplements : []);
@@ -44,6 +44,33 @@ export function setHotelRate(d, category, hotel, roomLabel, value) {
  * Le dashboard montre le prix par personne de chaque hôtel pour un départ, pré-rempli avec le
  * prix par défaut de la grille ; on enregistre toujours l'écart (hotelSupplements), que l'API,
  * le site et l'assistant savent déjà calculer. */
+
+/**
+ * Lignes de prix d'une formule : un hôtel par ligne (séjour), ou UNE ligne pour tout le circuit
+ * (vendu au prix de la formule, les étapes ne s'additionnent pas). `stages[0]` porte l'écart.
+ */
+export function priceGroups(cat) {
+  const hotels = cat?.hotels || [];
+  if (formuleMode(cat) === "circuit" && hotels.length > 1) {
+    const route = hotels.map((h) => h.city || h.name).filter(Boolean).join(" → ");
+    return [{ key: "circuit", name: `Circuit${route ? ` · ${route}` : ""}`, stages: hotels }];
+  }
+  return hotels.map((h, i) => ({ key: h.id || h.hotelId || i, name: h.name || `Hôtel ${i + 1}`, stages: [h] }));
+}
+
+/** Prix d'une ligne pour ce départ : prix par défaut, écart (somme des étapes) et prix réel. */
+export function groupDeparturePrice(d, category, stages, roomLabel, colIdx) {
+  const base = groupPrice(stages, colIdx);
+  const delta = (stages || []).reduce((s, h) => s + (Number(getHotelRate(d, category, h, roomLabel)) || 0), 0);
+  return { base, delta, price: Math.max(0, base + delta) };
+}
+
+/** Saisie du prix réel d'une ligne : l'écart est enregistré sur la première étape. */
+export function setGroupDeparturePrice(d, category, stages, roomLabel, colIdx, value) {
+  const [first, ...rest] = stages || [];
+  const others = rest.reduce((s, h) => s + (Number(getHotelRate(d, category, h, roomLabel)) || 0), 0);
+  return setDeparturePrice(d, category, first, roomLabel, groupPrice(stages, colIdx) + others, value);
+}
 
 /** Prix par personne de cet hôtel / type de chambre pour ce départ (défaut de la grille + écart). */
 export function departurePrice(d, category, hotel, roomLabel, base) {
@@ -125,11 +152,10 @@ export function departureFromPrice(pkg, d) {
     const groups = formuleMode(cat) === "circuit" ? [hotels] : hotels.map((h) => [h]);
     for (const g of groups) {
       for (const t of types) {
-        if (!g.length || !g.every((h) => parsePriceCell(h?.cols?.[t.colIdx]) > 0)) continue;
-        const per = g.reduce((s, h) => {
-          const unit = parsePriceCell(h.cols[t.colIdx]);
-          return s + unit + Math.max(-unit, rateOf(d, cat.label, h, t.label));
-        }, 0);
+        // Circuit : prix de la formule (une fois), plus le supplément de chaque étape pour ce départ.
+        const unit = groupPrice(g, t.colIdx);
+        if (!g.length || !(unit > 0)) continue;
+        const per = Math.max(0, g.reduce((s, h) => s + rateOf(d, cat.label, h, t.label), unit));
         if (best === null || per < best) best = per;
       }
     }

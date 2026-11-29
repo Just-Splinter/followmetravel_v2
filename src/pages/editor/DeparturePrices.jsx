@@ -5,7 +5,7 @@
 import { useState } from "react";
 import { toast } from "react-toastify";
 import { parseDDMM } from "../../marketing/dates";
-import { copyCategoryPrices, customPricesCount, departurePrice, getHotelRate, nextOccurrence, resetCategoryPrices, setDeparturePrice } from "../../services/departureRates";
+import { copyCategoryPrices, customPricesCount, groupDeparturePrice, nextOccurrence, priceGroups, resetCategoryPrices, setGroupDeparturePrice } from "../../services/departureRates";
 import { parsePriceCell, roomTypesFor } from "../../services/roomTypes";
 
 /** « 5 déc. → 12 déc. » (prochaine occurrence du départ), sinon « 05/12 → 12/12 ». */
@@ -63,22 +63,21 @@ export function DeparturePriceGrid({ d, cat, onRates }) {
           </tr>
         </thead>
         <tbody>
-          {(cat.hotels || []).map((h, hi) => (
-            <tr key={h.id || h.hotelId || hi}>
-              <th scope="row">{h.name || `Hôtel ${hi + 1}`}</th>
+          {/* Circuit : une seule ligne, au prix de la formule (les étapes ne s'additionnent pas). */}
+          {priceGroups(cat).map((g) => (
+            <tr key={g.key}>
+              <th scope="row">{g.name}</th>
               {types.map((rt) => {
-                const base = parsePriceCell(h?.cols?.[rt.colIdx]);
+                const { base, delta, price } = groupDeparturePrice(d, cat.label, g.stages, rt.label, rt.colIdx);
                 if (!(base > 0)) return <td key={rt.key} className="is-off">—</td>;
-                const delta = Number(getHotelRate(d, cat.label, h, rt.label)) || 0;
-                const price = departurePrice(d, cat.label, h, rt.label, base);
                 return (
                   <td key={rt.key}>
                     <PriceCell
                       value={price}
                       base={base}
                       custom={!!delta}
-                      label={`Prix ${h.name || ""} — ${rt.label} pour ce départ (DH / pers.)`}
-                      onCommit={(v) => onRates(setDeparturePrice(d, cat.label, h, rt.label, base, v))}
+                      label={`Prix ${g.name} — ${rt.label} pour ce départ (DH / pers.)`}
+                      onCommit={(v) => onRates(setGroupDeparturePrice(d, cat.label, g.stages, rt.label, rt.colIdx, v))}
                     />
                     <small className={delta ? "is-set" : ""}>
                       {delta ? `${delta > 0 ? "+" : "−"}${fmt(Math.abs(delta))} vs défaut (${fmt(base)})` : "prix par défaut"}

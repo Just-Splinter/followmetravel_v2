@@ -1,7 +1,5 @@
-import { formuleMode } from "./formules";
+import { formuleMode, groupPrice } from "./formules";
 import { roomTypesFor } from "./roomTypes";
-
-const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
 
 // Colonnes « enfant » (2–5 ans, Baby 1-2, Enfant…) : jamais proposées pour des adultes.
 const CHILD = /enfant|child|kid|b[ée]b[ée]|baby|\d\s*[-–]\s*\d+\s*ans/i;
@@ -20,9 +18,9 @@ export function suggestRooms(category, adults, isBlocked = () => false) {
   const stay = formuleMode(category) === "circuit" ? hotels : hotels.slice(0, 1);
   if (!stay.length) return {};
   const usable = roomTypesFor(category).filter(
-    // Même règle que l'écran de réservation : un type est proposé si le total
-    // des étapes est tarifé (une étape à 0 = incluse).
-    (rt) => rt.paxPerRoom > 0 && !isChildType(rt) && stay.reduce((a, h) => a + parsePrice(h.cols?.[rt.colIdx]), 0) > 0
+    // Même règle que l'écran de réservation : un type est proposé si la formule
+    // a un prix pour lui (circuit : prix du circuit, pas étape par étape).
+    (rt) => rt.paxPerRoom > 0 && !isChildType(rt) && groupPrice(stay, rt.colIdx) > 0
   );
   const fits = (pax, qty) => usable.find((rt) => rt.paxPerRoom === pax && !stay.some((h) => isBlocked(h, rt, qty)));
   const exact = fits(n, 1);

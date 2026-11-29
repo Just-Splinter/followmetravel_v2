@@ -188,6 +188,15 @@ export function parseJSON<T>(val: unknown, fallback: T): T {
 export const parsePrice = (str: unknown) =>
   parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
 
+/**
+ * Prix par personne d'une colonne pour des hôtels réservés ensemble. Séjour : l'hôtel choisi
+ * (un seul). Circuit : le prix de la formule, payé UNE fois — jamais la somme des étapes
+ * (décision du gérant, 29/11). L'éditeur recopie ce prix sur chaque étape ; si des étapes
+ * diffèrent (anciennes saisies), le plus élevé. Miroir : src/services/formules.js.
+ */
+export const groupPrice = (stages: { cols?: unknown[] }[], colIdx: number) =>
+  stages.reduce((best, h) => Math.max(best, parsePrice(h?.cols?.[colIdx])), 0);
+
 interface Hotel {
   hotelId?: string;
   cols?: unknown[];
@@ -429,8 +438,9 @@ function computeBasePrice(
   let baseTotal = 0;
   let pax = 0;
   const hotelSupplements: HotelSupplementLine[] = [];
+  const stages = category.hotels || [];
   for (const [i, bh] of bodyHotels.entries()) {
-    const hotel = matchHotel(category.hotels || [], bh);
+    const hotel = matchHotel(stages, bh);
     if (!hotel) return { total: null, verified: false, reason: `hôtel ${bh.hotelId ?? bh.name} absent de la catégorie`, pax: 0 };
     let hotelPax = 0;
     let season = 0;
@@ -439,10 +449,12 @@ function computeBasePrice(
       const rt = resolveRoomType(category, line.type);
       if (!rt) return { total: null, verified: false, reason: `type de chambre "${line.type}" inconnu`, pax: 0 };
       const linePax = (Number(line.qty) || 0) * rt.paxPerRoom;
-      const unit = parsePrice(hotel.cols?.[rt.colIdx]);
+      // Circuit : prix de la formule, compté une fois (première étape) ; pas d'addition des étapes.
+      const listed = mode === "circuit" ? groupPrice(stages, rt.colIdx) : parsePrice(hotel.cols?.[rt.colIdx]);
+      const unit = mode === "circuit" && i > 0 ? 0 : listed;
       baseTotal += unit * linePax;
       // Supplément de saison de cet hôtel pour ce départ (docs/tarifs-par-depart.md) : jamais sous 0.
-      const extra = departure ? Math.max(-unit, hotelRoomSupplement(departure, category.label, hotel, rt.label)) : 0;
+      const extra = departure ? Math.max(-listed, hotelRoomSupplement(departure, category.label, hotel, rt.label)) : 0;
       season += extra * linePax;
       hotelPax += linePax;
     }
@@ -481,12 +493,10 @@ export function departureFromPrice(pkgData: PackageData, d: Departure | null, ba
     const stages = formuleMode(category) === "circuit" ? [hotels] : hotels.map((h) => [h]);
     for (const group of stages) {
       for (const t of types) {
-        // Circuit : prix de toutes les étapes pour ce type de chambre.
-        if (!group.length || !group.every((h) => parsePrice(h.cols?.[t.colIdx]) > 0)) continue;
-        const per = group.reduce((sum, h) => {
-          const unit = parsePrice(h.cols?.[t.colIdx]);
-          return sum + unit + Math.max(-unit, hotelRoomSupplement(d, category.label, h, t.label));
-        }, 0);
+        // Circuit : prix de la formule (une fois), plus le supplément de chaque étape pour ce départ.
+        const unit = groupPrice(group, t.colIdx);
+        if (!group.length || !(unit > 0)) continue;
+        const per = Math.max(0, group.reduce((sum, h) => sum + hotelRoomSupplement(d, category.label, h, t.label), unit));
         if (best === null || per < best) best = per;
       }
     }

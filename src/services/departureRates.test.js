@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { copyCategoryPrices, copyRates, customPricesCount, departurePrice, keepCustomPrices, resetCategoryPrices, setDeparturePrice, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, nextOccurrence, primaryRoomType, seriesDates, setHotelRate } from "./departureRates";
+import { copyCategoryPrices, copyRates, customPricesCount, departurePrice, groupDeparturePrice, priceGroups, setGroupDeparturePrice, keepCustomPrices, resetCategoryPrices, setDeparturePrice, departureFromPrice, departureStatus, getHotelRate, hotelRatesCount, nextOccurrence, primaryRoomType, seriesDates, setHotelRate } from "./departureRates";
 
 const ons = { hotelId: "ons", name: "Grand Ons" };
 const ant = { name: "Grand Ant" }; // hôtel saisi en texte libre (sans id du catalogue)
@@ -101,5 +101,34 @@ describe("prix par date de départ (saisie en prix réels)", () => {
       { category: cat, hotelId: "ons", name: "Grand Ons", rooms: { "DBL / pers.": 300 } },
     ]);
     expect(resetCategoryPrices(src, cat)).toEqual([{ category: "Confort", name: "X", rooms: { Single: 100 } }]);
+  });
+});
+
+describe("circuit vendu au prix de la formule (jamais la somme des étapes)", () => {
+  const cat = {
+    label: "Confort 4★",
+    tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Triple", "Double", "Single"],
+    hotels: [
+      { id: "a", hotelId: "caire", name: "Hôtel 4★", city: "Le Caire", nights: 3, cols: ["17900", "17900", "21500"] },
+      { id: "b", name: "Croisière 5★", city: "Assouan", nights: 3, cols: ["17900", "17900", "21500"] },
+      { id: "c", name: "Stella Di Mare", city: "Hurghada", nights: 2, cols: ["17900", "17900", "21500"] },
+    ],
+  };
+  const pkg = { basePrice: "17900", hotelCategories: [cat] };
+
+  it("une seule ligne de prix pour tout le circuit", () => {
+    const groups = priceGroups(cat);
+    expect(groups).toHaveLength(1);
+    expect(groups[0].name).toBe("Circuit · Le Caire → Assouan → Hurghada");
+    expect(groupDeparturePrice({}, cat.label, groups[0].stages, "Double", 1)).toEqual({ base: 17900, delta: 0, price: 17900 });
+  });
+
+  it("prix saisi pour un départ : écart sur la 1re étape, prix « dès » sans addition", () => {
+    const { stages } = priceGroups(cat)[0];
+    let d = { from: "22/01", to: "30/01" };
+    for (const [label, col] of [["Triple", 0], ["Double", 1]]) d = { ...d, hotelSupplements: setGroupDeparturePrice(d, cat.label, stages, label, col, "18900") };
+    expect(d.hotelSupplements).toEqual([{ category: "Confort 4★", hotelId: "caire", name: "Hôtel 4★", rooms: { Triple: 1000, Double: 1000 } }]);
+    expect(groupDeparturePrice(d, cat.label, stages, "Double", 1).price).toBe(18900);
+    expect(departureFromPrice(pkg, d)).toBe(18900);
   });
 });

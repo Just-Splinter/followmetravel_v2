@@ -577,6 +577,12 @@ select.ed-input { cursor: pointer; }
 .ed-hotel-name-input { width: 100%; padding-right: 24px; }
 .ed-hotel-stars-input { text-align: center; padding: 0 4px; }
 .ed-hotel-col-input { text-align: right; padding: 0 6px; font-variant-numeric: tabular-nums; }
+/* Circuit : étapes après la première, comprises dans le prix de la formule. */
+.ed-hotel-col-inherit {
+  display: flex; align-items: center; justify-content: flex-end; height: 34px; padding: 0 6px;
+  border: 1px dashed var(--adm-line); border-radius: var(--adm-radius);
+  color: var(--adm-muted, #8a8f98); font-size: 12px; font-style: italic; min-width: 0;
+}
 
 /* Ordre des formules */
 .ed-formule-tools {

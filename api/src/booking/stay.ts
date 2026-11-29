@@ -9,7 +9,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { formuleMode, formuleNights } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
-import { categoryRoomTypes, computeServerPrice, normLabel, parsePrice, supplementList, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
+import { categoryRoomTypes, computeServerPrice, groupPrice, normLabel, parsePrice, supplementList, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
 
@@ -289,16 +289,22 @@ function stockOf(c: Combination, stages: Hotel[], types: CategoryRoomType[], hel
   return { blocked, onRequest };
 }
 
-/** Sous-total d'une étape : prix de la colonne × quantité × voyageurs par unité (règle de computeServerPrice). */
-const stageSubtotal = (h: Hotel, lines: { type: string; qty: number }[], types: CategoryRoomType[]) =>
-  lines.reduce((sum, l) => {
-    const t = types.find((x) => x.label === l.type);
-    return t ? sum + parsePrice(h.cols?.[t.colIdx]) * l.qty * t.paxPerRoom : sum;
-  }, 0);
+/**
+ * Sous-total d'une étape : prix de la colonne × quantité × voyageurs par unité (règle de
+ * computeServerPrice). Circuit : tout le prix de la formule sur la première étape, 0 ensuite.
+ */
+const stageSubtotal = (stages: Hotel[], index: number, lines: { type: string; qty: number }[], types: CategoryRoomType[]) =>
+  index > 0
+    ? 0
+    : lines.reduce((sum, l) => {
+        const t = types.find((x) => x.label === l.type);
+        return t ? sum + groupPrice(stages, t.colIdx) * l.qty * t.paxPerRoom : sum;
+      }, 0);
 
 function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): StayOption[] {
   const types = categoryRoomTypes(category);
-  const beds = types.filter((t) => t.beds && stages.every((h) => priced(h, t.colIdx)));
+  // Circuit : un type de chambre est proposé si la formule a un prix pour lui (pas étape par étape).
+  const beds = types.filter((t) => t.beds && groupPrice(stages, t.colIdx) > 0);
   const bedTypes: BedType[] = beds.map((t) => ({ type: t.label, capacity: t.beds! }));
   let infants = 0;
   let asAdults = 0;
@@ -306,7 +312,7 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   for (const age of ctx.ages) {
     if (age < ctx.infantMaxAge) infants++;
     else {
-      const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && stages.every((h) => priced(h, t.colIdx)));
+      const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
       if (band) banded.set(band.label, (banded.get(band.label) ?? 0) + 1);
       else asAdults++;
     }
@@ -333,7 +339,7 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
       total,
       combination: c,
       // Sous-total au prix de la grille ; supplément de saison de l'hôtel à part (ligne du devis).
-      hotels: withSeasonSupplements(stages.map((h) => ({ hotelId: h.hotelId ? String(h.hotelId) : null, name: String(h.name ?? ""), rooms: lines, subtotal: stageSubtotal(h, lines, types), pax: paying })), price.hotelSupplements),
+      hotels: withSeasonSupplements(stages.map((h, hi) => ({ hotelId: h.hotelId ? String(h.hotelId) : null, name: String(h.name ?? ""), rooms: lines, subtotal: stageSubtotal(stages, hi, lines, types), pax: paying })), price.hotelSupplements),
       pax: paying,
       departureSupplement: price.departureSupplement ?? 0,
     });

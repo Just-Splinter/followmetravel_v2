@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formuleMode, formuleNights } from "./formules";
+import { formuleMode, formuleNights, groupPrice } from "./formules";
 
 describe("formules", () => {
   const sejour = { hotels: [{ city: "Istanbul", nights: 7 }, { city: "ISTANBUL", nights: 7 }] };
@@ -26,5 +26,14 @@ describe("formules", () => {
       expect(api.formuleMode(c)).toBe(formuleMode(c));
       expect(api.formuleNights(c)).toBe(formuleNights(c));
     }
+  });
+});
+
+describe("groupPrice : prix d'un circuit = prix de la formule", () => {
+  it("prix recopié sur chaque étape : compté une fois ; étapes différentes : le plus élevé", () => {
+    const same = [{ cols: ["17900"] }, { cols: ["17 900"] }, { cols: ["17900"] }];
+    expect(groupPrice(same, 0)).toBe(17900);
+    expect(groupPrice([{ cols: ["1500"] }, { cols: ["1800"] }], 0)).toBe(1800);
+    expect(groupPrice([{ cols: ["0"] }, { cols: [""] }], 0)).toBe(0);
   });
 });

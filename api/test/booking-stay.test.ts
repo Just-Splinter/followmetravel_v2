@@ -213,11 +213,12 @@ describe("circuit : une seule carte avec l'itinéraire", () => {
       ],
     }],
   };
-  it("types proposés à toutes les étapes, total des étapes, stock par étape", () => {
+  it("prix de la formule payé une fois (jamais la somme des étapes), stock par étape", () => {
     const [card] = tripCards({ ...ctx({ adults: 2 }), pkg: CIRCUIT });
     expect(card).toMatchObject({ hotelId: "circuit-0", name: "Découverte", nights: 5, itinerary: [{ name: "Istanbul Inn", city: "Istanbul", nights: 3 }, { name: "Cappadoce Cave", city: "Cappadoce", nights: 2 }] });
-    expect(card.options[0]).toMatchObject({ key: "Double:1", total: 2 * 5000 + 2 * 3000 + 2 * 500 });
-    expect(card.options[0].hotels.map((h) => h.subtotal)).toEqual([10000, 6000]);
+    // Étapes aux prix différents (ancienne saisie) : le plus élevé, une fois — pas 5000 + 3000.
+    expect(card.options[0]).toMatchObject({ key: "Double:1", total: 2 * 5000 + 2 * 500 });
+    expect(card.options[0].hotels.map((h) => h.subtotal)).toEqual([10000, 0]);
     const held = new Map([["c1|double", 1]]);
     expect(tripCards({ ...ctx({ adults: 2, held }), pkg: CIRCUIT })[0].options.map((o) => o.key)).toEqual(["Single:2"]);
   });

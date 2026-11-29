@@ -10,7 +10,7 @@ import { financeOf, reservationTravel } from "../finance/schedule";
 import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
-import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, parseJSON, parsePrice, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, groupPrice, parseJSON, parsePrice, type PackageData } from "../reservations/pricing";
 import { formuleMode } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
@@ -155,10 +155,12 @@ type Formula = NonNullable<PackageData["hotelCategories"]>[number];
  * Prix par personne d'un hôtel, par chambre : nom affiché de la colonne (« DBL / pers. » → Double,
  * tranche enfant telle quelle), valeur de cols[colIdx]. Un nom vu deux fois garde la 1re colonne.
  */
-function roomPrices(category: Formula, hotel: { cols?: unknown[] }): Record<string, number> {
+function roomPrices(category: Formula, hotel: { cols?: unknown[] } | { cols?: unknown[] }[]): Record<string, number> {
   const out: Record<string, number> = {};
+  const stages = Array.isArray(hotel) ? hotel : [hotel];
   for (const t of categoryRoomTypes(category)) {
-    const price = parsePrice(hotel.cols?.[t.colIdx]);
+    // Circuit (toutes les étapes) : prix de la formule, une fois — jamais la somme des étapes.
+    const price = groupPrice(stages, t.colIdx);
     if (price > 0 && !(t.display in out)) out[t.display] = price;
   }
   return out;
@@ -458,16 +460,21 @@ export class AgentTools {
     const row = await this.packageRow(args.package_id);
     const blob = blobOf(row);
     if (isOmraData(blob)) return { data: { note: "Programme Omra : utiliser omra_programs." }, effect: { omraQuoted: true } };
-    const formulas = (blob.hotelCategories || []).map((c) => ({
-      label: c.label,
-      mode: formuleMode(c),
-      board: c.board,
-      hotels: (c.hotels || []).slice(0, 8).map((h) => ({
-        name: h.name, city: h.city, stars: h.stars, nights: h.nights,
-        // Prix sous le nom réel de chaque colonne (« DBL / pers. » → Double), jamais une position fixe.
-        price_per_person_dh: roomPrices(c, h),
-      })),
-    }));
+    const formulas = (blob.hotelCategories || []).map((c) => {
+      const circuit = formuleMode(c) === "circuit";
+      return {
+        label: c.label,
+        mode: formuleMode(c),
+        board: c.board,
+        // Circuit : un seul prix pour tout le circuit (les étapes ne s'additionnent pas).
+        ...(circuit ? { circuit_price_per_person_dh: roomPrices(c, c.hotels || []) } : {}),
+        hotels: (c.hotels || []).slice(0, 8).map((h) => ({
+          name: h.name, city: h.city, stars: h.stars, nights: h.nights,
+          // Prix sous le nom réel de chaque colonne (« DBL / pers. » → Double), jamais une position fixe.
+          ...(circuit ? {} : { price_per_person_dh: roomPrices(c, h) }),
+        })),
+      };
+    });
     return {
       data: {
         package_id: row.id,

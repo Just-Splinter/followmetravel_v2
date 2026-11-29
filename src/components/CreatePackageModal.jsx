@@ -251,7 +251,7 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
       patchImport({ stage: "analyze", scanned: content.images.length > 0 });
       const llm = await analyzePdf(content);
       patchImport({ stage: "apply" });
-      // Points à vérifier (prix d'un circuit répartis, nuits, colonnes non reconnues…).
+      // Points à vérifier (prix d'étape différents dans un circuit, nuits, colonnes non reconnues…).
       const warnings = [];
       const data = buildPackageData(llm, { title: llm.basic?.title, warnings });
       const { matches, missing } = diffTaxonomy(llm.basic || {}, {

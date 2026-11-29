@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { formuleMode, formuleNights } from "../src/reservations/formules";
 import { assertPassports, passportExpiryIssue } from "../src/reservations/passport";
-import { ROOM_TYPES as API_ROOM_TYPES, computeServerPrice, lineItems, normalizeSupplements } from "../src/reservations/pricing";
+import { ROOM_TYPES as API_ROOM_TYPES, computeServerPrice, departureFromPrice, lineItems, normalizeSupplements } from "../src/reservations/pricing";
 
 describe("ROOM_TYPES", () => {
   it("identique à src/services/roomTypes.js du front", async () => {
@@ -155,6 +155,33 @@ describe("formules : séjour (une ville) / circuit (plusieurs villes)", () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].label).toContain("Bangkok Inn → Phuket Bay");
+  });
+});
+
+describe("circuit vendu au prix de la formule (Égypte, 29/11)", () => {
+  // Prix de la brochure recopié sur chaque étape : 17 900 / pers. en Double, pas 3 × 17 900.
+  const egypte = {
+    label: "Confort 4★",
+    tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Triple", "Double", "Single", "Enfant 4-11 ans"],
+    hotels: [
+      { hotelId: "caire", name: "Hôtel 4★", city: "Le Caire", nights: 3, cols: ["17900", "17900", "21500", "8700"] },
+      { hotelId: "nil", name: "Croisière 5★", city: "Assouan", nights: 3, cols: ["17900", "17900", "21500", "8700"] },
+      { hotelId: "hrg", name: "Stella Di Mare", city: "Hurghada", nights: 2, cols: ["17900", "17900", "21500", "8700"] },
+    ],
+  };
+  const pkg = { hotelCategories: [egypte], suppliments: [] };
+  const rooms = [{ type: "Double", qty: 1 }];
+  const all = JSON.stringify(egypte.hotels.map((h) => ({ hotelId: h.hotelId, rooms })));
+
+  it("2 adultes en Double : 2 × 17 900, pas d'addition des étapes", () => {
+    expect(computeServerPrice(pkg, { category: "Confort 4★", hotels: all })).toMatchObject({ total: 35800, pax: 2, verified: true });
+  });
+
+  it("supplément du départ saisi sur la première étape : ajouté une fois", () => {
+    const d = { from: "22/01", to: "30/01", hotelSupplements: [{ category: "Confort 4★", hotelId: "caire", name: "Hôtel 4★", rooms: { Triple: 1000, Double: 1000, Single: 1000 } }] };
+    const res = computeServerPrice({ ...pkg, departureDates: [d] } as never, { category: "Confort 4★", hotels: all, dateFrom: "22/01", dateTo: "30/01" });
+    expect(res.total).toBe(35800 + 2000);
+    expect(departureFromPrice(pkg, d as never, 17900)).toBe(18900);
   });
 });
 

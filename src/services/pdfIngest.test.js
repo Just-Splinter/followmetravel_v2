@@ -2,7 +2,7 @@
 // no vitest APIs — excluded from the vitest glob in vite.config.js).
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { analyzePdf, diffTaxonomy, buildPackageData, normalizeName, normalizePriceHeader, splitCircuitPrices, sameCountry, taxonomyCreatePayload, nightsOfDuration } from "./pdfIngest.js";
+import { analyzePdf, diffTaxonomy, buildPackageData, normalizeName, normalizePriceHeader, sameCountry, taxonomyCreatePayload, nightsOfDuration } from "./pdfIngest.js";
 
 // The model chain / retry logic now lives in the API (api/test/ai.test.ts);
 // here only the client side: one POST to /v1/ai/pdf-package, no key, no prompt.
@@ -78,19 +78,6 @@ describe("colonnes de prix et circuits", () => {
     assert.equal(normalizePriceHeader("Double"), "Double");
   });
 
-  it("prix global d'un circuit réparti au prorata des nuits : la somme vaut le prix de la brochure", () => {
-    const split = splitCircuitPrices(["17900", "17900", "21500", "13900", "8700"], [2, 3, 3]);
-    assert.deepEqual(split.map((r) => r[1]), ["4500", "6700", "6700"]);
-    assert.deepEqual(split.map((r) => r[2]), ["5400", "8050", "8050"]);
-    for (let c = 0; c < 5; c++) {
-      const sum = split.reduce((a, r) => a + Number(r[c]), 0);
-      assert.equal(sum, [17900, 17900, 21500, 13900, 8700][c]);
-      assert.ok(split.every((r) => Number(r[c]) > 0), "chaque étape a un prix");
-    }
-    assert.deepEqual(splitCircuitPrices(["0"], [2, 3]), [["0"], ["0"]]);
-    assert.deepEqual(splitCircuitPrices(["90"], [1, 1, 1]).map((r) => r[0]), ["30", "30", "30"]);
-  });
-
   it("nuits annoncées par la durée", () => {
     assert.equal(nightsOfDuration("09 Jours / 08 Nuits"), 8);
     assert.equal(nightsOfDuration("8J/7N"), 7);
@@ -98,7 +85,7 @@ describe("colonnes de prix et circuits", () => {
     assert.equal(nightsOfDuration(""), 0);
   });
 
-  it("circuit Égypte : prix global (formule) ou recopié sur chaque étape → réparti, avertissements", () => {
+  it("circuit Égypte : prix de la formule (global ou recopié) sur chaque étape, jamais réparti ni additionné", () => {
     const formula = (prices, cols) => ({
       label: "Confort 4★", mode: "circuit", board: "PDJ au Caire, pension complète en croisière",
       tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Triple", "Double", "Single", "Enfant de 4 à 11 ans", "Enfant de moins de 4 ans"],
@@ -117,10 +104,21 @@ describe("colonnes de prix et circuits", () => {
       assert.equal(c.mode, "circuit");
       assert.equal(c.board, "PDJ au Caire, pension complète en croisière");
       assert.deepEqual(c.tableHeaders.slice(4), ["Triple", "Double", "Single", "Enfant 4-11 ans", "Enfant de 2-3 ans"]);
-      assert.deepEqual(c.hotels.map((h) => h.cols[1]), ["4500", "6700", "6700"]);
-      assert.equal(warnings.length, 1);
-      assert.match(warnings[0], /réparti entre les 3 étapes/);
+      assert.deepEqual(c.hotels.map((h) => h.cols[1]), ["17900", "17900", "17900"]);
+      assert.deepEqual(c.hotels.map((h) => h.cols[2]), ["21500", "21500", "21500"]);
+      assert.equal(warnings.length, 0);
     }
+  });
+
+  it("circuit aux prix d'étape différents : prix le plus élevé partout, avec avertissement", () => {
+    const warnings = [];
+    const data = buildPackageData({ basic: {}, data: { hotelCategories: [{
+      label: "Sud", mode: "circuit", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Double"],
+      hotels: [{ name: "A", city: "Arfoud", nights: 1, cols: ["1500"] }, { name: "B", city: "Ouarzazate", nights: 1, cols: ["1800"] }],
+    }] } }, { warnings });
+    assert.deepEqual(data.hotelCategories[0].hotels.map((h) => h.cols[0]), ["1800", "1800"]);
+    assert.equal(warnings.length, 1);
+    assert.match(warnings[0], /prix de la formule/);
   });
 
   it("avertit : nuits ≠ durée, colonne non reconnue, prix hors DH", () => {

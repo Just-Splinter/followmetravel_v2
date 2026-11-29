@@ -328,39 +328,6 @@ export function normalizePriceHeader(header) {
 /** Colonne de prix exploitable par le calcul (chambre ou tranche d'âge) ? */
 export const isPricedHeader = (h) => !!(roomCapacity(h) || childBand(h));
 
-/**
- * Prix d'un circuit donné pour toute la formule → prix par étape : le serveur additionne les
- * étapes (pricing.ts), et chaque étape doit avoir un prix > 0 pour que la chambre soit proposée.
- * Répartition au prorata des nuits, arrondie à `step`, le reste sur la dernière étape : la
- * somme des étapes vaut toujours exactement le prix du circuit.
- */
-export function splitCircuitPrices(prices, nights, step = 50) {
-  const n = nights.length;
-  const weights = nights.map((x) => Math.max(0, Number(x) || 0));
-  const total = weights.reduce((a, b) => a + b, 0);
-  const w = total > 0 ? weights.map((x) => x / total) : weights.map(() => 1 / n);
-  const out = nights.map(() => []);
-  for (const raw of prices) {
-    const P = price(raw);
-    if (!P) {
-      out.forEach((row) => row.push("0"));
-      continue;
-    }
-    const unit = P >= step * n ? step : 1;
-    const parts = w.map((x) => Math.max(unit, Math.round((P * x) / unit) * unit));
-    let rest = P - parts.slice(0, -1).reduce((a, b) => a + b, 0);
-    if (rest < unit) {
-      // Arrondis trop généreux : parts égales, reste sur la dernière étape.
-      const even = Math.floor(P / n / unit) * unit || 1;
-      parts.fill(even);
-      rest = P - even * (n - 1);
-    }
-    parts[n - 1] = rest;
-    parts.forEach((v, i) => out[i].push(String(v)));
-  }
-  return out;
-}
-
 /** Nuits annoncées par la durée (« 09 Jours / 08 Nuits », « 8J/7N ») ; 0 si absentes. */
 export function nightsOfDuration(label) {
   const m = /(\d{1,2})\s*(?:n\b|nuits?|nuitées?)/i.exec(str(label));
@@ -433,15 +400,15 @@ export function buildPackageData(llm, { title, warnings } = {}) {
     const mode = c?.mode === "circuit" || c?.mode === "sejour" ? c.mode : cities.size > 1 ? "circuit" : "sejour";
 
     if (mode === "circuit" && hotels.length > 1) {
+      // Un circuit se vend au prix de la formule, payé une fois (pricing.ts : groupPrice) : ce prix
+      // est recopié sur chaque étape, comme le fait l'éditeur ; les étapes ne s'additionnent pas.
       const formula = Array.isArray(c?.prices) && c.prices.some((v) => price(v) > 0) ? fit(c.prices) : null;
       const noStagePrice = hotels.every((h) => !h.cols.some((v) => price(v) > 0));
-      const sameEverywhere = hotels.every((h) => h.cols.join("|") === hotels[0].cols.join("|")) && hotels[0].cols.some((v) => price(v) > 0);
-      // Prix global du circuit (donné pour la formule, ou recopié sur chaque étape) → réparti par étape.
-      const global = formula && noStagePrice ? formula : sameEverywhere ? hotels[0].cols : null;
-      if (global) {
-        const split = splitCircuitPrices(global, hotels.map((h) => h.nights));
-        hotels.forEach((h, i) => { h.cols = split[i]; });
-        warn(`« ${label} » : circuit vendu à prix global (${global.filter((v) => price(v) > 0).join(" / ")} DH), réparti entre les ${hotels.length} étapes au prorata des nuits. Le total par voyageur reste celui de la brochure.`);
+      const differ = !noStagePrice && hotels.some((h) => h.cols.some((v, i) => price(v) !== price(hotels[0].cols[i])));
+      const global = formula && noStagePrice ? formula : hotels[0].cols.map((_, i) => String(Math.max(0, ...hotels.map((h) => price(h.cols[i])))));
+      hotels.forEach((h) => { h.cols = [...global]; });
+      if (differ) {
+        warn(`« ${label} » : les étapes du circuit avaient des prix différents ; le circuit est vendu au prix de la formule, ici le plus élevé (${global.filter((v) => price(v) > 0).join(" / ")} DH). Vérifiez-le avec la brochure.`);
       }
       const nights = hotels.reduce((a, h) => a + (Number(h.nights) || 0), 0);
       if (tripNights && nights && nights !== tripNights) {
