@@ -36,6 +36,7 @@ import { Notice, Stepper } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
 import "./booking.css";
 import HotelCover from "../HotelGallery";
+import CircuitCover from "./CircuitCover";
 import DepartureCard, { DepartureMonths } from "../DepartureCard";
 import DatesDialog from "../DatesDialog";
 import Icon from "../../icons/Icon";
@@ -524,23 +525,31 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {shownHotels
             .map((h, hi) => {
               const from = cheapestPerPerson(h);
+              // Circuit : les hôtels des étapes en carrousel, l'itinéraire à la place de la ville,
+              // pas d'étiquette qui répète le nom de la formule ni d'étoiles d'un seul hôtel.
+              const circuit = h.itinerary.length > 1;
+              const pkgImgs = (pkg.images || []).slice(hi % Math.max(1, (pkg.images || []).length)).concat(pkg.images || []);
               return (
                 <Fragment key={h.hotelId}>
                 <article className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
                   <div className="bk2-hotel-img">
-                    <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
+                    {circuit ? (
+                      <CircuitCover stages={h.itinerary} fallback={pkgImgs} t={t} nightsLabel={(n) => (n === 1 ? t("pr_night") : fill(t("pr_nights"), { n }))} />
+                    ) : (
+                      <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
+                    )}
                   </div>
                   <div className="bk2-hotel-body">
-                    {(h.stars > 0 || h.formula) && (
+                    {!circuit && (h.stars > 0 || h.formula) && (
                       <div className="bk2-hotel-top">
                         {h.stars > 0 ? <span className="bk2-stars" aria-label={`${h.stars} ★`}>{"★".repeat(h.stars)}</span> : <span />}
                         {/* Formule (package) de l'hôtel, en tag en haut à droite. */}
-                        {h.formula && <span className="bk2-hotel-tag">{h.formula}</span>}
+                        {h.formula && h.formula !== h.name && <span className="bk2-hotel-tag">{h.formula}</span>}
                       </div>
                     )}
                     <h4 id={`bk2-h-${h.hotelId}`}>{h.name}</h4>
                     <p className="bk2-meta">
-                      {[h.city, h.nights ? (h.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: h.nights })) : ""].filter(Boolean).join(" · ")}
+                      {[circuit ? h.itinerary.map((s) => s.city || s.name).join(" → ") : h.city, h.nights ? (h.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: h.nights })) : ""].filter(Boolean).join(" · ")}
                       {from !== null && <> · {t("pr_from")} <b>{money(from)}</b> {t("pr_per_pers")}</>}
                     </p>
                     {h.itinerary.length > 1 && (

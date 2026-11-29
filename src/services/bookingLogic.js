@@ -133,7 +133,7 @@ export function normalizeStayOptions(raw) {
         .map((p) => (typeof p === "string" ? { url: str(p), alt: "" } : { url: str(p?.url), alt: str(p?.alt) }))
         .filter((p) => p.url),
       formula: str(h.formula),
-      itinerary: arr(h.itinerary).map((s) => ({ name: str(s.name), city: str(s.city), nights: num(s.nights) })),
+      itinerary: arr(h.itinerary).map((s) => ({ name: str(s.name), city: str(s.city), nights: num(s.nights), stars: num(s.stars) || null, photo: str(s.photo) || null })),
       options: arr(h.options)
         .map((o) => ({
           key: str(o.key),

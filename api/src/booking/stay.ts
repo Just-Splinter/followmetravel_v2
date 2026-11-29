@@ -228,7 +228,8 @@ export interface HotelCard {
   /** Interne : photo et description par type canonique (séjour ; un circuit change d'hôtel à chaque étape). */
   roomMedia: HotelMedia["rooms"];
   formula: string;
-  itinerary: { name: string; city: string; nights: number }[];
+  /** Circuit : étapes dans l'ordre, avec la couverture et les étoiles de chaque hôtel (carrousel de la carte). */
+  itinerary: { name: string; city: string; nights: number; stars: number | null; photo: string | null }[];
   options: StayOption[];
   category: string;
   mode: "sejour" | "circuit";
@@ -378,7 +379,15 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
         photos: single ? (media?.photos ?? []) : [],
         roomMedia: single ? (media?.rooms ?? {}) : {},
         formula: String(category.label ?? ""),
-        itinerary: mode === "circuit" ? g.stages.map((h) => ({ name: String(h.name ?? ""), city: String(h.city ?? ""), nights: Number(h.nights) || 0 })) : [],
+        itinerary: mode === "circuit"
+          ? g.stages.map((h) => ({
+              name: String(h.name ?? ""),
+              city: String(h.city ?? ""),
+              nights: Number(h.nights) || 0,
+              stars: Number(h.stars) || null,
+              photo: (h.hotelId ? ctx.media?.get(String(h.hotelId))?.photo : null) ?? null,
+            }))
+          : [],
         options: kept,
         category: String(category.label ?? ""),
         mode,

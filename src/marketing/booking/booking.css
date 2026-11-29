@@ -148,6 +148,31 @@
 @media (min-width: 640px) { .bk2-hotel-img { aspect-ratio: auto; min-height: 100%; } }
 .bk2-hotel-img img { width: 100%; height: 100%; object-fit: cover; display: block; }
 .bk2-hotel-img > span { display: grid; place-items: center; height: 100%; font-family: var(--serif); font-size: 40px; color: var(--ink-2); }
+/* Circuit : carrousel des hôtels des étapes (fondu + léger zoom), légende sur la photo. */
+.bk2-ccv { position: relative; height: 100%; min-height: 200px; overflow: hidden; background: var(--paper-2); }
+.bk2-ccv-slide { position: absolute; inset: 0; opacity: 0; transition: opacity 0.9s ease; }
+.bk2-ccv-slide.is-on { opacity: 1; }
+.bk2-ccv-slide img { width: 100%; height: 100%; object-fit: cover; display: block; transform: scale(1.02); }
+.bk2-ccv-slide.is-on img { animation: bk2CcvZoom 4.6s ease-out both; }
+@keyframes bk2CcvZoom { from { transform: scale(1.02); } to { transform: scale(1.09); } }
+.bk2-ccv-empty { display: block; width: 100%; height: 100%; background: var(--paper-2); }
+.bk2-ccv-cap {
+  position: absolute; inset-inline: 0; bottom: 0; z-index: 1; display: grid; gap: 2px;
+  padding: 34px 14px 26px; color: #fff;
+  background: linear-gradient(to top, rgba(12, 10, 8, 0.78), rgba(12, 10, 8, 0));
+}
+.bk2-ccv-cap small { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; opacity: 0.9; }
+[dir="rtl"] .bk2-ccv-cap small { letter-spacing: 0; text-transform: none; font-size: 12px; }
+.bk2-ccv-cap b { font-family: var(--serif); font-weight: 500; font-size: 17px; line-height: 1.25; }
+.bk2-ccv-cap b span { color: #ffb36b; font-size: 12px; letter-spacing: 1px; }
+.bk2-ccv-dots { position: absolute; z-index: 2; bottom: 10px; inset-inline-start: 14px; display: flex; gap: 6px; }
+.mk .bk2-ccv-dots button { width: 18px; height: 4px; padding: 0; border: 0; border-radius: 4px; background: rgba(255, 255, 255, 0.45); cursor: pointer; transition: background 0.2s, width 0.2s; }
+.mk .bk2-ccv-dots button.is-on { width: 28px; background: #fff; }
+.mk .bk2-ccv-dots button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .bk2-ccv-slide { transition: none; }
+  .bk2-ccv-slide.is-on img { animation: none; }
+}
 .bk2-hotel-body { padding: 16px; display: grid; gap: 6px; min-width: 0; }
 .bk2-stars { color: var(--accent); font-size: 12px; letter-spacing: 1px; }
 .bk2-hotel-body h4 { font-family: var(--serif); font-weight: 500; font-size: 19px; margin: 0; }
