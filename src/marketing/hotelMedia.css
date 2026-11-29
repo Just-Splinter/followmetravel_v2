@@ -9,6 +9,14 @@
   padding: 0; margin: 0; border: 0; background: none; cursor: zoom-in; display: block;
 }
 .hm-cover-btn img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; display: block; }
+/* Défilement au survol : fondu entre les photos de l'hôtel, légende en bas à gauche. */
+.hm-cover-btn img.is-off { opacity: 0; }
+.hm-cover-btn img.is-on { opacity: 1; }
+.hm-cover-cap {
+  position: absolute; inset-inline-start: 10px; bottom: 10px; max-width: calc(100% - 90px);
+  padding: 3px 9px; border-radius: 999px; background: rgba(27, 23, 19, 0.72); color: #fff;
+  font: 600 11.5px/1.4 var(--sans, sans-serif); white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
 .hm-cover-btn:focus-visible { outline: 2px solid var(--accent, #f9871d); outline-offset: -4px; }
 .hm-cover-count {
   position: absolute; inset-inline-end: 10px; bottom: 10px;
@@ -85,6 +93,6 @@
 .mk .hm-room-text b { font-size: 12.5px; font-weight: 600; color: var(--ink, #1b1713); }
 
 @media (prefers-reduced-motion: no-preference) {
-  .hm-cover-btn img { transition: transform 600ms var(--ease, ease); }
+  .hm-cover-btn img { transition: transform 600ms var(--ease, ease), opacity 700ms ease; }
   .hm-cover-btn:hover img { transform: scale(1.03); }
 }

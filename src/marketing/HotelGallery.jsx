@@ -25,7 +25,7 @@ function HotelIcon() {
  * (première = couverture). `sizes` : largeur affichée, pour choisir la copie
  * WebP (MediaImg). `children` : repères posés sur la photo (« Étape 1 »).
  */
-export default function HotelCover({ name, photos = [], sizes = "(min-width: 640px) 360px, 100vw", className = "", children }) {
+export default function HotelCover({ name, photos = [], sizes = "(min-width: 640px) 360px, 100vw", className = "", play = false, children }) {
   const { t } = useHotelMediaText();
   const [open, setOpen] = useState(null);
   // Document de la carte (celui de l'aperçu de l'éditeur, le cas échéant), relevé au clic.
@@ -33,6 +33,18 @@ export default function HotelCover({ name, photos = [], sizes = "(min-width: 640
   const opener = useRef(null);
   const list = photos.filter((p) => p?.url);
   const label = name || "";
+  // Défilement des photos au survol de la carte (ou carte choisie : `play`) : les autres photos ne
+  // sont chargées qu'à ce moment ; jamais avec « réduire les animations ».
+  const [idx, setIdx] = useState(0);
+  const [armed, setArmed] = useState(false);
+  const running = play && list.length > 1;
+  if (running && !armed) setArmed(true);
+  useEffect(() => {
+    if (!running || window.matchMedia?.("(prefers-reduced-motion: reduce)").matches) return undefined;
+    const id = setInterval(() => setIdx((i) => (i + 1) % list.length), 2600);
+    return () => clearInterval(id);
+  }, [running, list.length]);
+  const shown = Math.min(idx, Math.max(0, list.length - 1));
 
   return (
     <div className={`hm-cover ${className}`}>
@@ -43,13 +55,17 @@ export default function HotelCover({ name, photos = [], sizes = "(min-width: 640
           className="hm-cover-btn"
           onClick={(e) => {
             setHost(e.currentTarget.ownerDocument);
-            setOpen(0);
+            setOpen(shown);
           }}
           aria-label={list.length > 1 ? t("open", { name: label, n: list.length }) : t("open_one", { name: label })}
           aria-haspopup="dialog"
         >
-          <MediaImg src={list[0].url} sizes={sizes} alt="" loading="lazy" decoding="async" />
-          {list.length > 1 && <span className="hm-cover-count" aria-hidden="true">{t("count", { n: list.length })}</span>}
+          {(armed ? list : list.slice(0, 1)).map((p, i) => (
+            <MediaImg key={p.url} className={i === shown ? "is-on" : "is-off"} src={p.url} sizes={sizes} alt="" loading="lazy" decoding="async" />
+          ))}
+          {list.length > 1 && <span className="hm-cover-count" aria-hidden="true">{armed ? `${shown + 1} / ${list.length}` : t("count", { n: list.length })}</span>}
+          {/* Légende de la photo affichée (« Chambre Double », « Piscine »), si la fiche hôtel en a une. */}
+          {armed && list[shown]?.alt && <span className="hm-cover-cap" aria-hidden="true">{list[shown].alt}</span>}
         </button>
       ) : (
         <div className="hm-cover-empty" role="img" aria-label={t("none")}>

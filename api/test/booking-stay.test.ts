@@ -75,11 +75,11 @@ describe("combinaisons de chambres", () => {
     expect(optionKey(parseOptionKey("Single:1|Double:1")!, trip)).toBe("Double:1|Single:1");
     for (const bad of ["", "Double", "Double:0", "Double:1|Double:1", "x".repeat(300)]) expect(parseOptionKey(bad)).toBeNull();
   });
-  it("affichage : 2 → Double ; 3 → Triple ou Double + Single ; 4 → 2 Doubles ou Triple + Single", () => {
+  it("affichage : 2 → Double ou chacun sa chambre ; 3 → Triple, Double + Single ou 3 Singles ; 4 → 2 Doubles, Triple + Single ou 4 Singles", () => {
     expect(keys(PKG, { adults: 1 }, "h1")).toEqual(["Single:1"]);
-    expect(keys(PKG, { adults: 2 }, "h1")).toEqual(["Double:1"]);
-    expect(keys(PKG, { adults: 3 }, "h1")).toEqual(["Triple:1", "Double:1|Single:1"]);
-    expect(keys(PKG, { adults: 4 }, "h1").sort()).toEqual(["Double:2", "Triple:1|Single:1"]);
+    expect(keys(PKG, { adults: 2 }, "h1")).toEqual(["Double:1", "Single:2"]);
+    expect(keys(PKG, { adults: 3 }, "h1")).toEqual(["Triple:1", "Double:1|Single:1", "Single:3"]);
+    expect(keys(PKG, { adults: 4 }, "h1").sort()).toEqual(["Double:2", "Single:4", "Triple:1|Single:1"]);
   });
   it("plus rien avec une seule single : deux singles proposées", () => {
     const held = new Map([["h1|double", 2]]);
@@ -324,5 +324,17 @@ describe("tarifs des hôtels par départ (docs/tarifs-par-depart.md)", () => {
     const bDbl = b.options.find((o) => o.rooms.length === 1 && o.rooms[0].type === "Double")!;
     expect(bDbl.total).toBe(25000);
     expect(bDbl.hotels[0].seasonSupplement).toBeUndefined();
+  });
+});
+
+describe("2 adultes : « chacun sa chambre » toujours proposé", () => {
+  it("Double et 2 Single (colonne « Single » ou « SGL / pers. ») ; pas de mélange à 2 singles", () => {
+    expect(keys(PKG, { adults: 2 }, "h1")).toEqual(["Double:1", "Single:2"]);
+    const sgl: Pkg = { ...PKG, hotelCategories: [{ ...PKG.hotelCategories![0], tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "TRPL / pers.", "DBL / pers.", "SGL / pers.", "2–5 ans"] }] };
+    expect(keys(sgl, { adults: 2 }, "h1")).toEqual(["DBL / pers.:1", "SGL / pers.:2"]);
+    // 4 adultes : 2 Doubles, Double + 2 Singles écarté, 4 Singles proposé.
+    const four = keys(PKG, { adults: 4 }, "h1");
+    expect(four).toContain("Single:4");
+    expect(four.some((k) => /Single:2/.test(k) && /Double/.test(k))).toBe(false);
   });
 });

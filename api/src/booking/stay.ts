@@ -180,14 +180,19 @@ export function parseOptionKey(key: unknown): Combination | null {
 }
 
 /**
- * Combinaisons affichées : au plus une chambre single (sauf personne seule),
- * sauf s'il n'y a rien d'autre ; les moins de chambres puis les moins chères.
+ * Combinaisons affichées : au plus une chambre single (sauf personne seule), plus « chacun sa
+ * chambre » (que des singles : 2 amis qui ne partagent pas) ; tout s'il n'y a rien d'autre.
+ * Les moins de chambres puis les moins chères ; « chacun sa chambre » reste dans la liste.
  */
 export function selectOptions<T extends { combination: Combination; total: number }>(options: T[], singles: (c: Combination) => number, occupants: number): T[] {
-  const preferred = options.filter((o) => occupants < 2 || singles(o.combination) <= 1);
-  return (preferred.length ? preferred : options)
-    .sort((a, b) => roomsCount(a.combination) - roomsCount(b.combination) || a.total - b.total)
-    .slice(0, MAX_OPTIONS);
+  // Que des singles, une par adulte (jamais un enfant seul dans sa chambre).
+  const allSingles = (c: Combination) => occupants >= 2 && singles(c) === roomsCount(c) && roomsCount(c) <= occupants;
+  const preferred = options.filter((o) => occupants < 2 || singles(o.combination) <= 1 || allSingles(o.combination));
+  const sorted = (preferred.length ? preferred : options).sort((a, b) => roomsCount(a.combination) - roomsCount(b.combination) || a.total - b.total);
+  const kept = sorted.slice(0, MAX_OPTIONS);
+  const own = sorted.find((o) => allSingles(o.combination));
+  if (own && !kept.includes(own)) kept[kept.length - 1] = own;
+  return kept;
 }
 
 /* ── Voyage : cartes d'hôtel ─────────────────────────────────────────── */
@@ -323,6 +328,8 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   const paying = occupants + sharing - infants;
   const out: StayOption[] = [];
   for (const c of exactCombinations(occupants, bedTypes)) {
+    // Au moins un adulte par chambre : jamais un enfant (ou un ado sans tarif enfant) seul.
+    if (roomsCount(c) > ctx.adults) continue;
     if (roomsCount(c) * MAX_SHARING_PER_ROOM < sharing) continue;
     // Lignes dans l'unité de la colonne (prix, stock, dossier) : 1 chambre « DBL / pers. » = 2 unités.
     const lines = [...[...c.entries()].map(([type, qty]) => ({ type, qty: qty * unitsPerRoom(types.find((x) => x.label === type)) })), ...[...banded.entries()].map(([type, qty]) => ({ type, qty }))];
@@ -348,7 +355,9 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   return out;
 }
 
-const singlesOf = (c: Combination) => [...c.entries()].filter(([t]) => normLabel(t) === "single").reduce((s, [, q]) => s + q, 0);
+/** Chambres d'une personne (1 lit) de la combinaison : d'après la capacité de la colonne, pas son nom (« Single », « SGL / pers. »). */
+const singlesOf = (types: CategoryRoomType[]) => (c: Combination) =>
+  [...c.entries()].filter(([t]) => types.find((x) => x.label === t)?.beds === 1 || normLabel(t) === "single").reduce((s, [, q]) => s + q, 0);
 
 /**
  * Cartes d'hôtel du voyage pour ce départ et ce groupe. `all` : toutes les
@@ -364,7 +373,7 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
     for (const g of groups) {
       if (!g.stages.length) continue;
       const options = cardOptions(ctx, category, g.stages);
-      const kept = all ? options : selectOptions(options.filter((o) => !o.blocked), singlesOf, ctx.adults);
+      const kept = all ? options : selectOptions(options.filter((o) => !o.blocked), singlesOf(categoryRoomTypes(category)), ctx.adults);
       if (!kept.length) continue;
       const first = g.stages[0];
       const media = first.hotelId ? ctx.media?.get(String(first.hotelId)) : undefined;

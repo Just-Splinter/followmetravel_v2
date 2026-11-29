@@ -46,16 +46,22 @@ export default function CircuitCover({ stages, fallback = [], sizes = "(min-widt
           {s.url ? <MediaImg src={s.url} sizes={sizes} alt="" loading="lazy" decoding="async" /> : <span className="bk2-ccv-empty" />}
         </div>
       ))}
+      {/* Photo de l'hôtel : son nom en légende. Photo du voyage (hôtel sans photo) : l'étape et la
+          ville seulement, pour ne pas la présenter comme celle de l'hôtel. */}
       <div className="bk2-ccv-cap">
         <small>
           {t("pr_stage").replace("{n}", String(idx + 1))}
-          {cur.city ? ` · ${cur.city}` : ""}
+          {cur.photo && cur.city ? ` · ${cur.city}` : ""}
           {cur.nights ? ` · ${nightsLabel(cur.nights)}` : ""}
         </small>
-        <b>
-          {cur.name}
-          {cur.stars > 0 && !/★/.test(cur.name) && <span aria-label={`${cur.stars} ★`}> {"★".repeat(cur.stars)}</span>}
-        </b>
+        {cur.photo ? (
+          <b>
+            {cur.name}
+            {cur.stars > 0 && !/★/.test(cur.name) && <span aria-label={`${cur.stars} ★`}> {"★".repeat(cur.stars)}</span>}
+          </b>
+        ) : (
+          cur.city && <b>{cur.city}</b>
+        )}
       </div>
       {n > 1 && (
         <div className="bk2-ccv-dots">

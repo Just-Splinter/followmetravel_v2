@@ -142,6 +142,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const [ages, setAges] = useState(() => (Array.isArray(prefill.ages) ? prefill.ages.slice(0, 10) : []));
   const [formulaId, setFormulaId] = useState(() => prefill.formulaId || (formulas.length === 1 ? formulas[0].id : ""));
   const [selection, setSelection] = useState(null); // voyage : { hotelId, optionKey }
+  const [hoverCard, setHoverCard] = useState(null); // carte survolée : ses photos défilent
   // Liste des hôtels : filtres (formule, étoiles, ville, confirmation immédiate) et tri.
   const [hotelFilters, setHotelFilters] = useState(NO_FILTERS);
   const [hotelSort, setHotelSort] = useState("reco");
@@ -531,12 +532,16 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
               const pkgImgs = (pkg.images || []).slice(hi % Math.max(1, (pkg.images || []).length)).concat(pkg.images || []);
               return (
                 <Fragment key={h.hotelId}>
-                <article className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}>
+                <article
+                  className={`bk2-hotel${sel?.hotel.hotelId === h.hotelId ? " is-on" : ""}`}
+                  onMouseEnter={() => setHoverCard(h.hotelId)}
+                  onMouseLeave={() => setHoverCard((x) => (x === h.hotelId ? null : x))}
+                >
                   <div className="bk2-hotel-img">
                     {circuit ? (
                       <CircuitCover stages={h.itinerary} fallback={pkgImgs} t={t} nightsLabel={(n) => (n === 1 ? t("pr_night") : fill(t("pr_nights"), { n }))} />
                     ) : (
-                      <HotelCover name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
+                      <HotelCover play={hoverCard === h.hotelId || sel?.hotel.hotelId === h.hotelId} name={h.name} photos={h.photos.length ? h.photos : h.photo ? [{ url: h.photo, alt: "" }] : pkg.images?.length ? [{ url: pkg.images[hi % pkg.images.length], alt: "" }] : []} sizes="(min-width: 640px) 200px, 100vw" />
                     )}
                   </div>
                   <div className="bk2-hotel-body">
