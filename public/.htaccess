@@ -15,13 +15,16 @@ DirectorySlash Off
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
+  # Validation des certificats (AutoSSL / Let's Encrypt) : ni HTTPS forcé ni redirection.
+  RewriteRule ^\.well-known/ - [L]
+
   # HTTPS partout
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
   RewriteRule ^ https://%{HTTP_HOST}%{REQUEST_URI} [L,R=301]
 
   # Domaine canonique : www.asfari.ma. asfari.ma et les anciens domaines
-  # (asfari.ma, www.asfari.ma) y sont redirigés (301, liens déjà envoyés).
+  # (followmetravel.ma, www.followmetravel.ma) y sont redirigés (301, liens déjà envoyés).
   RewriteCond %{HTTP_HOST} ^asfari\.ma$ [NC,OR]
   RewriteCond %{HTTP_HOST} ^(www\.)?followmetravel\.ma$ [NC]
   RewriteRule ^ https://www.asfari.ma%{REQUEST_URI} [L,R=301]

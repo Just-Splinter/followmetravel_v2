@@ -6,17 +6,28 @@ cluster OVH : voir `infra/k8s/README.md`.
 
 ## 1. Éléments
 
-| Élément | Valeur |
+Depuis le changement de marque (29/11/2026), le site est servi sous **www.asfari.ma**, par un
+**nouveau compte cPanel**. L'ancien compte (`followmetravel`) ne garde qu'une redirection 301.
+Les deux comptes sont sur le même serveur (`51.68.152.53`).
+
+| Élément | Nouveau site (Asfari Voyage) | Ancien site (redirection) |
+|---|---|---|
+| cPanel | `https://asfari.ma:2083` (serveur `51.68.152.53`) | `https://followmetravel.ma:2083` |
+| Compte | `<compte asfari>` (à renseigner) | `followmetravel` |
+| Racine du site | `/home/<compte>/public_html` | `/home/followmetravel/public_html` |
+| Dépôt des archives | `/home/<compte>/deploy` | — |
+| Sauvegardes | `/home/<compte>/backups/front-AAAAMMJJ-HHMM` | `/home/followmetravel/backups/…` |
+| Jeton d'API cPanel | `C:\Users\<vous>\.ssh\cpanel_token_asfari.txt` | `C:\Users\<vous>\.ssh\cpanel_token.txt` |
+| Domaine | `www.asfari.ma` (et `asfari.ma` → `www`) | `followmetravel.ma` → `www.asfari.ma` |
+| Version en ligne | `https://www.asfari.ma/version.json` | — |
+
+| Élément commun | Valeur |
 |---|---|
-| Hébergement | cPanel `https://followmetravel.ma:2083`, compte `followmetravel` |
-| Racine du site | `/home/followmetravel/public_html` |
-| Dépôt des archives | `/home/followmetravel/deploy` |
-| Sauvegardes | `/home/followmetravel/backups/front-AAAAMMJJ-HHMM` |
-| Jeton d'API cPanel | fichier local **hors dépôt** `C:\Users\<vous>\.ssh\cpanel_token.txt`. Il se crée dans cPanel › Sécurité › Gérer les jetons d'API. Ne jamais le copier dans le dépôt, un ticket ou un message |
-| En-tête d'appel | `Authorization: cpanel followmetravel:<jeton>` |
-| API de prod | `https://api-followmetravel.oneiro-lego.com` |
-| Version en ligne | `https://www.followmetravel.ma/version.json` (`build`, `date`) |
-| Réécritures Apache | `public/.htaccess` (HTTPS, domaine `www`, SEO dynamique par `seo.php`, sinon l'application) |
+| Jetons | cPanel › Sécurité › Gérer les jetons d'API. **Hors dépôt**, jamais copiés dans un ticket ou un message |
+| En-tête d'appel | `Authorization: cpanel <compte>:<jeton>` |
+| API de prod | `https://api-followmetravel.oneiro-lego.com` (inchangée ; `api.asfari.ma` plus tard) |
+| Réécritures Apache | `public/.htaccess` (HTTPS, domaine `www.asfari.ma`, SEO dynamique par `seo.php`, sinon l'application) |
+| Redirection de l'ancien site | `infra/cpanel/followmetravel-redirection.htaccess` |
 
 **Variables de build** (fichier `.env` local, jamais commité) :
 - `VITE_API_URL` : l'API de prod ;
@@ -33,6 +44,25 @@ donc porter ce préfixe : clés d'IA, SMTP, jetons… Ces clés vont dans les se
    Voir `infra/k8s/README.md` : sauvegarde de la base, migrations au démarrage du pod, secrets requis.
 2. **Ensuite le site**, avec la procédure ci-dessous.
 3. Si l'API doit être annulée, remettre aussi le site précédent (§ 6).
+
+## 2 bis. Bascule vers asfari.ma (une seule fois)
+
+Dans cet ordre : chaque étape suppose la précédente.
+
+1. **DNS** : `asfari.ma` et `www.asfari.ma` → `51.68.152.53` (fait).
+2. **Certificat** du nouveau compte : cPanel › Sécurité › SSL/TLS Status › « Run AutoSSL », pour
+   `asfari.ma` et `www.asfari.ma`. Contrôle : `https://www.asfari.ma` s'ouvre sans alerte.
+   `public/.htaccess` laisse passer `/.well-known/` (validation du certificat).
+3. **API** (cluster) : appliquer la ConfigMap `api-config` (`FRONT_ORIGINS` avec asfari.ma,
+   `SITE_URL`, nom d'expéditeur) **et** le Deployment `api`. Sans `FRONT_ORIGINS`, le site sur
+   asfari.ma ne peut plus appeler l'API (CORS) : connexion, réservations, chat.
+4. **Site** sur le nouveau compte : `CPANEL_USER=<compte> scripts/deploy-cpanel.sh` (§ 5).
+   Tester avec `?apercu` tant que le site est en « Bientôt en ligne ».
+5. **Ancien site** : remplacer `public_html/.htaccess` du compte `followmetravel` par
+   `infra/cpanel/followmetravel-redirection.htaccess` (après avoir sauvegardé l'ancien).
+   Contrôle : `https://www.followmetravel.ma/omra` → 301 vers `https://www.asfari.ma/omra`.
+6. **Services externes** : domaines autorisés reCAPTCHA (`asfari.ma`), Google OAuth (écran de
+   consentement), Search Console (nouvelle propriété + « Changement d'adresse »), Meta / TikTok.
 
 ## 3. Avant de construire
 
@@ -63,15 +93,21 @@ fois l'API joignable.
 
 ## 5. Mettre en ligne
 
-Toutes les commandes passent par l'API cPanel avec le jeton lu dans le fichier, jamais affiché.
+Le script `scripts/deploy-cpanel.sh` enchaîne tout : build, contrôles de `dist/`, archive (sans
+les vidéos non suivies de `public/`), sauvegarde de l'existant, envoi, extraction, anciens
+`assets` déplacés dans la sauvegarde, contrôle de `version.json`. Le jeton est lu dans le fichier
+et n'est jamais affiché.
 
 ```bash
-T=$(tr -d '\r\n ' < ~/.ssh/cpanel_token.txt)
-H="Authorization: cpanel followmetravel:$T"
-B=https://followmetravel.ma:2083
-api2() { curl -s -H "$H" "$B/json-api/cpanel?cpanel_jsonapi_user=followmetravel&cpanel_jsonapi_apiversion=2&cpanel_jsonapi_module=Fileman&$1"; }
-STAMP=$(date +%Y%m%d-%H%M); BK=/home/followmetravel/backups/front-$STAMP
+CPANEL_USER=<compte> DRY_RUN=1 scripts/deploy-cpanel.sh   # build + archive seulement
+CPANEL_USER=<compte> scripts/deploy-cpanel.sh             # mise en ligne
 ```
+
+Variables : `CPANEL_URL` (défaut `https://asfari.ma:2083`), `CPANEL_TOKEN_FILE`
+(défaut `~/.ssh/cpanel_token_asfari.txt`), `SITE_URL` (défaut `https://www.asfari.ma`),
+`SKIP_BUILD=1` pour réutiliser `dist/`.
+
+Détail des étapes (équivalent manuel, avec l'ancien compte en exemple) :
 
 1. **Archive** : zipper le **contenu** de `dist/` (sans le dossier lui-même) dans
    `front-$STAMP.zip`, avec des chemins en `/`.
@@ -115,7 +151,7 @@ STAMP=$(date +%Y%m%d-%H%M); BK=/home/followmetravel/backups/front-$STAMP
 
 ## 7. Vérifications après mise en ligne
 
-- `https://www.followmetravel.ma/version.json` affiche le **nouveau** `build`.
+- `https://www.asfari.ma/version.json` affiche le **nouveau** `build`.
 - Pages publiques : `/`, `/search`, `/omra`, une page voyage (`/voyages/<id>`) et `/contact`.
   Elles doivent se charger sans erreur dans la console du navigateur.
 - **Parcours de réservation** :
@@ -128,7 +164,7 @@ STAMP=$(date +%Y%m%d-%H%M); BK=/home/followmetravel/backups/front-$STAMP
   - Réservations › « Pré-réservations à étudier » ;
   - Paramètres › Agence › « Réservation en ligne » ;
   - éditeur de voyage et éditeur Omra.
-- `https://www.followmetravel.ma/sitemap.xml` répond.
+- `https://www.asfari.ma/sitemap.xml` répond, avec des adresses en `https://www.asfari.ma/`.
 - L'application installée (PWA) se met à jour d'elle-même au prochain chargement : elle compare
   `version.json`.
 

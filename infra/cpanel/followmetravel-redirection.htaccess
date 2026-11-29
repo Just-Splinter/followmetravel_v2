@@ -1,0 +1,18 @@
+# Ancien site followmetravel.ma → www.asfari.ma (changement de marque du 29/11/2026).
+#
+# À déposer, à la place du .htaccess existant, dans public_html de l'ANCIEN compte
+# cPanel (followmetravel), une fois www.asfari.ma en ligne avec son certificat.
+# Garder ce fichier en place plusieurs mois : liens déjà envoyés par email et
+# WhatsApp, QR codes, documents imprimés, référencement Google (301 = permanent).
+#
+# Le chemin et les paramètres sont conservés : /voyages/<id>/<slug>?x=1 → même
+# adresse sur www.asfari.ma. Les liens de dossier (/dossier/<id>?t=…) restent
+# valables : le jeton ne dépend pas du domaine.
+
+RewriteEngine On
+
+# Validation des certificats (AutoSSL / Let's Encrypt) : jamais redirigée.
+RewriteRule ^\.well-known/ - [L]
+
+RewriteCond %{HTTP_HOST} ^(www\.)?followmetravel\.ma$ [NC]
+RewriteRule ^ https://www.asfari.ma%{REQUEST_URI} [R=301,L]
