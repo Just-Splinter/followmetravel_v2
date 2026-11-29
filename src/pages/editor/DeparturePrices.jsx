@@ -49,7 +49,7 @@ function PriceCell({ value, base, custom, label, onCommit }) {
  * défaut de la grille (« clone ») : on ne modifie que ce qui change. En orange : prix propres au
  * départ. Enregistré en écart dans `hotelSupplements` (calcul de l'API inchangé).
  */
-export function DeparturePriceGrid({ d, cat, onRates }) {
+export function DeparturePriceGrid({ d, cat, onRates, tripNights = 0 }) {
   const types = roomTypesFor(cat).filter((rt) => (cat.hotels || []).some((h) => parsePriceCell(h?.cols?.[rt.colIdx]) > 0));
   if (!types.length) return <p className="ed-ops-hint">Saisissez d'abord les prix par défaut des hôtels de cette formule.</p>;
   const fmt = (n) => Number(n).toLocaleString("fr-FR");
@@ -64,7 +64,7 @@ export function DeparturePriceGrid({ d, cat, onRates }) {
         </thead>
         <tbody>
           {/* Circuit : une seule ligne, au prix de la formule (les étapes ne s'additionnent pas). */}
-          {priceGroups(cat).map((g) => (
+          {priceGroups(cat, tripNights).map((g) => (
             <tr key={g.key}>
               <th scope="row">{g.name}</th>
               {types.map((rt) => {
@@ -94,7 +94,7 @@ export function DeparturePriceGrid({ d, cat, onRates }) {
 }
 
 /** Onglet « Par date de départ » d'une formule : un départ à la fois, prix clonés du défaut. */
-export function FormuleDatesPrices({ category, departures, onChange, focusDepId = null }) {
+export function FormuleDatesPrices({ category, departures, onChange, focusDepId = null, tripNights = 0 }) {
   const list = (departures || []).map((d, i) => ({ d, i })).filter(({ d }) => d.from && d.to);
   const [selIdx, setSelIdx] = useState(null);
   const [targets, setTargets] = useState([]);
@@ -154,7 +154,7 @@ export function FormuleDatesPrices({ category, departures, onChange, focusDepId 
         Prix par personne pour ce départ, repris des prix par défaut : modifiez seulement ce qui change (en orange : prix propres à ce départ).
         {depSupp ? ` Le supplément du départ (${depSupp > 0 ? "+" : ""}${Number(depSupp).toLocaleString("fr-FR")} DH / pers., rubrique Dates de départ) s'ajoute en plus.` : ""}
       </p>
-      <DeparturePriceGrid d={d} cat={category} onRates={setRates} />
+      <DeparturePriceGrid d={d} cat={category} onRates={setRates} tripNights={tripNights} />
       {others.length > 0 && (
         <details className="ed-fdp-apply">
           <summary>Appliquer ces prix à d'autres départs…</summary>

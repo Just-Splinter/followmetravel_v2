@@ -9,7 +9,7 @@ import { departureTravelers, unassigned, type Rooming } from "../mobile/ops.core
 import { OpsRepo } from "../mobile/ops.repo";
 import { LOGO } from "../pdf/layout";
 import { ageAt, categoryLabel, travelerGroups } from "../pdf/fiche";
-import { formuleMode } from "../reservations/formules";
+import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { passportExpiryIssue } from "../reservations/passport";
 import { PackageData, normalizeSupplements, parseJSON } from "../reservations/pricing";
 import { todayIso } from "../reservations/travel-dates";
@@ -203,7 +203,7 @@ export class PlanningExportService {
           nights: Number(row?.nights) || 0,
           stars: row?.stars ? `${row.stars}*` : "",
           rooms: (h.rooms || []).filter((x) => Number(x.qty) > 0).map((x) => `${Number(x.qty)} × ${x.type}`).join(", "),
-          mode: cat ? formuleMode(cat) : "sejour",
+          mode: cat ? formuleMode(cat, tripNightsOf(pkgOf(r).blob)) : "sejour",
         };
       });
     };

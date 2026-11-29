@@ -33,6 +33,7 @@ import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
 import db, { Collections } from "../services/database";
 import { catalogHotelIds, hotelCards } from "./packageHotels";
+import { tripNightsOf } from "../services/formules";
 import { SiteTripSkeleton } from "../components/skeleton/SiteSkeletons";
 import HotelCover from "./HotelGallery";
 
@@ -454,7 +455,7 @@ export default function PackagePage({ previewDoc = null }) {
   const travelDocs = travelDocuments(pkg, agency);
   // Same derivation the booking wizard uses, so the price sheet and the
   // steppers can never show a different set of room columns.
-  const formula = hotelCards(cats[catTab], { catalog: hotelDocs });
+  const formula = hotelCards(cats[catTab], { catalog: hotelDocs, tripNights: tripNightsOf(pkg) });
   let chapN = 0;
 
   /* The package's long description. `description` is the editor's dedicated

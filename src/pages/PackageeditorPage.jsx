@@ -33,7 +33,7 @@ import {
 } from "lucide-react";
 
 import '../styles/PackageeditorPage.css'
-import { FORMULE_MODES, formuleMode, formuleNights, groupPrice } from "../services/formules";
+import { FORMULE_MODES, formuleMode, formuleNights, groupPrice, tripNightsOf } from "../services/formules";
 
 // Thème de la fiche : conservé tel quel à l'enregistrement (plus éditable ici).
 const DEFAULT_CUSTOM_THEME = {
@@ -771,11 +771,11 @@ function HotelAllotmentRow({ hotel, roomTypes, packageId, getBooked, onUpdateFie
   );
 }
 
-function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, onUpdateFields, onRemove, isOnly, departures = [], onDeparturesChange }) {
+function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, onUpdateFields, onRemove, isOnly, departures = [], onDeparturesChange, tripNights = 0 }) {
   const headers = category.tableHeaders || [];
   const hotels = category.hotels || [];
   const catRoomTypes = roomTypesFor(category);
-  const totalNights = hotelCategoryNights(category);
+  const totalNights = hotelCategoryNights(category, tripNights);
   const { getBooked, hotels: catalog } = useHotels();
   // Ligne dont le panneau « Photos de l'hôtel et des chambres » est ouvert.
   const [mediaFor, setMediaFor] = useState(null);
@@ -803,7 +803,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
 
   // Circuit : vendu au prix de la formule, saisi une fois (1re ligne) et recopié sur chaque
   // étape — les étapes ne s'additionnent pas (même règle que l'API : groupPrice).
-  const isCircuit = formuleMode(category) === "circuit";
+  const isCircuit = formuleMode(category, tripNights) === "circuit";
   const circuitRows = isCircuit && hotels.length > 1;
   const circuitCell = (ci) => {
     const same = hotels.every((h) => parsePriceCell(h.cols?.[ci]) === parsePriceCell(hotels[0].cols?.[ci]));
@@ -937,7 +937,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
           </div>
 
           <div className="ed-gallery-hint">
-            {formuleMode(category) === "circuit"
+            {isCircuit
               ? <>Circuit : le groupe passe par chaque hôtel (une étape par ligne). Durée calculée : <strong>{totalNights} Nuits / {totalNights + 1} Jours</strong>. Le circuit se vend au <strong>prix de la formule</strong>, saisi sur la première ligne : les étapes ne s'additionnent pas.</>
               : <>Séjour dans une ville : les hôtels sont au choix du client, chacun avec ses tarifs. Durée : <strong>{totalNights} Nuits / {totalNights + 1} Jours</strong></>}
           </div>
@@ -966,7 +966,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
           </div>
 
           {priceView === "dates" ? (
-            <FormuleDatesPrices key={focus?.at ?? "none"} category={category} departures={departures} onChange={onDeparturesChange} focusDepId={focus?.depId} />
+            <FormuleDatesPrices key={focus?.at ?? "none"} category={category} departures={departures} onChange={onDeparturesChange} focusDepId={focus?.depId} tripNights={tripNights} />
           ) : (<>
           <div className="ed-section-items-label">Hôtels (ville / nuits)</div>
           <div className="ed-hotel-table">
@@ -1145,6 +1145,7 @@ function HotelsEditor({ pkg, packageId, update }) {
           )}
           <HotelCategoryItem
             category={cat}
+            tripNights={tripNightsOf(pkg)}
             packageId={packageId}
             isOpen={openId === cat.id}
             onToggle={() => setOpenId(openId === cat.id ? null : cat.id)}
@@ -1569,7 +1570,7 @@ function DatesEditor({ pkg, packageId, update }) {
   const totalSold = dates.reduce((a, d) => a + soldOf(d), 0);
   const matrixCats = (pkg.hotelCategories || [])
     // Circuit : une colonne pour tout le circuit (prix de la formule), pas une par étape.
-    .map((cat) => ({ cat, type: primaryRoomType(cat), hotels: priceGroups({ ...cat, hotels: (cat.hotels || []).filter((h) => h?.name || h?.hotelId) }) }))
+    .map((cat) => ({ cat, type: primaryRoomType(cat), hotels: priceGroups({ ...cat, hotels: (cat.hotels || []).filter((h) => h?.name || h?.hotelId) }, tripNightsOf(pkg)) }))
     .filter((x) => x.type && x.hotels.length);
 
   return (

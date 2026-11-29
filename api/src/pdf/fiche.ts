@@ -2,7 +2,7 @@ import { existsSync } from "node:fs";
 import type { Agency } from "../agency/agency";
 import { cancellationLines } from "../agency/agency";
 import type { financeOf } from "../finance/schedule";
-import { formuleMode, formuleNights } from "../reservations/formules";
+import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { isOmraData } from "../reservations/omra";
 import { lineItems, normalizeSupplements, type PackageData } from "../reservations/pricing";
 import { renderDepartureSections, type DepartureDetails } from "./departure";
@@ -228,7 +228,7 @@ export class FicheRenderer {
     const lead = this.f.participants[0] ?? {};
     const stays = this.stays();
     // Sans formule de package (Omra) : nuits des séjours par ville.
-    const nights = cat ? formuleNights(cat) : stays.reduce((a, s) => a + s.nightsCount, 0);
+    const nights = cat ? formuleNights(cat, tripNightsOf(pkg)) : stays.reduce((a, s) => a + s.nightsCount, 0);
     const w = this.colW;
     const card = (title: string, icon: string, rows: Row[], extra?: { height: number; draw: (x: number, y: number) => void }) => ({
       height: this.cardHeight(rows, w, extra?.height ?? 0),
@@ -240,7 +240,7 @@ export class FicheRenderer {
     const typeRows: Row[] = [
       ["Voyage", r.packageTitle || "—", { strong: true }],
       ["Formule", r.category || "Prix par personne"],
-      ["Type", cat ? (formuleMode(cat) === "circuit" ? "Circuit (plusieurs villes)" : "Séjour (une ville)") : isOmraData(pkg) ? "Omra" : "—"],
+      ["Type", cat ? (formuleMode(cat, tripNightsOf(pkg)) === "circuit" ? "Circuit (plusieurs villes)" : "Séjour (une ville)") : isOmraData(pkg) ? "Omra" : "—"],
     ];
     const clientRows: Row[] = [
       ["Nom & prénom", r.userName || [lead.civility, lead.fullName].filter(Boolean).join(" ") || "—", { strong: true }],

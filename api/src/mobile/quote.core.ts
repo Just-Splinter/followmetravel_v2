@@ -1,4 +1,4 @@
-import { formuleMode } from "../reservations/formules";
+import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { categoryHasPricedRooms, computeServerPrice, lineItems, parseJSON, unitPricesOf, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
@@ -117,7 +117,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
   if (priced) {
     if (!category) return fail(`formule « ${String(input.category)} » introuvable`);
     const list = category.hotels || [];
-    const wanted = Array.isArray(input.hotels) ? input.hotels : input.hotels !== undefined && input.hotels !== null ? [input.hotels] : formuleMode(category) === "circuit" ? list.map((_, i) => i) : [0];
+    const wanted = Array.isArray(input.hotels) ? input.hotels : input.hotels !== undefined && input.hotels !== null ? [input.hotels] : formuleMode(category, tripNightsOf(blob)) === "circuit" ? list.map((_, i) => i) : [0];
     const lines = [...rooms.map((r) => ({ type: ROOM_ALIAS[r.type.toLowerCase()] ?? r.type, qty: r.qty })), ...(children ? [{ type: "2–5 ans", qty: children }] : [])];
     for (const w of wanted) {
       if (w && typeof w === "object" && Array.isArray((w as { rooms?: unknown }).rooms)) {
@@ -131,7 +131,7 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
       if (hotelIndex === null) hotelIndex = i;
       bodyHotels.push({ hotelId: h.hotelId, name: h.name, rooms: lines });
     }
-    if (formuleMode(category) === "circuit") hotelIndex = null;
+    if (formuleMode(category, tripNightsOf(blob)) === "circuit") hotelIndex = null;
   } else {
     pax = Math.max(0, Math.floor(Number(input.pax) || 0)) || rooms.reduce((s, r) => s + r.qty * (PAX_PER_ROOM[r.type.toLowerCase()] ?? 1), 0) + children;
     if (!pax) return fail("nombre de voyageurs manquant");

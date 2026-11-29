@@ -21,9 +21,9 @@ export function catalogHotelIds(categories) {
  * mode « circuit » : les hôtels sont des étapes (même groupe partout) ;
  * « sejour » : des alternatives, une seule est réservée.
  */
-export function hotelCards(category, { catalog = {} } = {}) {
+export function hotelCards(category, { catalog = {}, tripNights = 0 } = {}) {
   if (!category) return { mode: "sejour", cards: [] };
-  const mode = formuleMode(category);
+  const mode = formuleMode(category, tripNights);
   const types = roomTypesFor(category);
   const cards = (category.hotels || []).map((h, i) => {
     const doc = h.hotelId ? catalog[String(h.hotelId)] : null;

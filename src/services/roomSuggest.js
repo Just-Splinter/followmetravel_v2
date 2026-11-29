@@ -11,11 +11,11 @@ const isChildType = (rt) => rt.key === "child" || CHILD.test(rt.label || "");
  * une Single si le nombre est impair. Rien si aucune combinaison simple ne
  * convient : le client choisit lui-même.
  */
-export function suggestRooms(category, adults, isBlocked = () => false) {
+export function suggestRooms(category, adults, isBlocked = () => false, tripNights = 0) {
   const n = Math.floor(Number(adults) || 0);
   if (!category || n <= 0) return {};
   const hotels = category.hotels || [];
-  const stay = formuleMode(category) === "circuit" ? hotels : hotels.slice(0, 1);
+  const stay = formuleMode(category, tripNights) === "circuit" ? hotels : hotels.slice(0, 1);
   if (!stay.length) return {};
   const usable = roomTypesFor(category).filter(
     // Même règle que l'écran de réservation : un type est proposé si la formule

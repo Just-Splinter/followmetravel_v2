@@ -11,7 +11,7 @@ import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
 import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, groupPrice, parseJSON, parsePrice, type PackageData } from "../reservations/pricing";
-import { formuleMode } from "../reservations/formules";
+import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
 import { hotelMediaOf } from "../booking/hotel-media";
@@ -318,7 +318,7 @@ export class AgentTools {
   private entryOf(row: Row, blob: PackageData & Json, covers: Map<string, string>): CatalogEntry {
     const cats = blob.hotelCategories || [];
     const hotels = cats.flatMap((c) => c.hotels || []);
-    const modes = new Set(cats.map((c) => formuleMode(c)));
+    const modes = new Set(cats.map((c) => formuleMode(c, tripNightsOf(blob))));
     const departures = this.nextDepartures(blob, 60).map((d) => String(d.start));
     const first = (blob.departureDates || [])[0];
     const period = first ? travelPeriod(first.from, first.to, new Date()) : null;
@@ -461,10 +461,10 @@ export class AgentTools {
     const blob = blobOf(row);
     if (isOmraData(blob)) return { data: { note: "Programme Omra : utiliser omra_programs." }, effect: { omraQuoted: true } };
     const formulas = (blob.hotelCategories || []).map((c) => {
-      const circuit = formuleMode(c) === "circuit";
+      const circuit = formuleMode(c, tripNightsOf(blob)) === "circuit";
       return {
         label: c.label,
-        mode: formuleMode(c),
+        mode: formuleMode(c, tripNightsOf(blob)),
         board: c.board,
         // Circuit : un seul prix pour tout le circuit (les étapes ne s'additionnent pas).
         ...(circuit ? { circuit_price_per_person_dh: roomPrices(c, c.hotels || []) } : {}),
@@ -532,7 +532,7 @@ export class AgentTools {
     if (priced && category) {
       if (!usedRooms.length) usedRooms = adults === 1 ? [{ type: "Single", qty: 1 }] : [{ type: "Double", qty: Math.floor(adults / 2) }, ...(adults % 2 ? [{ type: "Single", qty: 1 }] : [])];
       const list = category.hotels || [];
-      hotels = formuleMode(category) === "circuit" ? list.map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms })) : list.slice(0, 1).map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms }));
+      hotels = formuleMode(category, tripNightsOf(blob)) === "circuit" ? list.map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms })) : list.slice(0, 1).map((h) => ({ hotelId: (h as Json).hotelId, name: h.name, rooms: usedRooms }));
     }
     const body = { totalPax: adults, category: category?.label, hotels, dateFrom: departure?.from, dateTo: departure?.to, supplements: [] };
     const p = computeServerPrice(blob, body);

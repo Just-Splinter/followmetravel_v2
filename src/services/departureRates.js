@@ -4,7 +4,7 @@
 // et par type de chambre (libellé de la colonne). Même reconnaissance de
 // l'hôtel que l'API (api/src/reservations/pricing.ts : hotelRoomSupplement).
 import { parseDDMM } from "../marketing/dates";
-import { formuleMode, groupPrice } from "./formules";
+import { formuleMode, groupPrice, tripNightsOf } from "./formules";
 import { childBand, normLabel, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
 
 const list = (d) => (Array.isArray(d?.hotelSupplements) ? d.hotelSupplements : []);
@@ -49,9 +49,9 @@ export function setHotelRate(d, category, hotel, roomLabel, value) {
  * Lignes de prix d'une formule : un hôtel par ligne (séjour), ou UNE ligne pour tout le circuit
  * (vendu au prix de la formule, les étapes ne s'additionnent pas). `stages[0]` porte l'écart.
  */
-export function priceGroups(cat) {
+export function priceGroups(cat, tripNights = 0) {
   const hotels = cat?.hotels || [];
-  if (formuleMode(cat) === "circuit" && hotels.length > 1) {
+  if (formuleMode(cat, tripNights) === "circuit" && hotels.length > 1) {
     const route = hotels.map((h) => h.city || h.name).filter(Boolean).join(" → ");
     return [{ key: "circuit", name: `Circuit${route ? ` · ${route}` : ""}`, stages: hotels }];
   }
@@ -149,7 +149,7 @@ export function departureFromPrice(pkg, d) {
   for (const cat of pkg?.hotelCategories || []) {
     const types = roomTypesFor(cat).filter((t) => !childBand(t.label) && roomCapacity(t.label));
     const hotels = cat.hotels || [];
-    const groups = formuleMode(cat) === "circuit" ? [hotels] : hotels.map((h) => [h]);
+    const groups = formuleMode(cat, tripNightsOf(pkg)) === "circuit" ? [hotels] : hotels.map((h) => [h]);
     for (const g of groups) {
       for (const t of types) {
         // Circuit : prix de la formule (une fois), plus le supplément de chaque étape pour ce départ.

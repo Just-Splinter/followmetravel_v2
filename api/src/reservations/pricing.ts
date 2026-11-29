@@ -1,7 +1,7 @@
 // Recalcul serveur du prix d'une réservation — porté tel quel depuis
 // l'Appwrite Function functions/create-reservation/src/main.js.
 //
-import { formuleMode } from "./formules";
+import { formuleMode, tripNightsOf } from "./formules";
 
 // ROOM_TYPES DOIT rester aligné avec src/services/roomTypes.js : BookingFlow
 // calcule le prix affiché avec cette table, et ce recalcul doit retomber sur
@@ -227,6 +227,9 @@ export interface PackageData {
   hotelCategories?: { label?: string; mode?: unknown; board?: string; tableHeaders?: unknown[]; hotels?: (Hotel & { name?: string; city?: string; stars?: unknown; nights?: unknown; allotment?: unknown[]; blockWhenFull?: unknown })[] }[];
   suppliments?: { id?: string; key?: string; label?: string; pricePerPax?: unknown; mandatory?: boolean }[];
   basePrice?: unknown;
+  /** Durée (« 08 Jours / 07 Nuits ») et nombre de jours : reconnaissance des hôtels au choix. */
+  durationLabel?: unknown;
+  duration?: unknown;
   departureDates?: Departure[];
   /** Afficher le libellé des départs sur le site (cartes de départ). */
   showDepartureLabels?: boolean;
@@ -424,7 +427,7 @@ function computeBasePrice(
 
   const category = hotelCategories.find((c) => c.label === body.category);
   if (!category) return { total: null, verified: false, reason: `catégorie "${String(body.category)}" introuvable`, pax: 0 };
-  const mode = formuleMode(category);
+  const mode = formuleMode(category, tripNightsOf(pkgData));
 
   // Séjour (une ville) : un seul hôtel, choisi parmi les alternatives.
   if (mode === "sejour" && bodyHotels.length !== 1) {
@@ -490,7 +493,7 @@ export function departureFromPrice(pkgData: PackageData, d: Departure | null, ba
   for (const category of pkgData.hotelCategories || []) {
     const types = categoryRoomTypes(category).filter((t) => t.beds && !t.band);
     const hotels = category.hotels || [];
-    const stages = formuleMode(category) === "circuit" ? [hotels] : hotels.map((h) => [h]);
+    const stages = formuleMode(category, tripNightsOf(pkgData)) === "circuit" ? [hotels] : hotels.map((h) => [h]);
     for (const group of stages) {
       for (const t of types) {
         // Circuit : prix de la formule (une fois), plus le supplément de chaque étape pour ce départ.
@@ -549,7 +552,7 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
   const items: LineItem[] = [];
   const hotels = parseJSON<{ name?: string; rooms?: { type?: string; qty?: unknown }[]; subtotal?: unknown; pax?: unknown }[]>(r.hotels, []);
   const category = (pkgData.hotelCategories || []).find((c) => c.label === r.category);
-  if (Array.isArray(hotels) && hotels.length > 1 && category && formuleMode(category) === "circuit") {
+  if (Array.isArray(hotels) && hotels.length > 1 && category && formuleMode(category, tripNightsOf(pkgData)) === "circuit") {
     // Circuit : une seule ligne, les étapes dans l'ordre.
     const rooms = (hotels[0].rooms || []).map((l) => `${Number(l.qty) || 0} × ${l.type}`).join(", ");
     items.push({
@@ -573,7 +576,7 @@ export function lineItems(r: Record<string, any>, pkgData: PackageData): LineIte
   // Supplément de saison par hôtel, figé à la réservation (seasonSupplement) : ligne à part.
   if (Array.isArray(hotels) && hotels.some((h) => Number((h as { seasonSupplement?: unknown }).seasonSupplement))) {
     const what = String(r.departureLabel || "").trim() || `départ du ${r.dateFrom}`;
-    const circuit = hotels.length > 1 && category && formuleMode(category) === "circuit";
+    const circuit = hotels.length > 1 && category && formuleMode(category, tripNightsOf(pkgData)) === "circuit";
     const groups = circuit ? [hotels] : hotels.map((h) => [h]);
     for (const g of groups) {
       const amount = g.reduce((a, h) => a + (Number((h as { seasonSupplement?: unknown }).seasonSupplement) || 0), 0);

@@ -23,18 +23,37 @@ const cityKey = (city) =>
     .trim()
     .toLowerCase();
 
-/** "sejour" | "circuit" */
-export function formuleMode(category) {
+/**
+ * Nuits du voyage d'après sa durée : « 08 Jours / 07 Nuits », « 8J/7N », sinon `duration`
+ * (jours) − 1 ; 0 si inconnue. Sert à reconnaître les hôtels « au choix » (formuleMode).
+ */
+export function tripNightsOf(pkg) {
+  const label = String(pkg?.durationLabel ?? "");
+  const m = label.match(/(\d+)\s*(?:nuit|night|n(?![a-z]))/i);
+  if (m) return Number(m[1]) || 0;
+  const days = Number(pkg?.duration) || 0;
+  return days > 1 ? days - 1 : 0;
+}
+
+/**
+ * "sejour" | "circuit" : `mode` saisi, sinon déduit. Plusieurs villes = circuit, SAUF si chaque
+ * hôtel couvre à lui seul toute la durée du voyage (`tripNights`) : ce sont alors des hôtels au
+ * choix dans des quartiers différents (Dubaï : Bur Dubaï 7 n ou Al Barsha 7 n pour 7 nuits).
+ */
+export function formuleMode(category, tripNights = 0) {
   if (category?.mode === "sejour" || category?.mode === "circuit") return category.mode;
-  const cities = new Set((category?.hotels || []).map((h) => cityKey(h.city)).filter(Boolean));
-  return cities.size > 1 ? "circuit" : "sejour";
+  const hotels = category?.hotels || [];
+  const cities = new Set(hotels.map((h) => cityKey(h.city)).filter(Boolean));
+  if (cities.size <= 1) return "sejour";
+  if (tripNights > 0 && hotels.every((h) => (Number(h.nights) || 0) >= tripNights)) return "sejour";
+  return "circuit";
 }
 
 /** Nuits de la formule : somme des étapes d'un circuit, durée du séjour sinon. */
-export function formuleNights(category) {
+export function formuleNights(category, tripNights = 0) {
   const nights = (category?.hotels || []).map((h) => Number(h.nights) || 0);
   if (!nights.length) return 0;
-  return formuleMode(category) === "circuit" ? nights.reduce((a, b) => a + b, 0) : Math.max(...nights);
+  return formuleMode(category, tripNights) === "circuit" ? nights.reduce((a, b) => a + b, 0) : Math.max(...nights);
 }
 
 /**

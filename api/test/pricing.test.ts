@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { formuleMode, formuleNights } from "../src/reservations/formules";
+import { formuleMode, formuleNights, tripNightsOf } from "../src/reservations/formules";
 import { assertPassports, passportExpiryIssue } from "../src/reservations/passport";
 import { ROOM_TYPES as API_ROOM_TYPES, computeServerPrice, departureFromPrice, lineItems, normalizeSupplements } from "../src/reservations/pricing";
 
@@ -155,6 +155,24 @@ describe("formules : séjour (une ville) / circuit (plusieurs villes)", () => {
     );
     expect(items).toHaveLength(1);
     expect(items[0].label).toContain("Bangkok Inn → Phuket Bay");
+  });
+});
+
+describe("hôtels au choix dans plusieurs quartiers (Dubaï) : séjour d'après la durée", () => {
+  const eco = {
+    label: "Économique",
+    tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Triple", "Double", "Single"],
+    hotels: [
+      { hotelId: "bur", name: "Bur Dubai Inn", city: "Bur Dubaï", nights: 7, cols: ["10900", "10900", "13800"] },
+      { hotelId: "bar", name: "Signature 1 Tecom", city: "Al Barsha", nights: 7, cols: ["12500", "12500", "15900"] },
+    ],
+  };
+  const pkg = { durationLabel: "08 Jours / 07 Nuits", hotelCategories: [eco], suppliments: [] };
+
+  it("chaque hôtel couvre les 7 nuits : un seul hôtel choisi, à son prix", () => {
+    expect(formuleMode(eco, tripNightsOf(pkg))).toBe("sejour");
+    const one = computeServerPrice(pkg, { category: "Économique", hotels: JSON.stringify([{ hotelId: "bur", rooms: [{ type: "Double", qty: 1 }] }]) });
+    expect(one).toMatchObject({ total: 21800, verified: true });
   });
 });
 

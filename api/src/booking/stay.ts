@@ -7,7 +7,7 @@
 
 import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
-import { formuleMode, formuleNights } from "../reservations/formules";
+import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
 import { categoryRoomTypes, computeServerPrice, groupPrice, normLabel, parsePrice, supplementList, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
@@ -253,7 +253,7 @@ function cardIds(pkg: Pkg): Map<string, string> {
   const ids = new Map<string, string>();
   const seen = new Map<string, number>();
   (pkg.hotelCategories || []).forEach((c, ci) => {
-    if (formuleMode(c) === "circuit") return;
+    if (formuleMode(c, tripNightsOf(pkg)) === "circuit") return;
     (c.hotels || []).forEach((h, hi) => {
       const base = h.hotelId ? String(h.hotelId) : `h${ci}-${hi}`;
       seen.set(base, (seen.get(base) ?? 0) + 1);
@@ -357,7 +357,7 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
   const ids = cardIds(ctx.pkg);
   const cards: HotelCard[] = [];
   (ctx.pkg.hotelCategories || []).forEach((category, ci) => {
-    const mode = formuleMode(category);
+    const mode = formuleMode(category, tripNightsOf(ctx.pkg));
     const hotels = category.hotels || [];
     const groups = mode === "circuit" ? [{ id: `circuit-${ci}`, stages: hotels }] : hotels.map((h, hi) => ({ id: ids.get(`${ci}:${hi}`)!, stages: [h] }));
     for (const g of groups) {
@@ -373,7 +373,7 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
         name: mode === "circuit" ? String(category.label ?? "Circuit") : String(first.name ?? ""),
         city: String(first.city ?? ""),
         stars: Number(first.stars) || null,
-        nights: mode === "circuit" ? formuleNights(category) : Number(first.nights) || 0,
+        nights: mode === "circuit" ? formuleNights(category, tripNightsOf(ctx.pkg)) : Number(first.nights) || 0,
         photo: media?.photo ?? null,
         photos: single ? (media?.photos ?? []) : [],
         roomMedia: single ? (media?.rooms ?? {}) : {},
