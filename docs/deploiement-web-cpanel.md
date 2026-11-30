@@ -25,7 +25,7 @@ Les deux comptes sont sur le même serveur (`51.68.152.53`).
 |---|---|
 | Jetons | cPanel › Sécurité › Gérer les jetons d'API. **Hors dépôt**, jamais copiés dans un ticket ou un message |
 | En-tête d'appel | `Authorization: cpanel <compte>:<jeton>` |
-| API de prod | `https://api-followmetravel.oneiro-lego.com` (inchangée ; `api.asfari.ma` plus tard) |
+| API de prod | `https://api.asfari.ma` (depuis le 30/11 ; l'ancien hôte `api-followmetravel.oneiro-lego.com` répond encore pour les webhooks et l'app mobile) — `VITE_API_URL` du build |
 | Réécritures Apache | `public/.htaccess` (HTTPS, domaine `www.asfari.ma`, SEO dynamique par `seo.php`, sinon l'application) |
 | Redirection de l'ancien site | `infra/cpanel/followmetravel-redirection.htaccess` |
 
@@ -74,7 +74,7 @@ npx eslint src          # 0 erreur
 
 Vérifier aussi que :
 - `.env` pointe bien sur l'API de **prod**, pas sur la recette ;
-- l'API de prod répond : `curl https://api-followmetravel.oneiro-lego.com/health` doit renvoyer 200.
+- l'API de prod répond : `curl https://api.asfari.ma/health` doit renvoyer 200.
 
 ## 4. Construire
 
