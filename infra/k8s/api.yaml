@@ -23,12 +23,10 @@ data:
   # Pièces sensibles (passeports, reçus…) : bucket sans lecture anonyme (Job minio-bucket-init).
   S3_PRIVATE_BUCKET: "followmetravel-private"
   MEDIA_PUBLIC_URL: "https://s3-followmetravel.oneiro-lego.com/followmetravel"
-  # Adresse de la boîte SMTP authentifiée (sinon refus / spam).
-  # Nom affiché Asfari Voyage ; adresse inchangée tant que la boîte @asfari.ma n'a pas SPF / DKIM / DMARC.
-  MAIL_FROM: "Asfari Voyage <admin@followmetravel.ma>"
-  # PHASE DE TEST : tous les emails partent vers cette adresse (sujet préfixé
-  # des vrais destinataires). À supprimer au lancement.
-  MAIL_REDIRECT_TO: "admin@followmetravel.ma"
+  # Adresse de la boîte SMTP authentifiée (sinon refus / spam) : envoi par le cPanel
+  # (SMTP_URL mail.asfari.ma:465 dans api-env, boîte cPanel contact@asfari.ma), réception chez Zoho (MX).
+  # MAIL_REDIRECT_TO (détournement de tous les emails, phase de test) retiré le 30/11.
+  MAIL_FROM: "Asfari Voyage <contact@asfari.ma>"
   RECAPTCHA_MIN_SCORE: "0.5"
   # Fiche Google de l'agence (avis de la page d'accueil) ; la clé est dans api-env.
   # Ancien nom tant que la fiche Google Business n'est pas renommée (le CID ci-dessous suffit).
