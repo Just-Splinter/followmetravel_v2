@@ -24,6 +24,8 @@ const TOP_FIELDS = [
   "itineraryTitle",
   "priceFromLabel",
   "country",
+  // Informations du chapitre « Documents de voyage » (une par ligne).
+  "documentsNotes",
 ];
 
 const clean = (obj) => {

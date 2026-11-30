@@ -370,3 +370,12 @@
 .bk2-stepper-text.has-icon { display: grid; grid-template-columns: auto 1fr; column-gap: 10px; align-items: start; }
 .bk2-stepper-text.has-icon > .bk2-extra-ico { grid-row: span 2; margin-top: 1px; color: var(--ink); }
 
+
+/* La suite : 4 étapes illustrées (picto + numéro, titre, une ligne). */
+.bk2-steps { list-style: none; margin: 8px 0 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+@media (min-width: 760px) { .bk2-steps { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.bk2-step { display: flex; flex-direction: column; gap: 6px; padding: 16px; border: 1px solid var(--line); border-radius: 14px; background: #fff; }
+.bk2-step-ico { position: relative; width: 56px; height: 56px; border-radius: 50%; display: grid; place-items: center; margin-bottom: 6px; color: var(--accent-deep); background: color-mix(in srgb, var(--accent) 14%, transparent); }
+.bk2-step-ico i { position: absolute; top: -4px; inset-inline-end: -4px; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center; font-style: normal; font-size: 12px; font-weight: 600; background: var(--ink); color: var(--paper); }
+.bk2-step b { font-family: var(--serif); font-weight: 500; font-size: 17px; line-height: 1.25; }
+.bk2-step > span:last-child { font-size: 13.5px; line-height: 1.5; color: var(--ink-2); }

@@ -224,7 +224,7 @@ describe("vols et hôtels par étape du départ", () => {
     expect(omra.stays).toEqual([]);
   });
 
-  it("fiche de réservation (carnet) et programme : sections « Vols » et « Hébergement »", async () => {
+  it("fiche de réservation : « Vols » et « Hébergement » ; programme : vols sans hébergement", async () => {
     const rows = {
       "reservations/r2": { ref: "FMT-2", packageId: "p1", packageTitle: "Istanbul", status: "confirmed", category: "Confort", dateFrom: "05/12", dateTo: "12/12", travelStart: "2026-12-05", travelEnd: "2026-12-12", totalPax: 2, totalEstimate: 3000, hotels: JSON.stringify([{ hotelId: "h-ist", name: "Hôtel Bosphore", rooms: [{ type: "Double", qty: 1 }], subtotal: 3000 }]) },
       "products/p1": { data: JSON.stringify(PKG) },
@@ -234,8 +234,15 @@ describe("vols et hôtels par étape du départ", () => {
       const out = capture();
       const doc = await pdfService(rows).render(type, "r2");
       expect(doc.buffer.subarray(0, 4).toString()).toBe("%PDF");
-      expect(out.sections).toEqual(expect.arrayContaining(["Vols", "Hébergement"]));
-      expect(out.tables.flat()).toEqual(expect.arrayContaining([["TK 618", "CMN → IST", "05/12/2026", "10:30", "16:45"], ["Istanbul", "Hôtel Bosphore Palace", "Sultanahmet\nTél. +90 212 000 00 00", "05/12/2026", "09/12/2026", "4"]]));
+      expect(out.tables.flat()).toEqual(expect.arrayContaining([["TK 618", "CMN → IST", "05/12/2026", "10:30", "16:45"]]));
+      if (type === "reservation") {
+        expect(out.sections).toEqual(expect.arrayContaining(["Vols", "Hébergement"]));
+        expect(out.tables.flat()).toEqual(expect.arrayContaining([["Istanbul", "Hôtel Bosphore Palace", "Sultanahmet\nTél. +90 212 000 00 00", "05/12/2026", "09/12/2026", "4"]]));
+      } else {
+        // Programme seul (demande du gérant du 30/11) : vols, aucune section d'hébergement.
+        expect(out.sections).toContain("Vols");
+        expect(out.sections.some((x) => x.startsWith("Hébergement"))).toBe(false);
+      }
       vi.restoreAllMocks();
     }
     // Départ sans vols ni étapes : pas de section vide.
@@ -248,7 +255,7 @@ describe("vols et hôtels par étape du départ", () => {
 /* ── Programme d'un voyage du catalogue, sans dossier (WhatsApp) ─────── */
 
 describe("programme du voyage sans dossier (envoyé sur WhatsApp)", () => {
-  it("voyage : en bref, hébergement par formule, sans prix ; Omra : départs à venir, hôtels Makkah / Madinah", async () => {
+  it("voyage : en bref, itinéraire, inclus, sans hébergement ni prix ; Omra : départs à venir, hôtels Makkah / Madinah", async () => {
     const days = [{ num: "1", title: "Arrivée à Istanbul", activities: [{ label: "Transfert à l'hôtel" }, { label: "Croisière", optional: true }] }];
     const rows = {
       "products/p1": { title: "Istanbul & Cappadoce", status: "active", data: JSON.stringify({ ...PKG, durationLabel: "8 jours", days, sections: [{ title: "Inclus", items: [{ text: "Vols" }] }] }) },
@@ -258,8 +265,8 @@ describe("programme du voyage sans dossier (envoyé sur WhatsApp)", () => {
     const trip = await pdfService(rows).renderPackageProgramme("p1");
     expect(trip.buffer.subarray(0, 4).toString()).toBe("%PDF");
     expect(trip.filename).toBe("Programme-Istanbul-Cappadoce.pdf");
-    expect(out.sections).toEqual(expect.arrayContaining(["En bref", "Itinéraire", "Inclus", "Hébergement — formule Confort"]));
-    expect(out.tables.flat()).toEqual(expect.arrayContaining([["Hôtel Bosphore", "Istanbul", "4", "4*"]]));
+    expect(out.sections).toEqual(expect.arrayContaining(["En bref", "Itinéraire", "Inclus"]));
+    expect(out.sections.some((x) => x.startsWith("Hébergement"))).toBe(false);
     expect(JSON.stringify(out.tables)).not.toMatch(/1000|1500/);
     vi.restoreAllMocks();
 

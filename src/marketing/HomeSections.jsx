@@ -51,8 +51,8 @@ export function UpcomingDepartures({ departures, head }) {
   return (
     <section className="mk-section" id="departures">
       <div className="mk-wrap">
+        {/* Pas de surtitre sur l'accueil (« Prochains départs » doublait « Bientôt au départ ») ; la page destination passe le sien dans `head`. */}
         <SectionHead
-          eyebrow={t("dep_eyebrow")}
           title={<Lines text={t("dep_title")} />}
           intro={t("dep_intro")}
           aside={<ArrowLink onClick={() => navigate("/search")}>{t("dep_all")}</ArrowLink>}
@@ -179,7 +179,10 @@ export function TripsShowcase({ cards, max = 9, head, id = "trips" }) {
 }
 
 /* ─── Comment ça marche ──────────────────────────────────────────────────── */
-export function HowItWorks({ agency }) {
+// Trois étapes courtes ; avec au moins 3 photos de voyages en ligne (`photos`),
+// chaque étape porte une photo (retour du gérant du 30/11 : « il manque des
+// photos, trop de texte »).
+export function HowItWorks({ agency, photos = [] }) {
   const { t } = useLocale();
   const fill = (s) =>
     s.replace("{deposit}", String(Number(agency.depositPercent) || 30)).replace("{balance}", String(Number(agency.balanceDaysBeforeDeparture) || 30));
@@ -188,13 +191,19 @@ export function HowItWorks({ agency }) {
     [t("how_2t"), fill(t("how_2d"))],
     [t("how_3t"), fill(t("how_3d"))],
   ];
+  const pics = photos.length >= steps.length ? photos.slice(0, steps.length) : [];
   return (
     <section className="mk-section mk-how" id="how">
       <div className="mk-wrap">
         <SectionHead eyebrow={t("how_eyebrow")} title={<Lines text={t("how_title")} />} />
-        <ol className="mk-how-steps">
+        <ol className={`mk-how-steps${pics.length ? " has-photos" : ""}`}>
           {steps.map(([h, p], i) => (
             <Reveal as="li" key={h} delay={i * 90} className="mk-how-step">
+              {pics[i] && (
+                <span className="mk-how-fig">
+                  <MediaImg src={pics[i]} alt="" sizes="(min-width: 900px) 380px, 92vw" loading="lazy" />
+                </span>
+              )}
               <i>{String(i + 1).padStart(2, "0")}</i>
               <h3>{h}</h3>
               <p>{p}</p>

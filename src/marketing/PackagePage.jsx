@@ -11,7 +11,7 @@ import { Reveal, Arrow, FavoriteButton } from "./ui";
 import WhatsAppButton from "./WhatsAppButton";
 import { useAgency } from "../services/useAgency";
 import { getAvailability } from "../services/operations";
-import { cancellationLines, whatsappLink } from "../services/agency";
+import { cancellationLines, trustBadgesOf, whatsappLink } from "../services/agency";
 import { departureEndIso, departureMonthsLabel, upcomingDepartures } from "./dates";
 import { dayLabel } from "./homeData";
 import DepartureCard, { DepartureMonths } from "./DepartureCard";
@@ -27,7 +27,7 @@ import { toIsoDay } from "../services/bookingLogic";
 import { usePageMeta } from "./usePageMeta";
 import { breadcrumbJsonLd, packageJsonLd, packagePath, packageSeo } from "./seo";
 import { customIntro, destinationPageForPackage, seoFaq, useSeoPages, withSeo } from "../services/seoPages";
-import { faqJsonLd, inPlace, introParagraphs, packageDestinationId } from "./destinations";
+import { faqJsonLd, introParagraphs, packageDestinationId } from "./destinations";
 import FaqSection from "./FaqSection";
 import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
@@ -38,6 +38,7 @@ import { SiteTripSkeleton } from "../components/skeleton/SiteSkeletons";
 import HotelCover from "./HotelGallery";
 
 import MediaImg from "./MediaImg";
+import RelatedTrips from "./RelatedTrips";
 import "./marketing.css";
 
 const parsePrice = (str) => parseFloat(String(str ?? "0").replace(/\s/g, "").replace(",", ".")) || 0;
@@ -425,7 +426,7 @@ export default function PackagePage({ previewDoc = null }) {
     jsonLd,
     noindex: notFound || preview || !!searchParams.get("mode"),
   }));
-  const cancellation = useMemo(() => cancellationLines(pkg?.cancellationPolicy ?? agency.cancellationPolicy), [pkg, agency]);
+  const cancellation = useMemo(() => cancellationLines(pkg?.cancellationPolicy?.length ? pkg.cancellationPolicy : agency.cancellationPolicy), [pkg, agency]);
   const cats = pkg?.hotelCategories || [];
   const place = useMemo(
     () => (pkg ? resolvePlace(pkg.destination, pkg.destinationAccent, pkg.title, pkg.country) : null),
@@ -435,16 +436,18 @@ export default function PackagePage({ previewDoc = null }) {
   const chapters = useMemo(() => {
     if (!pkg) return [];
     const list = [];
-    // Programme, Offre comprend, Activités & Sorties (toutes les sections créées
-    // au Catalogue), Documents de voyage (packageChapters).
+    // Ordre fixé par le gérant (30/11) : Programme, Offre comprend, Activités &
+    // Sorties, Dates de départ, Documents de voyage, Conditions & garanties,
+    // Localisation — même ordre que les sections de la page.
     if ((pkg.days || []).length) list.push({ id: "ch-days", label: t("pk_days") }); // « Programme », comme les autres chapitres (pas le titre saisi au Catalogue)
     const groups = sectionGroups(pkg.sections);
     groups.included.forEach(({ section: s, index: i }) => list.push({ id: `ch-s${i}`, label: s.title }));
     if (groups.activities.length || optionalActivities(pkg).length) list.push({ id: "ch-activities", label: t("pk_activities") });
-    if (travelDocuments(pkg, agency).docs.length) list.push({ id: "ch-docs", label: t("pk_docs") });
     if (SHOW_HOTELS_CHAPTER && cats.length) list.push({ id: "ch-hotels", label: t("pk_formules") });
     if (dates.length) list.push({ id: "ch-dates", label: t("pk_dates") });
-    list.push({ id: "ch-terms", label: "Conditions & garanties" });
+    const docsInfo = travelDocuments(pkg, agency);
+    if (docsInfo.docs.length || docsInfo.notes.length) list.push({ id: "ch-docs", label: t("pk_docs") });
+    list.push({ id: "ch-terms", label: t("pk_terms") });
     if (place) list.push({ id: "ch-map", label: t("pk_map") });
     // La galerie est en haut de fiche (mosaïque + visionneuse) : pas de chapitre.
     return list;
@@ -574,7 +577,8 @@ export default function PackagePage({ previewDoc = null }) {
     setDatesOpen(false);
     openerRef.current?.focus({ preventScroll: true });
   };
-  const phones = agency.phones?.length ? agency.phones : [];
+  // Encart « Besoin d'aide ? » : numéros des conseillers (fiche agence), sinon ceux de l'agence.
+  const phones = agency.advisorPhones?.length ? agency.advisorPhones : agency.phones?.length ? agency.phones : [];
   const wa = whatsappLink(agency, `Bonjour, une question sur le voyage « ${pkg.title || pkg.destination} ».`);
 
   const specs = [
@@ -805,24 +809,6 @@ export default function PackagePage({ previewDoc = null }) {
                 </Reveal>
               )}
 
-              {/* Documents de voyage : pièces demandées (voyage, sinon agence), validité du passeport, visa. */}
-              {travelDocs.docs.length > 0 && (
-                <Reveal as="section" id="ch-docs" data-chapter="" className="mk-pk-chap">
-                  <ChapHead title={t("pk_docs")} />
-                  <p className="mk-pk-docs-intro">{t("pk_docs_intro")}</p>
-                  <ul className="mk-pk-items">
-                    {travelDocs.docs.map((d, i) => (
-                      <li key={`${d.kind}-${i}`}>{d.kind === "other" ? d.label || t("ds_doc_other") : t(`ds_doc_${d.kind}`)}</li>
-                    ))}
-                  </ul>
-                  <ul className="mk-pk-docs-notes">
-                    {travelDocs.passportMonths > 0 && <li>{t("pk_docs_passport").replace("{n}", String(travelDocs.passportMonths))}</li>}
-                    <li>{t("pk_docs_visa")}</li>
-                    <li>{t("pk_docs_upload")}</li>
-                  </ul>
-                </Reveal>
-              )}
-
               {/* Formules & hotels — price sheet (masqué : SHOW_HOTELS_CHAPTER) */}
               {SHOW_HOTELS_CHAPTER && cats.length > 0 && (
                 <section className="mk-pk-chap" id="ch-hotels" data-chapter="">
@@ -910,20 +896,49 @@ export default function PackagePage({ previewDoc = null }) {
                 </section>
               )}
 
+              {/* Documents de voyage : pièces demandées (voyage, sinon agence), validité du passeport, visa. */}
+              {(travelDocs.docs.length > 0 || travelDocs.notes.length > 0) && (
+                <Reveal as="section" id="ch-docs" data-chapter="" className="mk-pk-chap">
+                  <ChapHead title={t("pk_docs")} />
+                  <p className="mk-pk-docs-intro">{t("pk_docs_intro")}</p>
+                  <ul className="mk-pk-items">
+                    {travelDocs.docs.map((d, i) => (
+                      <li key={`${d.kind}-${i}`}>{d.kind === "other" ? d.label || t("ds_doc_other") : t(`ds_doc_${d.kind}`)}</li>
+                    ))}
+                  </ul>
+                  {/* Informations propres au voyage (éditeur › Documents de voyage), sinon textes par défaut. */}
+                  <ul className="mk-pk-docs-notes">
+                    {travelDocs.notes.length > 0 ? (
+                      travelDocs.notes.map((n, i) => <li key={i}>{n}</li>)
+                    ) : (
+                      <>
+                        {travelDocs.passportMonths > 0 && <li>{t("pk_docs_passport").replace("{n}", String(travelDocs.passportMonths))}</li>}
+                        <li>{t("pk_docs_visa")}</li>
+                        <li>{t("pk_docs_upload")}</li>
+                      </>
+                    )}
+                  </ul>
+                </Reveal>
+              )}
+
               {/* Conditions & garanties : confiance avant de réserver */}
               <section className="mk-pk-chap" id="ch-terms" data-chapter="">
-                <ChapHead title="Conditions & garanties" />
+                <ChapHead title={t("pk_terms")} />
+                {/* Garanties de la fiche agence (liste du gérant du 30/11, {licence} remplacé),
+                    puis les conditions d'annulation et l'échéancier de CE voyage. */}
                 <ul className="mk-pk-trust">
-                  {(agency.trustBadges || []).map((b) => <li key={b}>✓ {b}</li>)}
-                  {agency.licenceNumber && <li>✓ Licence d'agence de voyages n° {agency.licenceNumber}</li>}
+                  {trustBadgesOf(agency).map((b) => <li key={b}>✓ {b}</li>)}
                 </ul>
-                <h4 className="mk-pk-terms-h">Conditions d'annulation</h4>
+                <h4 className="mk-pk-terms-h">{t("pk_cancel_title")}</h4>
                 <ul className="mk-pk-terms">
                   {cancellation.map((l) => <li key={l}>{l}</li>)}
                 </ul>
+                <h4 className="mk-pk-terms-h">{t("pk_pay_title")}</h4>
                 <p className="mk-pk-terms-note">
-                  Paiement : acompte de {pkg.depositPercent ?? agency.depositPercent} % à la confirmation, solde {pkg.balanceDaysBeforeDeparture ?? agency.balanceDaysBeforeDeparture} jours avant le départ.{" "}
-                  <a href="/legal/cgv" target="_blank" rel="noreferrer">Conditions générales de vente</a>
+                  {t("pk_pay_note")
+                    .replace("{deposit}", String(pkg.depositPercent ?? agency.depositPercent))
+                    .replace("{balance}", String(pkg.balanceDaysBeforeDeparture ?? agency.balanceDaysBeforeDeparture))}{" "}
+                  <a href="/legal/cgv" target="_blank" rel="noreferrer">{t("pk_cgv")}</a>
                 </p>
               </section>
 
@@ -967,15 +982,6 @@ export default function PackagePage({ previewDoc = null }) {
                 />
               )}
 
-              {/* Maillage : tous les voyages de la même destination */}
-              {destPage && (
-                <p className="mk-pk-destlink">
-                  <a className="mk-alink" href={destPage.path} onClick={(e) => { e.preventDefault(); navigate(destPage.path); }}>
-                    {t("dst_all_trips").replace("{place}", inPlace(destPage.label)).replace("{name}", destPage.label)}
-                    <Arrow />
-                  </a>
-                </p>
-              )}
             </div>
 
             <aside className="mk-pk-toc">
@@ -1033,7 +1039,9 @@ export default function PackagePage({ previewDoc = null }) {
               {(phones.length > 0 || wa) && (
                 <div className="mk-pk-ask">
                   <b>{t("pk_question")}</b>
-                  {phones.map((p) => <a key={p} href={`tel:${p.replace(/[^\d+]/g, "")}`}>{p}</a>)}
+                  <p>{t("pk_question_text")}</p>
+                  {phones.length > 0 && <em>{t("pk_question_call")}</em>}
+                  {phones.map((p) => <a key={p} className="mk-pk-ask-tel" href={`tel:${p.replace(/[^\d+]/g, "")}`}>{p}</a>)}
                   {wa && <a href={wa} target="_blank" rel="noreferrer">WhatsApp</a>}
                 </div>
               )}
@@ -1042,6 +1050,9 @@ export default function PackagePage({ previewDoc = null }) {
         </div>
 
         {/* Questions fréquentes (dashboard SEO) : pleine largeur, comme les pages destination */}
+        {/* Autres voyages de la destination (carrousel), à la place du lien « Voir tous nos voyages… ». */}
+        {!preview && <RelatedTrips doc={doc} destPage={destPage} />}
+
         <FaqSection faq={faq} />
 
         {/* mobile CTA bar */}

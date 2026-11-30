@@ -137,11 +137,12 @@ describe("filtres dans l'URL", () => {
   });
 
   it("lit tous les filtres et ignore les valeurs inconnues", () => {
-    const f = readFilters("dest=d1&country=Turquie&adventures=a1,a2&mois=2026-12,2026-13,x&duree=semaine,zzz&garanti=1&pension=hb,xx&etoiles=5,9,4.5");
+    const f = readFilters("dest=d1&country=Turquie&ville=Istanbul&adventures=a1,a2&mois=2026-12,2026-13,x&duree=semaine,zzz&garanti=1&pension=hb,xx&etoiles=5,9,4.5");
     expect(f).toEqual({
-      dest: "d1", country: "Turquie", adventures: ["a1", "a2"], months: ["2026-12"], durations: ["semaine"], guaranteed: true, boards: ["hb"], stars: [5],
+      dest: "d1", country: "Turquie", city: "Istanbul", adventures: ["a1", "a2"], months: ["2026-12"], durations: ["semaine"], guaranteed: true, boards: ["hb"], stars: [5],
     });
-    expect(activeFilterCount(f)).toBe(9);
+    expect(activeFilterCount(f)).toBe(10);
+    expect(writeFilters(new URLSearchParams(), f).get("ville")).toBe("Istanbul");
   });
 
   it("« mois= » vide : le mois de l'accueil a été retiré", () => {

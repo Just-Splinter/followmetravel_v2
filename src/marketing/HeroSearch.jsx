@@ -6,6 +6,10 @@ import { useClickOutside } from "../components/ClickOutSide";
 import { useEvents } from "../context/EventsContext";
 import RangeCalendar from "./RangeCalendar";
 import { REQUEST_PATHS } from "./requests";
+import { useTravelDataOptional } from "../context/TravelDataContext";
+import { isSiteDoc } from "../services/siteDocs";
+import { packagePath } from "./seo";
+import { catalogTrips, cityIndex, foldPlace } from "./tripPlaces";
 
 const S = 1.5;
 const I = {
@@ -60,6 +64,11 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
 
   const [query, setQuery] = useState("");
   const [destId, setDestId] = useState(null);
+  const [city, setCity] = useState("");
+  // Voyages en ligne : villes du parcours (Istanbul, Louxor…) et titres, en plus des pays.
+  const travel = useTravelDataOptional();
+  const trips = useMemo(() => catalogTrips(travel?.packages, isSiteDoc), [travel?.packages]);
+  const cities = useMemo(() => cityIndex(trips), [trips]);
   const [panel, setPanel] = useState(null); // 'dest' | 'dates' | 'guests'
   const [range, setRange] = useState(null);
   const [roomsList, setRoomsList] = useState([{ adults: 2, children: 0 }]);
@@ -98,17 +107,38 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
     };
   }, [panel]);
 
-  /* grouped suggestions: CMS destinations / countries / moods-fallback */
+  /* Suggestions : destinations (pays), villes des voyages, puis voyages dont le titre correspond. */
   const groups = useMemo(() => {
-    const q = query.trim().toLowerCase();
-    const match = (s) => !q || s?.toLowerCase().includes(q);
+    const q = foldPlace(query);
+    const match = (s) => !q || foldPlace(s).includes(q);
     const g = [];
     const dests = (destinations || []).filter((d) => match(d.name));
-    if (dests.length) g.push({ title: t("sr_dests"), items: dests.map((d) => ({ id: d.$id, name: d.name })) });
-    const slideNames = (heroSlides || []).filter((s) => match(s.name)).map((s) => ({ id: null, name: s.name }));
-    if (!dests.length && slideNames.length) g.push({ title: t("sr_dests"), items: slideNames });
+    if (dests.length) g.push({ key: "dest", title: t("sr_dests"), items: dests.map((d) => ({ kind: "dest", id: d.$id, name: d.name })) });
+    const slideNames = (heroSlides || []).filter((s) => match(s.name)).map((s) => ({ kind: "dest", id: null, name: s.name }));
+    if (!dests.length && !cities.length && slideNames.length) g.push({ key: "slides", title: t("sr_dests"), items: slideNames });
+    const cityItems = cities.filter((c) => match(c.name)).map((c) => ({ kind: "city", id: `city:${c.name}`, name: c.name, count: c.count }));
+    if (cityItems.length) g.push({ key: "city", title: t("sr_cities"), items: cityItems });
+    if (q.length >= 2) {
+      const tripItems = trips
+        .filter((tr) => match(tr.title) || tr.cities.some(match))
+        .map((tr) => ({ kind: "trip", id: `trip:${tr.id}`, name: tr.title, to: packagePath(tr.id, tr.title) }));
+      if (tripItems.length) g.push({ key: "trip", title: t("sr_trips"), items: tripItems });
+    }
     return g;
-  }, [destinations, heroSlides, query, t]);
+  }, [destinations, heroSlides, cities, trips, query, t]);
+
+  /** Choix d'une suggestion : pays ou ville gardés pour « Explorer », voyage ouvert directement. */
+  const pick = (o) => {
+    if (o.kind === "trip") {
+      trackSearch({ label: query.trim() || o.name, action: "trip" });
+      navigate(o.to);
+      return;
+    }
+    setQuery(o.name);
+    setDestId(o.kind === "dest" ? o.id : null);
+    setCity(o.kind === "city" ? o.name : "");
+    setPanel(null);
+  };
 
   const totalPax = roomsList.reduce((a, r) => a + r.adults + r.children, 0);
   const totalAdults = roomsList.reduce((a, r) => a + r.adults, 0);
@@ -122,9 +152,18 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
     );
 
   const explore = () => {
-    trackSearch({ label: query.trim() || "(any destination)", action: destId ? "destination" : "text" });
+    // Texte tapé sans choisir de suggestion : premier pays, sinon première ville qui correspond.
+    let dest = destId;
+    let ville = city;
+    if (!dest && !ville && query.trim()) {
+      const first = groups.flatMap((g) => g.items).find((o) => o.kind !== "trip");
+      if (first?.kind === "dest") dest = first.id;
+      else if (first?.kind === "city") ville = first.name;
+    }
+    trackSearch({ label: query.trim() || "(any destination)", action: dest ? "destination" : ville ? "city" : "text" });
     const params = new URLSearchParams();
-    if (destId) params.set("dest", destId);
+    if (dest) params.set("dest", dest);
+    if (ville) params.set("ville", ville);
     if (range?.from) params.set("date", iso(range.from));
     if (range?.to) params.set("dateTo", iso(range.to));
     params.set("adults", String(totalAdults + totalChildren));
@@ -156,20 +195,27 @@ export default function HeroSearch({ destinations, heroSlides, top = null }) {
               className="mk-hsearch-popinput"
               value={query}
               placeholder={t("hs_dest_ph")}
-              onChange={(e) => { setQuery(e.target.value); setDestId(null); }}
+              onChange={(e) => { setQuery(e.target.value); setDestId(null); setCity(""); }}
+              onKeyDown={(e) => {
+                if (e.key !== "Enter") return;
+                const first = groups.flatMap((g) => g.items)[0];
+                if (first) pick(first);
+              }}
             />
             {groups.map((g) => (
-              <div key={g.title} className="mk-hsearch-group">
+              <div key={g.key} className="mk-hsearch-group">
                 <em>{g.title}</em>
-                {g.items.slice(0, 5).map((o) => (
-                  <button key={o.id ?? o.name} className={destId === o.id && o.id ? "is-active" : ""}
-                    onClick={() => { setQuery(o.name); setDestId(o.id); setPanel(null); }}>
+                {g.items.slice(0, g.key === "city" ? 6 : 5).map((o) => (
+                  <button key={o.id ?? o.name}
+                    className={(o.kind === "dest" && o.id && destId === o.id) || (o.kind === "city" && city === o.name) ? "is-active" : ""}
+                    onClick={() => pick(o)}>
                     {o.name}
                     <i>›</i>
                   </button>
                 ))}
               </div>
             ))}
+            {query.trim() && !groups.length && <p className="mk-hsearch-none">{t("hs_no_match")}</p>}
           </Pop>
         )}
       </div>

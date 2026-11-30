@@ -40,13 +40,19 @@ export const isChapterSection = (section, chapterTitle) => sameName(section?.tit
 
 /**
  * Documents de voyage d'un package : ses pièces si l'équipe les a définies
- * (Réservation en ligne), sinon celles de l'agence — même règle que l'API
- * (booking.service requiredDocuments). La validité du passeport n'est citée
- * que si un passeport peut être demandé.
+ * (rubrique « Documents de voyage » de l'éditeur), sinon celles de l'agence —
+ * même règle que l'API (booking.service requiredDocuments). La validité du
+ * passeport n'est citée que si un passeport peut être demandé.
+ * `notes` : informations propres au voyage (une par ligne) ; quand il y en a,
+ * elles remplacent les textes par défaut (passeport, visa, envoi en ligne).
  */
 export function travelDocuments(pkg, agency = {}) {
   const docs = normalizeRequiredDocs(Array.isArray(pkg?.requiredDocuments) ? pkg.requiredDocuments : agency.requiredDocumentsDefault);
   const months = Number(agency.passportValidityMonths) || 0;
   const passport = docs.some((d) => d.kind === "passport" || d.kind === "passport_or_cin");
-  return { docs, passportMonths: passport && months > 0 ? months : 0 };
+  const notes = String(pkg?.documentsNotes || "")
+    .split(/\r?\n/)
+    .map((l) => l.replace(/^\s*[-•·*]\s*/, "").trim())
+    .filter(Boolean);
+  return { docs, passportMonths: passport && months > 0 ? months : 0, notes };
 }

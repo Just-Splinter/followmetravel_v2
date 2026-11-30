@@ -22,6 +22,7 @@ import { SiteGridSkeleton } from "../components/skeleton/SiteSkeletons";
 import { NO_FILTERS, activeFilterCount, matchesFilters, readFilters, searchFacets, toggleIn, tripFacts, writeFilters } from "./searchFilters";
 import "./marketing.css";
 import { mandatoryFees } from "./packageOptions";
+import { cityIndex, tripCities, visitsCity } from "./tripPlaces";
 
 const SEARCH_LD = breadcrumbJsonLd([["Accueil", "/"], ["Voyages", "/search"]]);
 
@@ -99,6 +100,8 @@ export default function SearchPage() {
             tagline: d.tagline || d.subtitleItalic || "",
             // Mois de départ, durée, départ confirmé, pension, étoiles (données non traduites).
             facts: tripFacts(raw),
+            // Villes du parcours (recherche « Istanbul », « Louxor »… — la destination reste le pays).
+            cities: tripCities(raw, p.title || "", p.country || ""),
             // Frais obligatoires (visa…) annoncés sous le prix « dès ».
             fees: mandatoryFees(d),
           };
@@ -119,7 +122,7 @@ export default function SearchPage() {
   // Filtres dans l'URL (lien partageable) : destination, pays, envies, mois de départ
   // (repris de ?date= de la recherche de l'accueil), durée, départ confirmé, pension, étoiles.
   const filters = useMemo(() => readFilters(searchParams), [searchParams]);
-  const { dest: destId, country } = filters;
+  const { dest: destId, country, city } = filters;
   const selAdv = useMemo(() => Object.fromEntries(filters.adventures.map((id) => [id, true])), [filters.adventures]);
   // Thèmes (collection « adventures ») avec au moins un voyage en ligne, ou cochés (pour pouvoir les retirer).
   const themes = useMemo(
@@ -229,6 +232,7 @@ export default function SearchPage() {
     if (featuredOnly) list = list.filter((i) => i.featured);
     if (destId) list = list.filter((i) => i.destId === destId);
     if (country) list = list.filter((i) => i.country === country);
+    if (city) list = list.filter((i) => visitsCity(i, city));
     const adv = Object.keys(selAdv).filter((k) => selAdv[k]);
     if (adv.length) list = list.filter((i) => adv.some((a) => i.advIds.includes(a)));
     list = list.filter((i) => i.price >= lo && i.price <= hi);
@@ -238,7 +242,14 @@ export default function SearchPage() {
     if (sortBy === "rating") list.sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0));
     if (sortBy === "name") list.sort((a, b) => a.title.localeCompare(b.title));
     return list;
-  }, [items, filters, destId, country, selAdv, lo, hi, minRating, sortBy, featuredOnly]);
+  }, [items, filters, destId, country, city, selAdv, lo, hi, minRating, sortBy, featuredOnly]);
+
+  // Villes du catalogue (la ville choisie reste affichée pour pouvoir la retirer).
+  const cityFacet = useMemo(() => {
+    const list = cityIndex(items);
+    if (city && !list.some((c) => c.name.toLowerCase() === city.toLowerCase())) list.unshift({ name: city, count: items.filter((i) => visitsCity(i, city)).length });
+    return list;
+  }, [items, city]);
 
   // Recherche par filtres : ce que les visiteurs cherchent et, surtout, ce
   // qu'ils ne trouvent pas (results: 0) — suivi après 1,5 s sans changement.
@@ -249,7 +260,7 @@ export default function SearchPage() {
     const destName = destinations.find((d) => d.$id === destId)?.name;
     const moods = adventures.filter((a) => selAdv[a.$id]).map((a) => a.name);
     const parts = [
-      destName, country, ...moods, range ? `${lo}-${hi} DH` : null,
+      destName, country, city, ...moods, range ? `${lo}-${hi} DH` : null,
       ...filters.months, ...filters.durations.map((k) => `durée ${k}`), filters.guaranteed ? "départ confirmé" : null,
       ...filters.boards.map((k) => `pension ${k}`), ...filters.stars.map((n) => `${n}★`),
     ].filter(Boolean);
@@ -261,7 +272,7 @@ export default function SearchPage() {
       trackSearch({ label, action: "filters", results: results.length });
     }, 1500);
     return () => clearTimeout(timer);
-  }, [loading, destinations, adventures, destId, country, selAdv, filters, range, lo, hi, results.length, trackSearch]);
+  }, [loading, destinations, adventures, destId, country, city, selAdv, filters, range, lo, hi, results.length, trackSearch]);
 
   const pageSize = view === "list" ? 5 : view === "grid" ? 9 : 12;
   const pages = Math.max(1, Math.ceil(results.length / pageSize));
@@ -317,6 +328,24 @@ export default function SearchPage() {
           ))}
         </ul>
       </section>
+      )}
+
+      {cityFacet.length > 0 && (
+        <section className="mk-sr-block">
+          <h4>{t("sr_cities")}</h4>
+          <ul className="mk-sr-cols">
+            {cityFacet.map((c) => {
+              const on = city.toLowerCase() === c.name.toLowerCase();
+              return (
+                <li key={c.name}>
+                  <button className={on ? "is-active" : ""} aria-pressed={on} onClick={() => update({ city: on ? "" : c.name })}>
+                    {c.name} <span>({c.count})</span>
+                  </button>
+                </li>
+              );
+            })}
+          </ul>
+        </section>
       )}
 
       {chipBlock(

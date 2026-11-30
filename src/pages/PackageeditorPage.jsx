@@ -28,7 +28,7 @@ import { FIELD_KIND, copyOps, fieldError, normalizeDDMM, normalizeField, opsCoun
 import {
   Save, Check, X, Plus, Upload,
   Eye, Image as ImageIcon,
-  Calendar, Hotel, List, Tag, Settings,
+  Calendar, Hotel, List, Tag, Settings, FileText,
   ChevronLeft, ChevronUp, ChevronDown, ExternalLink, Maximize2, Trash2,
 } from "lucide-react";
 
@@ -1918,7 +1918,6 @@ function CancellationEditor({ pkg, update }) {
  * voyageur. Vide = réglages de l'agence.
  */
 function BookingRulesEditor({ pkg, update }) {
-  const custom = Array.isArray(pkg.requiredDocuments);
   return (
     <Accordion title="Réservation en ligne" icon={<Calendar size={14} />}>
       <div className="ed-gallery-hint">
@@ -1951,6 +1950,30 @@ function BookingRulesEditor({ pkg, update }) {
           onChange={(e) => update("balanceDaysBeforeDeparture", e.target.value === "" ? undefined : Math.max(0, Number(e.target.value) || 0))}
         />
       </div>
+      <div className="ed-gallery-hint">Pièces exigées des voyageurs : rubrique « Documents de voyage ».</div>
+    </Accordion>
+  );
+}
+
+/**
+ * Chapitre « Documents de voyage » de la fiche, propre au voyage (retour du
+ * gérant du 30/11) : pièces exigées par voyageur (contrôlées à la réservation)
+ * et informations affichées sous la liste. Vide = fiche agence + textes par défaut.
+ */
+const DEFAULT_DOC_NOTES = [
+  "Passeport valable au moins 6 mois après la date de retour.",
+  "Nos conseillers vous indiquent les formalités de visa à jour pour les passeports marocains.",
+  "Vous les transmettez en ligne, depuis votre dossier de réservation.",
+].join("\n");
+
+function DocumentsEditor({ pkg, update }) {
+  const custom = Array.isArray(pkg.requiredDocuments);
+  return (
+    <Accordion title="Documents de voyage" icon={<FileText size={14} />}>
+      <div className="ed-gallery-hint">
+        Chapitre « Documents de voyage » de la fiche. Par défaut, ce voyage reprend les pièces de la fiche agence
+        (Console → Réservation et paiement) et les informations générales (validité du passeport, visa, envoi en ligne).
+      </div>
       <div className="ed-field">
         <span className="ed-field-label">Pièces exigées pour chaque voyageur</span>
         {custom ? (
@@ -1960,6 +1983,24 @@ function BookingRulesEditor({ pkg, update }) {
           </>
         ) : (
           <AddBtn label="Définir les pièces de ce voyage" onClick={() => update("requiredDocuments", ["passport"])} />
+        )}
+        <span className="ed-dates-sold">Demandées à chaque voyageur dans son dossier de réservation.</span>
+      </div>
+      <div className="ed-field">
+        <label className="ed-field-label" htmlFor="ed-docs-notes">Informations affichées (une par ligne)</label>
+        <textarea
+          id="ed-docs-notes"
+          className="ed-input"
+          rows={5}
+          value={pkg.documentsNotes || ""}
+          placeholder={DEFAULT_DOC_NOTES}
+          onChange={(e) => update("documentsNotes", e.target.value.trim() ? e.target.value : undefined)}
+        />
+        <span className="ed-dates-sold">
+          Vide : textes par défaut (en grisé). Renseigné : vos lignes les remplacent — visa, carnet de vaccination, autorisation parentale…
+        </span>
+        {!pkg.documentsNotes && (
+          <AddBtn label="Partir des textes par défaut" onClick={() => update("documentsNotes", DEFAULT_DOC_NOTES)} />
         )}
       </div>
     </Accordion>
@@ -2012,7 +2053,8 @@ const RUBRIQUES = [
     },
   },
   { id: "Conditions d'annulation", state: (d) => (Array.isArray(d.cancellationPolicy) && d.cancellationPolicy.length ? "ok" : "empty") },
-  { id: "Réservation en ligne", state: (d) => (Array.isArray(d.requiredDocuments) || d.balanceDaysBeforeDeparture !== undefined || d.depositPercent !== undefined ? "ok" : "empty") },
+  { id: "Réservation en ligne", state: (d) => (d.balanceDaysBeforeDeparture !== undefined || d.depositPercent !== undefined ? "ok" : "empty") },
+  { id: "Documents de voyage", state: (d) => (Array.isArray(d.requiredDocuments) || String(d.documentsNotes || "").trim() ? "ok" : "empty") },
   { id: "Onglets & Footer", state: (d) => (d.tabs?.length ? "ok" : "empty") },
 ];
 const STATE_LABEL = { ok: "Renseigné", warn: "À compléter", empty: "Vide (facultatif)" };
@@ -2386,6 +2428,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
                 <DatesEditor pkg={selected} packageId={pkg.$id} update={update} />
                 <CancellationEditor pkg={selected} update={update} />
                 <BookingRulesEditor pkg={selected} update={update} />
+                <DocumentsEditor pkg={selected} update={update} />
                 <TabsEditor pkg={selected} update={update} />
               </RubriqueContext.Provider>
               </PriceNavContext.Provider>

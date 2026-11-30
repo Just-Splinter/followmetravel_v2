@@ -8794,3 +8794,265 @@ body.mk-menu-open .mk-cg-launcher,
 body.mk-menu-open .mk-wa-float,
 body.mk-menu-open .mk-cs-flag { display: none !important; }
 body.mk-menu-open .mk-qm { padding-bottom: 32px; }
+
+/* ── Pied de page noir (demande du gérant, 30/11/2026) ──
+   Les jetons du thème sont inversés dans le pied : textes, filets et liens
+   restent écrits avec --ink / --ink-2 / --line, l'or passe en clair (#c9a227
+   sur noir : 7,4:1). Logo : version claire. */
+.mk {
+  --footer-bg: #14110e;
+}
+.mk-footer {
+  --ink: var(--paper-on-ink);
+  --ink-2: rgba(242, 237, 227, 0.7);
+  --line: rgba(242, 237, 227, 0.2);
+  --line-soft: rgba(242, 237, 227, 0.12);
+  --accent-deep: var(--accent);
+  background: var(--footer-bg);
+  color: var(--ink);
+  border-top: 0;
+  margin-top: 24px;
+}
+.mk .mk-footer .mk-btn:not(.mk-btn--ghost) {
+  background: var(--paper-on-ink);
+  color: var(--footer-bg);
+}
+.mk-footer .mk-news input {
+  color: var(--ink);
+}
+.mk-footer-newsbox {
+  background: rgba(242, 237, 227, 0.04);
+}
+
+/* ── Réserver, simplement : une photo par étape, texte court (30/11/2026) ── */
+.mk-how-steps.has-photos .mk-how-step {
+  position: relative;
+  padding: 0 0 22px;
+  overflow: hidden;
+}
+.mk-how-fig {
+  display: block;
+  aspect-ratio: 3 / 2;
+  overflow: hidden;
+  margin-bottom: 18px;
+  background: var(--paper-2);
+}
+.mk-how-fig img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+  transition: transform 900ms var(--ease);
+}
+.mk-how-step:hover .mk-how-fig img {
+  transform: scale(1.04);
+}
+.mk-how-steps.has-photos .mk-how-step i {
+  position: absolute;
+  top: 14px;
+  inset-inline-start: 14px;
+  margin: 0;
+  box-shadow: 0 0 0 3px rgba(255, 255, 255, 0.85);
+}
+.mk-how-steps.has-photos .mk-how-step h3,
+.mk-how-steps.has-photos .mk-how-step p {
+  padding-inline: 22px;
+}
+.mk-how-step h3 {
+  font-size: 23px;
+  margin-bottom: 8px;
+}
+.mk-how-step p {
+  font-size: 14.5px;
+  line-height: 1.55;
+}
+
+/* ── Nos engagements : photo + trois engagements courts ── */
+.mk-values-grid {
+  display: grid;
+  gap: 32px;
+}
+@media (min-width: 1000px) {
+  .mk-values.has-photo .mk-values-grid {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 64px;
+    align-items: center;
+  }
+}
+.mk-values-fig {
+  border-radius: 18px;
+  overflow: hidden;
+  aspect-ratio: 16 / 10;
+  background: var(--paper-2);
+}
+@media (min-width: 1000px) {
+  .mk-values-fig {
+    aspect-ratio: 5 / 4;
+  }
+}
+.mk-values-fig img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mk-values-main .mk-h2 {
+  margin: 16px 0 28px;
+}
+.mk-values-items {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 0;
+}
+.mk .mk-value {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  padding: 18px 0;
+}
+.mk .mk-value:last-child {
+  border-bottom: 1px solid var(--line);
+}
+.mk-value > svg {
+  flex: 0 0 auto;
+  color: var(--accent-deep);
+  margin-top: 2px;
+}
+.mk .mk-value h3 {
+  font-size: 20px;
+  margin: 0 0 2px;
+}
+.mk .mk-value p {
+  margin: 0;
+  font-size: 14.5px;
+  color: var(--ink-2);
+}
+
+/* ── Témoignages : photo en tête de carte, avis en 4 lignes au plus ── */
+.mk-quote-card.has-photo {
+  padding: 0;
+  overflow: hidden;
+  justify-content: flex-start;
+}
+.mk-quote-fig {
+  display: block;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  background: var(--paper-2);
+}
+.mk-quote-fig img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mk-quote-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  flex: 1 1 auto;
+}
+.mk-quote-card.has-photo .mk-quote-body {
+  padding: 18px 22px 22px;
+}
+.mk .mk-quote-card .mk-quote {
+  font-size: 17px;
+  line-height: 1.5;
+  margin: 0;
+  display: -webkit-box;
+  -webkit-line-clamp: 4;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mk .mk-quote-card .mk-quote-who {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin-top: auto;
+  text-transform: none;
+  letter-spacing: 0;
+  font-size: 13px;
+}
+.mk-quote-who b {
+  font-weight: 600;
+  color: var(--ink);
+  font-size: 14px;
+}
+.mk-quote-who span {
+  color: var(--ink-2);
+}
+
+/* Recherche de l'accueil : aucune suggestion */
+.mk-hsearch-none {
+  margin: 10px 4px 4px;
+  font-size: 13.5px;
+  color: var(--ink-2);
+}
+/* Sans photo (aucun voyage en ligne) : une colonne, engagements côte à côte. */
+.mk-values:not(.has-photo) .mk-values-grid {
+  grid-template-columns: 1fr;
+}
+@media (min-width: 900px) {
+  .mk-values:not(.has-photo) .mk-values-items {
+    flex-direction: row;
+    gap: 32px;
+  }
+  .mk-values:not(.has-photo) .mk .mk-value,
+  .mk .mk-values:not(.has-photo) .mk-value {
+    flex: 1 1 0;
+    border-bottom: 1px solid var(--line);
+  }
+}
+/* Garanties de la fiche voyage : 2 colonnes (4 garanties, pas de ligne orpheline). */
+@media (min-width: 560px) {
+  .mk-pk-trust { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* Fiche voyage : encart « Besoin d'aide ? » (texte du gérant, numéros des conseillers). */
+.mk-pk-ask b {
+  font-size: 15px;
+  line-height: 1.35;
+}
+.mk-pk-ask p {
+  margin: 2px 0 6px;
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+.mk-pk-ask em {
+  font-style: normal;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--ink-2);
+}
+.mk-pk-ask .mk-pk-ask-tel {
+  font-size: 17px;
+  font-weight: 600;
+  color: var(--accent-deep);
+}
+
+/* Fiche voyage : autres voyages de la destination (carrousel pleine largeur). */
+.mk-pk-related {
+  border-top: 1px solid var(--line-soft);
+}
+.mk-pk-related-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+  margin-bottom: 28px;
+}
+.mk-pk-related-head .mk-h2 {
+  margin: 0;
+  font-size: clamp(26px, 3vw, 36px);
+}

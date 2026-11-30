@@ -20,7 +20,7 @@ export const DURATIONS = [
 /** Pensions reconnues, dans l'ordre d'affichage. */
 export const BOARDS = ["ro", "bb", "hb", "fb", "ai"];
 
-const EMPTY = Object.freeze({ dest: "", country: "", adventures: [], months: [], durations: [], guaranteed: false, boards: [], stars: [] });
+const EMPTY = Object.freeze({ dest: "", country: "", city: "", adventures: [], months: [], durations: [], guaranteed: false, boards: [], stars: [] });
 export const NO_FILTERS = EMPTY;
 
 const ISO_DAY = /^(\d{4})-(\d{2})-(\d{2})$/;
@@ -211,6 +211,7 @@ export function readFilters(params) {
   return {
     dest: p.get("dest") || "",
     country: p.get("country") || "",
+    city: String(p.get("ville") || "").trim(),
     adventures: uniq(listParam(p, "adventures")),
     months: uniq(months),
     durations: uniq(listParam(p, "duree").filter((k) => DURATIONS.some((d) => d.key === k))),
@@ -227,6 +228,7 @@ export function writeFilters(params, filters) {
   const put = (key, value) => (value ? next.set(key, value) : next.delete(key));
   put("dest", f.dest);
   put("country", f.country);
+  put("ville", f.city);
   put("adventures", f.adventures.join(","));
   put("duree", f.durations.join(","));
   put("garanti", f.guaranteed ? "1" : "");
@@ -242,7 +244,7 @@ export function writeFilters(params, filters) {
 /** Nombre de valeurs choisies (compteur « Filtres (n) »). */
 export function activeFilterCount(filters = EMPTY) {
   const f = { ...EMPTY, ...filters };
-  return (f.dest ? 1 : 0) + (f.country ? 1 : 0) + f.adventures.length + f.months.length + f.durations.length + (f.guaranteed ? 1 : 0) + f.boards.length + f.stars.length;
+  return (f.dest ? 1 : 0) + (f.country ? 1 : 0) + (f.city ? 1 : 0) + f.adventures.length + f.months.length + f.durations.length + (f.guaranteed ? 1 : 0) + f.boards.length + f.stars.length;
 }
 
 /** Ajoute ou retire `value` d'une liste (choix multiple). */

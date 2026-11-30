@@ -13,37 +13,52 @@ import { destinationPagePath, useSeoPages } from "../services/seoPages";
 import { getNewsletter, setNewsletter, submitLead } from "../services/operations";
 import { useEvents } from "../context/EventsContext";
 import InstallApp from "./InstallApp";
+import MediaImg from "./MediaImg";
 import { pushT } from "./pushI18n";
 
 /* ─── Nos engagements (id « house » gardé : anciens liens /#house) ─────────── */
-export function Values() {
+// Une photo de voyage (`photo`) et trois engagements courts : agence agréée
+// (licence de la fiche agence), prix tenus, assistance pendant le voyage.
+const VALUE_ICONS = [
+  <><path d="M12 3 5 6v5c0 4.4 3 8.3 7 9.5 4-1.2 7-5.1 7-9.5V6z" /><path d="m9 12 2.2 2.2L15.5 10" /></>,
+  <><path d="M3.5 12.5 11 5h7.5v7.5L11 20z" /><circle cx="15" cy="8.5" r="1.3" /></>,
+  <><path d="M4 14v-2a8 8 0 0 1 16 0v2" /><rect x="3" y="13" width="4" height="6" rx="1.5" /><rect x="17" y="13" width="4" height="6" rx="1.5" /><path d="M19 19c0 1.5-1.5 2-4 2h-2" /></>,
+];
+
+export function Values({ photo = "" }) {
   const { t } = useLocale();
+  const agency = useAgency();
+  const licence = String(agency.licenceNumber || "").trim();
   const items = [
-    { n: "01", h: t("values_1t"), p: t("values_1d") },
-    { n: "02", h: t("values_2t"), p: t("values_2d") },
-    { n: "03", h: t("values_3t"), p: t("values_3d") },
+    { h: t("values_1t"), p: licence ? t("values_1d").replace("{licence}", licence) : t("values_1d_free") },
+    { h: t("values_2t"), p: t("values_2d") },
+    { h: t("values_3t"), p: t("values_3d") },
   ];
   return (
-    <section className="mk-section mk-values" id="house">
+    <section className={`mk-section mk-values${photo ? " has-photo" : ""}`} id="house">
       <div className="mk-wrap">
         <div className="mk-values-grid">
-          <div className="mk-values-sticky">
+          {photo && (
+            <Reveal className="mk-values-fig">
+              <MediaImg src={photo} alt="" sizes="(min-width: 1000px) 560px, 92vw" loading="lazy" />
+            </Reveal>
+          )}
+          <div className="mk-values-main">
             <Reveal as="span" className="mk-eyebrow">{t("values_eyebrow")}</Reveal>
-            <Reveal as="h2" delay={80} className="mk-h2" style={{ margin: "20px 0 24px" }}>
+            <Reveal as="h2" delay={80} className="mk-h2">
               <Lines text={t("values_title")} />
             </Reveal>
-            <Reveal as="p" delay={160} className="mk-lead">{t("values_p1")}</Reveal>
-          </div>
-          <div className="mk-values-items">
-            {items.map((v, i) => (
-              <Reveal key={v.n} delay={i * 90} className="mk-value">
-                <i>{v.n}</i>
-                <div>
-                  <h3>{v.h}</h3>
-                  <p>{v.p}</p>
-                </div>
-              </Reveal>
-            ))}
+            <ul className="mk-values-items">
+              {items.map((v, i) => (
+                <Reveal as="li" key={v.h} delay={120 + i * 80} className="mk-value">
+                  <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">{VALUE_ICONS[i]}</svg>
+                  <div>
+                    <h3>{v.h}</h3>
+                    <p>{v.p}</p>
+                  </div>
+                </Reveal>
+              ))}
+            </ul>
           </div>
         </div>
       </div>
@@ -52,6 +67,7 @@ export function Values() {
 }
 
 /* ─── Testimonials ────────────────────────────────────────────────────────── */
+const isPhoto = (url) => typeof url === "string" && /^(https?:|\/)/.test(url) && !/logo/i.test(url);
 const LOCALE_TAG = { fr: "fr-FR", en: "en-GB", ar: "ar-MA" };
 
 function Stars({ value }) {
@@ -91,6 +107,9 @@ export function Testimonials({ testimonials, agency }) {
       text: x.text,
       name: x.name,
       city: x.role || "",
+      rating: Number(x.rating) || 0,
+      // Photo saisie au CMS (client ou voyage) ; le logo posé par les données de départ n'en est pas une.
+      photo: isPhoto(x.emoji) ? x.emoji : "",
     })).filter((x) => x.text);
   }, [live, testimonials, locale]);
 
@@ -144,11 +163,20 @@ export function Testimonials({ testimonials, agency }) {
                   </figcaption>
                 </figure>
               ) : (
-                <figure className="mk-quote-card">
-                  <blockquote className="mk-quote">« {q.text} »</blockquote>
-                  <figcaption className="mk-quote-who">
-                    {q.name}{q.city ? ` — ${q.city}` : ""}
-                  </figcaption>
+                <figure className={`mk-quote-card${q.photo ? " has-photo" : ""}`}>
+                  {q.photo && (
+                    <span className="mk-quote-fig">
+                      <MediaImg src={q.photo} alt="" sizes="(min-width: 700px) 380px, 84vw" loading="lazy" />
+                    </span>
+                  )}
+                  <div className="mk-quote-body">
+                    {q.rating > 0 && <Stars value={q.rating} />}
+                    <blockquote className="mk-quote">« {q.text} »</blockquote>
+                    <figcaption className="mk-quote-who">
+                      <b>{q.name}</b>
+                      {q.city && <span>{q.city}</span>}
+                    </figcaption>
+                  </div>
                 </figure>
               )}
             </Reveal>
@@ -217,7 +245,7 @@ export function Footer() {
         <div className="mk-footer-top">
           <div className="mk-footer-brand">
             <a className="mk-logo" href="/" onClick={(e) => { e.preventDefault(); window.scrollTo({ top: 0, behavior: "smooth" }); }}>
-              <img className="mk-logo-img mk-logo-img--foot" src="/logo-w140.webp" srcSet="/logo-w140.webp 140w, /logo-w280.webp 280w" sizes="140px" width="685" height="256" alt="Asfari Voyage" />
+              <img className="mk-logo-img mk-logo-img--foot" src="/logo-clair-w140.webp" srcSet="/logo-clair-w140.webp 140w, /logo-clair-w280.webp 280w" sizes="140px" width="685" height="256" alt="Asfari Voyage" />
             </a>
             <p>{t("footer_tag")}</p>
             <div className="mk-footer-contact">

@@ -14,6 +14,38 @@ export const DEFAULT_CANCELLATION = [
   { daysBefore: 0, feePercent: 100 },
 ];
 
+/**
+ * Garanties affichées sur les fiches voyage (liste du gérant du 30/11/2026).
+ * La troisième annonce les conditions d'annulation, détaillées juste dessous
+ * (celles du voyage, sinon celles de l'agence).
+ */
+export const DEFAULT_TRUST_BADGES = [
+  "Agence agréée par le ministère du Tourisme · {licence}",
+  "Assistance pendant le voyage",
+  "Conditions d'annulation selon le voyage",
+  "Paiement en deux échéances avant le départ",
+];
+/** Ancienne liste par défaut, jamais modifiée par l'agence : remplacée par la nouvelle. */
+const LEGACY_TRUST_BADGES = ["Agence de voyages agréée", "Assistance 7j/7 pendant le voyage", "Paiement en plusieurs fois", "Conseiller dédié"];
+
+const badgeList = (v) => (Array.isArray(v) ? v : String(v || "").split("\n")).map((b) => String(b || "").trim()).filter(Boolean);
+
+/** Liste encore égale à l'ancienne liste par défaut (jamais personnalisée) ? */
+export function isLegacyTrustBadges(value) {
+  const raw = badgeList(value);
+  return raw.length === LEGACY_TRUST_BADGES.length && raw.every((b, i) => b === LEGACY_TRUST_BADGES[i]);
+}
+
+/** Garanties de la fiche agence ({licence} remplacé, retiré s'il n'y a pas de licence). */
+export function trustBadgesOf(agency = {}) {
+  const raw = badgeList(agency.trustBadges);
+  const list = raw.length && !isLegacyTrustBadges(raw) ? raw : DEFAULT_TRUST_BADGES;
+  const licence = String(agency.licenceNumber || "").trim();
+  return list
+    .map((b) => (licence ? b.replaceAll("{licence}", licence) : b.replace(/\s*[·—–-]?\s*\{licence\}/g, "")).trim())
+    .filter(Boolean);
+}
+
 /** Lundi–samedi 9 h–19 h, fermé le dimanche (mêmes clés que api/src/booking/opening-hours.ts). */
 export const WEEK_DAYS = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 export const DEFAULT_OPENING_HOURS = {
@@ -49,6 +81,8 @@ export const DEFAULT_AGENCY = {
   address: "",
   city: "",
   phones: ["+212 664 586 425", "+212 520 655 575"],
+  // Encart « Besoin d'aide ? » des fiches voyage (vide : les téléphones ci-dessus).
+  advisorPhones: [],
   whatsapp: "+212664586425",
   email: "contact@asfari.ma",
   website: "www.asfari.ma",
@@ -94,7 +128,9 @@ export const DEFAULT_AGENCY = {
   refundable: false,
   modifiable: false,
   reservationNote: "Selon la loi du bureau de change, l'agence déduit un montant de la dotation touristique des clients pour régler le paiement des hôtels et des services internationaux.",
-  trustBadges: ["Agence de voyages agréée", "Assistance 7j/7 pendant le voyage", "Paiement en plusieurs fois", "Conseiller dédié"],
+  // Garanties des fiches voyage (« Conditions & garanties »), une par ligne ;
+  // {licence} = n° de licence de la fiche agence. Voir trustBadgesOf.
+  trustBadges: DEFAULT_TRUST_BADGES,
   // Chiffres affichés sur la page d'accueil — un chiffre vide n'est pas affiché.
   foundedYear: "",
   travelersCount: "",

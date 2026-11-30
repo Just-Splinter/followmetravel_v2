@@ -109,8 +109,12 @@ export function departureDetails(
   return { flights, stays };
 }
 
-/** Sections « Vols » et « Hébergement » (rien si le départ n'en a pas). */
-export function renderDepartureSections(l: Layout, d: DepartureDetails) {
+/**
+ * Sections « Vols » et « Hébergement » (rien si le départ n'en a pas).
+ * `stays: false` : vols seuls — le programme du voyage ne cite pas
+ * l'hébergement (demande du gérant du 30/11/2026).
+ */
+export function renderDepartureSections(l: Layout, d: DepartureDetails, opts: { stays?: boolean } = {}) {
   if (d.flights.length) {
     l.section("Vols");
     l.table(
@@ -125,7 +129,7 @@ export function renderDepartureSections(l: Layout, d: DepartureDetails) {
     );
     l.paragraph("Horaires en heure locale, sous réserve de modification par la compagnie aérienne.", { muted: true, size: 8.5 });
   }
-  if (d.stays.length) {
+  if (opts.stays !== false && d.stays.length) {
     l.section("Hébergement");
     l.table(
       [

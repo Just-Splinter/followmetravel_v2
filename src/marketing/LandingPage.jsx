@@ -51,6 +51,8 @@ export default function LandingPage() {
 
   const realPackages = useMemo(() => (packages || []).filter((p) => !isSiteDoc(p)), [packages]);
   const cards = useMemo(() => packageCards(realPackages, departures, locale), [realPackages, departures, locale]);
+  // Photos des voyages en ligne pour « Réserver, simplement » et « Nos engagements ».
+  const photos = useMemo(() => [...new Set(cards.map((c) => c.img).filter(Boolean))], [cards]);
 
   // Hero : packages « À la une » d'abord, puis les diapositives du CMS.
   const cmsSlides = useMemo(() => heroSlidesFromPackages(packages), [packages]);
@@ -86,8 +88,8 @@ export default function LandingPage() {
         <UpcomingDepartures departures={departures} />
         <TripsShowcase cards={cards} />
         <OmraTeaser packages={packages} />
-        <HowItWorks agency={agency} />
-        <Values />
+        <HowItWorks agency={agency} photos={photos} />
+        <Values photo={photos[3] || photos[0]} />
         <AgencyStats agency={agency} />
         <Testimonials testimonials={testimonials} agency={agency} />
         {/* « Explorer par destination » masqué pour le moment : les destinations sont dans le menu du haut (Header). */}

@@ -65,7 +65,7 @@ export function SectionHead({ eyebrow, title, intro, aside }) {
   return (
     <div className="mk-sechead">
       <div>
-        <Reveal as="span" className="mk-eyebrow">{eyebrow}</Reveal>
+        {eyebrow && <Reveal as="span" className="mk-eyebrow">{eyebrow}</Reveal>}
         <Reveal as="h2" delay={80} className="mk-h2">{title}</Reveal>
         {intro && <Reveal as="p" delay={160} className="mk-lead">{intro}</Reveal>}
       </div>

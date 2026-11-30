@@ -5,7 +5,7 @@ import { confirmMatches, getLaunchNoticePreview, launchProgress, sendLaunchNotic
 import { useTravelData } from "../context/TravelDataContext";
 import { useAuth } from "../context/AuthContext";
 import { isAdmin } from "../services/roles";
-import { DEFAULT_AGENCY, DEFAULT_OPENING_HOURS, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, weeklyOpenMinutes, whatsappLink } from "../services/agency";
+import { DEFAULT_AGENCY, DEFAULT_OPENING_HOURS, DEFAULT_TRUST_BADGES, isLegacyTrustBadges, agencyDocumentAttrs, agencyFromPackages, agencyStats, cancellationLines, weeklyOpenMinutes, whatsappLink } from "../services/agency";
 import RequiredDocsEditor from "./RequiredDocsEditor";
 
 /** Téléphones / badges saisis en texte (virgules, lignes) ou déjà en tableau. */
@@ -14,7 +14,7 @@ const toList = (value, sep) =>
 
 // Valeur comparable d'un champ, pour compter les modifications non enregistrées.
 const comparable = (key, value) => {
-  if (key === "phones") return JSON.stringify(toList(value, ","));
+  if (key === "phones" || key === "advisorPhones") return JSON.stringify(toList(value, ","));
   if (key === "trustBadges") return JSON.stringify(toList(value, "\n"));
   return JSON.stringify(value ?? "");
 };
@@ -337,6 +337,7 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
       const attrs = agencyDocumentAttrs({
         ...info,
         phones: toList(info.phones, ","),
+        advisorPhones: toList(info.advisorPhones, ","),
         trustBadges: toList(info.trustBadges, "\n"),
       });
       if ($id) await packageActions.update($id, attrs);
@@ -415,6 +416,9 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
               <Field label="Ville" missing={cityMissing} help="Affichée dans le pied de page du site.">{text("city", { placeholder: "Ex. Casablanca" })}</Field>
               <Field label="Téléphones" help="Séparés par des virgules.">
                 <input className="cms-input" value={Array.isArray(form.phones) ? form.phones.join(", ") : form.phones || ""} onChange={(e) => set("phones", e.target.value)} />
+              </Field>
+              <Field label="Numéros des conseillers" help="Encart « Besoin d'aide ? » des fiches voyage, séparés par des virgules. Vide : les téléphones ci-dessus.">
+                <input className="cms-input" value={Array.isArray(form.advisorPhones) ? form.advisorPhones.join(", ") : form.advisorPhones || ""} placeholder="07 15 17 14 05, 06 64 58 64 25" onChange={(e) => set("advisorPhones", e.target.value)} />
               </Field>
               <Field
                 label="WhatsApp (avec indicatif)"
@@ -621,11 +625,11 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
           {tab === "cgv" && (
           <Card title="Confiance & CGV">
             <div className="cms-grid">
-              <Field label="Badges de confiance" help="Un par ligne, affichés sur les fiches voyage." wide>
+              <Field label="Garanties des fiches voyage" help="Une par ligne, dans « Conditions & garanties ». {licence} = n° de licence ci-dessus. Les conditions d'annulation et l'échéancier propres à chaque voyage s'affichent dessous." wide>
                 <textarea
                   className="cms-input cms-textarea"
                   style={{ minHeight: 90 }}
-                  value={Array.isArray(form.trustBadges) ? form.trustBadges.join("\n") : form.trustBadges || ""}
+                  value={isLegacyTrustBadges(form.trustBadges) ? DEFAULT_TRUST_BADGES.join("\n") : Array.isArray(form.trustBadges) ? form.trustBadges.join("\n") : form.trustBadges || ""}
                   onChange={(e) => set("trustBadges", e.target.value)}
                 />
               </Field>

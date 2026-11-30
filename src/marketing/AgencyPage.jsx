@@ -13,6 +13,8 @@ import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
 import { agencyJsonLd, breadcrumbJsonLd } from "./seo";
 import { agencyFactRows, openingHoursLines } from "./agencyFacts";
+import { catalogTrips, tripPhotos } from "./tripPlaces";
+import { isSiteDoc } from "../services/siteDocs";
 import "./marketing.css";
 
 export const AGENCY_PATH = "/agence";
@@ -29,6 +31,8 @@ export default function AgencyPage() {
   const { packages, testimonials } = useTravelData();
   const agency = useAgency();
   const office = useMemo(() => officeImages(contactFromPackages(packages)), [packages]);
+  // Photos des voyages en ligne (mêmes sections que l'accueil).
+  const photos = useMemo(() => tripPhotos(catalogTrips(packages, isSiteDoc)), [packages]);
 
   const seoPage = useSeoPage("agency");
   const jsonLd = useMemo(
@@ -76,8 +80,8 @@ export default function AgencyPage() {
         </section>
 
         <AgencyStats agency={agency} />
-        <Values />
-        <HowItWorks agency={agency} />
+        <Values photo={photos[3] || photos[0]} />
+        <HowItWorks agency={agency} photos={photos} />
 
         {/* ── L'agence en bref : identité officielle, coordonnées, horaires ── */}
         <section className="mk-section" aria-labelledby="ag-card-title">

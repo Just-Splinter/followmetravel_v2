@@ -55,6 +55,14 @@ const ERROR_KEYS = {
 };
 const STAY_ERRORS = ["room_unavailable", "departure_full", "departure_closed"];
 
+/** Pictos de « La suite » : offre reçue, acceptation en ligne, acompte, réservation confirmée. */
+const NEXT_STEPS = [
+  <><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z" /><path d="M14 3v5h5M9 13h6M9 17h4" /></>,
+  <><rect x="3" y="4" width="18" height="13" rx="2" /><path d="m8.5 10.5 2.5 2.5 4.5-4.5M8 21h8M12 17v4" /></>,
+  <><rect x="3" y="6" width="18" height="13" rx="2" /><path d="M3 10.5h18M7 15h3" /></>,
+  <><path d="M17.8 19.2 16 11l3.5-3.5C21 6 21.5 4 21 3c-1-.5-3 0-4.5 1.5L13 8 4.8 6.2c-.5-.1-.9.1-1.1.5l-.3.5c-.2.5-.1 1 .3 1.3L9 12l-2 3H4l-1 1 3 2 2 3 1-1v-3l3-2 3.5 5.3c.3.4.8.5 1.3.3l.5-.2c.4-.3.6-.7.5-1.2z" /></>,
+];
+
 const ageLabel = (t, a) => (a === 0 ? t("pr_age_infant") : a === 1 ? t("pr_age_year") : fill(t("pr_age_years"), { n: a }));
 
 /**
@@ -750,8 +758,18 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {t("pr_done_open")} <span className="mk-btn-arrow"><Arrow size={14} /></span>
         </button>
         <h3>{t("pr_next_t")}</h3>
-        <ol className="bk2-after">
-          {["pr_next_1", "pr_next_2", "pr_next_3", "pr_next_4"].map((k) => <li key={k}>{t(k)}</li>)}
+        {/* La suite en 4 étapes illustrées (retour du gérant du 30/11). */}
+        <ol className="bk2-steps">
+          {NEXT_STEPS.map((icon, i) => (
+            <li key={i} className="bk2-step">
+              <span className="bk2-step-ico" aria-hidden="true">
+                <svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round">{icon}</svg>
+                <i>{i + 1}</i>
+              </span>
+              <b>{t(`pr_next_${i + 1}t`)}</b>
+              <span>{t(`pr_next_${i + 1}`)}</span>
+            </li>
+          ))}
         </ol>
       </div>
     );

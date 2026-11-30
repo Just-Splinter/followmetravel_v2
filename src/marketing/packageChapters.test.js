@@ -44,14 +44,19 @@ describe("isChapterSection", () => {
 describe("travelDocuments", () => {
   const agency = { requiredDocumentsDefault: ["passport"], passportValidityMonths: 6 };
   it("reprend les pièces de l'agence par défaut, avec la validité du passeport", () => {
-    expect(travelDocuments({}, agency)).toEqual({ docs: [{ kind: "passport", label: "" }], passportMonths: 6 });
+    expect(travelDocuments({}, agency)).toEqual({ docs: [{ kind: "passport", label: "" }], passportMonths: 6, notes: [] });
   });
   it("préfère les pièces définies sur le voyage, y compris une pièce libre", () => {
     const pkg = { requiredDocuments: ["cin", { kind: "other", label: "Autorisation parentale" }] };
-    expect(travelDocuments(pkg, agency)).toEqual({ docs: [{ kind: "cin", label: "" }, { kind: "other", label: "Autorisation parentale" }], passportMonths: 0 });
+    expect(travelDocuments(pkg, agency)).toEqual({ docs: [{ kind: "cin", label: "" }, { kind: "other", label: "Autorisation parentale" }], passportMonths: 0, notes: [] });
   });
   it("aucune pièce : liste vide ; validité 0 = pas de mention", () => {
     expect(travelDocuments({ requiredDocuments: [] }, agency).docs).toEqual([]);
     expect(travelDocuments({}, { requiredDocumentsDefault: ["passport_or_cin"], passportValidityMonths: 0 }).passportMonths).toBe(0);
+  });
+  it("informations propres au voyage : une par ligne, puces retirées", () => {
+    const pkg = { documentsNotes: "- Visa électronique obtenu par l'agence\r\n\n• Carnet de vaccination à jour  \n" };
+    expect(travelDocuments(pkg, agency).notes).toEqual(["Visa électronique obtenu par l'agence", "Carnet de vaccination à jour"]);
+    expect(travelDocuments({ documentsNotes: "  " }, agency).notes).toEqual([]);
   });
 });

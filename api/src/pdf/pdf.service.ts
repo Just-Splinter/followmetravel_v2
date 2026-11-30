@@ -320,8 +320,10 @@ export class PdfService {
     l.paragraph(`${c.r.packageTitle || ""}`, { bold: true, size: 14 });
     l.paragraph([p.tagline, p.durationLabel].filter(Boolean).join(" — "), { muted: true });
     this.tripBlock(l, c);
+    // Programme seul : vols du départ, itinéraire et ce qui est compris — pas
+    // d'hébergement (il figure sur la fiche de réservation et les vouchers).
     const departure = c.departure ?? { flights: [], stays: [] };
-    renderDepartureSections(l, departure);
+    renderDepartureSections(l, departure, { stays: false });
     const days: { num?: string; title?: string; theme?: string; activities?: { label?: string; optional?: boolean }[] }[] = Array.isArray(p.days) ? p.days : [];
     if (days.length) {
       l.section(p.itineraryTitle ? `Itinéraire — ${p.itineraryTitle}` : "Itinéraire");
@@ -337,23 +339,6 @@ export class PdfService {
       l.section(s.title || "Inclus");
       if (s.badge) l.paragraph(s.badge, { muted: true });
       l.paragraph(s.items.map((i) => `• ${i.text ?? ""}`).join("\n"));
-    }
-    // Hébergement : étapes du départ (déjà listées ci-dessus), sinon la formule (voyage)
-    // ou les séjours par ville (Omra).
-    const category = (p.hotelCategories || []).find((cat) => cat.label === c.r.category);
-    const stays = hotelStays(c.r, p, c.hotels, c.finance.travel);
-    if (!departure.stays.length && category?.hotels?.length) {
-      l.section(`Hébergement — formule ${category.label}`);
-      l.table(
-        [{ header: "Hôtel", width: 50 }, { header: "Ville", width: 25 }, { header: "Nuits", width: 12, align: "center" }, { header: "Catégorie", width: 13, align: "center" }],
-        category.hotels.map((h) => [h.name || "", h.city || "", String(h.nights ?? ""), h.stars ? `${h.stars}*` : ""]),
-      );
-    } else if (!departure.stays.length && stays.length) {
-      l.section("Hébergement");
-      l.table(
-        [{ header: "Hôtel", width: 40 }, { header: "Ville", width: 20 }, { header: "Dates", width: 28 }, { header: "Nuits", width: 12, align: "center" }],
-        stays.map((s) => [`${s.name}${s.stars ? ` (${s.stars}*)` : ""}`, s.city || "—", s.checkIn ? `${frDate(s.checkIn)} → ${frDate(s.checkOut)}` : "—", s.nights ? String(s.nights) : "—"]),
-      );
     }
     l.paragraph(`Contact pendant le voyage : ${(c.agency.phones || []).join(" · ")}${c.agency.whatsapp ? ` · WhatsApp ${c.agency.whatsapp}` : ""}`, { muted: true });
     return l.finish();
@@ -580,13 +565,8 @@ export class PdfService {
           if (s.badge) l.paragraph(s.badge, { muted: true });
           l.paragraph(s.items.map((i) => `• ${i.text ?? ""}`).join("\n"));
         }
-        for (const cat of (p.hotelCategories || []).filter((c) => c?.hotels?.length)) {
-          l.section(`Hébergement — formule ${cat.label}`);
-          l.table(
-            [{ header: "Hôtel", width: 50 }, { header: "Ville", width: 25 }, { header: "Nuits", width: 12, align: "center" }, { header: "Catégorie", width: 13, align: "center" }],
-            (cat.hotels ?? []).map((h) => [h.name || "", h.city || "", String(h.nights ?? ""), h.stars ? `${h.stars}*` : ""]),
-          );
-        }
+        // Pas d'hébergement dans le programme (demande du gérant du 30/11) :
+        // les hôtels se choisissent à la réservation.
       }
       l.paragraph("Prix et disponibilités : sur devis selon les dates, le nombre de voyageurs et la formule choisie.", { muted: true });
       l.paragraph(`Contact : ${(agency.phones || []).join(" · ")}${agency.whatsapp ? ` · WhatsApp ${agency.whatsapp}` : ""}`, { muted: true });
