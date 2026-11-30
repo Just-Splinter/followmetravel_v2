@@ -137,3 +137,31 @@ spec:
               service:
                 name: api
                 port: { name: http }
+---
+# API sous le domaine du site (asfari.ma) : cookies de session « first-party » (iPhone / Safari
+# bloquent les cookies d'un autre site). L'ancienne adresse ci-dessus reste servie (app mobile,
+# webhook WhatsApp, liens déjà envoyés). Certificat distinct : l'ancien n'est pas touché.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: api-asfari
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+    nginx.ingress.kubernetes.io/proxy-read-timeout: "300"
+    nginx.ingress.kubernetes.io/proxy-send-timeout: "300"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: [api.asfari.ma]
+      secretName: api-asfari-tls
+  rules:
+    - host: api.asfari.ma
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: api
+                port: { name: http }
