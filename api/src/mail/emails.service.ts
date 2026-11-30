@@ -7,7 +7,7 @@ import { DocumentsService, toDocument } from "../collections/documents.service";
 import type { Caller } from "../collections/policies";
 import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationTravel } from "../finance/schedule";
-import { DEFAULT_TEMPLATES, SITE_LAUNCH_TRIGGER, defaultTemplateDocument, defaultTemplateId } from "./default-templates";
+import { DEFAULT_TEMPLATES, SITE_LAUNCH_TRIGGER, defaultTemplateDocument, defaultTemplateId, unwrapLegacyCard } from "./default-templates";
 import { MailerService, type OutgoingMail } from "./mailer.service";
 import { InboxService } from "./inbox.service";
 import { PushService } from "../push/push.service";
@@ -126,6 +126,8 @@ export class EmailsService {
   private async deliver(mail: OutgoingMail, trace: DeliveryTrace): Promise<{ messageId: string | null }> {
     let messageId: string | null = null;
     let error: Error | null = null;
+    // Mise en page commune appliquée avant la copie : la boîte du client montre l'email reçu.
+    mail = { ...mail, html: await this.mailer.layout(mail.html) };
     try {
       messageId = (await this.mailer.send(mail))?.messageId ?? null;
     } catch (err) {
@@ -252,6 +254,28 @@ export class EmailsService {
         `INSERT INTO documents (collection, id, data) VALUES ('email_templates', $1, $2::jsonb) ON CONFLICT DO NOTHING`,
         [defaultTemplateId(trigger), JSON.stringify(defaultTemplateDocument(trigger, senderName))],
       );
+    }
+    await this.upgradeLegacyLayouts();
+  }
+
+  /**
+   * Modèles enregistrés avec l'ancienne mise en page « carte » : ramenés au
+   * contenu seul (texte gardé tel quel, y compris s'il a été modifié). L'ancien
+   * HTML reste dans `htmlLegacyCard` pour revenir en arrière.
+   */
+  async upgradeLegacyLayouts() {
+    const { rows } = await this.db.query<{ id: string; data: Record<string, unknown> }>(
+      `SELECT id, data FROM documents WHERE collection = 'email_templates' AND data->>'html' LIKE '%overflow:hidden%'`,
+    );
+    for (const row of rows) {
+      const html = String(row.data.html ?? "");
+      const next = unwrapLegacyCard(html);
+      if (!next) continue;
+      await this.db.query(
+        `UPDATE documents SET data = data || $2::jsonb, updated_at = now() WHERE collection = 'email_templates' AND id = $1`,
+        [row.id, JSON.stringify({ html: next, htmlLegacyCard: html })],
+      );
+      this.logger.log(`modèle d'e-mail ${row.id} : ancienne mise en page en carte retirée`);
     }
   }
 

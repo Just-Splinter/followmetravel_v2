@@ -13,30 +13,26 @@ export interface DefaultTemplate {
   tags?: string[];
 }
 
-const BRAND = "#8a6326";
-
-const layout = (title: string, body: string, cta: { label: string; url: string } | null, footer = "") => `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e7dfd3;border-radius:12px;overflow:hidden">
-  <div style="background:${BRAND};padding:22px 30px;color:#ffffff">
-    <div style="font-size:13px;letter-spacing:1px;opacity:.85">{{agency_name}}</div>
-    <h1 style="margin:6px 0 0;font-size:21px">${title}</h1>
-  </div>
-  <div style="padding:26px 30px;color:#2d261d;font-size:15px;line-height:1.6">
-    ${body}
-    ${cta ? `<p style="margin:26px 0 6px"><a href="${cta.url}" style="background:${BRAND};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:999px;display:inline-block;font-weight:600">${cta.label}</a></p>` : ""}
-    <p style="margin:24px 0 0">À très bientôt,<br>L'équipe {{agency_name}}</p>
-  </div>
-  <div style="background:#faf6f0;padding:14px 30px;color:#8c7d68;font-size:12px">{{agency_name}} · {{agency_phone}} · {{agency_email}}${footer}</div>
-</div>`;
+/**
+ * Contenu seul : le logo, la police et le pied de page (nom, téléphone, email,
+ * site) sont ajoutés à l'envoi par la mise en page commune (email-layout.ts).
+ * Pas de cadre, de bandeau, de fond ni de couleur.
+ */
+const layout = (title: string, body: string, cta: { label: string; url: string } | null, footer = "") => `<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3">${title}</h1>
+${body}
+${cta ? `<p style="margin:24px 0"><a href="${cta.url}" style="font-weight:bold">${cta.label}</a></p>` : ""}
+<p style="margin:24px 0 0">À très bientôt,<br>L'équipe {{agency_name}}</p>${footer ? `
+<p style="margin:24px 0 0;font-size:12px">${footer}</p>` : ""}`;
 
 const recap = `<table style="width:100%;border-collapse:collapse;margin:14px 0;font-size:14px">
-      <tr><td style="padding:5px 0;color:#8c7d68">Dossier</td><td style="padding:5px 0;text-align:right"><b>{{reservation_ref}}</b></td></tr>
-      <tr><td style="padding:5px 0;color:#8c7d68">Voyage</td><td style="padding:5px 0;text-align:right">{{package_title}}</td></tr>
-      <tr><td style="padding:5px 0;color:#8c7d68">Dates</td><td style="padding:5px 0;text-align:right">du {{reservation_travel_start}} au {{reservation_travel_end}}</td></tr>
-      <tr><td style="padding:5px 0;color:#8c7d68">Hébergement</td><td style="padding:5px 0;text-align:right">{{booking_rooms}}</td></tr>
-      <tr><td style="padding:5px 0;color:#8c7d68">Voyageurs</td><td style="padding:5px 0;text-align:right">{{reservation_pax}}</td></tr>
-      <tr><td style="padding:5px 0;color:#8c7d68">Total</td><td style="padding:5px 0;text-align:right"><b>{{reservation_total}} DH</b></td></tr>
+      <tr><td style="padding:5px 0">Dossier</td><td style="padding:5px 0;text-align:right"><b>{{reservation_ref}}</b></td></tr>
+      <tr><td style="padding:5px 0">Voyage</td><td style="padding:5px 0;text-align:right">{{package_title}}</td></tr>
+      <tr><td style="padding:5px 0">Dates</td><td style="padding:5px 0;text-align:right">du {{reservation_travel_start}} au {{reservation_travel_end}}</td></tr>
+      <tr><td style="padding:5px 0">Hébergement</td><td style="padding:5px 0;text-align:right">{{booking_rooms}}</td></tr>
+      <tr><td style="padding:5px 0">Voyageurs</td><td style="padding:5px 0;text-align:right">{{reservation_pax}}</td></tr>
+      <tr><td style="padding:5px 0">Total</td><td style="padding:5px 0;text-align:right"><b>{{reservation_total}} DH</b></td></tr>
     </table>`;
-const block = (v: string) => `<div style="white-space:pre-line;background:#faf6f0;border-radius:8px;padding:12px 14px;margin:12px 0">{{${v}}}</div>`;
+const block = (v: string) => `<div style="white-space:pre-line;margin:12px 0">{{${v}}}</div>`;
 const dossier = { label: "Voir mon dossier", url: "{{dossier_url}}" };
 
 export const DEFAULT_TEMPLATES: Record<string, DefaultTemplate> = {
@@ -178,7 +174,7 @@ export const DEFAULT_TEMPLATES: Record<string, DefaultTemplate> = {
     html: layout("Notre site est en ligne !", `<p>Bonjour,</p>
     <p>Vous nous aviez laissé votre adresse pour être prévenu du lancement de notre site : c'est chose faite. Nos voyages, nos prochains départs et la réservation en ligne vous attendent.</p>
     <p>Merci pour votre patience et votre confiance. Une question, une envie de voyage ? Répondez simplement à cet e-mail ou appelez-nous au {{agency_phone}}.</p>`, { label: "Découvrir le site", url: "{{site_url}}" },
-      `<br><a href="{{unsubscribe_url}}" style="color:#8c7d68">Ne plus recevoir nos e-mails</a>`),
+      `<a href="{{unsubscribe_url}}">Ne plus recevoir nos e-mails</a>`),
     tags: ["lancement du site"],
   },
 };
@@ -201,4 +197,22 @@ export function defaultTemplateDocument(trigger: string, senderName: string) {
     variables: JSON.stringify(templateVariables(t).map((key) => ({ key, default: "" }))),
     tags: JSON.stringify(t.tags ?? ["parcours de réservation"]), trigger, createdAt: today, updatedAt: today,
   };
+}
+
+/**
+ * Ancienne mise en page « carte » (bandeau coloré, cadre arrondi, pied beige)
+ * d'un modèle enregistré → contenu seul de la nouvelle mise en page.
+ * null si le HTML n'a pas (ou plus) cette structure : il est alors laissé tel
+ * quel, et ses couleurs, fonds et bordures sont de toute façon retirés à l'envoi.
+ */
+export function unwrapLegacyCard(html: string): string | null {
+  if (!/border-radius:\s*12px;\s*overflow:\s*hidden/i.test(html)) return null;
+  const title = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]?.trim();
+  const body = /<div style="padding:\s*26px 30px[^"]*">([\s\S]*?)<\/div>\s*<div style="background:\s*#faf6f0[^"]*">/i.exec(html)?.[1]?.trim();
+  if (!title || !body) return null;
+  const extra = /\{\{agency_email\}\}([\s\S]*?)<\/div>\s*<\/div>\s*$/i.exec(html)?.[1]?.replace(/^\s*<br\s*\/?>/i, "").trim() ?? "";
+  const cleanBody = body.replace(/<p style="margin:\s*26px 0 6px">/gi, '<p style="margin:24px 0">');
+  return `<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3">${title}</h1>
+${cleanBody}${extra ? `
+<p style="margin:24px 0 0;font-size:12px">${extra}</p>` : ""}`;
 }

@@ -14,6 +14,7 @@ import TokenField from "./email/TokenField";
 import { VariableButton, VariablePicker } from "./email/VariablePicker";
 import { caretAfterTrigger, insertPill, pillify, serializeHtml, varLabel } from "./email/variableTokens";
 import { sendTestEmail } from "../services/emailSender";
+import { unifyEmailHtml } from "../services/emailLayout";
 import { EMAIL_TRIGGERS, emailSettingsFromPackages } from "../services/emailSettings";
 import db, { Collections } from "../services/database";
 import { AdminFormSkeleton, AdminListSkeleton } from "../components/skeleton/AdminSkeletons";
@@ -231,6 +232,18 @@ function applyVariables(text, variables) {
   });
 }
 
+/**
+ * Aperçu = email reçu : variables remplies, puis mise en page commune de l'API
+ * (logo, texte noir, pied de page avec le nom, le téléphone et l'email de l'agence).
+ */
+function previewHtml(tpl) {
+  const v = (key) => applyVariables(`{{${key}}}`, tpl.variables);
+  return unifyEmailHtml(applyVariables(tpl.html, tpl.variables), {
+    agencyName: v("agency_name"),
+    footer: [v("agency_phone"), v("agency_email")],
+  });
+}
+
 /** Distinct {{key}} names found across one or more text fields, in first-seen order. */
 function extractVariableKeys(...texts) {
   const seen = new Set();
@@ -413,7 +426,7 @@ function TemplateItem({ tpl, usage, settingsLoaded, active, onSelect }) {
 // ─── Preview Modal ──────────────────────────────────────────────────────────
 function PreviewModal({ tpl, onClose }) {
   const [device, setDevice] = useState("desktop");
-  const rendered = applyVariables(tpl.html, tpl.variables);
+  const rendered = previewHtml(tpl);
 
   const frameWidths = { desktop: "100%", tablet: 600, mobile: 375 };
 
@@ -634,7 +647,7 @@ function TemplateEditor({
       };
     });
 
-  const rendered = applyVariables(tpl.html, tpl.variables);
+  const rendered = previewHtml(tpl);
 
   const handleSendTest = async () => {
     if (!testEmail.trim()) return;

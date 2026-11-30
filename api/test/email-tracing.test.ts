@@ -12,7 +12,7 @@ function setup(o: { settings?: Record<string, unknown> | null; send?: () => Prom
     if (collection === "email_templates" && o.template) return { data: o.template };
     throw new Error("introuvable");
   }) };
-  const mailer = { configured: true, senderAddress: "noreply@followmetravel.ma", send: vi.fn(async (_mail: Record<string, any>) => (o.send ? o.send() : { messageId: "<m1@fmt>" })) };
+  const mailer = { configured: true, senderAddress: "noreply@followmetravel.ma", layout: async (html: string) => html, send: vi.fn(async (_mail: Record<string, any>) => (o.send ? o.send() : { messageId: "<m1@fmt>" })) };
   const agency = { get: vi.fn(async () => ({ ...DEFAULT_AGENCY })) };
   const pdf = { render: vi.fn(async (type: string) => ({ filename: `${type}.pdf`, buffer: Buffer.from("pdf") })) };
   const audit = { record: vi.fn(async (_entry: Record<string, any>) => undefined) };

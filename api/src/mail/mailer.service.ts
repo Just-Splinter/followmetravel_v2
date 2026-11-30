@@ -1,7 +1,9 @@
-import { Inject, Injectable, Logger } from "@nestjs/common";
+import { Inject, Injectable, Logger, Optional } from "@nestjs/common";
 import { createTransport, Transporter } from "nodemailer";
 import { CONFIG, Config } from "../config";
 import { ApiError } from "../common/errors";
+import { AgencyService } from "../agency/agency";
+import { unifyEmailHtml } from "./email-layout";
 import { addressOf, validEmails } from "./templates";
 
 export interface OutgoingMail {
@@ -33,7 +35,10 @@ export class MailerService {
   private readonly transport: Transporter | null;
   private readonly logOnly: boolean;
 
-  constructor(@Inject(CONFIG) private readonly config: Config) {
+  constructor(
+    @Inject(CONFIG) private readonly config: Config,
+    @Optional() private readonly agency?: AgencyService,
+  ) {
     this.logOnly = isLogOnlySmtp(config.smtp.url);
     this.transport = this.logOnly ? createTransport({ jsonTransport: true }) : config.smtp.url ? createTransport(config.smtp.url) : null;
     if (!this.transport) this.logger.warn("SMTP_URL absent : aucun email ne sera envoyé.");
@@ -60,6 +65,8 @@ export class MailerService {
     const to = validEmails((Array.isArray(message.to) ? message.to : [message.to]).join(","));
     if (!to.length) throw new ApiError(400, "general_argument_invalid", "Aucune adresse de destination valide.");
     const from = fromName ? { name: fromName, address: this.senderAddress } : this.config.smtp.from;
+    // Mise en page commune à tous les emails : logo, texte noir, pied de page.
+    message = { ...message, html: await this.layout(message.html) };
     const cc = validEmails((message.cc ?? []).join(","));
     const bcc = validEmails((message.bcc ?? []).join(","));
     // Phase de test : aucun email ne part chez un vrai client ; tout va à
@@ -76,5 +83,20 @@ export class MailerService {
     }
     const info = await this.transport.sendMail({ ...message, from, to, cc, bcc });
     return { messageId: info?.messageId ?? null };
+  }
+
+  /** Corps de l'email dans la mise en page commune ; nom, téléphone et email de la Fiche agence au pied. */
+  async layout(html: string): Promise<string> {
+    let agency: { tradeName?: string; phones?: string[]; email?: string } | null = null;
+    try {
+      agency = (await this.agency?.get()) ?? null;
+    } catch {
+      agency = null;
+    }
+    return unifyEmailHtml(html, {
+      siteUrl: this.config.seo?.siteUrl || "https://www.asfari.ma",
+      agencyName: agency?.tradeName,
+      footer: [agency?.phones?.[0] ?? "", agency?.email ?? ""],
+    });
   }
 }

@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { unifyEmailHtml } from "../services/emailLayout";
 import { documentUrl, markMessageRead } from "../services/operations";
 import { invalidateUnread } from "../services/inboxUnread";
 
@@ -46,7 +47,7 @@ export default function Inbox({ messages, setMessages, t, dateFmt, onBrowse }) {
             {isOpen && (
               <div className="mk-inbox-body">
                 {/* HTML des templates d'email : isolé dans une iframe sans scripts. */}
-                <iframe title={m.subject || "message"} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank">${m.html}`} />
+                <iframe title={m.subject || "message"} sandbox="allow-popups allow-popups-to-escape-sandbox" srcDoc={`<base target="_blank">${unifyEmailHtml(m.html)}`} />
                 {m.reservationId && m.attachments.length > 0 && (
                   <div className="mk-inbox-files">
                     <span>{t("inbox_attach")}</span>

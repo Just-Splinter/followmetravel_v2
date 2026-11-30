@@ -77,6 +77,7 @@ function setup(o: { store?: FakeStore; template?: Doc | null; fail?: (to: string
   const mailer = {
     configured: o.configured ?? true,
     senderAddress: "noreply@followmetravel.ma",
+    layout: async (html: string) => html,
     send: vi.fn(async (mail: Doc) => {
       if (o.fail?.(String(mail.to))) throw new Error("boîte pleine");
       return { messageId: `<${mail.to}>` };
