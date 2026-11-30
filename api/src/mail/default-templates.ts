@@ -226,3 +226,24 @@ export function unwrapLegacyCard(html: string): string | null {
 ${cleanBody}${extra ? `
 <p style="margin:24px 0 0;font-size:12px">${extra}</p>` : ""}`;
 }
+
+const OLD_BRAND = /follow\s*-?\s*me\s*-?\s*travel/gi;
+
+/**
+ * Ancien nom dans un modèle enregistré (objet, aperçu, texte, nom d'expéditeur) :
+ * « Follow Me Travel » → « Asfari Voyage », adresses @followmetravel.ma →
+ * contact@asfari.ma, followmetravel.ma → asfari.ma. Champs modifiés seuls, ou null.
+ */
+export function rebrandTemplateFields(data: Record<string, unknown>): Record<string, string> | null {
+  const changed: Record<string, string> = {};
+  for (const field of ["subject", "preheader", "html", "fromName", "fromEmail", "replyTo"]) {
+    const value = data[field];
+    if (typeof value !== "string" || !value) continue;
+    const next = value
+      .replace(/[a-z0-9._%+-]+@followmetravel\.ma/gi, "contact@asfari.ma")
+      .replace(/(https?:\/\/)?(www\.)?followmetravel\.ma/gi, (_m, proto?: string, www?: string) => `${proto ?? ""}${www ?? ""}asfari.ma`)
+      .replace(OLD_BRAND, "Asfari Voyage");
+    if (next !== value) changed[field] = next;
+  }
+  return Object.keys(changed).length ? changed : null;
+}

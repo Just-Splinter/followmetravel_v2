@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TEMPLATES, unwrapLegacyCard } from "../src/mail/default-templates";
+import { DEFAULT_TEMPLATES, rebrandTemplateFields, unwrapLegacyCard } from "../src/mail/default-templates";
 import { LAYOUT_MARK, flattenEmailHtml, unifyEmailHtml } from "../src/mail/email-layout";
 import { renderTemplate } from "../src/mail/templates";
 
@@ -102,5 +102,25 @@ describe("ancienne mise en page « carte » d'un modèle enregistré", () => {
   it("laisse tel quel un HTML qui n'a pas cette structure", () => {
     expect(unwrapLegacyCard("<p>Simple</p>")).toBeNull();
     expect(unwrapLegacyCard('<div style="border-radius:12px;overflow:hidden"><p>refait à la main</p></div>')).toBeNull();
+  });
+});
+
+describe("ancien nom dans les modèles enregistrés", () => {
+  it("remplace le nom, les adresses et le site ; ne renvoie que les champs modifiés", () => {
+    const out = rebrandTemplateFields({
+      subject: "Votre voyage avec Follow Me Travel",
+      fromName: "FOLLOW ME TRAVEL",
+      replyTo: "admin@followmetravel.ma",
+      html: "<p>Écrivez à info@followmetravel.ma ou visitez https://www.followmetravel.ma</p>",
+      preheader: "Rien à changer",
+      name: "Follow Me Travel (nom interne)",
+    });
+    expect(out).toEqual({
+      subject: "Votre voyage avec Asfari Voyage",
+      fromName: "Asfari Voyage",
+      replyTo: "contact@asfari.ma",
+      html: "<p>Écrivez à contact@asfari.ma ou visitez https://www.asfari.ma</p>",
+    });
+    expect(rebrandTemplateFields({ subject: "Asfari Voyage", html: "<p>ok</p>" })).toBeNull();
   });
 });

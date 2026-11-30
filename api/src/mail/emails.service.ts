@@ -7,7 +7,7 @@ import { DocumentsService, toDocument } from "../collections/documents.service";
 import type { Caller } from "../collections/policies";
 import { DocumentType, PdfService } from "../pdf/pdf.service";
 import { reservationTravel } from "../finance/schedule";
-import { DEFAULT_TEMPLATES, SITE_LAUNCH_TRIGGER, defaultTemplateDocument, defaultTemplateId, unwrapLegacyCard } from "./default-templates";
+import { DEFAULT_TEMPLATES, SITE_LAUNCH_TRIGGER, defaultTemplateDocument, defaultTemplateId, rebrandTemplateFields, unwrapLegacyCard } from "./default-templates";
 import { MailerService, type OutgoingMail } from "./mailer.service";
 import { InboxService } from "./inbox.service";
 import { PushService } from "../push/push.service";
@@ -277,7 +277,21 @@ export class EmailsService {
       );
       this.logger.log(`modèle d'e-mail ${row.id} : ancienne mise en page en carte retirée`);
     }
-    // Ancien nom encore écrit dans un modèle (objet, texte) : à corriger dans l'éditeur.
+    // Ancien nom (Follow Me Travel, @followmetravel.ma) : remplacé, anciennes valeurs gardées dans brandBackup.
+    const branded = await this.db.query<{ id: string; data: Record<string, unknown> }>(
+      `SELECT id, data FROM documents WHERE collection = 'email_templates' AND data::text ~* 'follow ?me ?travel|followmetravel'`,
+    );
+    for (const row of branded.rows) {
+      const changed = rebrandTemplateFields(row.data);
+      if (!changed) continue;
+      const backup = Object.fromEntries(Object.keys(changed).map((k) => [k, row.data[k]]));
+      await this.db.query(
+        `UPDATE documents SET data = data || $2::jsonb, updated_at = now() WHERE collection = 'email_templates' AND id = $1`,
+        [row.id, JSON.stringify({ ...changed, brandBackup: { ...((row.data.brandBackup as object) ?? {}), ...backup } })],
+      );
+      this.logger.log(`modèle d'e-mail ${row.id} : ancien nom remplacé (${Object.keys(changed).join(", ")})`);
+    }
+    // Reste éventuel (orthographe inattendue) : à corriger dans l'éditeur.
     const old = await this.db.query<{ id: string; name: string | null }>(
       `SELECT id, data->>'name' AS name FROM documents
         WHERE collection = 'email_templates'
