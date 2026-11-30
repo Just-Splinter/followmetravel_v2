@@ -78,6 +78,27 @@ describe("ancienne mise en page « carte » d'un modèle enregistré", () => {
     expect(unwrapLegacyCard(out)).toBeNull();
   });
 
+  it("variante du script de données de départ : bandeau et pied « Follow Me Travel » écrits en dur retirés", () => {
+    const seed = `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
+  <div style="background:#0f766e;padding:24px 32px;color:#ffffff">
+    <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.8">Follow Me Travel</div>
+    <h1 style="margin:8px 0 0;font-size:22px">Merci, votre paiement est enregistré</h1>
+  </div>
+  <div style="padding:28px 32px;color:#334155;font-size:15px;line-height:1.6">
+    <p>Bonjour {{client_name}},<br>Nous avons bien reçu votre règlement de <b>{{reservation_paid}} DH</b>.</p>
+    <p style="margin:28px 0 8px"><a href="{{client_space_url}}" style="background:#0f766e;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">Voir ma réservation</a></p>
+  </div>
+  <div style="background:#f8fafc;padding:16px 32px;color:#94a3b8;font-size:12px">
+    Follow Me Travel · 0664 586 425 · 0608 800 854 · www.followmetravel.ma
+  </div>
+</div>`;
+    const out = unwrapLegacyCard(seed)!;
+    expect(out).toMatch(/^<h1 [^>]*>Merci, votre paiement est enregistré<\/h1>/);
+    expect(out).toContain("{{reservation_paid}} DH");
+    expect(out).toContain('<p style="margin:24px 0"><a href="{{client_space_url}}"');
+    expect(out).not.toMatch(/Follow Me Travel|followmetravel|overflow:hidden/i);
+  });
+
   it("laisse tel quel un HTML qui n'a pas cette structure", () => {
     expect(unwrapLegacyCard("<p>Simple</p>")).toBeNull();
     expect(unwrapLegacyCard('<div style="border-radius:12px;overflow:hidden"><p>refait à la main</p></div>')).toBeNull();

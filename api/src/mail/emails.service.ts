@@ -277,6 +277,13 @@ export class EmailsService {
       );
       this.logger.log(`modèle d'e-mail ${row.id} : ancienne mise en page en carte retirée`);
     }
+    // Ancien nom encore écrit dans un modèle (objet, texte) : à corriger dans l'éditeur.
+    const old = await this.db.query<{ id: string; name: string | null }>(
+      `SELECT id, data->>'name' AS name FROM documents
+        WHERE collection = 'email_templates'
+          AND concat_ws(' ', data->>'subject', data->>'preheader', data->>'html', data->>'fromName') ~* 'follow ?me ?travel|followmetravel'`,
+    );
+    for (const t of old.rows) this.logger.warn(`modèle d'e-mail ${t.id} (« ${t.name ?? ""} ») : mentionne encore Follow Me Travel`);
   }
 
   private async renderPack(id: string, types: DocumentType[]) {

@@ -396,19 +396,10 @@ log("fiche agence (Asfari Voyage — identifiants légaux à saisir dans Paramè
 
 // ── Templates d'email + réglages des notifications ───────────────────
 const BRAND = "#0f766e";
-const layout = (title, body, cta) => `<div style="font-family:'Segoe UI',Arial,sans-serif;max-width:600px;margin:0 auto;background:#ffffff;border:1px solid #e2e8f0;border-radius:12px;overflow:hidden">
-  <div style="background:${BRAND};padding:24px 32px;color:#ffffff">
-    <div style="font-size:13px;letter-spacing:2px;text-transform:uppercase;opacity:.8">Asfari Voyage</div>
-    <h1 style="margin:8px 0 0;font-size:22px">${title}</h1>
-  </div>
-  <div style="padding:28px 32px;color:#334155;font-size:15px;line-height:1.6">
-    ${body}
-    ${cta ? `<p style="margin:28px 0 8px"><a href="{{client_space_url}}" style="background:${BRAND};color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;display:inline-block;font-weight:600">${cta}</a></p>` : ""}
-  </div>
-  <div style="background:#f8fafc;padding:16px 32px;color:#94a3b8;font-size:12px">
-    Asfari Voyage · 0664 586 425 · 0608 800 854 · www.asfari.ma
-  </div>
-</div>`;
+// Contenu seul : logo, police et pied de page ajoutés à l'envoi (api/src/mail/email-layout.ts).
+const layout = (title, body, cta) => `<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3">${title}</h1>
+${body}
+${cta ? `<p style="margin:24px 0"><a href="{{client_space_url}}" style="font-weight:bold">${cta}</a></p>` : ""}`;
 const recap = `<table style="width:100%;border-collapse:collapse;margin:16px 0;font-size:14px">
       <tr><td style="padding:6px 0;color:#64748b">Référence</td><td style="padding:6px 0;text-align:right"><b>{{reservation_ref}}</b></td></tr>
       <tr><td style="padding:6px 0;color:#64748b">Voyage</td><td style="padding:6px 0;text-align:right">{{package_title}}</td></tr>

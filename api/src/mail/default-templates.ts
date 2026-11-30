@@ -200,18 +200,28 @@ export function defaultTemplateDocument(trigger: string, senderName: string) {
 }
 
 /**
- * Ancienne mise en page « carte » (bandeau coloré, cadre arrondi, pied beige)
- * d'un modèle enregistré → contenu seul de la nouvelle mise en page.
+ * Ancienne mise en page « carte » d'un modèle enregistré → contenu seul de la
+ * nouvelle mise en page. Deux variantes connues : modèles par défaut (bandeau
+ * or ou orange, pied « {{agency_name}} · {{agency_phone}} · {{agency_email}} »)
+ * et modèles du script de données de départ (bandeau vert, nom et pied écrits
+ * en dur : « Follow Me Travel · 0664… · www.followmetravel.ma »).
+ * Le bandeau (nom de l'agence) et la ligne de coordonnées du pied disparaissent :
+ * la mise en page commune les remplace (logo, pied de la Fiche agence). Ce qui
+ * suit cette ligne (lien de désinscription) est gardé.
  * null si le HTML n'a pas (ou plus) cette structure : il est alors laissé tel
  * quel, et ses couleurs, fonds et bordures sont de toute façon retirés à l'envoi.
  */
 export function unwrapLegacyCard(html: string): string | null {
   if (!/border-radius:\s*12px;\s*overflow:\s*hidden/i.test(html)) return null;
   const title = /<h1[^>]*>([\s\S]*?)<\/h1>/i.exec(html)?.[1]?.trim();
-  const body = /<div style="padding:\s*26px 30px[^"]*">([\s\S]*?)<\/div>\s*<div style="background:\s*#faf6f0[^"]*">/i.exec(html)?.[1]?.trim();
-  if (!title || !body) return null;
-  const extra = /\{\{agency_email\}\}([\s\S]*?)<\/div>\s*<\/div>\s*$/i.exec(html)?.[1]?.replace(/^\s*<br\s*\/?>/i, "").trim() ?? "";
-  const cleanBody = body.replace(/<p style="margin:\s*26px 0 6px">/gi, '<p style="margin:24px 0">');
+  const parts = /<\/h1>\s*<\/div>\s*<div style="padding:\s*\d+px \d+px[^"]*">([\s\S]*?)<\/div>\s*<div style="background:[^"]*">([\s\S]*?)<\/div>\s*<\/div>\s*$/i.exec(html);
+  if (!title || !parts) return null;
+  const body = parts[1].trim();
+  const footer = parts[2].trim();
+  // Ligne de coordonnées (avant le premier <br>) retirée ; le reste (désinscription) gardé.
+  const br = footer.search(/<br\s*\/?>/i);
+  const extra = br < 0 ? "" : footer.slice(br).replace(/^<br\s*\/?>/i, "").trim();
+  const cleanBody = body.replace(/<p style="margin:\s*2\dpx 0 \dpx">/gi, '<p style="margin:24px 0">');
   return `<h1 style="margin:0 0 18px;font-size:22px;line-height:1.3">${title}</h1>
 ${cleanBody}${extra ? `
 <p style="margin:24px 0 0;font-size:12px">${extra}</p>` : ""}`;
