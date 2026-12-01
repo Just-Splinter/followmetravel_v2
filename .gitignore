@@ -40,3 +40,5 @@ ssh.md
 
 # Build du site de recette (infra/web-recette)
 dist-recette
+dist-traveller
+traveller/.env.local

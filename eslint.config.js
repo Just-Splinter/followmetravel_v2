@@ -6,7 +6,7 @@ import { defineConfig, globalIgnores } from 'eslint/config'
 
 export default defineConfig([
   // Hors code source : build, maquettes HTML statiques, dossiers de travail des agents.
-  globalIgnores(['dist', 'api/dist', 'maquette', '.claude']),
+  globalIgnores(['dist', 'dist-traveller', 'api/dist', 'maquette', '.claude']),
   {
     files: ['**/*.{js,jsx}'],
     extends: [
@@ -22,7 +22,7 @@ export default defineConfig([
   {
     // Un fichier de contexte exporte volontairement son Provider et son hook (useX) :
     // ce n'est gênant que pour le rechargement à chaud en développement.
-    files: ['src/context/**/*.{js,jsx}', 'src/marketing/i18n.jsx'],
+    files: ['src/context/**/*.{js,jsx}', 'src/marketing/i18n.jsx', 'traveller/src/i18n.jsx'],
     rules: { 'react-refresh/only-export-components': 'off' },
   },
   {

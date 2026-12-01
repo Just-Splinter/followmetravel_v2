@@ -129,11 +129,17 @@ export class TravellerService {
     return out;
   }
 
+  /** Contacts publics de l'agence (boutons « Écrire à un conseiller ») : rien d'interne. */
+  private async contact() {
+    const a = await this.agencies.get();
+    return { name: a.tradeName, whatsapp: a.whatsapp, phones: a.phones, email: a.email };
+  }
+
   async publicCountries() {
     const { rows } = await this.db.query<CountryRow>(`SELECT ${COUNTRY_COLUMNS} FROM traveller_countries WHERE published ORDER BY name->>'fr'`);
-    const reports = await this.approvedReports(rows.map((r) => r.code));
+    const [reports, contact] = await Promise.all([this.approvedReports(rows.map((r) => r.code)), this.contact()]);
     const now = this.now();
-    return { countries: rows.map((r) => this.countryView(r, { reports: summarizeReports(reports.get(r.code) ?? [], now) })) };
+    return { countries: rows.map((r) => this.countryView(r, { reports: summarizeReports(reports.get(r.code) ?? [], now) })), contact };
   }
 
   async publicCountry(slug: string) {
@@ -151,6 +157,7 @@ export class TravellerService {
         reports: summarizeReports(reports.get(r.code) ?? [], this.now()),
         recentReports: recent.map((x) => ({ kind: x.kind, city: x.city, days: x.days, text: x.text, lang: x.lang, at: iso(x.created_at) })),
       }),
+      contact: await this.contact(),
     };
   }
 

@@ -10,7 +10,10 @@
     "preview": "vite preview",
     "test": "vitest run",
     "test:watch": "vitest",
-    "icons:gen": "node scripts/gen-travel-icons.mjs"
+    "icons:gen": "node scripts/gen-travel-icons.mjs",
+    "traveller:dev": "vite --config vite.traveller.config.js",
+    "traveller:build": "vite build --config vite.traveller.config.js",
+    "traveller:test": "vitest run --config vite.traveller.config.js"
   },
   "dependencies": {
     "@codemirror/lang-html": "^6.4.12",

@@ -1,0 +1,14 @@
+{
+  "name": "Follow Me Traveller",
+  "short_name": "Follow Me",
+  "description": "Où partir avec votre passeport marocain, et le Follow Me Pass sur place.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#ffffff",
+  "lang": "fr",
+  "icons": [
+    { "src": "/logo.png", "sizes": "348x256", "type": "image/png", "purpose": "any" }
+  ]
+}
