@@ -108,6 +108,11 @@ export interface Config {
    * donc aussi en recette) ; valeur de développement ailleurs.
    */
   dossierLinkSecret: string;
+  /**
+   * Follow Me Traveller (traveller/, followmetravel.ma) : adresse publique du
+   * site, pour les liens du Follow Me Pass envoyés au client. Facultatif.
+   */
+  traveller?: { siteUrl: string };
 }
 
 /** Secret des liens de dossier : DOSSIER_LINK_SECRET, obligatoire en production. */
@@ -186,6 +191,7 @@ export function loadConfig(): Config {
     wweb: { url: optional("WWEB_URL").trim().replace(/\/$/, ""), sharedSecret: optional("WWEB_SHARED_SECRET").trim() },
     expo: { accessToken: optional("EXPO_ACCESS_TOKEN").trim() },
     dossierLinkSecret: dossierLinkSecret(),
+    traveller: { siteUrl: optional("TRAVELLER_SITE_URL", "https://www.followmetravel.ma").replace(/\/$/, "") },
   };
 }
 
