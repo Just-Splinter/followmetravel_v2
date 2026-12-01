@@ -6,6 +6,7 @@ import { downloadCsv, paymentsRows, reservationsRows } from "../services/exports
 import {
   AssigneeSelect, CostsTab, DocumentsTab, HistoryTab, ScheduleTab, TravelersTab,
 } from "./reservation/ReservationTabs";
+import PassTab from "./reservation/PassTab";
 import { useReservation } from "../context/ReservationContext";
 import { useHotels } from "../context/HotelsContext";
 import { ownHeldQty, packageHotelEntry, reservationTravelStart, wouldExceedCapacity } from "../services/roomStock";
@@ -787,6 +788,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
     { id: "payments",     label: "Paiements",    n: payments.length },
     { id: "schedule",     label: "Échéancier" },
     { id: "documents",    label: "Documents" },
+    { id: "pass",         label: "Follow Me Pass" },
     { id: "costs",        label: "Coûts" },
     { id: "history",      label: "Historique" },
   ];
@@ -1279,6 +1281,7 @@ export function DetailDrawer({ onLocalUpdate, open, res, onClose, onSave, onStat
 
       {tab === "schedule" && <ScheduleTab res={res} onSave={onSave} notify={notify} />}
       {tab === "documents" && <DocumentsTab res={res} onUpdated={onLocalUpdate} notify={notify} />}
+      {tab === "pass" && <PassTab res={res} notify={notify} />}
       {tab === "costs" && <CostsTab res={res} onSave={onSave} notify={notify} />}
       {tab === "history" && <HistoryTab res={res} />}
     </>

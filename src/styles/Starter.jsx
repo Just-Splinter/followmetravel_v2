@@ -72,6 +72,8 @@ const ReceivablesPage    = lazy(() => import("../pages/ops/ReceivablesPage.jsx")
 const PipelinePage       = lazy(() => import("../pages/ops/PipelinePage.jsx"));
 const FollowupsPage      = lazy(() => import("../pages/ops/FollowupsPage.jsx"));
 const TeamPage           = lazy(() => import("../pages/ops/TeamPage.jsx"));
+const TravellerCountriesPage = lazy(() => import("../pages/traveller/TravellerCountriesPage.jsx"));
+const TravellerReportsPage   = lazy(() => import("../pages/traveller/TravellerReportsPage.jsx"));
 const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
 const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
 const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
@@ -321,6 +323,8 @@ export default function Starter() {
               <Route path="echeancier" element={<ReceivablesPage />} />
               <Route path="pipeline" element={<PipelinePage />} />
               <Route path="relances" element={<FollowupsPage />} />
+              <Route path="traveller/pays" element={<RoleRoute roles={["admin", "agent"]}><TravellerCountriesPage /></RoleRoute>} />
+              <Route path="traveller/signalements" element={<RoleRoute roles={["admin", "agent"]}><TravellerReportsPage /></RoleRoute>} />
               <Route path="notifications" element={<NotificationsPage />} />
               {/* Campagnes push : images et pages du catalogue (TravelDataProvider). */}
               <Route

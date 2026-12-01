@@ -6,7 +6,7 @@
 import {
   Mail, Settings, LayoutDashboard, Plane, ClipboardList, Hotel, Users, CalendarDays, Wallet, KanbanSquare,
   BellRing, UserCog, ScrollText, SearchCheck, Megaphone, Send, Moon, MessageCircle, LineChart, Newspaper,
-  Rocket, Building2, CreditCard, Smartphone, KeyRound, Bot, Share2, MailCheck, Target,
+  Rocket, Building2, CreditCard, Smartphone, KeyRound, Bot, Share2, MailCheck, Target, Globe2, MessageSquareWarning,
 } from "lucide-react";
 
 const ALL = ["admin", "agent", "accounting"];
@@ -58,6 +58,14 @@ export const ADMIN_GROUPS = [
       { to: "/dashboard/packages", icon: Plane, label: "Packages", roles: EDITORS, create: { label: "Nouveau package", to: "/dashboard/packages?new=1", roles: EDITORS } },
       { to: "/dashboard/omra", icon: Moon, label: "Omra", roles: EDITORS, create: { label: "Nouveau programme Omra", to: "/dashboard/omra?new=1", roles: EDITORS } },
       { to: "/dashboard/hotel", icon: Hotel, label: "Hôtels", roles: EDITORS, create: { label: "Nouvel hôtel", to: "/dashboard/hotel?new=1", roles: EDITORS } },
+    ],
+  },
+  {
+    // Follow Me Traveller (traveller/, followmetravel.ma) : règles d'entrée et signalements des voyageurs.
+    label: "Follow Me Traveller",
+    items: [
+      { to: "/dashboard/traveller/pays", icon: Globe2, label: "Pays & visas", roles: EDITORS, create: { label: "Nouveau pays", to: "/dashboard/traveller/pays?new=1", roles: EDITORS } },
+      { to: "/dashboard/traveller/signalements", icon: MessageSquareWarning, label: "Signalements", roles: EDITORS },
     ],
   },
   {
