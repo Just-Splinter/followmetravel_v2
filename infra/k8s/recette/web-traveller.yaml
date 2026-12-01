@@ -1,0 +1,72 @@
+# Follow Me Traveller de recette (traveller/, build Vite servi par nginx, branché sur api-recette).
+# https://recette-traveller.oneiro-lego.com — jamais indexé. Construction : infra/web-traveller-recette.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web-traveller-recette
+spec:
+  replicas: 1
+  revisionHistoryLimit: 2
+  selector:
+    matchLabels:
+      app: web-traveller-recette
+  template:
+    metadata:
+      labels:
+        app: web-traveller-recette
+    spec:
+      securityContext:
+        runAsNonRoot: true
+      containers:
+        - name: web
+          image: followmetravel/web-traveller-recette
+          ports:
+            - name: http
+              containerPort: 8080
+          resources:
+            requests: { cpu: 10m, memory: 16Mi }
+            limits: { cpu: 200m, memory: 64Mi }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 30
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities: { drop: ["ALL"] }
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: web-traveller-recette
+spec:
+  selector:
+    app: web-traveller-recette
+  ports:
+    - name: http
+      port: 80
+      targetPort: http
+---
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: web-traveller-recette
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts: ["recette-traveller.oneiro-lego.com"]
+      secretName: web-traveller-recette-tls
+  rules:
+    - host: recette-traveller.oneiro-lego.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: web-traveller-recette
+                port:
+                  name: http

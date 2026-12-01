@@ -1,0 +1,4 @@
+# Contexte de l'image : seulement le build et la config nginx.
+*
+!dist-traveller/
+!infra/web-traveller-recette/nginx.conf
