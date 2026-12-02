@@ -97,6 +97,8 @@ import { WwebTransport } from "./whatsapp/wweb.transport";
 import { BookingController } from "./booking/booking.controller";
 import { TravellerController } from "./traveller/traveller.controller";
 import { TravellerService } from "./traveller/traveller.service";
+import { SuppliersController } from "./suppliers/suppliers.controller";
+import { SuppliersService } from "./suppliers/suppliers.service";
 import { BookingRepo } from "./booking/booking.repo";
 import { BookingService } from "./booking/booking.service";
 
@@ -156,6 +158,7 @@ class HealthController {
     MobileJobsController,
     MobileLot4Controller,
     TravellerController,
+    SuppliersController,
   ],
   providers: [
     { provide: CONFIG, useFactory: loadConfig },
@@ -199,6 +202,7 @@ class HealthController {
     BookingRepo,
     BookingService,
     TravellerService,
+    SuppliersService,
     AuditService,
     AgencyService,
     PdfService,
