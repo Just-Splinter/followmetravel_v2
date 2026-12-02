@@ -376,7 +376,12 @@ export class SuppliersService {
       }),
     );
     const offers = perSupplier.flatMap((s) => s.offers).sort((a, b) => a.rooms[0].price.totalMad - b.rooms[0].price.totalMad);
-    return { search, offers, suppliers: perSupplier.map(({ offers: _o, ...rest }) => rest) };
+    return {
+      search,
+      offers,
+      suppliers: perSupplier.map(({ offers: _o, ...rest }) => rest),
+      vocabulary: { room: ROOM_TYPES, board: BOARDS, status: BOOKING_STATUSES },
+    };
   }
 
   async logs(supplierId?: string) {

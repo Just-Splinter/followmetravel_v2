@@ -6,7 +6,7 @@
 import {
   Mail, Settings, LayoutDashboard, Plane, ClipboardList, Hotel, Users, CalendarDays, Wallet, KanbanSquare,
   BellRing, UserCog, ScrollText, SearchCheck, Megaphone, Send, Moon, MessageCircle, LineChart, Newspaper,
-  Rocket, Building2, CreditCard, Smartphone, KeyRound, Bot, Share2, MailCheck, Target, Globe2, MessageSquareWarning,
+  Rocket, Building2, CreditCard, Smartphone, KeyRound, Bot, Share2, MailCheck, Target, Globe2, MessageSquareWarning, Plug, Link2,
 } from "lucide-react";
 
 const ALL = ["admin", "agent", "accounting"];
@@ -66,6 +66,7 @@ export const ADMIN_GROUPS = [
     items: [
       { to: "/dashboard/traveller/pays", icon: Globe2, label: "Pays & visas", roles: EDITORS, create: { label: "Nouveau pays", to: "/dashboard/traveller/pays?new=1", roles: EDITORS } },
       { to: "/dashboard/traveller/signalements", icon: MessageSquareWarning, label: "Signalements", roles: EDITORS },
+      { to: "/dashboard/traveller/mapping", icon: Link2, label: "À mapper (fournisseurs)", roles: EDITORS },
     ],
   },
   {
@@ -110,6 +111,13 @@ export const CONSOLE_GROUPS = [
       { to: "/console/envois-email", icon: MailCheck, label: "Envois d'e-mails", roles: ADMIN },
       { to: "/console/push", icon: Send, label: "Notifications push", roles: ADMIN },
       { to: "/console/reseaux", icon: Share2, label: "Réseaux sociaux", roles: ADMIN },
+    ],
+  },
+  {
+    // Follow Me Traveller (revente) : connecteurs, accès, mapping et marges.
+    label: "Follow Me Traveller",
+    items: [
+      { to: "/console/fournisseurs", icon: Plug, label: "Fournisseurs", roles: ADMIN },
     ],
   },
   {

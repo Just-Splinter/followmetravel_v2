@@ -74,6 +74,8 @@ const FollowupsPage      = lazy(() => import("../pages/ops/FollowupsPage.jsx"));
 const TeamPage           = lazy(() => import("../pages/ops/TeamPage.jsx"));
 const TravellerCountriesPage = lazy(() => import("../pages/traveller/TravellerCountriesPage.jsx"));
 const TravellerReportsPage   = lazy(() => import("../pages/traveller/TravellerReportsPage.jsx"));
+const SuppliersConsolePage   = lazy(() => import("../pages/suppliers/SuppliersConsolePage.jsx"));
+const SupplierMappingPage    = lazy(() => import("../pages/suppliers/MappingPage.jsx"));
 const AuditPage          = lazy(() => import("../pages/ops/AuditPage.jsx"));
 const SeoPage            = lazy(() => import("../pages/seo/SeoPage.jsx"));
 const SocialPage         = lazy(() => import("../pages/social/SocialPage.jsx"));
@@ -325,6 +327,7 @@ export default function Starter() {
               <Route path="relances" element={<FollowupsPage />} />
               <Route path="traveller/pays" element={<RoleRoute roles={["admin", "agent"]}><TravellerCountriesPage /></RoleRoute>} />
               <Route path="traveller/signalements" element={<RoleRoute roles={["admin", "agent"]}><TravellerReportsPage /></RoleRoute>} />
+              <Route path="traveller/mapping" element={<RoleRoute roles={["admin", "agent"]}><SupplierMappingPage /></RoleRoute>} />
               <Route path="notifications" element={<NotificationsPage />} />
               {/* Campagnes push : images et pages du catalogue (TravelDataProvider). */}
               <Route
@@ -411,6 +414,7 @@ export default function Starter() {
             <Route path="/console" element={<RoleRoute roles={["admin"]}><Outlet /></RoleRoute>}>
               <Route index element={<Navigate to="/console/mise-en-route" replace />} />
               <Route path="mise-en-route" element={<ConsoleSetupPage />} />
+              <Route path="fournisseurs" element={<SuppliersConsolePage />} />
               <Route element={<CmsShell />}>
                 <Route path="agence" element={<TravelCMS only={["agency"]} agencyTabs={TABS_OF.agencyMain} title="Fiche agence" subtitle="Coordonnées, lancement du site, mentions légales, CGV et chiffres affichés." />} />
                 <Route path="reservation" element={<TravelCMS only={["agency"]} agencyTabs={TABS_OF.agencyBooking} title="Réservation et paiement" subtitle="Réservation en ligne, délais, paiement et relances, annulation, pièces des voyageurs." />} />
