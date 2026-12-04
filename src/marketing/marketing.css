@@ -9647,3 +9647,15 @@ body.mk-menu-open .mk-qm { padding-bottom: 32px; }
 .mk-trail-head {
   margin-bottom: 14px;
 }
+/* Moins de vide entre la section voyages et la bannière Omra (gérant, 04/12). */
+.mk-section#trips {
+  padding-bottom: 0;
+}
+.mk .om-teaser {
+  margin-top: 24px;
+}
+@media (min-width: 768px) {
+  .mk .om-teaser {
+    margin-top: 32px;
+  }
+}
