@@ -9,7 +9,7 @@ import Header from "./Header";
 import Hero from "./Hero";
 import HeroConcierge from "./concierge/HeroConcierge";
 import { Values, Testimonials, CtaBand, Footer } from "./Sections";
-import { UpcomingDepartures, TripsShowcase, HowItWorks, AgencyStats, CustomTrip } from "./HomeSections";
+import { UpcomingDepartures, TripsShowcase, HowItWorks, AgencyStats, CustomTrip, ThemesBand } from "./HomeSections";
 import { packageCards, packageHeroSlides } from "./homeData";
 import { useLocale } from "./i18n";
 import { usePageMeta } from "./usePageMeta";
@@ -22,7 +22,7 @@ import "./marketing.css";
 const MAX_SLIDES = 6;
 
 export default function LandingPage() {
-  const { packages, destinations, testimonials } = useTravelData();
+  const { packages, destinations, testimonials, adventures } = useTravelData();
   // Suggestions de la recherche : seulement les destinations qui ont un voyage en ligne.
   const searchDestinations = useMemo(() => destinationsWithTrips(destinations, packages), [destinations, packages]);
   const { locale } = useLocale();
@@ -85,8 +85,11 @@ export default function LandingPage() {
           {/* Concierge (barre, puces, sélection) ou recherche classique, au choix du visiteur. */}
           <HeroConcierge destinations={searchDestinations} heroSlides={cmsSlides.length ? cmsSlides : fallbackHeroSlides()} homeCards={cards} />
         </div>
+        {/* Entrée « par envie » : thèmes qui ont un voyage en ligne. */}
+        <ThemesBand adventures={adventures} packages={realPackages} />
         <UpcomingDepartures departures={departures} />
-        <TripsShowcase cards={cards} />
+        {/* Mobile : 3 voyages en grand, puis les rayons horizontaux. */}
+        <TripsShowcase cards={cards} rails={{ destinations }} />
         <OmraTeaser packages={packages} />
         <HowItWorks agency={agency} photos={photos} />
         <Values photo={photos[3] || photos[0]} />

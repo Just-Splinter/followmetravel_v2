@@ -6,7 +6,7 @@ import { useUnreadMessages } from "../services/inboxUnread";
 import db, { Collections } from "../services/database";
 import { useLocale } from "./i18n";
 import { Reveal, Lines, Button, Arrow, Rail } from "./ui";
-import { agencyStats, isFilled } from "../services/agency";
+import { agencyStats, isFilled, trustBadgesOf } from "../services/agency";
 import { useAgency } from "../services/useAgency";
 import { useGoogleReviews } from "../services/googleReviews";
 import { destinationPagePath, useSeoPages } from "../services/seoPages";
@@ -278,6 +278,15 @@ export function Footer() {
 
         {/* Lignes de liens */}
         <div className="mk-footer-links">
+          {/* Garanties de la fiche agence (les mêmes que sur la fiche voyage). */}
+          {trustBadgesOf(agency).length > 0 && (
+          <div className="mk-footer-row mk-footer-trust">
+            <h4>{t("footer_trust")}</h4>
+            <ul>
+              {trustBadgesOf(agency).map((b) => <li key={b}>{b}</li>)}
+            </ul>
+          </div>
+          )}
           {destinations.length > 0 && (
           <div className="mk-footer-row">
             <h4>{t("footer_dest")}</h4>

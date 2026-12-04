@@ -9056,3 +9056,585 @@ body.mk-menu-open .mk-qm { padding-bottom: 32px; }
   margin: 0;
   font-size: clamp(26px, 3vw, 36px);
 }
+
+/* ── Voyages sur mobile (04/12/2026, docs/rapports/packages-mobile.html) ──
+   Accueil : 3 voyages en grand, puis des rayons horizontaux (mobile seulement).
+   Recherche : grille 2 colonnes et destinations en pastilles collantes. */
+.mk-trails {
+  display: none;
+}
+@media (max-width: 699px) {
+  .mk-trails {
+    display: block;
+  }
+  .mk-trips-grid--top3 > :nth-child(n + 4),
+  .mk-tabs--desk {
+    display: none;
+  }
+  /* Les 3 « à la une » en carrousel (retour du gérant du 04/12) : la carte
+     suivante dépasse du bord pour montrer qu'on glisse. */
+  .mk-trips-grid--top3 {
+    display: flex;
+    gap: 12px;
+    overflow-x: auto;
+    overscroll-behavior-x: contain;
+    scroll-snap-type: x mandatory;
+    scroll-padding-inline: 16px;
+    scrollbar-width: none;
+    margin-inline: -16px;
+    padding: 0 16px 4px;
+  }
+  .mk-trips-grid--top3::-webkit-scrollbar {
+    display: none;
+  }
+  .mk-trips-grid--top3 > .mk-trip {
+    flex: 0 0 86%;
+    scroll-snap-align: start;
+  }
+  /* Pas de « Vérifier le prix » dans le carrousel (gérant, 04/12) : le prix est
+     affiché et toute la carte ouvre la fiche. */
+  .mk-trips-grid--top3 .mk-trip-foot .mk-qp {
+    display: none;
+  }
+  .mk-trips-grid--top3 + .mk-trails .mk-trail:first-child {
+    margin-top: 32px;
+  }
+}
+.mk-trail {
+  margin-top: 40px;
+}
+.mk-trail-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+.mk-trail-head h3 {
+  margin: 0;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 23px;
+  line-height: 1.15;
+  letter-spacing: -0.01em;
+}
+[dir="rtl"] .mk-trail-head h3 {
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.mk-trail-head p {
+  margin: 3px 0 0;
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.mk-trail-head a {
+  flex: none;
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--accent-deep);
+  text-decoration: none;
+  padding: 6px 0;
+}
+
+/* cartes moyennes : la suivante dépasse du bord pour montrer qu'on glisse */
+.mk-trail-cards > li {
+  width: min(72vw, 260px);
+}
+.mk-tcard {
+  display: flex;
+  flex-direction: column;
+  cursor: pointer;
+}
+.mk-tcard figure {
+  position: relative;
+  margin: 0;
+  aspect-ratio: 3 / 2;
+  border-radius: 14px;
+  overflow: hidden;
+  background: var(--paper-2);
+}
+.mk-tcard figure img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+.mk-tcard figure .mk-fav-btn {
+  position: absolute;
+  top: 8px;
+  inset-inline-end: 8px;
+  z-index: 1;
+}
+.mk-tcard-badge {
+  position: absolute;
+  top: 10px;
+  inset-inline-start: 10px;
+  max-width: calc(100% - 64px);
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--ink);
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mk-tcard h4 {
+  margin: 10px 0 2px;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mk-tcard h4 a {
+  color: inherit;
+  text-decoration: none;
+}
+.mk-tcard p {
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.mk-tcard .mk-tcard-price {
+  margin-top: 4px;
+}
+.mk-tcard-price b {
+  color: var(--ink);
+  font-size: 15px;
+}
+.mk-tcard-more {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  aspect-ratio: 3 / 2;
+  padding: 12px;
+  border-radius: 14px;
+  background: var(--paper-2);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+.mk-tcard-more span {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: var(--paper);
+  border: 1px solid var(--line);
+}
+[dir="rtl"] .mk-tcard-more svg {
+  transform: scaleX(-1);
+}
+
+/* listes de 3 par colonne */
+.mk-trail-cols > li {
+  width: min(84vw, 330px);
+}
+.mk-tcol {
+  display: flex;
+  flex-direction: column;
+}
+.mk-trow {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 0;
+  color: inherit;
+  text-decoration: none;
+}
+.mk-trow + .mk-trow::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  inset-inline: 76px 0;
+  border-top: 1px solid var(--line-soft);
+}
+.mk-trow > img,
+.mk-trow-fallback {
+  flex: none;
+  width: 64px;
+  height: 64px;
+  border-radius: 14px;
+  object-fit: cover;
+  background: var(--paper-2);
+}
+.mk-trow-fallback {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-family: var(--serif);
+  font-size: 24px;
+  color: var(--ink-2);
+}
+.mk-trow-txt {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.mk-trow-txt b {
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 1.25;
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.mk-trow-txt small {
+  font-size: 12px;
+  color: var(--ink-2);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.mk-trow-go {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+}
+.mk-trow-go em {
+  font-style: normal;
+  font-size: 13.5px;
+  font-weight: 700;
+  padding: 6px 16px;
+  border-radius: 999px;
+  background: var(--paper-2);
+  color: var(--ink);
+}
+.mk-trow-go small {
+  font-size: 11px;
+  color: var(--ink-2);
+  white-space: nowrap;
+}
+
+/* destinations en tuiles */
+.mk-trail-dest > li {
+  width: 104px;
+}
+.mk-tdest {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  text-align: center;
+  color: var(--ink);
+  text-decoration: none;
+}
+.mk-tdest > img,
+.mk-tdest .mk-trow-fallback {
+  width: 104px;
+  height: 104px;
+  border-radius: 22px;
+  object-fit: cover;
+  margin-bottom: 6px;
+}
+.mk-tdest b {
+  font-size: 13px;
+  font-weight: 600;
+}
+.mk-tdest small {
+  font-size: 11.5px;
+  color: var(--ink-2);
+}
+
+/* Recherche : destinations en pastilles collées sous l'en-tête (sans colonne de filtres) */
+.mk-sr-destchips {
+  position: sticky;
+  top: 60px;
+  z-index: 5;
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 -16px 16px;
+  padding: 8px 16px 10px;
+  background: rgba(255, 255, 255, 0.94);
+  backdrop-filter: blur(10px);
+}
+.mk-sr-destchips::-webkit-scrollbar {
+  display: none;
+}
+.mk-sr-destchips button {
+  flex: none;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: 600 13px var(--sans);
+  cursor: pointer;
+}
+.mk-sr-destchips button.is-on {
+  background: var(--ink);
+  border-color: var(--ink);
+  color: var(--paper);
+}
+@media (min-width: 768px) {
+  .mk-sr-destchips {
+    margin-inline: -24px;
+    padding-inline: 24px;
+  }
+}
+@media (min-width: 900px) {
+  .mk-sr-destchips {
+    top: 64px;
+  }
+}
+@media (min-width: 1024px) {
+  .mk-sr-destchips {
+    display: none;
+  }
+}
+
+/* Recherche, grille sur téléphone : 2 petites cartes par ligne */
+@media (max-width: 599px) {
+  .mk-sr-grid {
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+  }
+  .mk-sr-gcard {
+    border-radius: 12px;
+  }
+  .mk-sr-gcard figure {
+    aspect-ratio: 1;
+  }
+  .mk-sr-gcard figure h3 {
+    inset-inline: 10px;
+    bottom: 8px;
+    font-size: 15px;
+    line-height: 1.2;
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+  }
+  .mk-sr-gcard figure .mk-sr-chip--accent {
+    top: 8px;
+    inset-inline-start: 8px;
+    font-size: 10px;
+  }
+  .mk-sr-gcard figure .mk-fav-btn {
+    top: 6px;
+    inset-inline-end: 6px;
+    width: 30px;
+    height: 30px;
+  }
+  .mk-sr-gcard-meta {
+    padding: 8px 10px 0;
+    margin-bottom: 4px;
+    font-size: 11.5px;
+  }
+  .mk-sr-gcard-meta .mk-sr-stars,
+  .mk-sr-gcard-go,
+  .mk-sr-gcard-more {
+    display: none;
+  }
+  .mk-sr-gcard-foot {
+    margin: auto 10px 0;
+    padding-block: 6px 10px;
+    border-top: 0;
+  }
+  .mk-sr-gcard-foot .mk-sr-price {
+    text-align: start;
+  }
+  .mk-sr-gcard-foot .mk-sr-price b {
+    font-size: 17px;
+  }
+  .mk-sr-gcard-foot .mk-sr-fee {
+    font-size: 10.5px;
+  }
+}
+
+/* ── Repères des cartes (04/12/2026, idées reprises de GeekTrip) ── */
+.mk-chip--flight {
+  gap: 5px;
+  color: var(--ink);
+}
+.mk-trip-next .mk-chip--flight {
+  margin-inline-start: 2px;
+}
+.mk-trip-soon {
+  color: var(--accent-deep);
+  font-weight: 600;
+  margin-inline-start: 4px;
+}
+.mk-trip-price small {
+  font-size: 12px;
+  color: var(--ink-2);
+  margin-inline-start: 2px;
+}
+.mk-tcard .mk-tcard-flight {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  margin-top: 3px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.mk-sr-gcard-tags {
+  padding: 0 14px;
+  margin-bottom: 6px;
+}
+@media (max-width: 599px) {
+  .mk-sr-gcard-tags {
+    padding: 0 10px;
+  }
+  .mk-sr-gcard-tags .mk-chip {
+    height: 22px;
+    padding-inline: 8px;
+    font-size: 10.5px;
+  }
+}
+
+/* ── Accueil : Selon vos envies (thèmes) ── */
+.mk-themes {
+  padding-block: 28px 4px;
+}
+.mk-themes-title {
+  margin: 0 0 12px;
+  font-family: var(--serif);
+  font-weight: 500;
+  font-size: 23px;
+  letter-spacing: -0.01em;
+}
+[dir="rtl"] .mk-themes-title {
+  font-family: var(--sans);
+  font-weight: 700;
+  letter-spacing: 0;
+}
+.mk-themes-row {
+  display: flex;
+  gap: 8px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin-inline: -16px;
+  padding: 2px 16px 6px;
+}
+.mk-themes-row::-webkit-scrollbar {
+  display: none;
+}
+@media (min-width: 768px) {
+  .mk-themes-row {
+    flex-wrap: wrap;
+    overflow: visible;
+    margin-inline: 0;
+    padding-inline: 0;
+  }
+}
+.mk-theme {
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 42px;
+  padding: 0 14px 0 10px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+  transition: border-color 200ms;
+}
+.mk-theme:hover {
+  border-color: var(--ink);
+}
+.mk-theme:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+.mk-theme img {
+  width: 22px;
+  height: 22px;
+  object-fit: contain;
+}
+.mk-theme small {
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--ink-2);
+}
+
+/* ── Recherche de l'accueil : nombre de voyages par mois, idées ── */
+.mk-hsearch-count {
+  font-size: 12.5px;
+  font-weight: 400;
+  color: var(--ink-2);
+}
+.mk-hsearch-ideas {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 12px 0 0;
+}
+.mk-hsearch-ideas::-webkit-scrollbar {
+  display: none;
+}
+.mk-hsearch-ideas em {
+  flex: none;
+  font-style: normal;
+  font-size: 12.5px;
+  color: var(--ink-2);
+  margin-inline-end: 2px;
+}
+.mk .mk-hsearch-ideas a {
+  flex: none;
+  padding: 5px 11px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.mk .mk-hsearch-ideas a:hover {
+  border-color: var(--ink);
+}
+.mk .mk-hsearch-ideas a:focus-visible {
+  outline: 2px solid var(--accent-deep);
+  outline-offset: 2px;
+}
+
+/* ── Pied de page : garanties (texte, pas des liens) ── */
+.mk-footer-trust li {
+  font-size: 13.5px;
+  opacity: 0.85;
+}
+/* « À la une » et « Vol inclus » côte à côte sur la photo */
+.mk-trip-flags {
+  position: absolute;
+  top: 12px;
+  inset-inline-start: 12px;
+  inset-inline-end: 56px;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.mk-trip-flags .mk-trip-flag {
+  position: static;
+}
+.mk-trip-flag--flight {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}

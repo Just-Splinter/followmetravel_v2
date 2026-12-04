@@ -23,6 +23,8 @@ import { NO_FILTERS, activeFilterCount, matchesFilters, readFilters, searchFacet
 import "./marketing.css";
 import { mandatoryFees } from "./packageOptions";
 import { cityIndex, tripCities, visitsCity } from "./tripPlaces";
+import { flightIncluded } from "./packageChapters";
+import { FlightTag } from "./HomeSections";
 
 const SEARCH_LD = breadcrumbJsonLd([["Accueil", "/"], ["Voyages", "/search"]]);
 
@@ -97,6 +99,8 @@ export default function SearchPage() {
             departureDates: d.departureDates || [],
             departures: Array.isArray(d.departureDates) ? d.departureDates.length : 0,
             featured: !!p.featured,
+            // Vol compris dans le prix (section « Offre comprend »).
+            flight: flightIncluded(d),
             tagline: d.tagline || d.subtitleItalic || "",
             // Mois de départ, durée, départ confirmé, pension, étoiles (données non traduites).
             facts: tripFacts(raw),
@@ -274,7 +278,8 @@ export default function SearchPage() {
     return () => clearTimeout(timer);
   }, [loading, destinations, adventures, destId, country, city, selAdv, filters, range, lo, hi, results.length, trackSearch]);
 
-  const pageSize = view === "list" ? 5 : view === "grid" ? 9 : 12;
+  // Grille : 12 = lignes pleines en 2, 3 ou 4 colonnes (mobile en 2 colonnes).
+  const pageSize = view === "list" ? 5 : 12;
   const pages = Math.max(1, Math.ceil(results.length / pageSize));
   const slice = results.slice((page - 1) * pageSize, page * pageSize);
   useEffect(() => { if (page > pages) setPage(1); }, [pages, page]);
@@ -450,7 +455,8 @@ export default function SearchPage() {
 
   /* ── cards ── */
   const Stars = ({ r }) =>
-    r == null ? null : (
+    // Pas de « 0.0 » : sans note réelle, rien.
+    !(Number(r) > 0) ? null : (
       <span className="mk-sr-stars">
         {Array.from({ length: 5 }, (_, i) => (
           <span key={i} className={i < Math.round(r) ? "on" : ""}>{Ico.star}</span>
@@ -498,6 +504,7 @@ export default function SearchPage() {
         <div className="mk-sr-chips">
           {it.durationLabel && <span className="mk-sr-chip">{it.durationLabel}</span>}
           {it.featured && <span className="mk-sr-chip mk-sr-chip--accent">{t("sr_featured")}</span>}
+          {it.flight && <FlightTag />}
         </div>
         <Specs it={it} />
         <div className="mk-sr-actions">
@@ -521,6 +528,7 @@ export default function SearchPage() {
         <span>{[it.country, it.durationLabel].filter(Boolean).join(" · ")}</span>
         <Stars r={it.rating} />
       </div>
+      {it.flight && <div className="mk-sr-gcard-tags"><FlightTag /></div>}
       <div className="mk-sr-gcard-foot">
         <Price it={it} />
         <span className="mk-sr-gcard-go"><Arrow size={14} /></span>
@@ -669,6 +677,20 @@ export default function SearchPage() {
 
         {/* layout */}
         <div className="mk-wrap" style={{ paddingBottom: 110 }}>
+          {/* Mobile et tablette : destinations en pastilles qui restent sous l'en-tête pendant le défilement. */}
+          {facet.length > 1 && (
+            <div className="mk-sr-destchips" role="toolbar" aria-label={t("sr_country")}>
+              <button type="button" aria-pressed={!facet.some((f) => f.active)} className={facet.some((f) => f.active) ? "" : "is-on"}
+                onClick={() => update({ dest: "", country: "" })}>
+                {t("sr_all_dest")}
+              </button>
+              {facet.map((f) => (
+                <button type="button" key={f.key} aria-pressed={f.active} className={f.active ? "is-on" : ""} onClick={f.toggle}>
+                  {f.label}
+                </button>
+              ))}
+            </div>
+          )}
           <div className="mk-sr-layout">
             <aside className="mk-sr-aside">{sidebar}</aside>
 

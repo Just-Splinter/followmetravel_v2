@@ -3,6 +3,7 @@
 import { localizeData } from "../services/translate";
 import { upcomingDepartures } from "./dates";
 import { packagePath } from "./seo";
+import { flightIncluded } from "./packageChapters";
 
 const parse = (raw) => {
   try {
@@ -21,6 +22,26 @@ export function dayLabel(iso, locale, opts = { day: "numeric", month: "short" })
   if (!iso) return "";
   const [y, m, d] = iso.split("-").map(Number);
   return new Date(y, m - 1, d).toLocaleDateString(intlLocale(locale), opts);
+}
+
+/** Jours avant une date ISO (AAAA-MM-JJ), en heure locale ; null si la date est absente. */
+export function daysUntil(iso, today = new Date()) {
+  if (!iso) return null;
+  const [y, m, d] = iso.split("-").map(Number);
+  const floor = new Date(today.getFullYear(), today.getMonth(), today.getDate());
+  return Math.round((new Date(y, m - 1, d) - floor) / 86400000);
+}
+
+/** Départ proche : jusqu'à ce nombre de jours, on écrit « dans N jours ». */
+export const SOON_DAYS = 30;
+
+/** « aujourd'hui », « demain », « dans 12 jours » si le départ est proche, sinon "". */
+export function soonLabel(iso, t, today = new Date()) {
+  const n = daysUntil(iso, today);
+  if (n === null || n < 0 || n > SOON_DAYS) return "";
+  if (n === 0) return t("dep_today");
+  if (n === 1) return t("dep_tomorrow");
+  return t("dep_in_days").replace("{n}", n);
 }
 
 /** Moins de places que ce seuil : on affiche le nombre restant. */
@@ -50,6 +71,8 @@ export function packageCards(packages, departures, locale) {
         departureDates: data.departureDates || [],
         tagline: data.tagline || data.subtitleItalic || "",
         featured: !!p.featured,
+        // Vol compris dans le prix (section « Offre comprend »).
+        flight: flightIncluded(data),
         next: api?.start || (local ? isoOf(local.when) : ""),
         remaining: api?.remaining ?? null,
         guaranteed: !!api?.guaranteed,

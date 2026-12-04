@@ -7,7 +7,7 @@
 //               sont souvent des quartiers (Bur Dubaï, Al Barsha) ; sans ville
 //               dans le titre, celles des hôtels.
 import { formuleMode } from "../services/formules";
-import { tripNights } from "./searchFilters";
+import { tripDepartures, tripNights } from "./searchFilters";
 
 /** Texte replié pour comparer (accents, casse, ponctuation). */
 export const foldPlace = (s) =>
@@ -108,9 +108,23 @@ export function catalogTrips(packages = [], isSiteDoc = () => false) {
     .map((p) => {
       const data = parseData(p);
       const title = p.title || data.destination || "";
-      return { id: p.$id, title, country: p.country || "", cities: tripCities(data, title, p.country || ""), img: data.heroBg || "" };
+      return {
+        id: p.$id, title, country: p.country || "", cities: tripCities(data, title, p.country || ""), img: data.heroBg || "",
+        // Mois (AAAA-MM) des prochains départs ouverts.
+        months: [...new Set(tripDepartures(data.departureDates).map((d) => d.month))],
+      };
     })
     .filter((t) => t.id && t.title);
+}
+
+/** Mois de départ du catalogue, dans l'ordre, avec le nombre de voyages : [{ key: "2027-01", count }]. */
+export function tripMonths(trips = [], max = 12) {
+  const counts = new Map();
+  for (const t of trips || []) for (const m of t.months || []) counts.set(m, (counts.get(m) || 0) + 1);
+  return [...counts.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .slice(0, max)
+    .map(([key, count]) => ({ key, count }));
 }
 
 /** Photos distinctes des voyages (couvertures), dans l'ordre du catalogue. */

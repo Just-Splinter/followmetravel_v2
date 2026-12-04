@@ -17,6 +17,25 @@ const INCLUDED = /comprend|inclu|what'?s included|يشمل|يتضمن/i;
 /** Section « ce qui est compris » ? */
 export const isIncludedSection = (section) => INCLUDED.test(String(section?.title || ""));
 
+// « Le prix ne comprend pas », « Non inclus »… : reconnue comme « compris » par
+// INCLUDED (le mot y figure), mais ce n'est pas ce que le prix comprend.
+const NOT_INCLUDED = /ne comprend pas|non compris|non inclu|pas inclu|not included|excluded|لا يشمل|غير مشمول/i;
+const FLIGHT = /\bvols?\b|avion|a[ée]rien|\bflights?\b|airfare|طيران/i;
+
+/**
+ * Le vol est-il compris dans le prix ? Un élément de la section « Offre comprend »
+ * (pas « ne comprend pas », pas une formule en option) parle d'un vol ou d'un
+ * billet d'avion. Sert au repère « Vol inclus » des cartes.
+ */
+export function flightIncluded(data) {
+  return (data?.sections || []).some(
+    (s) =>
+      isIncludedSection(s) &&
+      !NOT_INCLUDED.test(String(s.title || "")) &&
+      (s.items || []).some((it) => FLIGHT.test(String(it?.text || "")))
+  );
+}
+
 /**
  * Sections réparties en deux groupes, chacune avec son index d'origine
  * (`index`) pour des ancres stables (#ch-s<index>) :

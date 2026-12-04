@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cityIndex, titleCity, tripCities, visitsCity } from "./tripPlaces";
+import { catalogTrips, cityIndex, titleCity, tripCities, tripMonths, visitsCity } from "./tripPlaces";
 
 // Voyages en ligne au 30/11/2026 (titre, pays, formules réduites aux hôtels).
 const H = (city, nights) => ({ city, nights });
@@ -42,5 +42,19 @@ describe("visitsCity / cityIndex", () => {
     const idx = cityIndex(trips);
     expect(idx.find((c) => c.name === "Ouarzazat").count).toBe(1);
     expect(new Set(idx.map((c) => c.name)).size).toBe(idx.length);
+  });
+});
+
+describe("tripMonths (mois de départ de la recherche de l'accueil)", () => {
+  const pkg = (id, from) => ({ $id: id, title: `Voyage ${id}`, data: JSON.stringify({ departureDates: from.map((f) => ({ from: f })) }) });
+  it("compte les voyages par mois de départ ouvert, dans l'ordre", () => {
+    const trips = catalogTrips([pkg("a", ["2099-01-10", "2099-01-20", "2099-03-01"]), pkg("b", ["2099-01-05"]), pkg("c", [])]);
+    expect(trips.find((t) => t.id === "a").months).toEqual(["2099-01", "2099-03"]);
+    expect(tripMonths(trips)).toEqual([{ key: "2099-01", count: 2 }, { key: "2099-03", count: 1 }]);
+    expect(tripMonths(trips, 1)).toEqual([{ key: "2099-01", count: 2 }]);
+  });
+  it("ignore les départs passés et un catalogue vide", () => {
+    expect(tripMonths(catalogTrips([pkg("a", ["2001-01-10"])]))).toEqual([]);
+    expect(tripMonths([])).toEqual([]);
   });
 });
