@@ -9638,3 +9638,12 @@ body.mk-menu-open .mk-qm { padding-bottom: 32px; }
   align-items: center;
   gap: 5px;
 }
+
+/* Retours du gérant (04/12) : pas d'espace en haut de la section voyages
+   (elle suit « Bientôt au départ »), titres des rayons un peu détachés des photos. */
+.mk-section#trips {
+  padding-top: 0;
+}
+.mk-trail-head {
+  margin-bottom: 14px;
+}
