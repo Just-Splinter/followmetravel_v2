@@ -6,6 +6,7 @@
 import { parseDDMM } from "../marketing/dates";
 import { formuleMode, groupPrice, tripNightsOf } from "./formules";
 import { childBand, normLabel, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
+import { closedFormulesOf, isFormuleClosed } from "./pricePeriods";
 
 const list = (d) => (Array.isArray(d?.hotelSupplements) ? d.hotelSupplements : []);
 
@@ -139,14 +140,16 @@ const rateOf = (d, category, hotel, label) => Number(getHotelRate(d, category, h
  * Prix « dès » par personne d'un départ, comme l'API (pricing.ts :
  * departureFromPrice) : sans supplément par hôtel, prix « à partir de » +
  * supplément du départ ; sinon la chambre (lits, hors enfant) la moins chère,
- * suppléments compris. Calculé ici pour refléter la saisie avant l'enregistrement.
+ * suppléments compris. Les formules fermées sur ce départ (période tarifaire)
+ * ne comptent pas. Calculé ici pour refléter la saisie avant l'enregistrement.
  */
 export function departureFromPrice(pkg, d) {
   const depSupp = Number(d?.supplement) || 0;
   const base = parsePriceCell(pkg?.basePrice);
-  if (!hotelRatesCount(d)) return base > 0 ? base + depSupp : null;
+  if (!hotelRatesCount(d) && !closedFormulesOf(d).length) return base > 0 ? base + depSupp : null;
   let best = null;
   for (const cat of pkg?.hotelCategories || []) {
+    if (isFormuleClosed(d, cat.label)) continue;
     const types = roomTypesFor(cat).filter((t) => !childBand(t.label) && roomCapacity(t.label));
     const hotels = cat.hotels || [];
     const groups = formuleMode(cat, tripNightsOf(pkg)) === "circuit" ? [hotels] : hotels.map((h) => [h]);

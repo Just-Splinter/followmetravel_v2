@@ -14,6 +14,8 @@ import StorageService from "../services/storage";
 import { normLabel, parsePriceCell, pricedCanonicalTypes, roomTypesFor } from "../services/roomTypes";
 import { copyRates, customPricesCount, departureFromPrice, departureStatus, groupDeparturePrice, hotelRatesCount, keepCustomPrices, nextOccurrence, priceGroups, primaryRoomType, seriesDates } from "../services/departureRates";
 import { FormuleDatesPrices } from "./editor/DeparturePrices";
+import PricePeriods from "./editor/PricePeriods";
+import { applyPeriods } from "../services/pricePeriods";
 import HotelMediaPanel, { HotelMediaSummary } from "../components/hotelMedia/HotelMediaPanel";
 import { useHotels } from "../context/HotelsContext";
 import { packagePath } from "../marketing/seo";
@@ -799,7 +801,7 @@ function HotelAllotmentRow({ hotel, roomTypes, packageId, getBooked, onUpdateFie
   );
 }
 
-function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, onUpdateFields, onRemove, isOnly, departures = [], onDeparturesChange, tripNights = 0 }) {
+function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, onUpdateFields, onRemove, isOnly, departures = [], onDeparturesChange, periods = [], onPeriodsChange, tripNights = 0 }) {
   const headers = category.tableHeaders || [];
   const hotels = category.hotels || [];
   const catRoomTypes = roomTypesFor(category);
@@ -848,6 +850,11 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
     if (row && rt && onDeparturesChange) {
       const next = keepCustomPrices(departures, category.label, row, rt.label, oldBase, parsePriceCell(val));
       if (next !== departures) onDeparturesChange(next);
+    }
+    // Même règle pour les prix des périodes tarifaires (enregistrés eux aussi en écart au défaut).
+    if (row && rt && onPeriodsChange && periods.length) {
+      const next = keepCustomPrices(periods, category.label, row, rt.label, oldBase, parsePriceCell(val));
+      if (next !== periods) onPeriodsChange(next);
     }
   };
   const { focus } = useContext(PriceNavContext);
@@ -1183,6 +1190,8 @@ function HotelsEditor({ pkg, packageId, update }) {
             isOnly={categories.length <= 1}
             departures={pkg.departureDates || []}
             onDeparturesChange={(next) => update("departureDates", next)}
+            periods={pkg.pricePeriods || []}
+            onPeriodsChange={(next) => update("pricePeriods", next)}
           />
         </div>
       ))}
@@ -1575,7 +1584,8 @@ function DatesEditor({ pkg, packageId, update }) {
     if (!src) return;
     const ids = picked.filter((id) => id !== src.id);
     if (!ids.length) return;
-    updateMany(ids, copyRates(src));
+    // Départ d'une période tarifaire : ces prix deviennent ses prix propres (la période ne les écrase plus).
+    update("departureDates", dates.map((d) => (ids.includes(d.id) ? { ...d, ...copyRates(src), ...(d.periodId ? { periodOwn: true } : {}) } : d)));
     toast.success(`Libellé et tarifs du ${src.from} → ${src.to} appliqués à ${ids.length} départ${ids.length > 1 ? "s" : ""}.`);
   };
 
@@ -1804,8 +1814,12 @@ function DatesEditor({ pkg, packageId, update }) {
                   </div>
                   <label className="ed-dep-field full">
                     <span className="ed-dep-label">Libellé du départ (facultatif)</span>
-                    <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={String(open.label ?? "")} onChange={(e) => updateDateFields(open.id, { label: e.target.value })} />
-                    <small>Sur le devis et la facture ; sur le site si l'option « Afficher le libellé » est activée.</small>
+                    <input className="ed-input" maxLength={60} placeholder="Haute saison · Noël" value={String(open.label ?? "")} disabled={!!open.periodId} onChange={(e) => updateDateFields(open.id, { label: e.target.value })} />
+                    <small>
+                      {open.periodId
+                        ? "Donné par la période tarifaire de ce départ (rubrique Périodes tarifaires), avec ses formules et ses prix."
+                        : "Sur le devis et la facture ; sur le site si l'option « Afficher le libellé » est activée."}
+                    </small>
                   </label>
                   <label className="ed-dep-field">
                     <span className="ed-dep-label">Supplément du départ (DH / pers.)</span>
@@ -1875,6 +1889,21 @@ function DatesEditor({ pkg, packageId, update }) {
           </aside>
         );
       })()}
+    </Accordion>
+  );
+}
+
+// ─── Périodes tarifaires (Noël, été…) ───────────────────────────
+function PeriodsEditor({ pkg, update }) {
+  return (
+    <Accordion title="Périodes tarifaires" icon={<Calendar size={14} />}>
+      <PricePeriods
+        periods={pkg.pricePeriods || []}
+        categories={pkg.hotelCategories || []}
+        departures={pkg.departureDates || []}
+        tripNights={tripNightsOf(pkg)}
+        onChange={(next) => update("pricePeriods", next)}
+      />
     </Accordion>
   );
 }
@@ -2052,6 +2081,7 @@ const RUBRIQUES = [
       return dates.every((x) => parseDDMM(x.from) && parseDDMM(x.to)) ? "ok" : "warn";
     },
   },
+  { id: "Périodes tarifaires", state: (d) => (Array.isArray(d.pricePeriods) && d.pricePeriods.length ? "ok" : "empty") },
   { id: "Conditions d'annulation", state: (d) => (Array.isArray(d.cancellationPolicy) && d.cancellationPolicy.length ? "ok" : "empty") },
   { id: "Réservation en ligne", state: (d) => (d.balanceDaysBeforeDeparture !== undefined || d.depositPercent !== undefined ? "ok" : "empty") },
   { id: "Documents de voyage", state: (d) => (Array.isArray(d.requiredDocuments) || String(d.documentsNotes || "").trim() ? "ok" : "empty") },
@@ -2245,7 +2275,14 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
   const selected = packages.find(p => p.id === selectedId);
 
   const update = useCallback((field, val) => {
-    setPackages(prev => prev.map(p => p.id === selectedId ? { ...p, [field]: val } : p));
+    setPackages(prev => prev.map(p => {
+      if (p.id !== selectedId) return p;
+      const next = { ...p, [field]: val };
+      // Périodes tarifaires : chaque départ d'une période en reprend le libellé, les formules
+      // proposées et les prix (sauf prix propres au départ) — services/pricePeriods.js.
+      if (field === "departureDates" || field === "pricePeriods") next.departureDates = applyPeriods(next.departureDates, next.pricePeriods);
+      return next;
+    }));
     setVersion((v) => v + 1);
   }, [selectedId]);
 
@@ -2426,6 +2463,7 @@ export default function PackageEditorPage({ pkg, onSave, onClose, onReload }) {
                 <HotelsEditor pkg={selected} packageId={pkg.$id} update={update} />
                 <SupplimentsCard pkg={selected} update={update} />
                 <DatesEditor pkg={selected} packageId={pkg.$id} update={update} />
+                <PeriodsEditor pkg={selected} update={update} />
                 <CancellationEditor pkg={selected} update={update} />
                 <BookingRulesEditor pkg={selected} update={update} />
                 <DocumentsEditor pkg={selected} update={update} />

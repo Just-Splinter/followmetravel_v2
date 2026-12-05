@@ -1,6 +1,6 @@
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
-import { categoryHasPricedRooms, computeServerPrice, lineItems, parseJSON, unitPricesOf, withMandatoryExtras, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, computeServerPrice, isFormuleClosed, lineItems, parseJSON, unitPricesOf, withMandatoryExtras, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -116,6 +116,8 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
   let pax = 0;
   if (priced) {
     if (!category) return fail(`formule « ${String(input.category)} » introuvable`);
+    // Période tarifaire : formule non proposée sur ce départ.
+    if (isFormuleClosed(dep.departure, category.label)) return fail(`formule « ${String(category.label)} » non proposée pour ce départ`, { closed: true, departure: dep.departure, departureIndex: dep.index });
     const list = category.hotels || [];
     const wanted = Array.isArray(input.hotels) ? input.hotels : input.hotels !== undefined && input.hotels !== null ? [input.hotels] : formuleMode(category, tripNightsOf(blob)) === "circuit" ? list.map((_, i) => i) : [0];
     const lines = [...rooms.map((r) => ({ type: ROOM_ALIAS[r.type.toLowerCase()] ?? r.type, qty: r.qty })), ...(children ? [{ type: "2–5 ans", qty: children }] : [])];

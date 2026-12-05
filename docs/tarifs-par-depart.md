@@ -135,3 +135,37 @@ lignes du devis, mise à jour en masse, copie entre départs.
 3. **Libellé sur le devis** : toujours. La ligne du devis et de la facture reprend le libellé
    (« Supplément Haute saison · Noël — Grand Ons (2 × DBL) »), même si son affichage sur le site
    est désactivé. Sans libellé : « Supplément départ du 20/12 — Grand Ons (2 × DBL) ».
+
+## 10. Périodes tarifaires (05/12/2026)
+
+Demande du gérant : saisir Noël, l'été… **une fois par voyage** au lieu de départ par départ, et
+choisir **les formules proposées** pendant la période (pas forcément les mêmes d'une période à l'autre).
+Choix retenu : **option A**, la période *remplit* les départs ; le calcul des prix ne change pas.
+
+**Saisie** : éditeur du voyage, rubrique **Périodes tarifaires**. Une période a un nom (« Noël »), deux
+dates JJ/MM (à cheval sur l'année possible), des cases à cocher « Formules proposées » et, pour chaque
+formule proposée, la même grille de prix par hôtel que l'onglet « Par date de départ ».
+
+**Règle** (`src/services/pricePeriods.js`, appliquée par l'éditeur à chaque modification des départs
+ou des périodes) : un départ dont la **date de début** tombe dans la période en reçoit :
+
+| Champ du départ | Valeur |
+|---|---|
+| `periodId` | l'id de la période |
+| `label` | le nom de la période (champ verrouillé dans le panneau du départ) |
+| `hotelSupplements` | la grille de la période (écart au prix par défaut), **sauf** `periodOwn` |
+| `closedFormules` | les formules décochées (libellés) |
+
+- **Priorité** : prix saisis à la main sur un départ (`periodOwn: true`, posé dès qu'on modifie ses prix
+  dans « Par date de départ ») > période > prix par défaut. Bouton « Reprendre les prix de la période ».
+- Un départ ajouté plus tard dans la période la prend automatiquement ; un départ qui en sort (période
+  supprimée ou dates changées) revient aux prix par défaut (ses prix propres sont gardés).
+- Périodes qui se chevauchent : la première de la liste l'emporte (avertissement dans la rubrique).
+- Prix par défaut modifié dans la grille, ou mise à jour des prix en masse (finance) : les prix des
+  périodes évoluent comme ceux des départs.
+
+**Formules fermées** (`closedFormules`, seul champ nouveau pour l'API) : la réservation ne propose pas
+la formule pour ce départ (`hotelCards`), le prix serveur la refuse (« non proposée pour ce départ »),
+les devis de l'app aussi, le prix « dès » du départ l'ignore et l'assistant reçoit
+`formulas_not_offered` sur les prochains départs. Tests : `api/test/price-periods.test.ts`,
+`src/services/pricePeriods.test.js`, `src/pages/editor/PricePeriods.test.jsx`.

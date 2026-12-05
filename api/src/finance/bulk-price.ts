@@ -40,6 +40,16 @@ export function priceChange(
         }
       }
     }
+    // Périodes tarifaires : mêmes écarts que leurs départs, sinon l'éditeur réécrirait
+    // les anciens prix de la période sur ces départs à la prochaine sauvegarde.
+    for (const p of Array.isArray(blob.pricePeriods) ? blob.pricePeriods : []) {
+      for (const h of p?.hotelSupplements || []) {
+        for (const [k, v] of Object.entries(h.rooms || {})) {
+          const n = Number(v) || 0;
+          if (n && h.rooms) h.rooms[k] = n > 0 ? adjust(n) : -adjust(-n);
+        }
+      }
+    }
   }
   return { patch: { ...top, data: JSON.stringify(blob) }, top, before, after };
 }

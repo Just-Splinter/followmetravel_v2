@@ -7,6 +7,13 @@ import { toast } from "react-toastify";
 import { parseDDMM } from "../../marketing/dates";
 import { copyCategoryPrices, customPricesCount, groupDeparturePrice, nextOccurrence, priceGroups, resetCategoryPrices, setGroupDeparturePrice } from "../../services/departureRates";
 import { parsePriceCell, roomTypesFor } from "../../services/roomTypes";
+import { isFormuleClosed } from "../../services/pricePeriods";
+
+/**
+ * Prix saisis à la main sur un départ : s'il appartient à une période tarifaire, ce sont
+ * désormais ses prix propres (la période ne les écrase plus, services/pricePeriods.js).
+ */
+const withOwnRates = (x, hotelSupplements) => ({ ...x, hotelSupplements, ...(x.periodId ? { periodOwn: true } : {}) });
 
 /** « 5 déc. → 12 déc. » (prochaine occurrence du départ), sinon « 05/12 → 12/12 ». */
 function shortPeriod(d) {
@@ -102,7 +109,9 @@ export function FormuleDatesPrices({ category, departures, onChange, focusDepId 
   if (!list.length) return <p className="ed-ops-hint">Ajoutez d'abord des dates dans « Dates de départ ».</p>;
   const d = current.d;
   const count = customPricesCount(d, category.label);
-  const setRates = (hotelSupplements) => onChange(departures.map((x, i) => (i === current.i ? { ...x, hotelSupplements } : x)));
+  const setRates = (hotelSupplements) => onChange(departures.map((x, i) => (i === current.i ? withOwnRates(x, hotelSupplements) : x)));
+  // Départ d'une période aux prix modifiés à la main : retour aux prix de la période.
+  const backToPeriod = () => onChange(departures.map((x, i) => (i === current.i ? { ...x, periodOwn: false } : x)));
   const short = shortPeriod;
   const sources = list.filter(({ i, d: x }) => i !== current.i && customPricesCount(x, category.label) > 0);
   const copyFrom = (idx) => {
@@ -120,7 +129,7 @@ export function FormuleDatesPrices({ category, departures, onChange, focusDepId 
   const others = list.filter(({ i }) => i !== current.i);
   const applyTo = () => {
     if (!targets.length) return;
-    onChange(departures.map((x, i) => (targets.includes(i) ? { ...x, hotelSupplements: copyCategoryPrices(d, x, category.label) } : x)));
+    onChange(departures.map((x, i) => (targets.includes(i) ? withOwnRates(x, copyCategoryPrices(d, x, category.label)) : x)));
     toast.success(`Prix de « ${category.label || "cette formule"} » appliqués à ${targets.length} autre${targets.length > 1 ? "s" : ""} départ${targets.length > 1 ? "s" : ""}.`);
     setTargets([]);
   };
@@ -148,8 +157,21 @@ export function FormuleDatesPrices({ category, departures, onChange, focusDepId 
             {sources.map(({ d: x, i }) => <option key={x.id ?? i} value={i}>{short(x)}{String(x.label ?? "").trim() ? ` · ${x.label}` : ""}</option>)}
           </select>
         )}
+        {d.periodId && d.periodOwn && (
+          <button type="button" className="res-btn ghost small" onClick={backToPeriod}>Reprendre les prix de la période{String(d.label ?? "").trim() ? ` « ${d.label} »` : ""}</button>
+        )}
         <button type="button" className="res-btn ghost small" disabled={!count} onClick={reset}>Revenir aux prix par défaut</button>
       </div>
+      {d.periodId && (
+        <p className="ed-ops-hint">
+          {d.periodOwn
+            ? "Ce départ fait partie d'une période tarifaire, mais ses prix ont été modifiés à la main : la période ne les change plus."
+            : "Prix donnés par la période tarifaire de ce départ (rubrique Périodes tarifaires). Les modifier ici les rend propres à ce départ."}
+        </p>
+      )}
+      {isFormuleClosed(d, category.label) && (
+        <p className="ed-per-warn">Formule non proposée pour ce départ (période tarifaire) : elle n'apparaît pas à la réservation.</p>
+      )}
       <p className="ed-ops-hint">
         Prix par personne pour ce départ, repris des prix par défaut : modifiez seulement ce qui change (en or : prix propres à ce départ).
         {depSupp ? ` Le supplément du départ (${depSupp > 0 ? "+" : ""}${Number(depSupp).toLocaleString("fr-FR")} DH / pers., rubrique Dates de départ) s'ajoute en plus.` : ""}

@@ -10,7 +10,7 @@ import { financeOf, reservationTravel } from "../finance/schedule";
 import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
-import { categoryHasPricedRooms, categoryRoomTypes, computeServerPrice, groupPrice, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type PackageData } from "../reservations/pricing";
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
@@ -278,7 +278,11 @@ export class AgentTools {
   private nextDepartures(blob: PackageData, n = 3) {
     const now = new Date();
     return (blob.departureDates || [])
-      .map((d, index) => ({ index, from: d.from, to: d.to, start: travelPeriod(d.from, d.to, now)?.travelStart ?? null, closed: !!d.closed }))
+      .map((d, index) => ({
+        index, from: d.from, to: d.to, start: travelPeriod(d.from, d.to, now)?.travelStart ?? null, closed: !!d.closed,
+        // Période tarifaire : formules non proposées sur ce départ (ne pas les citer, ni les chiffrer).
+        ...(closedFormulesOf(d).length ? { formulas_not_offered: closedFormulesOf(d) } : {}),
+      }))
       .filter((d) => d.start && !d.closed)
       .sort((a, b) => String(a.start).localeCompare(String(b.start)))
       .slice(0, n);

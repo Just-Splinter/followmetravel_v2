@@ -9,7 +9,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
-import { categoryRoomTypes, computeServerPrice, groupPrice, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
+import { categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
 
@@ -40,6 +40,8 @@ export interface DepartureInfo {
   closed: boolean;
   guaranteed: boolean;
   stays: { city: string; nights: number }[];
+  /** Formules non proposées sur ce départ (période tarifaire) : pas de carte d'hôtel pour elles. */
+  closedFormules?: string[];
   /** Libellé du départ (« Haute saison · Noël »), enregistré sur le dossier pour le devis. */
   label?: string;
 }
@@ -54,7 +56,7 @@ export function departuresOf(pkg: Pkg, today: string): DepartureInfo[] {
     const period = travelPeriod(d.from, d.to, ref);
     if (!period) return [];
     const capacity = Number(d.capacity) > 0 ? Number(d.capacity) : null;
-    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(d.supplement) || 0, capacity, closed: !!d.closed, guaranteed: !!d.guaranteed, stays: [], label: departureLabel(d) }];
+    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(d.supplement) || 0, capacity, closed: !!d.closed, guaranteed: !!d.guaranteed, stays: [], label: departureLabel(d), closedFormules: closedFormulesOf(d) }];
   });
 }
 
@@ -366,7 +368,10 @@ const singlesOf = (types: CategoryRoomType[]) => (c: Combination) =>
 export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
   const ids = cardIds(ctx.pkg);
   const cards: HotelCard[] = [];
+  const closed = new Set((ctx.departure.closedFormules || []).map((f) => normLabel(f)));
   (ctx.pkg.hotelCategories || []).forEach((category, ci) => {
+    // Formule fermée sur ce départ (période tarifaire) : ni proposée, ni acceptée à la validation.
+    if (closed.has(normLabel(category.label))) return;
     const mode = formuleMode(category, tripNightsOf(ctx.pkg));
     const hotels = category.hotels || [];
     const groups = mode === "circuit" ? [{ id: `circuit-${ci}`, stages: hotels }] : hotels.map((h, hi) => ({ id: ids.get(`${ci}:${hi}`)!, stages: [h] }));

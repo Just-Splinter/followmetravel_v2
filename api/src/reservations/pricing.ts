@@ -215,7 +215,17 @@ export interface Departure {
   label?: unknown;
   /** Supplément (ou réduction) par hôtel et par type de chambre, en DH par personne (docs/tarifs-par-depart.md). */
   hotelSupplements?: HotelSupplement[];
+  /** Formules (libellés) non proposées sur ce départ — période tarifaire du voyage (docs/tarifs-par-depart.md § 8). */
+  closedFormules?: unknown[];
 }
+
+/** Formules fermées sur ce départ (libellés). Miroir : src/services/pricePeriods.js. */
+export const closedFormulesOf = (d: Departure | null | undefined): string[] =>
+  (Array.isArray(d?.closedFormules) ? d!.closedFormules! : []).map((f) => String(f ?? "")).filter((s) => s.trim());
+
+/** Cette formule est-elle fermée sur ce départ ? */
+export const isFormuleClosed = (d: Departure | null | undefined, label: unknown) =>
+  closedFormulesOf(d).some((f) => normLabel(f) === normLabel(label));
 /** Supplément d'un hôtel d'une formule pour un départ : montant par personne par libellé de colonne. */
 export interface HotelSupplement {
   category?: string;
@@ -497,6 +507,7 @@ function computeBasePrice(
 
   const category = hotelCategories.find((c) => c.label === body.category);
   if (!category) return { total: null, verified: false, reason: `catégorie "${String(body.category)}" introuvable`, pax: 0 };
+  if (isFormuleClosed(departure, category.label)) return { total: null, verified: false, reason: `formule "${String(category.label)}" non proposée pour ce départ`, pax: 0 };
   const mode = formuleMode(category, tripNightsOf(pkgData));
 
   // Séjour (une ville) : un seul hôtel, choisi parmi les alternatives.
@@ -554,13 +565,15 @@ export function withSeasonSupplements<T extends Record<string, unknown>>(hotels:
  * Prix « dès » par personne d'un départ : la chambre la moins chère (lits,
  * hors colonnes enfant) de l'hôtel le moins cher, supplément de l'hôtel et
  * du départ compris. Départ sans supplément par hôtel : prix « à partir de »
- * du package + supplément du départ, comme avant (rien ne change).
+ * du package + supplément du départ, comme avant (rien ne change). Les
+ * formules fermées sur ce départ (période tarifaire) ne comptent pas.
  */
 export function departureFromPrice(pkgData: PackageData, d: Departure | null, basePrice: number): number | null {
   const depSupp = departureSupplement(d);
-  if (!hasHotelSupplements(d)) return basePrice > 0 ? basePrice + depSupp : null;
+  if (!hasHotelSupplements(d) && !closedFormulesOf(d).length) return basePrice > 0 ? basePrice + depSupp : null;
   let best: number | null = null;
   for (const category of pkgData.hotelCategories || []) {
+    if (isFormuleClosed(d, category.label)) continue;
     const types = categoryRoomTypes(category).filter((t) => t.beds && !t.band);
     const hotels = category.hotels || [];
     const stages = formuleMode(category, tripNightsOf(pkgData)) === "circuit" ? [hotels] : hotels.map((h) => [h]);
