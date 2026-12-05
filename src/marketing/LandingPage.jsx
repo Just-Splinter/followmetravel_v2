@@ -20,6 +20,8 @@ import FaqSection from "./FaqSection";
 import "./marketing.css";
 
 const MAX_SLIDES = 6;
+/** Bandeau « Selon vos envies » (thèmes) : masqué pour le moment à la demande du gérant (05/12/2026). */
+const SHOW_THEMES = false;
 
 export default function LandingPage() {
   const { packages, destinations, testimonials, adventures } = useTravelData();
@@ -85,8 +87,8 @@ export default function LandingPage() {
           {/* Concierge (barre, puces, sélection) ou recherche classique, au choix du visiteur. */}
           <HeroConcierge destinations={searchDestinations} heroSlides={cmsSlides.length ? cmsSlides : fallbackHeroSlides()} homeCards={cards} />
         </div>
-        {/* Entrée « par envie » : thèmes qui ont un voyage en ligne. */}
-        <ThemesBand adventures={adventures} packages={realPackages} />
+        {/* Entrée « par envie » (thèmes) : voir SHOW_THEMES. */}
+        {SHOW_THEMES && <ThemesBand adventures={adventures} packages={realPackages} />}
         <UpcomingDepartures departures={departures} />
         {/* Mobile : 3 voyages en grand, puis les rayons horizontaux. */}
         <TripsShowcase cards={cards} rails={{ destinations }} />
