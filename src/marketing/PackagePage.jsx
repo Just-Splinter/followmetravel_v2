@@ -33,6 +33,7 @@ import PushOptIn from "./PushOptIn";
 import { destinationInterest } from "../services/pushOffer";
 import db, { Collections } from "../services/database";
 import { catalogHotelIds, hotelCards } from "./packageHotels";
+import { hasTariffs, isWithoutTariff, soldPackage } from "../services/tariffPeriods";
 import { tripNightsOf } from "../services/formules";
 import { SiteTripSkeleton } from "../components/skeleton/SiteSkeletons";
 import HotelCover from "./HotelGallery";
@@ -504,9 +505,6 @@ export default function PackagePage({ previewDoc = null }) {
     return fee > 0 ? `${nf.format(fee)} DH ${t("pk_option_per_pax")}${s.mandatory === true ? ` · ${t("pk_option_mandatory")}` : ""}` : s.badge;
   };
   const travelDocs = travelDocuments(pkg, agency);
-  // Same derivation the booking wizard uses, so the price sheet and the
-  // steppers can never show a different set of room columns.
-  const formula = hotelCards(cats[catTab], { catalog: hotelDocs, tripNights: tripNightsOf(pkg) });
 
   /* The package's long description. `description` is the editor's dedicated
      long-text field; older documents only carry the hero `tagline` /
@@ -529,6 +527,12 @@ export default function PackagePage({ previewDoc = null }) {
   // Départ choisi, en clair : « samedi 5 décembre → samedi 12 décembre 2026 » (carte de réservation)
   // et « 5 déc. → 12 déc. » (barre mobile). La liste des dates (chapitre) sert à en changer.
   const selDep = dateValue !== null ? dates[dateValue] : null;
+  // Same derivation the booking wizard uses, so the price sheet and the
+  // steppers can never show a different set of room columns. Voyage à périodes : hôtels et prix
+  // de la période du départ choisi, sinon du prochain départ en vente (services/tariffPeriods.js).
+  const shownDep = selDep ?? dates.find((d) => !d.closed && !isWithoutTariff(pkg, d)) ?? null;
+  const soldCats = hasTariffs(pkg) ? soldPackage(pkg, shownDep)?.pkg.hotelCategories ?? null : null;
+  const formula = hotelCards(soldCats ? soldCats[catTab] : cats[catTab], { catalog: hotelDocs, tripNights: tripNightsOf(pkg) });
   const selStart = selDep ? isoOf(selDep) : "";
   const selEnd = selDep ? departureEndIso(selStart, selDep.to) : "";
   const depLabel = (opts, last) => (selStart && selEnd ? `${dayLabel(selStart, locale, opts)} → ${dayLabel(selEnd, locale, last)}` : selDep ? `${selDep.from} → ${selDep.to}` : "");

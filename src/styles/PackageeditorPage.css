@@ -1199,3 +1199,39 @@ textarea.ed-input { height: auto; padding-block: 8px; resize: vertical; font: in
 .ed-per-prices summary small { margin-inline-start: 6px; font-weight: 400; color: var(--adm-text-2); }
 .ed-per-prices[open] { display: grid; gap: 8px; }
 .ed-per-warn { margin: 0; font-size: 12.5px; color: var(--adm-danger-fg); }
+
+/* ── Tarifs par période (Hôtels & Formules) — docs/rapports/tarifs-par-periode.html ── */
+.ed-tp { display: flex; flex-direction: column; gap: 12px; margin-top: 22px; padding-top: 18px; border-top: 1px solid var(--adm-line); }
+.ed-tp-title h3 { margin: 0 0 2px; font-size: 15px; color: var(--adm-ink); }
+.ed-tp-warn { margin: 0; padding: 9px 12px; border-radius: 8px; background: var(--adm-danger-bg, #fdecea); color: var(--adm-danger-fg); font-size: 13px; }
+.ed-tp-empty { padding: 14px 16px; border: 1px dashed var(--adm-line); border-radius: 12px; font-size: 13.5px; }
+.ed-tp-empty p { margin: 0 0 10px; }
+.ed-tp-actions { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; }
+.ed-tp-tabs { display: flex; flex-wrap: wrap; gap: 6px; }
+.ed-tp-tabs button { display: inline-flex; flex-direction: column; align-items: flex-start; gap: 1px; padding: 7px 12px; border: 1px solid var(--adm-line); border-radius: 10px; background: var(--adm-surface, #fff); color: var(--adm-ink); font-size: 13px; font-weight: 600; cursor: pointer; text-align: start; }
+.ed-tp-tabs button small { font-size: 11.5px; font-weight: 400; color: var(--adm-text-2); }
+.ed-tp-tabs button.is-on { background: var(--adm-ink); border-color: var(--adm-ink); color: #fff; }
+.ed-tp-tabs button.is-on small { color: #d6d3d1; }
+.ed-tp-tabs button.is-add { border-style: dashed; color: var(--adm-text-2); justify-content: center; }
+.ed-tp-panel { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border: 1px solid var(--adm-line); border-radius: 12px; background: var(--adm-surface, #fff); }
+.ed-tp-phead { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 12px; padding: 10px 12px; border-radius: 10px; background: var(--adm-surface-2, #f4f4f5); }
+.ed-tp-phead .ed-tp-actions { margin-inline-start: auto; }
+.ed-tp-field { display: grid; gap: 4px; width: 110px; font-size: 12px; color: var(--adm-text-2); }
+.ed-tp-field.wide { flex: 1 1 220px; width: auto; }
+.ed-tp-field .ed-input { width: 100%; min-width: 0; box-sizing: border-box; }
+.ed-tp-field .ed-input.is-invalid { border-color: var(--adm-danger-fg); }
+.ed-tp-cover { margin: 0; font-size: 13px; color: var(--adm-text-2); line-height: 1.45; }
+.ed-tp-cover b { color: var(--adm-ink); }
+.ed-tp-muted { color: var(--adm-muted, #a1a1aa); }
+.ed-tp-formule { border: 1px solid var(--adm-line); border-radius: 10px; overflow: hidden; }
+.ed-tp-fhead { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 9px 12px; font-size: 13.5px; color: var(--adm-ink); }
+.ed-tp-switch { display: inline-flex; align-items: center; gap: 6px; font-size: 12.5px; font-weight: 600; cursor: pointer; }
+.ed-tp-formule.is-off .ed-tp-fhead { color: var(--adm-text-2); }
+.ed-tp-offnote { margin: 0; padding: 9px 12px; border-top: 1px solid var(--adm-line); background: var(--adm-surface-2, #fafafa); font-size: 12.5px; color: var(--adm-text-2); }
+.ed-tp-table { margin: 0; }
+.ed-tp-table th.ck, .ed-tp-table td.ck { width: 34px; text-align: center; }
+.ed-tp-table th[scope="row"] small { display: block; font-weight: 400; font-size: 11.5px; color: var(--adm-text-2); }
+.ed-tp-table tr.is-off th[scope="row"] { color: var(--adm-text-2); }
+.ed-tp-price { width: 96px; }
+.ed-tp-dash { color: var(--adm-muted, #a1a1aa); }
+.ed-tp-addformule { align-self: flex-start; }

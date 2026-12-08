@@ -7,6 +7,7 @@ import { parseDDMM } from "../marketing/dates";
 import { formuleMode, groupPrice, tripNightsOf } from "./formules";
 import { childBand, normLabel, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
 import { closedFormulesOf, isFormuleClosed } from "./pricePeriods";
+import { hasTariffs, tariffFromPrice } from "./tariffPeriods";
 
 const list = (d) => (Array.isArray(d?.hotelSupplements) ? d.hotelSupplements : []);
 
@@ -144,6 +145,8 @@ const rateOf = (d, category, hotel, label) => Number(getHotelRate(d, category, h
  * ne comptent pas. Calculé ici pour refléter la saisie avant l'enregistrement.
  */
 export function departureFromPrice(pkg, d) {
+  // Voyage à périodes : prix de la période du départ (services/tariffPeriods.js) ; sans tarif, null.
+  if (hasTariffs(pkg)) return tariffFromPrice(pkg, d, tripNightsOf(pkg));
   const depSupp = Number(d?.supplement) || 0;
   const base = parsePriceCell(pkg?.basePrice);
   if (!hotelRatesCount(d) && !closedFormulesOf(d).length) return base > 0 ? base + depSupp : null;
