@@ -15,6 +15,7 @@ import { shortCode } from "../social/social.core";
 import { DossiersService } from "./dossiers.service";
 import { MobileRepo } from "./mobile.repo";
 import { OpsRepo } from "./ops.repo";
+import { isWithoutTariff } from "../reservations/tariffs";
 
 const PUBLISHED = ["active", "published"];
 const SOLD = ["pending", "confirmed", "paid", "completed"];
@@ -42,7 +43,8 @@ export function catalogueItem(p: Row, reservations: Row[], today: string, views:
     ? (blob.departures ?? []).map((d: Record<string, unknown>) => ({ from: String(d.from ?? "").slice(0, 10), capacity: Number(d.capacity) > 0 ? Number(d.capacity) : null, closed: false }))
     : (blob.departureDates ?? []).map((d: Record<string, unknown>) => {
         const at = nextOccurrence(d.from, new Date(`${today}T00:00:00Z`));
-        return { from: at ? at.toISOString().slice(0, 10) : "", capacity: Number(d.capacity) > 0 ? Number(d.capacity) : null, closed: d.closed === true };
+        // Voyage à périodes : un départ sans tarif n'est pas en vente.
+        return { from: at ? at.toISOString().slice(0, 10) : "", capacity: Number(d.capacity) > 0 ? Number(d.capacity) : null, closed: d.closed === true || isWithoutTariff(blob, d) };
       });
   const next = deps.filter((d) => d.from && d.from >= today).sort((a, b) => a.from.localeCompare(b.from))[0] ?? null;
   const omraPrices = omra ? (blob.formulas ?? []).filter((f: Record<string, unknown>) => f.closed !== true).flatMap((f: { prices?: Record<string, unknown> }) => Object.values(f.prices ?? {}).map(Number).filter((n) => n > 0)) : [];

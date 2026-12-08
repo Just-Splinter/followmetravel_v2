@@ -1,6 +1,7 @@
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { categoryHasPricedRooms, computeServerPrice, isFormuleClosed, lineItems, parseJSON, unitPricesOf, withMandatoryExtras, withSeasonSupplements, type Departure, type LineItem, type PackageData } from "../reservations/pricing";
+import { isWithoutTariff } from "../reservations/tariffs";
 import { parseDayMonth, travelPeriod } from "../reservations/travel-dates";
 
 /**
@@ -104,6 +105,8 @@ export function priceQuote(pkgRow: { id: string; data: Record<string, unknown> }
   const dep = resolveDeparture(blob, input.departureFrom, reference);
   if (!dep) return fail(`départ « ${input.departureFrom} » absent du catalogue`);
   if (dep.departure.closed && !opts.allowClosedDeparture) return fail("départ fermé à la réservation", { closed: true, departure: dep.departure, departureIndex: dep.index });
+  // Voyage à périodes : aucune période ne couvre ce départ, il n'a pas de prix.
+  if (isWithoutTariff(blob, dep.departure)) return fail("départ sans tarif (aucune période ne le couvre)", { closed: true, departure: dep.departure, departureIndex: dep.index });
   const categories = blob.hotelCategories || [];
   const catIdx = typeof input.category === "number" ? input.category
     : input.category !== undefined && input.category !== null && input.category !== "" ? categories.findIndex((c) => c.label === input.category || String(categories.indexOf(c)) === String(input.category))

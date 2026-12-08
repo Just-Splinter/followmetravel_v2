@@ -11,6 +11,7 @@ import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
 import { categoryHasPricedRooms, categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type PackageData } from "../reservations/pricing";
+import { hasTariffs, isSellable, soldPackage, tariffPeriodFor } from "../reservations/tariffs";
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
@@ -282,8 +283,11 @@ export class AgentTools {
         index, from: d.from, to: d.to, start: travelPeriod(d.from, d.to, now)?.travelStart ?? null, closed: !!d.closed,
         // Période tarifaire : formules non proposées sur ce départ (ne pas les citer, ni les chiffrer).
         ...(closedFormulesOf(d).length ? { formulas_not_offered: closedFormulesOf(d) } : {}),
+        // Tarifs par période : nom de la période du départ ; sans période, pas en vente.
+        ...(hasTariffs(blob) ? { price_period: tariffPeriodFor(blob, d.from)?.name ?? null } : {}),
+        sellable: isSellable(blob, d),
       }))
-      .filter((d) => d.start && !d.closed)
+      .filter((d) => d.start && d.sellable)
       .sort((a, b) => String(a.start).localeCompare(String(b.start)))
       .slice(0, n);
   }
@@ -464,7 +468,11 @@ export class AgentTools {
     const row = await this.packageRow(args.package_id);
     const blob = blobOf(row);
     if (isOmraData(blob)) return { data: { note: "Programme Omra : utiliser omra_programs." }, effect: { omraQuoted: true } };
-    const formulas = (blob.hotelCategories || []).map((c) => {
+    // Tarifs par période : formules, hôtels et prix tels que vendus au prochain départ en vente.
+    const next = this.nextDepartures(blob, 1)[0];
+    const nextSold = hasTariffs(blob) && next ? soldPackage(blob, (blob.departureDates || [])[next.index]) : null;
+    const shown = nextSold?.pkg ?? blob;
+    const formulas = (shown.hotelCategories || []).filter((c) => (c.hotels || []).length).map((c) => {
       const circuit = formuleMode(c, tripNightsOf(blob)) === "circuit";
       return {
         label: c.label,
@@ -487,6 +495,7 @@ export class AgentTools {
         duration: blob.durationLabel,
         from_price_dh: this.fromPrice(row, blob),
         formulas,
+        ...(hasTariffs(blob) ? { prices_note: nextSold ? `Prix de la période « ${nextSold.period?.name ?? ""} » (prochain départ en vente). Les prix et les formules changent selon la période du départ : toujours utiliser quote pour un prix.` : "Aucun départ en vente pour le moment (pas de période tarifaire)." } : {}),
         departures: this.nextDepartures(blob, 10),
         // Activités et frais des sections (visa…) ; `mandatory` : ajouté d'office pour chaque voyageur.
         supplements: packageExtras(blob).map((e) => ({ key: e.key, label: e.label, kind: e.kind, mandatory: e.mandatory, price_per_person_dh: e.pricePerPax })),
@@ -530,7 +539,7 @@ export class AgentTools {
     const categories = blob.hotelCategories || [];
     const category = categories.find((c) => c.label === args.formula) ?? categories[0];
     const di = int(args.departure_index, 0, 200);
-    const departure = di !== null ? (blob.departureDates || [])[di] : (blob.departureDates || []).find((d) => !d.closed);
+    const departure = di !== null ? (blob.departureDates || [])[di] : (blob.departureDates || []).find((d) => isSellable(blob, d));
     const priced = categories.some((c) => categoryHasPricedRooms(c));
     let hotels: Json[] = [];
     let usedRooms = rooms;

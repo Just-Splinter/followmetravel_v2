@@ -5,6 +5,7 @@ import { EmailsService } from "../mail/emails.service";
 import { reservationPayload, type StaffEventPayload } from "../push/push.core";
 import { PushService } from "../push/push.service";
 import { PackageData, departureFromPrice, departureLabel, parseJSON, parsePrice } from "../reservations/pricing";
+import { hasTariffs, soldPackage } from "../reservations/tariffs";
 import { daysBetween, nextOccurrence, todayIso, travelPeriod } from "../reservations/travel-dates";
 import { financeOf, reservationTravel } from "./schedule";
 
@@ -104,21 +105,25 @@ export class FinanceService {
         const period = travelPeriod(d.from, d.to, today);
         const capacity = Number(d.capacity) > 0 ? Number(d.capacity) : null;
         const sold = period ? (booked.get(period.travelStart) ?? 0) : 0;
+        // Voyage à périodes : supplément et libellé de la période ; sans période, départ fermé.
+        const tariff = soldPackage(blob, d);
+        const dep = tariff?.departure ?? d;
+        const noTariff = hasTariffs(blob) && !tariff;
         return {
           id: d.id ?? null,
           from: d.from,
           to: d.to,
           start: period?.travelStart ?? null,
           end: period?.travelEnd ?? null,
-          supplement: Number(d.supplement) || 0,
+          supplement: Number(dep.supplement) || 0,
           capacity,
           booked: sold,
           remaining: capacity === null ? null : Math.max(0, capacity - sold),
-          closed: !!d.closed || (capacity !== null && sold >= capacity),
+          closed: !!d.closed || noTariff || (capacity !== null && sold >= capacity),
           guaranteed: !!d.guaranteed,
           // Prix « dès » par personne de ce départ (suppléments par hôtel compris) et libellé si le package l'affiche.
           fromPrice: departureFromPrice(blob, d, Number(row.data.basePrice) || parsePrice(blob.basePrice)),
-          label: blob.showDepartureLabels ? departureLabel(d) || null : null,
+          label: blob.showDepartureLabels ? departureLabel(dep) || null : null,
         };
       }),
     };
@@ -148,6 +153,10 @@ export class FinanceService {
       for (const d of blob.departureDates || []) {
         const period = travelPeriod(d.from, d.to, new Date());
         if (!period || period.travelStart > until) continue;
+        // Voyage à périodes : un départ sans tarif n'est pas en vente, il n'est pas annoncé.
+        const tariff = soldPackage(blob, d);
+        if (hasTariffs(blob) && !tariff) continue;
+        const depSupp = Number((tariff?.departure ?? d).supplement) || 0;
         const capacity = Number(d.capacity) > 0 ? Number(d.capacity) : null;
         const booked = sold.get(`${p.id}|${period.travelStart}`) ?? 0;
         const remaining = capacity === null ? null : Math.max(0, capacity - booked);
@@ -161,8 +170,8 @@ export class FinanceService {
           to: d.to,
           start: period.travelStart,
           end: period.travelEnd,
-          price: departureFromPrice(blob, d, base) ?? base + (Number(d.supplement) || 0),
-          supplement: Number(d.supplement) || 0,
+          price: departureFromPrice(blob, d, base) ?? base + depSupp,
+          supplement: depSupp,
           capacity,
           remaining,
           guaranteed: !!d.guaranteed,

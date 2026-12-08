@@ -2,6 +2,7 @@
 // l'Appwrite Function functions/create-reservation/src/main.js.
 //
 import { formuleMode, tripNightsOf } from "./formules";
+import { hasTariffs, soldPackage, type TariffPeriod } from "./tariffs";
 
 // ROOM_TYPES DOIT rester aligné avec src/services/roomTypes.js : BookingFlow
 // calcule le prix affiché avec cette table, et ce recalcul doit retomber sur
@@ -245,6 +246,8 @@ export interface PackageData {
   departureDates?: Departure[];
   /** Afficher le libellé des départs sur le site (cartes de départ). */
   showDepartureLabels?: boolean;
+  /** Tarifs par période (tariffs.ts) : présent = voyage à périodes, prix lus dans la période du départ. */
+  tariffPeriods?: TariffPeriod[];
 }
 interface Body {
   totalPax?: unknown;
@@ -465,6 +468,13 @@ export function computeServerPrice(
   hotelSupplements?: HotelSupplementLine[];
   departureLabel?: string;
 } {
+  // Voyage à périodes : calcul sur le voyage tel que vendu à ce départ (docs/tarifs-par-periode.md).
+  if (hasTariffs(pkgData)) {
+    const raw = findDeparture(pkgData, body.dateFrom, body.dateTo);
+    const sold = soldPackage(pkgData, raw);
+    if (!sold) return { total: null, verified: false, reason: raw ? "départ sans tarif (aucune période ne le couvre)" : "départ inconnu" };
+    return computeServerPrice(sold.pkg, body);
+  }
   const departure = findDeparture(pkgData, body.dateFrom, body.dateTo);
   const base = computeBasePrice(pkgData, body, departure);
   if (!base.verified || base.total === null) return base;
@@ -569,8 +579,25 @@ export function withSeasonSupplements<T extends Record<string, unknown>>(hotels:
  * formules fermées sur ce départ (période tarifaire) ne comptent pas.
  */
 export function departureFromPrice(pkgData: PackageData, d: Departure | null, basePrice: number): number | null {
+  // Voyage à périodes : la chambre la moins chère des packages et hôtels proposés dans la
+  // période du départ, plus le supplément de la période ; départ sans tarif : pas de prix.
+  if (hasTariffs(pkgData)) {
+    const sold = soldPackage(pkgData, d);
+    if (!sold) return null;
+    const best = cheapestRoom(sold.pkg, sold.departure);
+    // Voyage au prix par personne (aucune chambre tarifée) : prix par personne de la période.
+    const perPerson = best ?? (parsePrice(sold.pkg.basePrice) > 0 ? parsePrice(sold.pkg.basePrice) : null);
+    return perPerson === null ? null : Math.max(0, perPerson + departureSupplement(sold.departure));
+  }
   const depSupp = departureSupplement(d);
   if (!hasHotelSupplements(d) && !closedFormulesOf(d).length) return basePrice > 0 ? basePrice + depSupp : null;
+  const best = cheapestRoom(pkgData, d);
+  if (best === null) return basePrice > 0 ? basePrice + depSupp : null;
+  return Math.max(0, best + depSupp);
+}
+
+/** Prix par personne de la chambre la moins chère (lits, hors enfant) des packages ouverts, écarts de l'hôtel compris. */
+function cheapestRoom(pkgData: PackageData, d: Departure | null): number | null {
   let best: number | null = null;
   for (const category of pkgData.hotelCategories || []) {
     if (isFormuleClosed(d, category.label)) continue;
@@ -587,8 +614,7 @@ export function departureFromPrice(pkgData: PackageData, d: Departure | null, ba
       }
     }
   }
-  if (best === null) return basePrice > 0 ? basePrice + depSupp : null;
-  return Math.max(0, best + depSupp);
+  return best;
 }
 
 export interface LineItem {

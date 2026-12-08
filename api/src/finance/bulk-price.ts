@@ -40,13 +40,18 @@ export function priceChange(
         }
       }
     }
-    // Périodes tarifaires : mêmes écarts que leurs départs, sinon l'éditeur réécrirait
-    // les anciens prix de la période sur ces départs à la prochaine sauvegarde.
-    for (const p of Array.isArray(blob.pricePeriods) ? blob.pricePeriods : []) {
-      for (const h of p?.hotelSupplements || []) {
-        for (const [k, v] of Object.entries(h.rooms || {})) {
-          const n = Number(v) || 0;
-          if (n && h.rooms) h.rooms[k] = n > 0 ? adjust(n) : -adjust(-n);
+    // Tarifs par période : le supplément par personne de chaque période suit la même règle.
+    for (const p of Array.isArray(blob.tariffPeriods) ? blob.tariffPeriods : []) {
+      const s = Number(p?.supplement) || 0;
+      if (s) p.supplement = s > 0 ? adjust(s) : -adjust(-s);
+    }
+  }
+  // Tarifs par période : les prix des chambres de chaque période suivent l'option « chambres ».
+  if (o.apply.rooms) {
+    for (const p of Array.isArray(blob.tariffPeriods) ? blob.tariffPeriods : []) {
+      for (const f of Object.values(p?.formules || {})) {
+        for (const h of Object.values((f as { hotels?: Record<string, { cols?: unknown[] }> })?.hotels || {})) {
+          if (Array.isArray(h?.cols)) h.cols = h.cols.map((c) => (c !== null && c !== undefined && parsePrice(c) > 0 ? String(adjust(parsePrice(c))) : c));
         }
       }
     }

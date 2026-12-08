@@ -38,6 +38,7 @@ import {
   omraFormulas,
   omraPlacesNeeded,
   omraQuote,
+  packageForDeparture,
   parseAges,
   parseOptionKey,
   parsePlaces,
@@ -160,6 +161,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     if (typeof date !== "string" || !ISO_DAY.test(date)) throw invalid("Date de départ AAAA-MM-JJ attendue.");
     const dep = departureOn(pkg, date, today);
     if (!dep || dep.date < today) throw invalid("Ce départ n'existe pas ou est passé.");
+    if (dep.withoutTariff) throw conflict("departure_no_tariff", "Ce départ n'est pas encore en vente.");
     if (dep.closed) throw conflict("departure_closed", "Ce départ n'est plus ouvert à la réservation.");
     return dep;
   }
@@ -201,7 +203,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
   /* ── Public : choix du séjour ─────────────────────────────────────── */
 
   private tripContext(pkg: Pkg, dep: DepartureInfo, party: Party, agency: Agency, rows: Row[], media?: Map<string, HotelMedia>, exceptId?: string) {
-    return { pkg, departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, held: heldRooms(rows, dep.date, exceptId), media };
+    // Voyage à périodes : les cartes et les prix sont ceux de la période du départ (tariffs.ts).
+    return { pkg: packageForDeparture(pkg, dep), departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, held: heldRooms(rows, dep.date, exceptId), media };
   }
 
   async stayOptions(packageId: string, q: Record<string, unknown>) {

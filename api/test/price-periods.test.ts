@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { priceChange } from "../src/finance/bulk-price";
 import { departureOn, tripCards, type Pkg, type TripContext } from "../src/booking/stay";
 import { closedFormulesOf, computeServerPrice, departureFromPrice, isFormuleClosed, type PackageData } from "../src/reservations/pricing";
 
@@ -51,14 +50,3 @@ describe("formules fermées sur un départ", () => {
   });
 });
 
-describe("mise à jour des prix en masse", () => {
-  it("fait évoluer les prix des périodes comme ceux des départs", () => {
-    const period = { id: "p1", name: "Noël", from: "20/12", to: "05/01", hotelSupplements: [{ category: "Économique", name: "Grand Ons", rooms: { Double: 800 } }] };
-    const dep = { from: "27/12", to: "03/01", periodId: "p1", hotelSupplements: [{ category: "Économique", name: "Grand Ons", rooms: { Double: 800 } }] };
-    const data = { data: JSON.stringify({ hotelCategories: [eco], departureDates: [dep], pricePeriods: [period] }) };
-    const { patch } = priceChange(data, { percent: 10, amount: 0, roundTo: 50, apply: { departures: true } });
-    const blob = JSON.parse(patch.data);
-    expect(blob.departureDates[0].hotelSupplements[0].rooms.Double).toBe(900);
-    expect(blob.pricePeriods[0].hotelSupplements[0].rooms.Double).toBe(900);
-  });
-});

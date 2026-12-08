@@ -11,6 +11,7 @@ import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formul
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
 import { categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
+import { hasTariffs, soldPackage } from "../reservations/tariffs";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
 
 export const LIMITS = { adults: 20, children: 10, age: 17 };
@@ -42,6 +43,8 @@ export interface DepartureInfo {
   stays: { city: string; nights: number }[];
   /** Formules non proposées sur ce départ (période tarifaire) : pas de carte d'hôtel pour elles. */
   closedFormules?: string[];
+  /** Voyage à périodes et aucune période ne couvre ce départ : pas en vente (`closed` aussi). */
+  withoutTariff?: boolean;
   /** Libellé du départ (« Haute saison · Noël »), enregistré sur le dossier pour le devis. */
   label?: string;
 }
@@ -56,8 +59,26 @@ export function departuresOf(pkg: Pkg, today: string): DepartureInfo[] {
     const period = travelPeriod(d.from, d.to, ref);
     if (!period) return [];
     const capacity = Number(d.capacity) > 0 ? Number(d.capacity) : null;
-    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(d.supplement) || 0, capacity, closed: !!d.closed, guaranteed: !!d.guaranteed, stays: [], label: departureLabel(d), closedFormules: closedFormulesOf(d) }];
+    // Voyage à périodes : supplément, libellé et packages fermés viennent de la période ; sans période, pas de vente.
+    const sold = soldPackage(pkg, d);
+    const dep = sold?.departure ?? d;
+    const withoutTariff = hasTariffs(pkg) && !sold;
+    return [{ id: d.id != null ? String(d.id) : null, date: period.travelStart, to: period.travelEnd, from: String(d.from ?? ""), toRaw: String(d.to ?? d.from ?? ""), supplement: Number(dep.supplement) || 0, capacity, closed: !!d.closed || withoutTariff, withoutTariff, guaranteed: !!d.guaranteed, stays: [], label: departureLabel(dep), closedFormules: closedFormulesOf(dep) }];
   });
+}
+
+/**
+ * Le voyage tel que vendu pour ce départ (tarifs par période, tariffs.ts) : à passer aux
+ * cartes d'hôtel et au calcul du prix. Ancien modèle : le voyage inchangé. Départ sans
+ * tarif : aucun package (rien à vendre).
+ */
+export function packageForDeparture(pkg: Pkg, dep: Pick<DepartureInfo, "id" | "from" | "toRaw">): Pkg {
+  if (!hasTariffs(pkg)) return pkg;
+  const list = pkg.departureDates || [];
+  const raw = list.find((d) => dep.id !== null && d.id != null && String(d.id) === dep.id)
+    ?? list.find((d) => String(d.from ?? "") === dep.from && String(d.to ?? d.from ?? "") === dep.toRaw)
+    ?? list.find((d) => String(d.from ?? "") === dep.from);
+  return soldPackage(pkg, raw)?.pkg ?? { ...pkg, hotelCategories: [] };
 }
 
 export const departureOn = (pkg: Pkg, date: string, today: string) => departuresOf(pkg, today).find((d) => d.date === date) ?? null;

@@ -15,6 +15,7 @@ import { departureDetails, departureHotelIds, renderDepartureSections, reservati
 import { FicheRenderer } from "./fiche";
 import { hotelStays, type HotelStay } from "./stays";
 import { amountInWords } from "./words";
+import { isSellable } from "../reservations/tariffs";
 
 export const DOCUMENT_TYPES = ["reservation", "facture", "cgv", "devis", "contrat", "programme", "recu", "voucher", "echeancier"] as const;
 export type DocumentType = (typeof DOCUMENT_TYPES)[number];
@@ -537,7 +538,7 @@ export class PdfService {
         // Dates JJ/MM du catalogue résolues comme ailleurs (année du prochain passage).
         const now = new Date();
         const next = (p.departureDates || [])
-          .filter((d) => !d.closed)
+          .filter((d) => isSellable(p, d))
           .map((d) => travelPeriod(d.from, d.to, now)?.travelStart ?? "")
           .filter((d) => d && d >= today)
           .sort()
