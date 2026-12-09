@@ -973,7 +973,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
           <div className="ed-section-items-label">Hôtels (ville / nuits)</div>
           <div className="ed-hotel-table">
           {hotels.length > 0 && (
-            <div className="ed-hotel-row is-head" style={{ "--ed-cols": textCols }} aria-hidden="true">
+            <div className={`ed-hotel-row is-head${textCols ? "" : " no-extra"}`} style={textCols ? { "--ed-cols": textCols } : undefined} aria-hidden="true">
               <span>Hôtel</span><span>Ville</span><span>Nuits</span><span>★</span>
               {headers.slice(priceColStart).map((h, i) => (priceIdx.has(i) ? null : <span key={i}>{h}</span>))}
               <span /><span /><span />
@@ -981,7 +981,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
           )}
           {hotels.map((hotel, idx) => (
             <div key={hotel.id}>
-              <div className="ed-hotel-row" style={{ "--ed-cols": textCols }}>
+              <div className={`ed-hotel-row${textCols ? "" : " no-extra"}`} style={textCols ? { "--ed-cols": textCols } : undefined}>
                 <HotelPicker
                   value={hotel.name}
                   linked={!!hotel.hotelId}
@@ -1020,7 +1020,7 @@ function HotelCategoryItem({ category, packageId, isOpen, onToggle, onUpdate, on
                     key={ci}
                     value={col}
                     onChange={e => updateHotelCol(hotel.id, ci, e.target.value)}
-                    className="ed-hotel-col-input"
+                    className="ed-hotel-col-input is-text"
                     aria-label={headers[ci + priceColStart] || undefined}
                   />
                 )))}

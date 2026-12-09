@@ -1235,3 +1235,8 @@ textarea.ed-input { height: auto; padding-block: 8px; resize: vertical; font: in
 .ed-tp-price { width: 96px; }
 .ed-tp-dash { color: var(--adm-muted, #a1a1aa); }
 .ed-tp-addformule { align-self: flex-start; }
+
+/* Formule sans colonne de texte (les prix sont dans « Tarifs par période ») : repeat(0, …) est
+   invalide en CSS, la grille entière serait ignorée. */
+.ed-hotel-row.no-extra { grid-template-columns: minmax(120px, 2fr) minmax(76px, 1fr) 46px 42px 26px 26px 30px; }
+.ed-hotel-col-input.is-text { text-align: left; }
