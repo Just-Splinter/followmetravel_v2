@@ -7,7 +7,7 @@ import { normalizeDDMM } from "../../services/opsFields";
 import { parseDDMM } from "../../marketing/dates";
 import { formuleMode } from "../../services/formules";
 import {
-  departuresWithoutTariff, duplicatePeriod, firstPeriod, formuleIn, hotelIn, hotelPrice, isPerPersonTrip,
+  departuresWithoutTariff, duplicatePeriod, legacyDepartures, periodsFromLegacy, firstPeriod, formuleIn, hotelIn, hotelPrice, isPerPersonTrip,
   inTariffPeriod, periodDepartures, priceColumns, setFormuleOpen, setHotelOpen, setHotelPrice, tariffPeriodFor,
 } from "../../services/tariffPeriods";
 
@@ -110,13 +110,22 @@ function FormuleBlock({ period, cat, tripNights, onChange }) {
  * Panneau des périodes du voyage. `onPeriods(next)` enregistre les périodes ;
  * `onAddFormule(periodId)` crée un package proposé seulement dans cette période.
  */
-export default function TariffPeriods({ pkg, tripNights = 0, onPeriods, onAddFormule }) {
+export default function TariffPeriods({ pkg, tripNights = 0, onPeriods, onDepartures, onAddFormule }) {
   const periods = Array.isArray(pkg?.tariffPeriods) ? pkg.tariffPeriods : [];
   const [activeId, setActiveId] = useState(null);
   const active = periods.find((p) => p.id === activeId) || periods[0] || null;
   const cats = pkg?.hotelCategories || [];
   const perPerson = isPerPersonTrip(pkg);
   const without = departuresWithoutTariff(pkg);
+  // Restes de l'ancien système sur les départs (supplément, libellé, prix) : ignorés au calcul.
+  const legacy = legacyDepartures(pkg);
+  const convertLegacy = () => {
+    const out = periodsFromLegacy(pkg, newId);
+    if (!out) return;
+    onPeriods(out.periods);
+    onDepartures?.(out.departures);
+    setActiveId(out.created[0]?.id ?? null);
+  };
   const setActive = (next) => onPeriods(periods.map((p) => (p.id === active.id ? next : p)));
   const add = (p) => {
     onPeriods([...periods, p]);
@@ -140,6 +149,13 @@ export default function TariffPeriods({ pkg, tripNights = 0, onPeriods, onAddFor
         <p className="ed-tp-warn" role="status">
           ⚠ {without.length} départ{without.length > 1 ? "s" : ""} sans tarif, non réservable{without.length > 1 ? "s" : ""} : {without.map(depText).join(", ")}. Créez ou élargissez une période pour les vendre.
         </p>
+      )}
+
+      {legacy.length > 0 && (
+        <div className="ed-tp-warn" role="status">
+          ⚠ {legacy.length} départ{legacy.length > 1 ? "s portent" : " porte"} encore un supplément, un libellé ou des prix saisis sur le départ (ancien système), <b>ignorés</b> : {legacy.map((d) => `${d.from}${Number(d.supplement) ? ` (+${Number(d.supplement)} DH)` : ""}`).join(", ")}.
+          {" "}<button type="button" className="res-btn small" onClick={convertLegacy}>Transformer en période</button>
+        </div>
       )}
 
       {!periods.length ? (

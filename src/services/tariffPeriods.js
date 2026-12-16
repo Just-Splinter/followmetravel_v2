@@ -244,6 +244,76 @@ export function setHotelPrice(p, cat, hotels, colIdx, value) {
   return next;
 }
 
+/* ── Restes de l'ancien système sur les départs ─────────────────────────── */
+
+const legacyRates = (d) => (Array.isArray(d?.hotelSupplements) ? d.hotelSupplements : []).filter((s) => Object.values(s?.rooms || {}).some((v) => Number(v)));
+
+/**
+ * Départs d'un voyage à périodes qui portent encore un supplément, un libellé ou des prix de
+ * l'ancien système : ignorés au calcul (c'est la période qui donne prix, supplément et libellé).
+ */
+export const legacyDepartures = (pkg) =>
+  hasTariffs(pkg) ? (pkg.departureDates || []).filter((d) => Number(d?.supplement) || String(d?.label ?? "").trim() || legacyRates(d).length) : [];
+
+const ordinal = (ddmm, today = new Date()) => {
+  const k = dayOfYear(ddmm);
+  const t = dayOfYear(`${today.getDate()}/${today.getMonth() + 1}`) || 1;
+  return k === null ? Infinity : (k - t + 365) % 365;
+};
+
+/**
+ * Transforme ces restes en périodes : chaque suite de départs consécutifs au même traitement
+ * devient une période (du premier au dernier départ) qui reprend la période la plus large
+ * (« Toute l'année »), plus le supplément, le libellé et les écarts de prix par hôtel du départ.
+ * Renvoie { periods, departures } (départs nettoyés) ; null s'il n'y a rien à transformer.
+ */
+export function periodsFromLegacy(pkg, newId) {
+  const legacy = legacyDepartures(pkg);
+  if (!legacy.length) return null;
+  const periods = Array.isArray(pkg.tariffPeriods) ? pkg.tariffPeriods : [];
+  const widest = [...periods].sort((a, b) => (periodLength(b) ?? 0) - (periodLength(a) ?? 0))[0];
+  const baseFormules = widest?.formules ? JSON.parse(JSON.stringify(widest.formules)) : formulesFromGrid(pkg);
+  const sig = (d) => JSON.stringify([Number(d.supplement) || 0, String(d.label ?? "").trim(), legacyRates(d)]);
+  const sorted = [...(pkg.departureDates || [])].sort((a, b) => ordinal(a.from) - ordinal(b.from));
+  const groups = [];
+  for (const d of sorted) {
+    const isLegacy = legacy.includes(d);
+    const last = groups[groups.length - 1];
+    if (isLegacy && last && last.open && sig(last.items[0]) === sig(d)) last.items.push(d);
+    else groups.push({ open: isLegacy, items: [d] });
+  }
+  const created = groups.filter((g) => g.open).map((g) => {
+    const first = g.items[0];
+    const lastDep = g.items[g.items.length - 1];
+    const supp = Number(first.supplement) || 0;
+    const formules = JSON.parse(JSON.stringify(baseFormules));
+    // Écarts de prix par hôtel de l'ancien système, ajoutés aux prix de la période de base.
+    for (const r of legacyRates(first)) {
+      const cat = (pkg.hotelCategories || []).find((c) => String(c.label ?? "").trim().toLowerCase() === String(r.category ?? "").trim().toLowerCase());
+      if (!cat) continue;
+      const h = (cat.hotels || []).find((x) => (r.hotelId && x.hotelId ? String(x.hotelId) === String(r.hotelId) : String(x.name ?? "").trim().toLowerCase() === String(r.name ?? "").trim().toLowerCase()));
+      const entry = h && formules[tariffFormuleKey(cat)]?.hotels?.[tariffHotelKey(h)];
+      if (!entry) continue;
+      for (const t of priceColumns(cat)) {
+        const delta = Number(Object.entries(r.rooms || {}).find(([k]) => k.trim().toLowerCase() === t.label.trim().toLowerCase())?.[1]) || 0;
+        if (delta && entry.cols) entry.cols[t.colIdx] = String(Math.max(0, parsePriceCell(entry.cols[t.colIdx]) + delta));
+      }
+    }
+    const label = String(first.label ?? "").trim();
+    return { id: newId(), name: label || (supp ? `Supplément ${supp > 0 ? "+" : ""}${supp} DH` : "Tarif spécial"), from: first.from, to: lastDep.from, supplement: supp, formules };
+  });
+  const departures = (pkg.departureDates || []).map((d) => {
+    if (!legacy.includes(d)) return d;
+    const out = { ...d };
+    delete out.supplement;
+    delete out.label;
+    delete out.hotelSupplements;
+    delete out.closedFormules;
+    return out;
+  });
+  return { periods: [...periods, ...created], departures, created };
+}
+
 /** Départs dont la période est celle-ci (la plus courte qui les contient). */
 export const periodDepartures = (pkg, p) => (pkg?.departureDates || []).filter((d) => tariffPeriodFor(pkg, d?.from) === p);
 

@@ -160,8 +160,10 @@ describe("buildPackageData", () => {
     assert.equal(data.hotelCategories[0].hotels[0].blockWhenFull, false);
     assert.deepEqual(data.hotelCategories[0].hotels[0].cols, ["500"]);
     assert.equal(data.departureDates.length, 1); // invalid DD/MM dropped
-    assert.equal(data.departureDates[0].label, "Vacances");
-    assert.equal(data.departureDates[0].supplement, 300);
+    // Tarifs par période : le libellé et le supplément passent du départ à une période.
+    assert.equal(data.departureDates[0].label, undefined);
+    assert.equal(data.departureDates[0].supplement, undefined);
+    assert.deepEqual(data.tariffPeriods.map((p) => [p.name, p.from, p.to, p.supplement]), [["Toute l'année", "01/01", "31/12", 0], ["Vacances", "01/06", "01/06", 300]]);
     const sup = data.suppliments[0];
     assert.equal(sup.pricePerPax, 300);
     assert.equal(sup.description, "Sortie en mer.");
@@ -188,5 +190,73 @@ describe("import : frais de visa imprimé dans la brochure", () => {
     assert.equal(other.price, undefined);
     assert.equal(warnings.length, 1);
     assert.match(warnings[0], /Visa.*600 DH.*obligatoire/);
+  });
+});
+
+describe("import : tarifs par période (brochure du Séjour à Istanbul)", () => {
+  const H = ["Hôtel", "Ville", "Nuits", "★", "Double", "Triple", "Single"];
+  const hotel = (name, cols) => ({ name, city: "Istanbul", stars: 4, nights: 7, cols });
+  const llm = {
+    basic: { title: "Séjour à Istanbul 8J/7N" },
+    data: {
+      durationLabel: "08 Jours / 07 Nuits",
+      hotelCategories: [
+        { label: "Économique 3★", mode: "sejour", tableHeaders: H, hotels: [hotel("GRAND ANT", ["7600", "7000", "9400"]), hotel("GRAND ONS", ["7550", "7450", "9300"])] },
+        { label: "Confort 4★", mode: "sejour", tableHeaders: H, hotels: [hotel("GRAND DURMAZ", ["8650", "8400", "11250"]), hotel("THE MARMARAY", ["7900", "7750", "9900"]), hotel("VATAN ASUR", ["7750", "7650", "10150"]), hotel("KONAK", ["8700", "8400", "11450"])] },
+        { label: "Premium 5★", mode: "sejour", tableHeaders: H, hotels: [hotel("POINT HOTEL", ["10150", "9750", "14050"]), hotel("CHER HOTEL", ["9000", "8750", "11650"])] },
+      ],
+      departureDates: [
+        { from: "15/12", to: "22/12" }, { from: "25/12", to: "01/01" }, { from: "27/12", to: "03/01" },
+        { from: "22/01", to: "29/01", supplement: 300 }, { from: "23/01", to: "30/01", supplement: 300 }, { from: "27/01", to: "03/02" },
+      ],
+      pricePeriods: [{
+        name: "New Year", from: "25/12", to: "29/12", supplement: 0,
+        formules: [
+          { label: "Confort 4★", hotels: [{ name: "GRAND DURMAZ", cols: ["10200", "9650", "13700"] }, { name: "THE MARMARAY", cols: ["8800", "8700", "11350"] }, { name: "VATAN ASUR", cols: ["8900", "8800", "11500"] }] },
+          { label: "Premium 5★", hotels: [{ name: "POINT HOTEL", cols: ["12650", "11650", "18850"] }] },
+        ],
+      }],
+    },
+  };
+  const warnings = [];
+  const data = buildPackageData(llm, { warnings });
+  const cat = (label) => data.hotelCategories.find((c) => c.label === label);
+  const hid = (label, name) => String(cat(label).hotels.find((h) => h.name === name).id);
+  const per = (name) => data.tariffPeriods.find((p) => p.name === name);
+
+  it("« Toute l'année » = grille principale, tout proposé", () => {
+    const base = per("Toute l'année");
+    assert.deepEqual([base.from, base.to], ["01/01", "31/12"]);
+    assert.equal(Object.values(base.formules).every((f) => f.open && Object.values(f.hotels).every((h) => h.open)), true);
+    assert.deepEqual(base.formules[String(cat("Confort 4★").id)].hotels[hid("Confort 4★", "KONAK")].cols, ["8700", "8400", "11450"]);
+  });
+
+  it("« New Year » : seuls les packages et hôtels de la grille spéciale, à ses prix (comme la config faite à la main)", () => {
+    const ny = per("New Year");
+    assert.deepEqual([ny.from, ny.to, ny.supplement], ["25/12", "29/12", 0]);
+    assert.equal(ny.formules[String(cat("Économique 3★").id)].open, false);
+    const confort = ny.formules[String(cat("Confort 4★").id)];
+    assert.equal(confort.open, true);
+    assert.deepEqual(confort.hotels[hid("Confort 4★", "GRAND DURMAZ")], { open: true, cols: ["10200", "9650", "13700"] });
+    assert.equal(confort.hotels[hid("Confort 4★", "KONAK")].open, false);
+    const premium = ny.formules[String(cat("Premium 5★").id)];
+    assert.deepEqual(premium.hotels[hid("Premium 5★", "POINT HOTEL")], { open: true, cols: ["12650", "11650", "18850"] });
+    assert.equal(premium.hotels[hid("Premium 5★", "CHER HOTEL")].open, false);
+  });
+
+  it("départs à +300 DH : une période « Supplément +300 DH » (grille principale + 300), plus rien sur les départs", () => {
+    const sup = per("Supplément +300 DH");
+    assert.deepEqual([sup.from, sup.to, sup.supplement], ["22/01", "23/01", 300]);
+    assert.equal(sup.formules[String(cat("Économique 3★").id)].open, true);
+    assert.equal(data.departureDates.some((d) => d.supplement || d.label), false);
+    assert.equal(data.tariffPeriods.length, 3);
+    assert.ok(warnings.some((w) => w.startsWith("Tarifs par période créés")));
+  });
+
+  it("grille spéciale qui cite un package ou un hôtel inconnu : avertissement", () => {
+    const w = [];
+    buildPackageData({ data: { ...llm.data, pricePeriods: [{ name: "Été", from: "01/07", to: "31/08", formules: [{ label: "Luxe", hotels: [] }, { label: "Confort 4★", hotels: [{ name: "HILTON", cols: ["1"] }] }] }] } }, { warnings: w });
+    assert.ok(w.some((x) => x.includes("« Luxe » n'existe pas")));
+    assert.ok(w.some((x) => x.includes("« HILTON » n'existe pas")));
   });
 });

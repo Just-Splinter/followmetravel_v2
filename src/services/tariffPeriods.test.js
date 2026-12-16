@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  colsFromHotel, departuresWithoutTariff, duplicatePeriod, firstPeriod, hotelPrice, isPerPersonTrip, periodDepartures,
+  colsFromHotel, departuresWithoutTariff, duplicatePeriod, firstPeriod, hotelPrice, isPerPersonTrip, legacyDepartures, periodDepartures, periodsFromLegacy,
   setFormuleOpen, setHotelOpen, setHotelPrice, soldPackage, tariffBasePrice, tariffFromPrice, tariffPeriodFor,
 } from "./tariffPeriods";
 
@@ -82,5 +82,34 @@ describe("éditeur", () => {
     expect(copy).toMatchObject({ id: "n2", name: "Noël 2", from: "", to: "", supplement: 300 });
     expect(copy.formules).toEqual(noel.formules);
     expect(copy.formules).not.toBe(noel.formules);
+  });
+});
+
+describe("restes de l'ancien système sur les départs (cas du Séjour à Istanbul du 16/12)", () => {
+  const withLegacy = {
+    ...PKG,
+    departureDates: [
+      ...PKG.departureDates,
+      { id: "j1", from: "22/01", to: "29/01", supplement: 300 },
+      { id: "j2", from: "23/01", to: "30/01", supplement: 300 },
+      { id: "j3", from: "27/01", to: "03/02" },
+    ],
+  };
+  it("signalés : supplément saisi sur le départ, ignoré par les périodes", () => {
+    expect(legacyDepartures(withLegacy).map((d) => d.from)).toEqual(["22/01", "23/01"]);
+    expect(legacyDepartures({ ...withLegacy, tariffPeriods: undefined })).toEqual([]);
+    expect(tariffFromPrice(withLegacy, withLegacy.departureDates[3])).toBe(7650); // les 300 DH ne comptent pas
+  });
+  it("« Transformer en période » : « Supplément +300 DH » du 22/01 au 23/01, prix de « Toute l'année » + 300", () => {
+    let n = 0;
+    const out = periodsFromLegacy(withLegacy, () => `x${++n}`);
+    expect(out.created).toHaveLength(1);
+    expect(out.created[0]).toMatchObject({ name: "Supplément +300 DH", from: "22/01", to: "23/01", supplement: 300 });
+    expect(out.created[0].formules).toEqual(toute.formules);
+    const next = { ...withLegacy, tariffPeriods: out.periods, departureDates: out.departures };
+    expect(legacyDepartures(next)).toEqual([]);
+    expect(tariffFromPrice(next, next.departureDates[3])).toBe(7650 + 300);
+    expect(tariffFromPrice(next, next.departureDates[5])).toBe(7650);
+    expect(tariffPeriodFor(next, "27/12").name).toBe("Noël");
   });
 });

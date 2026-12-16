@@ -432,13 +432,17 @@ export function buildPackageData(llm, { title, warnings } = {}) {
   });
 
   const DDMM = /^\d{2}\/\d{2}$/;
-  const departureDates = (Array.isArray(d.departureDates) ? d.departureDates : [])
+  const importedDepartures = (Array.isArray(d.departureDates) ? d.departureDates : [])
     .filter((x) => DDMM.test(str(x?.from)) && DDMM.test(str(x?.to)))
     .map((x) => {
       const label = str(x?.label).trim();
       const supplement = Math.max(0, num(x?.supplement, 0));
       return { id: uid(), from: x.from, to: x.to, ...(label ? { label } : {}), ...(supplement ? { supplement } : {}) };
     });
+  // Tarifs par période (docs/tarifs-par-periode.md) : les prix vivent dans les périodes, jamais
+  // sur les départs. « Toute l'année » = grille principale ; une période par grille spéciale
+  // datée de la brochure ; une période par suite de départs à supplément ou libellé imprimé.
+  const { tariffPeriods, departureDates } = importTariffPeriods(hotelCategories, importedDepartures, d.pricePeriods, { warn });
 
   // Activités & Sorties au format de l'éditeur (description, inclus, jours liés, obligatoire).
   const suppliments = (Array.isArray(d.suppliments) ? d.suppliments : []).map((s, i) => {
@@ -492,10 +496,160 @@ export function buildPackageData(llm, { title, warnings } = {}) {
     days,
     hotelCategories,
     departureDates,
+    tariffPeriods,
     suppliments,
     ctaLabel: "Réserver maintenant",
     phone1: str(d.phone1, "0664 586 425"),
     phone2: str(d.phone2, "0608 800 854"),
     website: str(d.website, "www.asfari.ma"),
   };
+}
+
+/* ── Tarifs par période à l'import ──────────────────────────────────────── */
+// Même modèle que l'éditeur (src/services/tariffPeriods.js) et l'API (api/src/reservations/tariffs.ts),
+// sans les importer : ce module doit se charger sous `node` seul (scripts de test).
+
+const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
+/** Jour de l'année (1–365) d'un « JJ/MM » ; null si invalide. */
+function dayOfYear(ddmm) {
+  const m = /^(\d{1,2})\/(\d{1,2})$/.exec(String(ddmm ?? "").trim());
+  if (!m) return null;
+  const day = Number(m[1]);
+  const month = Number(m[2]);
+  if (month < 1 || month > 12 || day < 1 || day > (month === 2 ? 29 : MONTH_DAYS[month - 1])) return null;
+  return MONTH_DAYS.slice(0, month - 1).reduce((a, b) => a + b, 0) + Math.min(day, MONTH_DAYS[month - 1]);
+}
+const inDates = (ddmm, from, to) => {
+  const k = dayOfYear(ddmm);
+  const a = dayOfYear(from);
+  const b = dayOfYear(to);
+  if (k === null || a === null || b === null) return false;
+  return a <= b ? k >= a && k <= b : k >= a || k <= b;
+};
+
+/** Prix d'une ligne au format d'une période : prix aux colonnes de chambre, null aux colonnes de texte. */
+function periodCols(cat, cols) {
+  const headers = (cat.tableHeaders || []).slice(4);
+  return headers.map((h, i) => (isPricedHeader(h) ? str(cols?.[i], "0") : null));
+}
+
+/** Tous les packages et hôtels proposés, aux prix de la grille principale. */
+function gridFormules(cats) {
+  return Object.fromEntries(cats.map((c) => [
+    String(c.id),
+    { open: true, hotels: Object.fromEntries((c.hotels || []).map((h) => [String(h.id), { open: true, cols: periodCols(c, h.cols) }])) },
+  ]));
+}
+const clone = (x) => JSON.parse(JSON.stringify(x));
+
+/**
+ * Périodes d'un voyage importé :
+ *  1. « Toute l'année » (01/01 → 31/12) : la grille principale, tout proposé ;
+ *  2. chaque grille spéciale datée de la brochure (`pricePeriods` de l'IA, ex. « New Year ») : seuls
+ *     les packages et hôtels imprimés dans cette grille sont proposés, à ses prix ;
+ *  3. chaque suite de départs avec un supplément ou un libellé imprimé (hors grilles spéciales) :
+ *     la grille principale + ce supplément par personne.
+ * Plus courte, une période l'emporte sur « Toute l'année ». Les départs ne gardent ni prix, ni
+ * supplément, ni libellé (c'est la période qui les donne).
+ */
+export function importTariffPeriods(cats, departures, llmPeriods, { warn = () => {} } = {}) {
+  const ids = { n: 0 };
+  const pid = () => `imp-${++ids.n}`;
+  const base = gridFormules(cats);
+  const periods = [{ id: pid(), name: "Toute l'année", from: "01/01", to: "31/12", supplement: 0, formules: clone(base) }];
+
+  // 2. Grilles spéciales datées.
+  for (const p of Array.isArray(llmPeriods) ? llmPeriods : []) {
+    const name = str(p?.name).trim() || "Période spéciale";
+    const from = str(p?.from).trim();
+    const to = str(p?.to).trim() || from;
+    if (dayOfYear(from) === null || dayOfYear(to) === null) {
+      warn(`Grille « ${name} » : dates illisibles (« ${from} → ${to} »), période non créée. Créez-la dans Hôtels & Formules › Tarifs par période.`);
+      continue;
+    }
+    const listed = Array.isArray(p?.formules) ? p.formules : [];
+    let formules = clone(base);
+    if (listed.length) {
+      formules = {};
+      for (const c of cats) {
+        const lp = listed.find((f) => normalizeName(f?.label) === normalizeName(c.label));
+        const circuit = c.mode === "circuit" && (c.hotels || []).length > 1;
+        if (!lp) {
+          formules[String(c.id)] = { open: false, hotels: clone(base[String(c.id)]?.hotels || {}) };
+          continue;
+        }
+        const lhotels = Array.isArray(lp.hotels) ? lp.hotels : [];
+        const global = Array.isArray(lp.prices) && lp.prices.some((v) => price(v) > 0) ? periodCols(c, lp.prices) : null;
+        const hotels = {};
+        for (const h of c.hotels || []) {
+          const lh = lhotels.find((x) => normalizeName(x?.name) === normalizeName(h.name));
+          // Circuit : toutes les étapes, au prix de la formule pour la période.
+          const open = circuit ? true : !!lh;
+          const cols = global && circuit ? global : lh ? periodCols(c, lh.cols) : periodCols(c, h.cols);
+          hotels[String(h.id)] = { open, cols };
+        }
+        if (circuit && !global && lhotels.length) {
+          // Prix d'étape : le circuit se vend au prix le plus élevé, posé sur chaque étape.
+          const widths = Object.values(hotels)[0]?.cols.length || 0;
+          const top = Array.from({ length: widths }, (_, i) => {
+            const vals = Object.values(hotels).map((x) => x.cols[i]);
+            return vals[0] === null ? null : String(Math.max(0, ...vals.map((v) => price(v))));
+          });
+          for (const k of Object.keys(hotels)) hotels[k].cols = [...top];
+        }
+        for (const x of lhotels) {
+          if (!circuit && !(c.hotels || []).some((h) => normalizeName(h.name) === normalizeName(x?.name))) {
+            warn(`Grille « ${name} » : l'hôtel « ${str(x?.name)} » n'existe pas dans le package « ${c.label} » ; ajoutez-le à la formule puis cochez-le dans la période.`);
+          }
+        }
+        formules[String(c.id)] = { open: true, hotels };
+      }
+      for (const f of listed) {
+        if (!cats.some((c) => normalizeName(c.label) === normalizeName(f?.label))) {
+          warn(`Grille « ${name} » : le package « ${str(f?.label)} » n'existe pas dans la grille principale ; ses prix n'ont pas été repris.`);
+        }
+      }
+    }
+    periods.push({ id: pid(), name, from, to, supplement: Math.max(0, Math.round(num(p?.supplement, 0))), formules });
+  }
+
+  // 3. Suites de départs à supplément ou libellé imprimé (hors grilles spéciales).
+  const special = periods.slice(1);
+  const covered = (d) => special.some((p) => inDates(d.from, p.from, p.to));
+  const today = new Date();
+  const todayDoy = dayOfYear(`${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}`) || 1;
+  const order = (d) => ((dayOfYear(d.from) ?? 0) - todayDoy + 365) % 365;
+  const sorted = [...departures].sort((a, b) => order(a) - order(b));
+  const sig = (d) => (covered(d) ? "" : d.supplement || d.label ? JSON.stringify([d.supplement || 0, d.label || ""]) : "");
+  let group = [];
+  const flush = () => {
+    if (!group.length) return;
+    const first = group[0];
+    const last = group[group.length - 1];
+    const supp = first.supplement || 0;
+    const name = first.label || `Supplément +${supp} DH`;
+    periods.push({ id: pid(), name, from: first.from, to: last.from, supplement: supp, formules: clone(base) });
+    group = [];
+  };
+  for (const d of sorted) {
+    const s = sig(d);
+    if (s && group.length && sig(group[0]) === s) group.push(d);
+    else {
+      flush();
+      if (s) group.push(d);
+    }
+  }
+  flush();
+
+  if (periods.length > 1) {
+    warn(`Tarifs par période créés : ${periods.map((p) => (p.from === "01/01" && p.to === "31/12" ? p.name : `${p.name} (${p.from} → ${p.to}${p.supplement ? `, +${p.supplement} DH/pers.` : ""})`)).join(", ")}. Vérifiez les packages, hôtels et prix de chaque période dans Hôtels & Formules › Tarifs par période.`);
+  }
+  // Les départs ne portent plus ni supplément ni libellé : c'est leur période qui les donne.
+  const departureDates = departures.map((d) => {
+    const out = { ...d };
+    delete out.supplement;
+    delete out.label;
+    return out;
+  });
+  return { tariffPeriods: periods, departureDates };
 }

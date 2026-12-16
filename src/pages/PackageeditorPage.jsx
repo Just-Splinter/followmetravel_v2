@@ -1161,6 +1161,7 @@ function HotelsEditor({ pkg, packageId, update }) {
         pkg={pkg}
         tripNights={tripNightsOf(pkg)}
         onPeriods={(next) => update("tariffPeriods", next)}
+        onDepartures={(next) => update("departureDates", next)}
         onAddFormule={(periodId) => {
           const id = addCategory();
           // Package propre à cette période : proposé ici seulement (« Non proposé » ailleurs).
