@@ -197,7 +197,7 @@ describe("AiService.pdfPackage", () => {
     const img = "data:image/jpeg;base64,/9j/4AAQSkZJRg==";
     await service().pdfPackage({ text: "", images: [img] });
     const body = sentBody(fetch);
-    expect(body.model).toBe("qwen/qwen2.5-vl-72b-instruct");
+    expect(body.model).toBe("google/gemini-3-flash-preview");
     expect(body.response_format).toBeUndefined();
     expect(body.max_tokens).toBe(AI_LIMITS.pdfVisionMaxTokens);
     expect(body.messages[1].content[1]).toEqual({ type: "image_url", image_url: { url: img } });

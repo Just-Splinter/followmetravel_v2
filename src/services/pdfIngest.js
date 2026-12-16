@@ -509,6 +509,62 @@ export function buildPackageData(llm, { title, warnings } = {}) {
 // Même modèle que l'éditeur (src/services/tariffPeriods.js) et l'API (api/src/reservations/tariffs.ts),
 // sans les importer : ce module doit se charger sous `node` seul (scripts de test).
 
+/** Même package : libellés égaux sans les mots « package », « pack », « formule », « offre ». */
+function sameFormule(a, b) {
+  const k = (x) => normalizeName(x).replace(/\b(package|pack|formule|offre|forfait)\b/g, " ").replace(/\s+/g, " ").trim();
+  return !!k(a) && k(a) === k(b);
+}
+
+/** Même hôtel : noms égaux, ou l'un contient l'autre en mots entiers (« Point » / « Point Hotel »). */
+export function sameHotelName(a, b) {
+  const x = normalizeName(a);
+  const y = normalizeName(b);
+  if (!x || !y) return false;
+  if (x === y) return true;
+  const [short, long] = x.length <= y.length ? [x, y] : [y, x];
+  return short.length >= 4 && ` ${long} `.includes(` ${short} `);
+}
+
+/** Clé d'une colonne de prix (« Double (Dh) » = « Double (par personne) » = « double »). */
+const colKey = (h) => normalizeName(normalizePriceHeader(h).replace(/\([^)]*\)/g, " "));
+
+/**
+ * Prix d'une ligne de l'offre rangés dans les colonnes du package : par nom de colonne quand
+ * l'offre donne ses en-têtes (« Cat. » ignorée), sinon dans l'ordre.
+ */
+function colsFor(cat, offerHeaders, cols) {
+  const fixed = ["Hôtel", "Ville", "Nuits", "★"].map(normalizeName);
+  const theirs = (Array.isArray(offerHeaders) ? offerHeaders : []).map((h) => str(h)).filter((h) => h && !fixed.includes(normalizeName(h)));
+  const values = Array.isArray(cols) ? cols : [];
+  return (cat.tableHeaders || []).slice(4).map((h, i) => {
+    if (!isPricedHeader(h)) return null;
+    if (!theirs.length) return str(values[i], "0");
+    const j = theirs.findIndex((t) => colKey(t) === colKey(h));
+    return j >= 0 ? str(values[j], "0") : "0";
+  });
+}
+
+/** Package propre à une offre datée (absent de la grille principale). */
+function newCategory(lp) {
+  const fixed = ["Hôtel", "Ville", "Nuits", "★"];
+  const roomCols = (Array.isArray(lp?.tableHeaders) ? lp.tableHeaders : [])
+    .map((h) => str(h))
+    .filter((h) => h && !fixed.some((x) => normalizeName(x) === normalizeName(h)))
+    .map(normalizePriceHeader)
+    .filter(isPricedHeader);
+  const headers = [...fixed, ...(roomCols.length ? roomCols : ["Double"])];
+  return {
+    id: uid(),
+    label: str(lp?.label, "Package"),
+    basePrice: "",
+    mode: lp?.mode === "circuit" ? "circuit" : "sejour",
+    tableHeaders: headers,
+    hotels: [],
+    note: "",
+    created: true,
+  };
+}
+
 const MONTH_DAYS = [31, 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31];
 /** Jour de l'année (1–365) d'un « JJ/MM » ; null si invalide. */
 function dayOfYear(ddmm) {
@@ -558,56 +614,55 @@ export function importTariffPeriods(cats, departures, llmPeriods, { warn = () =>
   const base = gridFormules(cats);
   const periods = [{ id: pid(), name: "Toute l'année", from: "01/01", to: "31/12", supplement: 0, formules: clone(base) }];
 
-  // 2. Grilles spéciales datées.
+  // 2. Offres et grilles datées (« Happy New Year »…) : chaque package de l'offre est rattaché à un
+  //    package de la grille principale de même niveau (« Package Confort 4★ » = « Confort 4★ »),
+  //    sinon créé comme package propre à la période ; ses hôtels inconnus sont ajoutés au package.
+  //    Ce qui est ajouté n'est proposé que dans cette période (absent = non proposé ailleurs).
   for (const p of Array.isArray(llmPeriods) ? llmPeriods : []) {
     const name = str(p?.name).trim() || "Période spéciale";
     const from = str(p?.from).trim();
     const to = str(p?.to).trim() || from;
     if (dayOfYear(from) === null || dayOfYear(to) === null) {
-      warn(`Grille « ${name} » : dates illisibles (« ${from} → ${to} »), période non créée. Créez-la dans Hôtels & Formules › Tarifs par période.`);
+      warn(`Offre « ${name} » : dates illisibles (« ${from} → ${to} »), période non créée. Créez-la dans Hôtels & Formules › Tarifs par période.`);
       continue;
     }
     const listed = Array.isArray(p?.formules) ? p.formules : [];
     let formules = clone(base);
     if (listed.length) {
       formules = {};
-      for (const c of cats) {
-        const lp = listed.find((f) => normalizeName(f?.label) === normalizeName(c.label));
+      // Packages de la grille principale : non proposés, sauf ceux que l'offre reprend (ci-dessous).
+      for (const c of cats) formules[String(c.id)] = { open: false, hotels: clone(base[String(c.id)]?.hotels || {}) };
+      for (const lp of listed) {
+        let c = cats.find((x) => sameFormule(x.label, lp?.label));
+        if (!c) {
+          c = newCategory(lp);
+          cats.push(c);
+          warn(`Offre « ${name} » : package « ${c.label} » créé, proposé seulement pendant cette période.`);
+        }
         const circuit = c.mode === "circuit" && (c.hotels || []).length > 1;
-        if (!lp) {
-          formules[String(c.id)] = { open: false, hotels: clone(base[String(c.id)]?.hotels || {}) };
-          continue;
-        }
-        const lhotels = Array.isArray(lp.hotels) ? lp.hotels : [];
-        const global = Array.isArray(lp.prices) && lp.prices.some((v) => price(v) > 0) ? periodCols(c, lp.prices) : null;
+        const valueOf = (cols) => colsFor(c, lp?.tableHeaders, cols);
+        const global = Array.isArray(lp?.prices) && lp.prices.some((v) => price(v) > 0) ? valueOf(lp.prices) : null;
         const hotels = {};
-        for (const h of c.hotels || []) {
-          const lh = lhotels.find((x) => normalizeName(x?.name) === normalizeName(h.name));
-          // Circuit : toutes les étapes, au prix de la formule pour la période.
-          const open = circuit ? true : !!lh;
-          const cols = global && circuit ? global : lh ? periodCols(c, lh.cols) : periodCols(c, h.cols);
-          hotels[String(h.id)] = { open, cols };
+        for (const h of c.hotels || []) hotels[String(h.id)] = { open: false, cols: periodCols(c, h.cols) };
+        for (const lh of Array.isArray(lp?.hotels) ? lp.hotels : []) {
+          let h = (c.hotels || []).find((x) => sameHotelName(x.name, lh?.name));
+          if (!h) {
+            h = { id: uid(), name: str(lh?.name, "Hôtel"), city: str(lh?.city), stars: Math.min(5, Math.max(1, num(lh?.stars, 4))), nights: num(lh?.nights, 0), cols: (c.tableHeaders || []).slice(4).map(() => "0"), allotment: [], blockWhenFull: false };
+            c.hotels.push(h);
+            if (!c.created) warn(`Offre « ${name} » : hôtel « ${h.name} » ajouté au package « ${c.label} », proposé seulement pendant cette période.`);
+          }
+          hotels[String(h.id)] = { open: true, cols: valueOf(lh?.cols) };
         }
-        if (circuit && !global && lhotels.length) {
-          // Prix d'étape : le circuit se vend au prix le plus élevé, posé sur chaque étape.
-          const widths = Object.values(hotels)[0]?.cols.length || 0;
-          const top = Array.from({ length: widths }, (_, i) => {
+        if (circuit) {
+          // Circuit : toutes les étapes, au prix de la formule (le plus élevé des étapes à défaut).
+          const width = (c.tableHeaders || []).length - 4;
+          const top = global || Array.from({ length: width }, (_, i) => {
             const vals = Object.values(hotels).map((x) => x.cols[i]);
             return vals[0] === null ? null : String(Math.max(0, ...vals.map((v) => price(v))));
           });
-          for (const k of Object.keys(hotels)) hotels[k].cols = [...top];
-        }
-        for (const x of lhotels) {
-          if (!circuit && !(c.hotels || []).some((h) => normalizeName(h.name) === normalizeName(x?.name))) {
-            warn(`Grille « ${name} » : l'hôtel « ${str(x?.name)} » n'existe pas dans le package « ${c.label} » ; ajoutez-le à la formule puis cochez-le dans la période.`);
-          }
+          for (const h of c.hotels) hotels[String(h.id)] = { open: true, cols: [...top] };
         }
         formules[String(c.id)] = { open: true, hotels };
-      }
-      for (const f of listed) {
-        if (!cats.some((c) => normalizeName(c.label) === normalizeName(f?.label))) {
-          warn(`Grille « ${name} » : le package « ${str(f?.label)} » n'existe pas dans la grille principale ; ses prix n'ont pas été repris.`);
-        }
       }
     }
     periods.push({ id: pid(), name, from, to, supplement: Math.max(0, Math.round(num(p?.supplement, 0))), formules });
@@ -644,6 +699,7 @@ export function importTariffPeriods(cats, departures, llmPeriods, { warn = () =>
   if (periods.length > 1) {
     warn(`Tarifs par période créés : ${periods.map((p) => (p.from === "01/01" && p.to === "31/12" ? p.name : `${p.name} (${p.from} → ${p.to}${p.supplement ? `, +${p.supplement} DH/pers.` : ""})`)).join(", ")}. Vérifiez les packages, hôtels et prix de chaque période dans Hôtels & Formules › Tarifs par période.`);
   }
+  for (const c of cats) delete c.created;
   // Les départs ne portent plus ni supplément ni libellé : c'est leur période qui les donne.
   const departureDates = departures.map((d) => {
     const out = { ...d };

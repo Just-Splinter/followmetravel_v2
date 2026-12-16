@@ -335,7 +335,7 @@ describe("AiSettingsService", () => {
       source: "default",
     });
     expect(await settings.effective("seoAgent")).toMatchObject({ model: "deepseek-reasoner", source: "environment" });
-    expect(await settings.effective("pdfVision")).toMatchObject({ provider: "openrouter", model: "qwen/qwen2.5-vl-72b-instruct", fallback: null, maxTokens: 32000 });
+    expect(await settings.effective("pdfVision")).toMatchObject({ provider: "openrouter", model: "google/gemini-3-flash-preview", fallback: null, maxTokens: 32000 });
 
     await settings.set("seoAgent", { provider: "openrouter", model: "deepseek/deepseek-chat", maxTokens: 4000 }, "Admin");
     expect(await settings.effective("seoAgent")).toMatchObject({ provider: "openrouter", model: "deepseek/deepseek-chat", maxTokens: 4000, temperature: 0.3, source: "dashboard" });
@@ -510,11 +510,11 @@ describe("AiSettingsController", () => {
       collection: "ai_settings",
       documentId: "pdfVision",
       action: "update",
-      changes: { model: ["openrouter/qwen/qwen2.5-vl-72b-instruct", "openrouter/vendor/new-vl-model"] },
+      changes: { model: ["openrouter/google/gemini-3-flash-preview", "openrouter/vendor/new-vl-model"] },
     });
 
     const reset = await ctrl.reset(admin, "pdfVision");
-    expect(reset).toMatchObject({ model: "qwen/qwen2.5-vl-72b-instruct", source: "default" });
+    expect(reset).toMatchObject({ model: "google/gemini-3-flash-preview", source: "default" });
     expect(record).toHaveBeenCalledTimes(2);
     expect(record.mock.calls[1][0]).toMatchObject({ action: "delete" });
     await ctrl.reset(admin, "pdfVision"); // déjà par défaut : pas d'audit

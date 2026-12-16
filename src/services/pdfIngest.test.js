@@ -253,10 +253,102 @@ describe("import : tarifs par période (brochure du Séjour à Istanbul)", () =>
     assert.ok(warnings.some((w) => w.startsWith("Tarifs par période créés")));
   });
 
-  it("grille spéciale qui cite un package ou un hôtel inconnu : avertissement", () => {
+  it("grille spéciale qui cite un package ou un hôtel inconnu : créé / ajouté pour cette période, signalé", () => {
     const w = [];
     buildPackageData({ data: { ...llm.data, pricePeriods: [{ name: "Été", from: "01/07", to: "31/08", formules: [{ label: "Luxe", hotels: [] }, { label: "Confort 4★", hotels: [{ name: "HILTON", cols: ["1"] }] }] }] } }, { warnings: w });
-    assert.ok(w.some((x) => x.includes("« Luxe » n'existe pas")));
-    assert.ok(w.some((x) => x.includes("« HILTON » n'existe pas")));
+    assert.ok(w.some((x) => x.includes("package « Luxe » créé")));
+    assert.ok(w.some((x) => x.includes("hôtel « HILTON » ajouté au package « Confort 4★ »")));
+  });
+});
+
+describe("import : brochure Istanbul du 16/12 (page 1 « Happy New Year », page 2 voyage régulier)", () => {
+  const REG = ["Hôtel", "Ville", "Nuits", "★", "Double (par personne)", "Triple (par personne)", "Single"];
+  const NY = ["Hôtel", "Cat.", "Double (Dh)", "Triple (Dh)", "Single (Dh)"];
+  const h = (name, cols, stars = 4) => ({ name, city: "Istanbul", stars, nights: 7, cols });
+  const llm = {
+    basic: { title: "Séjour à Istanbul 8J/7N" },
+    data: {
+      durationLabel: "08 Jours / 07 Nuitées",
+      subtitleItalic: "La ville mythique",
+      days: [],
+      hotelCategories: [
+        { label: "Économique 3★", mode: "sejour", tableHeaders: REG, hotels: [h("GRAND ANT", ["7600", "7000", "9400"], 3), h("GRAND ONS", ["7550", "7450", "9300"], 3)] },
+        { label: "Confort 4★", mode: "sejour", tableHeaders: REG, hotels: [h("GRAND DURMAZ", ["8650", "8400", "11250"]), h("THE MARMARAY", ["7900", "7750", "9900"]), h("VATAN ASUR", ["7750", "7650", "10150"]), h("KONAK", ["8700", "8400", "11450"]), h("GOLDEN AGE", ["8900", "8550", "11950"]), h("DORA PERA / BIANCHO PERA", ["8800", "8450", "11650"])] },
+        { label: "Premium 5★", mode: "sejour", tableHeaders: REG, hotels: [h("POINT HOTEL", ["10150", "9750", "14050"], 5), h("CHER HOTEL", ["9000", "8750", "11650"], 5), h("WYNDHAM OLD CITY", ["9700", "9300", "13250"], 5)] },
+      ],
+      departureDates: [
+        ...["15/12", "17/12", "18/12", "19/12", "21/12", "24/12"].map((f) => ({ from: f, to: "31/12" })),
+        ...["25/12", "27/12", "28/12", "29/12"].map((f) => ({ from: f, to: "05/01" })),
+        { from: "22/01", to: "29/01", supplement: 300 }, { from: "23/01", to: "30/01", supplement: 300 },
+        { from: "24/01", to: "31/01", supplement: 300 }, { from: "25/01", to: "01/02", supplement: 300 }, { from: "27/01", to: "03/02" },
+      ],
+      pricePeriods: [{
+        name: "Happy New Year", from: "25/12", to: "29/12", supplement: 0,
+        formules: [
+          { label: "Package Confort 4★", mode: "sejour", tableHeaders: NY, hotels: [
+            { name: "The Marmaray", stars: 4, nights: 7, cols: ["4", "8800", "8700", "11350"] },
+            { name: "Vatan Asur", stars: 4, nights: 7, cols: ["4", "8900", "8800", "11500"] },
+            { name: "Biancho Pera", stars: 4, nights: 7, cols: ["4", "9800", "9250", "13400"] },
+            { name: "Konak", stars: 4, nights: 7, cols: ["4", "9900", "9300", "13600"] },
+            { name: "Taksim Express", stars: 4, nights: 7, cols: ["4", "9900", "9300", "13200"] },
+          ] },
+          { label: "Package Premium 5★", mode: "sejour", tableHeaders: NY, hotels: [
+            { name: "Grand Durmaz / Danis", stars: 4, nights: 7, cols: ["4", "10200", "9650", "13700"] },
+            { name: "Golden Age", stars: 4, nights: 7, cols: ["4", "10850", "10300", "15100"] },
+            { name: "Point", stars: 5, nights: 7, cols: ["5", "12650", "11650", "18850"] },
+          ] },
+        ],
+      }],
+    },
+  };
+  const warnings = [];
+  const data = buildPackageData(llm, { warnings });
+  const cat = (label) => data.hotelCategories.find((c) => c.label === label);
+  const hotelOf = (label, name) => cat(label).hotels.find((x) => x.name === name);
+  const ny = data.tariffPeriods.find((p) => p.name === "Happy New Year");
+  const inNy = (label, name) => ny.formules[String(cat(label).id)].hotels[String(hotelOf(label, name).id)];
+
+  it("3 packages réguliers (aucun package « Package … » en double), sous-titre gardé", () => {
+    assert.deepEqual(data.hotelCategories.map((c) => c.label), ["Économique 3★", "Confort 4★", "Premium 5★"]);
+    assert.equal(data.subtitleItalic, "La ville mythique");
+    assert.equal(data.hotelCategories.some((c) => "created" in c), false);
+  });
+
+  it("« Happy New Year » 25/12 → 29/12 : Économique non proposé ; Confort et Premium avec les hôtels et prix de la page 1", () => {
+    assert.deepEqual([ny.from, ny.to], ["25/12", "29/12"]);
+    assert.equal(ny.formules[String(cat("Économique 3★").id)].open, false);
+    assert.deepEqual(inNy("Confort 4★", "THE MARMARAY"), { open: true, cols: ["8800", "8700", "11350"] });
+    // « Biancho Pera » reconnu dans « DORA PERA / BIANCHO PERA », « Point » dans « POINT HOTEL » ; colonne « Cat. » ignorée.
+    assert.deepEqual(inNy("Confort 4★", "DORA PERA / BIANCHO PERA"), { open: true, cols: ["9800", "9250", "13400"] });
+    assert.deepEqual(inNy("Premium 5★", "POINT HOTEL"), { open: true, cols: ["12650", "11650", "18850"] });
+    assert.equal(inNy("Confort 4★", "GRAND DURMAZ").open, false);
+    assert.equal(inNy("Premium 5★", "CHER HOTEL").open, false);
+  });
+
+  it("hôtels de l'offre absents de la grille : ajoutés au package, proposés seulement pendant l'offre", () => {
+    assert.deepEqual(inNy("Confort 4★", "Taksim Express"), { open: true, cols: ["9900", "9300", "13200"] });
+    assert.deepEqual(inNy("Premium 5★", "Grand Durmaz / Danis"), { open: true, cols: ["10200", "9650", "13700"] });
+    const base = data.tariffPeriods.find((p) => p.name === "Toute l'année");
+    assert.equal(base.formules[String(cat("Confort 4★").id)].hotels[String(hotelOf("Confort 4★", "Taksim Express").id)], undefined);
+    assert.ok(warnings.some((w) => w.includes("« Taksim Express » ajouté")));
+  });
+
+  it("+300 DH du 22 au 25/01 : période à part ; départs sans prix", () => {
+    const sup = data.tariffPeriods.find((p) => p.name === "Supplément +300 DH");
+    assert.deepEqual([sup.from, sup.to, sup.supplement], ["22/01", "25/01", 300]);
+    assert.equal(data.tariffPeriods.length, 3);
+    assert.equal(data.departureDates.length, 15);
+  });
+
+  it("package de l'offre inconnu de la grille : créé, proposé seulement pendant l'offre", () => {
+    const w = [];
+    const d2 = buildPackageData({ data: { ...llm.data, pricePeriods: [{ name: "Réveillon", from: "31/12", to: "31/12", formules: [{ label: "Package Réveillon 5★", tableHeaders: NY, hotels: [{ name: "Swissôtel", cols: ["5", "14900", "14200", "19500"] }] }] }] } }, { warnings: w });
+    const rev = d2.hotelCategories.find((c) => c.label === "Package Réveillon 5★");
+    assert.ok(rev);
+    assert.deepEqual(rev.tableHeaders, ["Hôtel", "Ville", "Nuits", "★", "Double (Dh)", "Triple (Dh)", "Single (Dh)"]);
+    const p = d2.tariffPeriods.find((x) => x.name === "Réveillon");
+    assert.deepEqual(p.formules[String(rev.id)].hotels[String(rev.hotels[0].id)], { open: true, cols: ["14900", "14200", "19500"] });
+    assert.equal(d2.tariffPeriods.find((x) => x.name === "Toute l'année").formules[String(rev.id)], undefined);
+    assert.ok(w.some((x) => x.includes("« Package Réveillon 5★ » créé")));
   });
 });

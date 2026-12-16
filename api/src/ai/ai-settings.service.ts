@@ -125,7 +125,6 @@ export const FEATURES: Record<AiFeature, FeatureDef> = {
       "z-ai/glm-5.2:free",
       "nvidia/nemotron-3-super-120b-a12b:free",
       "google/gemma-4-31b-it:free",
-      "dots-studio/dots-3-note-preview:free",
       "nvidia/nemotron-3-nano-30b-a3b:free",
       "poolside/laguna-s-2.1:free",
     ],
@@ -136,12 +135,14 @@ export const FEATURES: Record<AiFeature, FeatureDef> = {
     usedFor: "Brochure scannée : les pages sont envoyées en images au modèle.",
     advice: "Vision obligatoire : le modèle doit accepter des images (OpenRouter l'indique dans sa liste).",
     vision: true,
-    defaults: { provider: "openrouter", model: "qwen/qwen2.5-vl-72b-instruct", fallback: null, maxTokens: 32_000, temperature: 0 },
+    // 16/12/2026 : google/gemini-2.5-flash retiré d'OpenRouter (404) ; le repli qwen2.5-vl perdait les
+    // offres datées (« Happy New Year ») et le sous-titre. gemini-3-flash-preview : même famille, peu cher.
+    defaults: { provider: "openrouter", model: "google/gemini-3-flash-preview", fallback: null, maxTokens: 32_000, temperature: 0 },
     alternates: [
+      "qwen/qwen3-vl-235b-a22b-instruct",
+      "qwen/qwen2.5-vl-72b-instruct",
       "google/gemma-4-31b-it:free",
-      "dots-studio/dots-3-note-preview:free",
       "google/gemma-4-26b-a4b-it:free",
-      "nvidia/nemotron-nano-12b-v2-vl:free", // se dégrade au-delà de ~3 pages — dernier recours
     ],
     env: (c) => c.ai.pdfVisionModel,
   },

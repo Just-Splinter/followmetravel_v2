@@ -82,14 +82,15 @@ Reply with ONLY this JSON object (no markdown, no commentary):
         "label": string /*name printed for this departure, e.g. "Vacances scolaires", else ""*/,
         "supplement": number /*per-person surcharge printed for this departure only, else 0*/ }
     ],
-    "pricePeriods": [               // SPECIAL price tables valid only for some dates (e.g. "New Year 25/12 – 29/12", "Haute saison", "Vacances de Noël"); [] when the brochure has a single price list
-      { "name": string /*as printed, e.g. "New Year"*/,
-        "from": "DD/MM", "to": "DD/MM" /*first and last DEPARTURE dates this table applies to*/,
+    "pricePeriods": [               // offers / price tables valid ONLY for some departure dates (e.g. a "Happy New Year" page with its own dates and packages, "Haute saison", "Vacances de Noël"); [] when the brochure has a single price list
+      { "name": string /*the offer title as printed, e.g. "Happy New Year"*/,
+        "from": "DD/MM", "to": "DD/MM" /*first and last DEPARTURE (start) dates of this offer*/,
         "supplement": number /*per-person surcharge added to every price in this period (e.g. flights "+300 DH"), else 0*/,
-        "formules": [               // ONLY the formulas sold in this period, each with ONLY its hotels printed in this table
-          { "label": string /*EXACT label of a hotelCategories entry*/,
-            "prices": string[] /*CIRCUIT priced for the whole formula in this period, aligned with that formula's priceColumns; else []*/,
-            "hotels": [ { "name": string /*EXACT hotel name as in that formula*/, "cols": string[] /*this period's per-person prices aligned with that formula's priceColumns*/ } ] } ] }
+        "formules": [               // the formulas (packages) sold in this period, each with the hotels printed in ITS table — same shape as hotelCategories
+          { "label": string /*as printed, e.g. "Package Confort 4★"*/, "mode": "circuit"|"sejour",
+            "tableHeaders": ["Hôtel","Ville","Nuits","★", ...priceColumns],
+            "prices": string[] /*CIRCUIT priced for the whole formula, aligned with priceColumns; else []*/,
+            "hotels": [ { "name": string, "city": string, "stars": number, "nights": number, "cols": string[] /*per-person prices aligned with priceColumns*/ } ] } ] }
     ],
     "suppliments": [                // OPTIONAL or MANDATORY paid extras sold per person (excursions, packs…); fees such as visa go in a section with "price", never here
       { "key": string /*short-slug*/, "label": string, "icon": string /*one emoji*/,
@@ -111,7 +112,9 @@ Rules:
 - Circuit priced per formula (one price for the whole trip, several hotels): use "prices" for the formula and leave each hotel "cols" []. NEVER copy the whole-trip price onto every hotel.
 - Hotels: name and nights exactly as printed for EACH hotel (e.g. "(2 nuits)"). Self-check before answering: for a circuit, the nights of its hotels add up to the trip's nights; for each formula, the hotel names are the ones printed in that formula's own column or table.
 - Dates like "30 Mai" or "٣٠ مايو" → "30/05". A date range "30/05 - 06/06" is one departureDates entry.
-- Prices by period: hotelCategories hold the REGULAR price list. A second price table printed for specific dates only ("New Year", "Noël", "Haute saison", "Ramadan"…) goes in pricePeriods, NOT in hotelCategories (never create a formula for it). List in that period only the formulas and hotels printed in the special table: a formula or hotel absent from it is not sold during that period. Every departure of the period still goes in departureDates. When a special table only adds the same surcharge to every price, use "supplement" with "formules": [].
+- Prices by period: hotelCategories hold ONLY the REGULAR price list (the year-round offer). Anything sold only on some dates goes in pricePeriods, NEVER in hotelCategories: a page or block dedicated to an event or season ("Happy New Year", "Noël", "Haute saison", "Ramadan"…) with its own departure dates and its own package tables is ONE pricePeriods entry — its tables are that entry's "formules" (with all their hotels and prices, even when hotel names differ from the regular list), "from"/"to" are its first and last departure dates. A formula or hotel absent from that offer is not sold during it. Every departure (of the offer and of the regular list) also goes in departureDates. A surcharge printed only on some departures of the regular list ("+300 Dh") stays in departureDates "supplement".
+- Before answering, check: hotelCategories contains no table that belongs to a dated offer; each dated offer of the brochure is one pricePeriods entry.
+- subtitleItalic: the short slogan printed under the title (e.g. "La ville mythique"); tagline: one marketing sentence about the trip, built only from printed facts.
 - Fees with a printed per-person amount (visa, taxes, entry fees) are a section with "price" (and "mandatory": true when required for every traveller), e.g. { "title": "Visa", "price": 600, "mandatory": true, "items": [documents required] }. A fee without an amount ("visa non inclus") stays a plain text item.
 - Paid options go ONLY in suppliments (do not duplicate them as a section). Items that are just "not included" (extras, tips, porters) stay in the "not included" section and are NOT suppliments.
 - hotelCategories: if the PDF has one hotel table without formulas, output a single category labelled by hotel class (e.g. "Hôtels 4★") or "Formule unique". Row nights: total nights at that hotel (from the duration if per-hotel nights are absent).
