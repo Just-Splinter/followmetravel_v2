@@ -438,7 +438,15 @@ export function buildPackageData(llm, { title, warnings } = {}) {
       const label = str(x?.label).trim();
       const supplement = Math.max(0, num(x?.supplement, 0));
       return { id: uid(), from: x.from, to: x.to, ...(label ? { label } : {}), ...(supplement ? { supplement } : {}) };
-    });
+    })
+    // Même départ listé deux fois (titre de colonne + ligne à supplément) : un seul, supplément gardé.
+    .reduce((list, d) => {
+      const same = list.find((x) => x.from === d.from && x.to === d.to);
+      if (!same) return [...list, d];
+      if ((d.supplement || 0) > (same.supplement || 0)) same.supplement = d.supplement;
+      if (!same.label && d.label) same.label = d.label;
+      return list;
+    }, []);
   // Tarifs par période (docs/tarifs-par-periode.md) : les prix vivent dans les périodes, jamais
   // sur les départs. « Toute l'année » = grille principale ; une période par grille spéciale
   // datée de la brochure ; une période par suite de départs à supplément ou libellé imprimé.
@@ -575,6 +583,12 @@ function dayOfYear(ddmm) {
   if (month < 1 || month > 12 || day < 1 || day > (month === 2 ? 29 : MONTH_DAYS[month - 1])) return null;
   return MONTH_DAYS.slice(0, month - 1).reduce((a, b) => a + b, 0) + Math.min(day, MONTH_DAYS[month - 1]);
 }
+/** Rang d'un « JJ/MM » dans la saison qui commence aujourd'hui (décembre avant janvier). */
+function seasonOrder(ddmm) {
+  const today = new Date();
+  const t = dayOfYear(`${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}`) || 1;
+  return ((dayOfYear(ddmm) ?? 0) - t + 365) % 365;
+}
 const inDates = (ddmm, from, to) => {
   const k = dayOfYear(ddmm);
   const a = dayOfYear(from);
@@ -620,8 +634,10 @@ export function importTariffPeriods(cats, departures, llmPeriods, { warn = () =>
   //    Ce qui est ajouté n'est proposé que dans cette période (absent = non proposé ailleurs).
   for (const p of Array.isArray(llmPeriods) ? llmPeriods : []) {
     const name = str(p?.name).trim() || "Période spéciale";
-    const from = str(p?.from).trim();
-    const to = str(p?.to).trim() || from;
+    const starts = (Array.isArray(p?.departures) ? p.departures : []).map((x) => str(x).trim()).filter((x) => dayOfYear(x) !== null);
+    const ordered = [...new Set(starts)].sort((x, y) => seasonOrder(x) - seasonOrder(y));
+    const from = ordered[0] ?? str(p?.from).trim();
+    const to = ordered[ordered.length - 1] ?? (str(p?.to).trim() || from);
     if (dayOfYear(from) === null || dayOfYear(to) === null) {
       warn(`Offre « ${name} » : dates illisibles (« ${from} → ${to} »), période non créée. Créez-la dans Hôtels & Formules › Tarifs par période.`);
       continue;
@@ -671,18 +687,15 @@ export function importTariffPeriods(cats, departures, llmPeriods, { warn = () =>
   // 3. Suites de départs à supplément ou libellé imprimé (hors grilles spéciales).
   const special = periods.slice(1);
   const covered = (d) => special.some((p) => inDates(d.from, p.from, p.to));
-  const today = new Date();
-  const todayDoy = dayOfYear(`${String(today.getDate()).padStart(2, "0")}/${String(today.getMonth() + 1).padStart(2, "0")}`) || 1;
-  const order = (d) => ((dayOfYear(d.from) ?? 0) - todayDoy + 365) % 365;
-  const sorted = [...departures].sort((a, b) => order(a) - order(b));
-  const sig = (d) => (covered(d) ? "" : d.supplement || d.label ? JSON.stringify([d.supplement || 0, d.label || ""]) : "");
+  const sorted = [...departures].sort((a, b) => seasonOrder(a.from) - seasonOrder(b.from));
+  const sig = (d) => (covered(d) || !d.supplement ? "" : String(d.supplement));
   let group = [];
   const flush = () => {
     if (!group.length) return;
     const first = group[0];
     const last = group[group.length - 1];
     const supp = first.supplement || 0;
-    const name = first.label || `Supplément +${supp} DH`;
+    const name = `Supplément +${supp} DH`;
     periods.push({ id: pid(), name, from: first.from, to: last.from, supplement: supp, formules: clone(base) });
     group = [];
   };

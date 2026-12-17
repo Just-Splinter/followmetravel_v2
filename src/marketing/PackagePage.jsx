@@ -531,8 +531,15 @@ export default function PackagePage({ previewDoc = null }) {
   // steppers can never show a different set of room columns. Voyage à périodes : hôtels et prix
   // de la période du départ choisi, sinon du prochain départ en vente (services/tariffPeriods.js).
   const shownDep = selDep ?? dates.find((d) => !d.closed && !isWithoutTariff(pkg, d)) ?? null;
-  const soldCats = hasTariffs(pkg) ? soldPackage(pkg, shownDep)?.pkg.hotelCategories ?? null : null;
-  const formula = hotelCards(soldCats ? soldCats[catTab] : cats[catTab], { catalog: hotelDocs, tripNights: tripNightsOf(pkg) });
+  const sold = hasTariffs(pkg) ? soldPackage(pkg, shownDep) : null;
+  const soldCats = sold?.pkg.hotelCategories ?? null;
+  const cardsRaw = hotelCards(soldCats ? soldCats[catTab] : cats[catTab], { catalog: hotelDocs, tripNights: tripNightsOf(pkg) });
+  // Supplément par personne de la période (vol de Noël, +300 DH…) compris dans les prix affichés,
+  // comme dans le prix de réservation calculé par l'API.
+  const periodSupp = Number(sold?.departure?.supplement) || 0;
+  const formula = periodSupp
+    ? { ...cardsRaw, cards: cardsRaw.cards.map((c) => ({ ...c, prices: c.prices.map((p) => ({ ...p, price: p.price + periodSupp })), from: c.from + periodSupp })) }
+    : cardsRaw;
   const selStart = selDep ? isoOf(selDep) : "";
   const selEnd = selDep ? departureEndIso(selStart, selDep.to) : "";
   const depLabel = (opts, last) => (selStart && selEnd ? `${dayLabel(selStart, locale, opts)} → ${dayLabel(selEnd, locale, last)}` : selDep ? `${selDep.from} → ${selDep.to}` : "");

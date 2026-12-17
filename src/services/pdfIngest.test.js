@@ -163,7 +163,7 @@ describe("buildPackageData", () => {
     // Tarifs par période : le libellé et le supplément passent du départ à une période.
     assert.equal(data.departureDates[0].label, undefined);
     assert.equal(data.departureDates[0].supplement, undefined);
-    assert.deepEqual(data.tariffPeriods.map((p) => [p.name, p.from, p.to, p.supplement]), [["Toute l'année", "01/01", "31/12", 0], ["Vacances", "01/06", "01/06", 300]]);
+    assert.deepEqual(data.tariffPeriods.map((p) => [p.name, p.from, p.to, p.supplement]), [["Toute l'année", "01/01", "31/12", 0], ["Supplément +300 DH", "01/06", "01/06", 300]]);
     const sup = data.suppliments[0];
     assert.equal(sup.pricePerPax, 300);
     assert.equal(sup.description, "Sortie en mer.");
@@ -350,5 +350,25 @@ describe("import : brochure Istanbul du 16/12 (page 1 « Happy New Year », page
     assert.deepEqual(p.formules[String(rev.id)].hotels[String(rev.hotels[0].id)], { open: true, cols: ["14900", "14200", "19500"] });
     assert.equal(d2.tariffPeriods.find((x) => x.name === "Toute l'année").formules[String(rev.id)], undefined);
     assert.ok(w.some((x) => x.includes("« Package Réveillon 5★ » créé")));
+  });
+});
+
+describe("import : défauts vus dans les imports du 17/12", () => {
+  const H = ["Hôtel", "Ville", "Nuits", "★", "Double", "Triple", "Single"];
+  const cats = [{ label: "Confort 4★", mode: "sejour", tableHeaders: H, hotels: [{ name: "KONAK", city: "Istanbul", stars: 4, nights: 7, cols: ["8700", "8400", "11450"] }] }];
+  it("titres de colonne en libellé et départs en double : un départ chacun, aucune période « DÉPART - … »", () => {
+    const data = buildPackageData({ data: { hotelCategories: cats, departureDates: [
+      { from: "08/01", to: "15/01", label: "DÉPART - JANVIER 2027" }, { from: "08/01", to: "15/01" },
+      { from: "22/01", to: "29/01", label: "DÉPART - JANVIER 2027" }, { from: "22/01", to: "29/01", supplement: 300 },
+      { from: "17/12", to: "24/12", label: "DÉPART - DÉCEMBRE 2026" },
+    ] } });
+    assert.deepEqual(data.departureDates.map((d) => d.from), ["08/01", "22/01", "17/12"]);
+    assert.deepEqual(data.tariffPeriods.map((p) => [p.name, p.from, p.to, p.supplement]), [["Toute l'année", "01/01", "31/12", 0], ["Supplément +300 DH", "22/01", "22/01", 300]]);
+  });
+  it("offre datée : du premier au dernier DÉPART listé, même si l'IA donne la date de retour", () => {
+    const data = buildPackageData({ data: { hotelCategories: cats, departureDates: [{ from: "25/12", to: "01/01" }, { from: "29/12", to: "05/01" }, { from: "01/01", to: "08/01" }],
+      pricePeriods: [{ name: "Happy New Year", from: "25/12", to: "05/01", departures: ["29/12", "25/12", "27/12", "28/12"], formules: [{ label: "Package Confort 4★", hotels: [{ name: "Konak", cols: ["9900", "9300", "13600"] }] }] }] } });
+    const ny = data.tariffPeriods.find((p) => p.name === "Happy New Year");
+    assert.deepEqual([ny.from, ny.to], ["25/12", "29/12"]);
   });
 });

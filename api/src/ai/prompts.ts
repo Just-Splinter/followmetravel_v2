@@ -79,12 +79,13 @@ Reply with ONLY this JSON object (no markdown, no commentary):
     ],
     "departureDates": [             // every departure window
       { "from": "DD/MM", "to": "DD/MM",
-        "label": string /*name printed for this departure, e.g. "Vacances scolaires", else ""*/,
+        "label": string /*name printed for THIS departure only (e.g. "Vacances scolaires"); NEVER a column or block heading such as "Départ – Décembre 2026"; else ""*/,
         "supplement": number /*per-person surcharge printed for this departure only, else 0*/ }
     ],
     "pricePeriods": [               // offers / price tables valid ONLY for some departure dates (e.g. a "Happy New Year" page with its own dates and packages, "Haute saison", "Vacances de Noël"); [] when the brochure has a single price list
       { "name": string /*the offer title as printed, e.g. "Happy New Year"*/,
-        "from": "DD/MM", "to": "DD/MM" /*first and last DEPARTURE (start) dates of this offer*/,
+        "departures": ["DD/MM"] /*START date of every departure of this offer, e.g. ["25/12","27/12","28/12","29/12"]*/,
+        "from": "DD/MM", "to": "DD/MM" /*first and last of those START dates — never a return date*/,
         "supplement": number /*per-person surcharge added to every price in this period (e.g. flights "+300 DH"), else 0*/,
         "formules": [               // the formulas (packages) sold in this period, each with the hotels printed in ITS table — same shape as hotelCategories
           { "label": string /*as printed, e.g. "Package Confort 4★"*/, "mode": "circuit"|"sejour",
@@ -113,7 +114,9 @@ Rules:
 - Hotels: name and nights exactly as printed for EACH hotel (e.g. "(2 nuits)"). Self-check before answering: for a circuit, the nights of its hotels add up to the trip's nights; for each formula, the hotel names are the ones printed in that formula's own column or table.
 - Dates like "30 Mai" or "٣٠ مايو" → "30/05". A date range "30/05 - 06/06" is one departureDates entry.
 - Prices by period: hotelCategories hold ONLY the REGULAR price list (the year-round offer). Anything sold only on some dates goes in pricePeriods, NEVER in hotelCategories: a page or block dedicated to an event or season ("Happy New Year", "Noël", "Haute saison", "Ramadan"…) with its own departure dates and its own package tables is ONE pricePeriods entry — its tables are that entry's "formules" (with all their hotels and prices, even when hotel names differ from the regular list), "from"/"to" are its first and last departure dates. A formula or hotel absent from that offer is not sold during it. Every departure (of the offer and of the regular list) also goes in departureDates. A surcharge printed only on some departures of the regular list ("+300 Dh") stays in departureDates "supplement".
-- Before answering, check: hotelCategories contains no table that belongs to a dated offer; each dated offer of the brochure is one pricePeriods entry.
+- Before answering, check: hotelCategories contains no table that belongs to a dated offer; each dated offer of the brochure is one pricePeriods entry; its "to" is its last DEPARTURE date, not a return date.
+- departureDates: each departure ONCE (same start and end = same departure), even if it is printed in several places.
+- A paid option or pack ("Pack Discover 700 Dh", "Dîner croisière 450 Dh", excursions) is a suppliments entry, NEVER a formula: formulas (hotelCategories and pricePeriods "formules") are hotel price tables only.
 - subtitleItalic: the short slogan printed under the title (e.g. "La ville mythique"); tagline: one marketing sentence about the trip, built only from printed facts.
 - Fees with a printed per-person amount (visa, taxes, entry fees) are a section with "price" (and "mandatory": true when required for every traveller), e.g. { "title": "Visa", "price": 600, "mandatory": true, "items": [documents required] }. A fee without an amount ("visa non inclus") stays a plain text item.
 - Paid options go ONLY in suppliments (do not duplicate them as a section). Items that are just "not included" (extras, tips, porters) stay in the "not included" section and are NOT suppliments.
