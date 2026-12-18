@@ -121,8 +121,7 @@ describe("colonnes de prix et circuits", () => {
       hotels: [{ name: "A", city: "Arfoud", nights: 1, cols: ["1500"] }, { name: "B", city: "Ouarzazate", nights: 1, cols: ["1800"] }],
     }] } }, { warnings });
     assert.deepEqual(data.hotelCategories[0].hotels.map((h) => h.cols[0]), ["1800", "1800"]);
-    assert.equal(warnings.length, 1);
-    assert.match(warnings[0], /prix de la formule/);
+    assert.equal(warnings.filter((w) => /prix de la formule/.test(w)).length, 1);
   });
 
   it("avertit : nuits ≠ durée, colonne non reconnue, prix hors DH", () => {
@@ -143,6 +142,7 @@ describe("colonnes de prix et circuits", () => {
 
 describe("buildPackageData", () => {
   it("assembles an editor-shaped blob with ids and defaults", () => {
+    const warnings = [];
     const data = buildPackageData({
       basic: { title: "Test", basePrice: 1000 },
       data: {
@@ -153,7 +153,7 @@ describe("buildPackageData", () => {
         departureDates: [{ from: "01/06", to: "08/06", label: "Vacances", supplement: 300 }, { from: "bad", to: "date" }],
         suppliments: [{ label: "Excursion", pricePerPax: 300, mandatory: false, description: "Sortie en mer.", includes: ["Déjeuner"], days: [1] }],
       },
-    });
+    }, { warnings });
     assert.equal(typeof data.sections[0].id, "number");
     assert.equal(data.days[0].image, null);
     assert.deepEqual(data.hotelCategories[0].hotels[0].allotment, []);
@@ -172,7 +172,9 @@ describe("buildPackageData", () => {
     assert.equal(sup.mandatory, undefined);
     assert.equal(data.hotelCategories[0].mode, "sejour");
     assert.equal(data.tabs.length, 4);
-    assert.equal(data.basePrice, 1000);
+    // Prix « à partir de » : la grille (Double 500) l'emporte sur le prix lu par l'IA, signalé.
+    assert.equal(data.basePrice, 500);
+    assert.ok(warnings.some((w) => /1000 DH lu par l'IA, 500 DH/.test(w)));
   });
 });
 
@@ -370,5 +372,118 @@ describe("import : défauts vus dans les imports du 17/12", () => {
       pricePeriods: [{ name: "Happy New Year", from: "25/12", to: "05/01", departures: ["29/12", "25/12", "27/12", "28/12"], formules: [{ label: "Package Confort 4★", hotels: [{ name: "Konak", cols: ["9900", "9300", "13600"] }] }] }] } });
     const ny = data.tariffPeriods.find((p) => p.name === "Happy New Year");
     assert.deepEqual([ny.from, ny.to], ["25/12", "29/12"]);
+  });
+});
+
+// Réponses d'IA reconstituées à partir des voyages importés en prod le 17/12 (brouillons jamais
+// modifiés à la main) : « DUBAI 8J/7N », « Séville 4J/3N », « Andalousie & Portugal 8J/7N ».
+describe("import : brochures du 17/12 (Dubaï, Séville, Andalousie)", () => {
+  // Dubaï : un tableau de 7 hôtels au choix, colonne de texte « Quartier » (valeur mise dans
+  // « city »), enfants « ENF 2-4,99 » ; les prix de chaque ligne sont alignés sur les seules
+  // colonnes de prix (5 valeurs pour 6 en-têtes) ; départs sans date de retour.
+  const DXB = ["Hôtel", "Ville", "Nuits", "★", "Quartier", "DOUBLE", "TRIPLE (avec extra bed)", "SINGLE", "ENF 2-4,99", "ENF 5-11,99"];
+  const row = (name, city, stars, cols) => ({ label: name, basePrice: cols[0], mode: "sejour", board: "Petit-déjeuner", tableHeaders: DXB, hotels: [{ name, city, stars, nights: 7, cols }] });
+  const dubai = {
+    basic: { title: "DUBAI 8J/7N", country: "Émirats Arabes Unis", basePrice: 9900 },
+    data: {
+      durationLabel: "8 Jours / 7 Nuits", currency: "MAD", basePrice: 9900,
+      hotelCategories: [
+        row("WESCOTT 3*", "Bur Dubaï", 3, ["12400", "12400", "16500", "9900", "10400"]),
+        row("SIGNATURE 1", "Al Barsha", null, ["13300", "13300", "17900", "9900", "10400"]),
+        row("GOLDEN TULIP MEDIA CITY 4*", "Al Barsha", 4, ["14700", "14500", "20700", "6900", "10400"]),
+        row("THE TOWER PLAZA 5*", "Sheikh Zayed", 5, ["16900", "16900", "24900", "6900", "10400"]),
+      ],
+      departureDates: [{ from: "01/01", to: "01/01" }, { from: "17/01", to: "17/01" }, { from: "07/02", to: "07/02" }],
+    },
+  };
+
+  it("Dubaï : colonnes de prix alignées (la colonne de texte vide « Quartier » est retirée), enfants reconnus", () => {
+    const data = buildPackageData(dubai, { warnings: [] });
+    const cat = data.hotelCategories[0];
+    assert.deepEqual(cat.tableHeaders.slice(4), ["DOUBLE", "TRIPLE (avec extra bed)", "SINGLE", "Enfant 2-4 ans", "Enfant 5-11 ans"]);
+    const wescott = cat.hotels.find((h) => h.name === "WESCOTT");
+    assert.deepEqual(wescott.cols, ["12400", "12400", "16500", "9900", "10400"]);
+    assert.equal(wescott.city, "Bur Dubaï");
+    const base = data.tariffPeriods[0].formules[String(cat.id)].hotels[String(wescott.id)];
+    assert.deepEqual(base.cols, ["12400", "12400", "16500", "9900", "10400"]);
+  });
+
+  it("Dubaï : un tableau d'hôtels au choix = UN package séjour, étoiles lues dans le nom, jamais 1★ par défaut", () => {
+    const warnings = [];
+    const data = buildPackageData(dubai, { warnings });
+    assert.equal(data.hotelCategories.length, 1);
+    const cat = data.hotelCategories[0];
+    assert.equal(cat.mode, "sejour");
+    assert.deepEqual(cat.hotels.map((h) => [h.name, h.stars]), [["WESCOTT", 3], ["SIGNATURE 1", 0], ["GOLDEN TULIP MEDIA CITY", 4], ["THE TOWER PLAZA", 5]]);
+    assert.ok(warnings.some((w) => /regroupés en un seul package/.test(w)));
+    assert.ok(warnings.some((w) => /étoiles non imprimées pour « SIGNATURE 1 »/.test(w)));
+  });
+
+  it("Dubaï : prix « à partir de » = la chambre adulte la moins chère (jamais un prix enfant), en DH", () => {
+    const warnings = [];
+    const data = buildPackageData(dubai, { warnings });
+    assert.equal(data.basePrice, 12400);
+    assert.equal(data.currency, "DH");
+    assert.ok(warnings.some((w) => /9900.*12400/.test(w)));
+  });
+
+  it("Dubaï : départ sans date de retour → retour calculé d'après la durée (8J/7N)", () => {
+    const data = buildPackageData(dubai, { warnings: [] });
+    assert.deepEqual(data.departureDates.map((d) => [d.from, d.to]), [["01/01", "08/01"], ["17/01", "24/01"], ["07/02", "14/02"]]);
+  });
+
+  // Séville : prix unique par personne, pas de tableau d'hôtels ; « ne comprend pas » recopié en
+  // activités à 0 DH (pourboires 10 €, entrées des monuments, flamenco payé sur place).
+  const seville = {
+    basic: { title: "Séville 4J/3N", country: "Espagne", basePrice: 4590 },
+    data: {
+      durationLabel: "04 jours / 03 nuits", basePrice: 4590,
+      sections: [{ title: "L'offre ne comprend pas", items: [
+        { text: "Pourboires par personne pour les guides et chauffeurs : 10 € (5 € pour le guide + 5 € pour le chauffeur)." },
+        { text: "Soirée Flamenco à Séville avec dîner." }, { text: "Tickets d'entrée aux monuments." },
+      ] }],
+      hotelCategories: [{ label: "Hôtel 4★", basePrice: "4590", mode: "sejour", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Double"], prices: [], hotels: [{ name: null, city: "Séville", stars: 4, nights: 3, cols: [] }] }],
+      departureDates: [{ from: "08/01", to: "11/01" }],
+      suppliments: [
+        { key: "pourboires", label: "Pourboires guides et chauffeurs", pricePerPax: 0, description: "10 € (5 € pour le guide + 5 € pour le chauffeur)." },
+        { key: "flamenco", label: "Soirée Flamenco avec dîner", pricePerPax: 0, days: [2] },
+        { key: "tickets", label: "Tickets d'entrée aux monuments", pricePerPax: 0 },
+      ],
+    },
+  };
+
+  it("Séville : les « non compris » sans prix ne deviennent pas des activités à 0 DH", () => {
+    const warnings = [];
+    const data = buildPackageData(seville, { warnings });
+    assert.deepEqual(data.suppliments, []);
+    assert.ok(warnings.some((w) => /Pourboires guides et chauffeurs.*sans prix/.test(w)));
+  });
+
+  it("Séville : voyage au prix par personne → la période porte ce prix (comme l'éditeur)", () => {
+    const data = buildPackageData(seville, { warnings: [] });
+    assert.equal(data.tariffPeriods[0].pricePerPerson, 4590);
+    assert.equal(data.basePrice, 4590);
+  });
+
+  it("Andalousie : formule sans hôtel ni prix signalée", () => {
+    const warnings = [];
+    buildPackageData({ basic: { basePrice: 7500 }, data: { durationLabel: "8 Jours / 7 Nuits", basePrice: 7500, hotelCategories: [{ label: "Hôtels 3 ★ et 4 ★", mode: "circuit", tableHeaders: ["Hôtel", "Ville", "Nuits", "★", "Double"], hotels: [] }], departureDates: [{ from: "24/01", to: "31/01" }] } }, { warnings });
+    assert.ok(warnings.some((w) => /Hôtels 3 ★ et 4 ★.*aucun hôtel/.test(w)));
+  });
+
+  it("supplément imprimé sur TOUS les départs : signalé (rarement un supplément de départ)", () => {
+    const warnings = [];
+    buildPackageData({ data: { hotelCategories: [], departureDates: [{ from: "17/12", to: "20/12", supplement: 1550 }, { from: "24/12", to: "27/12", supplement: 1550 }] } }, { warnings });
+    assert.ok(warnings.some((w) => /tous les départs/.test(w)));
+  });
+});
+
+describe("en-têtes enfant abrégés", () => {
+  it("« ENF 2-4,99 », « CHD 2-11 », « Enfant 6 à 11,99 ans » → tranche reconnue", () => {
+    assert.equal(normalizePriceHeader("ENF 2-4,99"), "Enfant 2-4 ans");
+    assert.equal(normalizePriceHeader("ENF 5-11,99"), "Enfant 5-11 ans");
+    assert.equal(normalizePriceHeader("CHD 2-11"), "Enfant 2-11 ans");
+    assert.equal(normalizePriceHeader("Enfant 6 à 11,99 ans"), "Enfant 6-11 ans");
+    assert.equal(normalizePriceHeader("TRIPLE (avec extra bed)"), "TRIPLE (avec extra bed)");
   });
 });

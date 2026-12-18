@@ -363,7 +363,9 @@ export default function CreatePackageModal({ pkg, onClose, onCreated }) {
       continent: matches.continent || f.continent,
       destinations: matches.destinationId || f.destinations,
       adventures: [...new Set([...themeIds(f.adventures), ...(matches.adventureIds || [])])],
-      basePrice: basic.basePrice != null ? String(basic.basePrice) : f.basePrice,
+      // Prix « à partir de » calculé sur les grilles importées (chambre adulte la moins chère), pas
+      // celui lu par l'IA (parfois un prix enfant) ; voyage au prix par personne : le prix lu.
+      basePrice: data.basePrice > 0 ? String(data.basePrice) : basic.basePrice != null ? String(basic.basePrice) : f.basePrice,
     }));
     setErrors({});
     setImportState(s => ({

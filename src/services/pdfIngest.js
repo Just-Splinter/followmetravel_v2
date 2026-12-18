@@ -308,6 +308,12 @@ const price = (v) => {
  */
 export function normalizePriceHeader(header) {
   let h = str(header).replace(/\s+/g, " ").trim();
+  // Abréviations des fournisseurs : « ENF 2-4,99 », « CHD 2-11 », « Enfant 6 à 11,99 ans » (âges
+  // à décimales, « ans » absent) → « Enfant 2-4 ans ». Sans cela la colonne n'est pas tarifée.
+  if (!childBand(h)) {
+    const abbr = /^(enf(?:ants?)?|chd|child(?:ren)?|kids?|b[ée]b[ée]s?|infants?)\.?\s*(?:de\s+)?(\d{1,2})(?:[,.]\d+)?\s*(?:à|a|-|–)\s*(\d{1,2})(?:[,.]\d+)?\s*(?:ans|years?|yrs?)?\b\s*(.*)$/i.exec(h);
+    if (abbr) h = `${/^(b[ée]b|inf)/i.test(abbr[1]) ? "Bébé" : "Enfant"} ${abbr[2]}-${abbr[3]} ans${abbr[4] ? ` ${abbr[4]}` : ""}`;
+  }
   h = h.replace(/(?:de\s+)?(\d{1,2})\s*(?:à|a|-|–)\s*(\d{1,2})\s*ans/i, "$1-$2 ans");
   const under = /moins\s+de\s+(\d{1,2})\s*ans/i.exec(h);
   if (under && !childBand(h)) {
@@ -325,6 +331,101 @@ export const isPricedHeader = (h) => !!(roomCapacity(h) || childBand(h));
 export function nightsOfDuration(label) {
   const m = /(\d{1,2})\s*(?:n\b|nuits?|nuitées?)/i.exec(str(label));
   return m ? Number(m[1]) : 0;
+}
+
+// Classement imprimé à la fin du nom (« WESCOTT 3* », « Golden Tulip 4★ », « Hôtel (5 étoiles) »).
+const STARS_IN_NAME = /\s*\(?\s*([1-5])\s*(?:\*+|★+|étoiles?|etoiles?)\s*\)?\s*$/i;
+
+/**
+ * Étoiles d'une ligne d'hôtel : celles lues par l'IA (1 à 5), sinon celles imprimées dans son nom,
+ * sinon celles du libellé de la formule quand il n'en cite qu'une (« Hôtel 4★ ») ; 0 = inconnues
+ * (le site et l'API n'affichent alors rien). Jamais 1★ par défaut.
+ */
+export function hotelStars(h, label = "") {
+  const n = Number(h?.stars);
+  if (h?.stars != null && h?.stars !== "" && n >= 1 && n <= 5) return Math.round(n);
+  const inName = STARS_IN_NAME.exec(str(h?.name));
+  if (inName) return Number(inName[1]);
+  const inLabel = [...new Set([...str(label).matchAll(/([1-5])\s*(?:\*|★)/g)].map((m) => m[1]))];
+  return inLabel.length === 1 ? Number(inLabel[0]) : 0;
+}
+
+/** Nom d'hôtel sans le classement recopié à la fin (« WESCOTT 3* » → « WESCOTT »). */
+const hotelName = (name) => str(name).replace(STARS_IN_NAME, "").trim() || "Hôtel";
+
+/** « JJ/MM » + n jours (année non bissextile, passage d'année compris) ; null si invalide. */
+export function addDaysDDMM(ddmm, n) {
+  const m = /^(\d{2})\/(\d{2})$/.exec(str(ddmm));
+  if (!m) return null;
+  let day = Number(m[1]) + n;
+  let month = Number(m[2]);
+  if (month < 1 || month > 12) return null;
+  while (day > MONTH_DAYS[month - 1]) {
+    day -= MONTH_DAYS[month - 1];
+    month = month === 12 ? 1 : month + 1;
+  }
+  return `${String(day).padStart(2, "0")}/${String(month).padStart(2, "0")}`;
+}
+
+/** Mots significatifs d'un libellé (4 lettres et plus, sans accents). */
+const wordsOf = (s) => normalizeName(s).split(/[^a-z0-9]+/).filter((w) => w.length >= 4);
+
+/** Le libellé reprend-il une ligne d'une section (« Pourboires guides et chauffeurs » ⊂ « Pourboires … guides et chauffeurs : 10 € ») ? */
+function listedInSections(label, sections) {
+  const words = wordsOf(label);
+  if (!words.length) return null;
+  for (const s of sections) {
+    for (const it of s.items || []) {
+      const text = new Set(wordsOf(it.text));
+      if (words.filter((w) => text.has(w)).length / words.length >= 0.6) return s.title;
+    }
+  }
+  return null;
+}
+
+/**
+ * Un tableau d'hôtels au choix (même séjour) que l'IA a rendu comme une formule PAR hôtel (libellé
+ * = nom de l'hôtel, un seul hôtel chacune, mêmes colonnes) : regroupé en UN package séjour dont les
+ * hôtels sont les alternatives — le modèle de formules.js (Dubaï : Bur Dubaï ou Al Barsha, 7 nuits).
+ * Pas de regroupement quand la brochure a des offres datées (rattachées aux packages par libellé).
+ */
+function mergeHotelRows(cats, llmPeriods, warn) {
+  if (cats.length < 2 || (Array.isArray(llmPeriods) && llmPeriods.length)) return cats;
+  const sig = (c) => c.tableHeaders.map(normalizeName).join("|");
+  const rows = cats.every((c) => c.mode === "sejour" && c.hotels.length === 1 && sig(c) === sig(cats[0]) && sameHotelName(c.label.replace(STARS_IN_NAME, ""), c.hotels[0].name));
+  if (!rows) return cats;
+  const hotels = cats.map((c) => c.hotels[0]);
+  const stars = [...new Set(hotels.map((h) => h.stars).filter((s) => s > 0))];
+  const boards = [...new Set(cats.map((c) => c.board).filter(Boolean))];
+  const notes = [...new Set(cats.map((c) => c.note).filter(Boolean))];
+  const prices = cats.map((c) => price(c.basePrice)).filter((n) => n > 0);
+  const label = stars.length === 1 ? `Hôtels ${stars[0]}★` : "Hôtels au choix";
+  warn(`Les ${cats.length} hôtels du tableau (${hotels.map((h) => `« ${h.name} »`).join(", ")}) étaient chacun un package : regroupés en un seul package « ${label} » (hôtels au choix). Vérifiez avec la brochure.`);
+  return [{
+    id: uid(),
+    label,
+    basePrice: prices.length ? String(Math.min(...prices)) : "",
+    mode: "sejour",
+    ...(boards.length === 1 ? { board: boards[0] } : {}),
+    tableHeaders: cats[0].tableHeaders,
+    hotels,
+    note: notes.join(" · "),
+  }];
+}
+
+/** Prix par personne de la chambre adulte la moins chère des grilles (colonnes enfant exclues) ; null sans prix. */
+function lowestAdultPrice(cats) {
+  let best = null;
+  for (const c of cats) {
+    (c.tableHeaders || []).slice(4).forEach((h, i) => {
+      if (!roomCapacity(h) || childBand(h)) return;
+      for (const ho of c.hotels || []) {
+        const v = price(ho.cols?.[i]);
+        if (v > 0 && (best === null || v < best)) best = v;
+      }
+    });
+  }
+  return best;
 }
 
 /**
@@ -372,37 +473,65 @@ export function buildPackageData(llm, { title, warnings } = {}) {
 
   const FIXED_HEADERS = ["Hôtel", "Ville", "Nuits", "★"];
   const tripNights = nightsOfDuration(d.durationLabel);
-  const hotelCategories = (Array.isArray(d.hotelCategories) ? d.hotelCategories : []).map((c) => {
+  let hotelCategories = (Array.isArray(d.hotelCategories) ? d.hotelCategories : []).map((c) => {
     const label = str(c?.label, "Formule");
-    const roomCols = (Array.isArray(c?.tableHeaders) ? c.tableHeaders : [])
+    const listed = (Array.isArray(c?.tableHeaders) ? c.tableHeaders : [])
       .map((h) => str(h))
       .filter((h) => h && !FIXED_HEADERS.some((f) => normalizeName(f) === normalizeName(h)))
       .map(normalizePriceHeader);
+    const allCols = listed.length ? listed : ["Double"];
+    const width0 = allCols.length;
+    const priced0 = allCols.map(isPricedHeader);
+    const nPriced = priced0.filter(Boolean).length;
+    const fitAll = (arr) => {
+      let cols = (Array.isArray(arr) ? arr : []).map((v) => str(v, "0"));
+      // Colonne de texte (« Quartier », « Pension ») sans valeur dans la ligne : les prix sont
+      // alignés sur les seules colonnes de prix (5 prix pour 6 en-têtes) ; on les y replace au
+      // lieu de les décaler d'une colonne (Single lu dans Triple, prix enfant lu dans Single).
+      if (nPriced && nPriced < allCols.length && cols.length === nPriced) {
+        let k = 0;
+        cols = allCols.map((_, i) => (priced0[i] ? cols[k++] : ""));
+      }
+      while (cols.length < width0) cols.push("0");
+      return cols.slice(0, width0);
+    };
+    const rawHotels = Array.isArray(c?.hotels) ? c.hotels : [];
+    const built = rawHotels.map((h) => ({
+      id: uid(), name: hotelName(h?.name), city: str(h?.city), stars: hotelStars(h, label), nights: num(h?.nights, 0),
+      cols: fitAll(h?.cols), allotment: [], blockWhenFull: false,
+    }));
+    if (rawHotels.some((h) => !str(h?.name).trim())) warn(`« ${label} » : nom d'hôtel non imprimé dans la brochure (« Hôtel » en attendant), à compléter dans l'éditeur.`);
+    const noStars = built.filter((h, i) => !h.stars && str(rawHotels[i]?.name).trim());
+    if (noStars.length) warn(`« ${label} » : étoiles non imprimées pour ${noStars.map((h) => `« ${h.name} »`).join(", ")}, à compléter dans l'éditeur.`);
+    const formula0 = Array.isArray(c?.prices) && c.prices.some((v) => price(v) > 0) ? fitAll(c.prices) : null;
+    // Colonne de texte restée vide partout (sa valeur est déjà dans « Ville ») : retirée, elle
+    // passerait sinon pour une colonne de prix dans l'éditeur.
+    const filled = (v) => { const t = str(v).trim(); return !!t && t !== "0"; };
+    const keep = allCols.map((_, i) => priced0[i] || built.some((h) => filled(h.cols[i])) || !!(formula0 && filled(formula0[i])));
+    const roomCols = allCols.filter((_, i) => keep[i]);
+    const pick = (cols) => cols.filter((_, i) => keep[i]);
     const headers = [...FIXED_HEADERS, ...(roomCols.length ? roomCols : ["Double"])];
     const nCols = headers.length - FIXED_HEADERS.length;
     const fit = (arr) => {
-      const cols = (Array.isArray(arr) ? arr : []).map((v) => str(v, "0"));
+      const cols = [...arr];
       while (cols.length < nCols) cols.push("0");
       return cols.slice(0, nCols);
     };
-    const rawHotels = Array.isArray(c?.hotels) ? c.hotels : [];
-    const hotels = rawHotels.map((h) => ({
-      id: uid(),
-      name: str(h?.name, "Hôtel"),
-      city: str(h?.city),
-      stars: Math.min(5, Math.max(1, num(h?.stars, 4))),
-      nights: num(h?.nights, 0),
-      cols: fit(h?.cols),
-      allotment: [],
-      blockWhenFull: false,
-    }));
+    const hotels = built.map((h) => ({ ...h, cols: fit(pick(h.cols)) }));
+    const formula = formula0 ? fit(pick(formula0)) : null;
     const cities = new Set(hotels.map((h) => normalizeName(h.city)).filter(Boolean));
     const mode = c?.mode === "circuit" || c?.mode === "sejour" ? c.mode : cities.size > 1 ? "circuit" : "sejour";
+
+    if (!hotels.length) {
+      warn(`« ${label} » : aucun hôtel lu dans la brochure ; le voyage se vend au prix par personne. Ajoutez les hôtels dans l'éditeur si la brochure les nomme.`);
+    } else if (formula && hotels.every((h) => !h.cols.some((v) => price(v) > 0)) && !(mode === "circuit" && hotels.length > 1)) {
+      // Prix donné pour la formule (« 4590 DH/pers. ») et aucun par hôtel : il vaut pour chaque hôtel.
+      hotels.forEach((h) => { h.cols = [...formula]; });
+    }
 
     if (mode === "circuit" && hotels.length > 1) {
       // Un circuit se vend au prix de la formule, payé une fois (pricing.ts : groupPrice) : ce prix
       // est recopié sur chaque étape, comme le fait l'éditeur ; les étapes ne s'additionnent pas.
-      const formula = Array.isArray(c?.prices) && c.prices.some((v) => price(v) > 0) ? fit(c.prices) : null;
       const noStagePrice = hotels.every((h) => !h.cols.some((v) => price(v) > 0));
       const differ = !noStagePrice && hotels.some((h) => h.cols.some((v, i) => price(v) !== price(hotels[0].cols[i])));
       const global = formula && noStagePrice ? formula : hotels[0].cols.map((_, i) => String(Math.max(0, ...hotels.map((h) => price(h.cols[i])))));
@@ -431,13 +560,28 @@ export function buildPackageData(llm, { title, warnings } = {}) {
     };
   });
 
+  // Une formule par ligne d'un tableau d'hôtels au choix : un seul package séjour.
+  hotelCategories = mergeHotelRows(hotelCategories, d.pricePeriods, warn);
+
   const DDMM = /^\d{2}\/\d{2}$/;
+  // Brochure qui ne donne que les dates de départ (« 01/01 → 01/01 ») : retour = départ + nuits du
+  // voyage, comme les départs saisis à la main (le site affiche la fin du séjour d'après « to »).
+  let returnsComputed = 0;
+  const returnOf = (x) => {
+    const to = str(x?.to).trim();
+    if (DDMM.test(to) && to !== x.from) return to;
+    if (!tripNights) return DDMM.test(to) ? to : null;
+    returnsComputed++;
+    return addDaysDDMM(x.from, tripNights);
+  };
   const importedDepartures = (Array.isArray(d.departureDates) ? d.departureDates : [])
-    .filter((x) => DDMM.test(str(x?.from)) && DDMM.test(str(x?.to)))
-    .map((x) => {
+    .filter((x) => DDMM.test(str(x?.from)))
+    .map((x) => ({ x, to: returnOf(x) }))
+    .filter(({ to }) => to && DDMM.test(to))
+    .map(({ x, to }) => {
       const label = str(x?.label).trim();
       const supplement = Math.max(0, num(x?.supplement, 0));
-      return { id: uid(), from: x.from, to: x.to, ...(label ? { label } : {}), ...(supplement ? { supplement } : {}) };
+      return { id: uid(), from: x.from, to, ...(label ? { label } : {}), ...(supplement ? { supplement } : {}) };
     })
     // Même départ listé deux fois (titre de colonne + ligne à supplément) : un seul, supplément gardé.
     .reduce((list, d) => {
@@ -450,15 +594,31 @@ export function buildPackageData(llm, { title, warnings } = {}) {
   // Tarifs par période (docs/tarifs-par-periode.md) : les prix vivent dans les périodes, jamais
   // sur les départs. « Toute l'année » = grille principale ; une période par grille spéciale
   // datée de la brochure ; une période par suite de départs à supplément ou libellé imprimé.
-  const { tariffPeriods, departureDates } = importTariffPeriods(hotelCategories, importedDepartures, d.pricePeriods, { warn });
+  if (returnsComputed) warn(`Dates de retour calculées d'après la durée (${tripNights} nuits) : la brochure ne donne que les dates de départ. Vérifiez-les.`);
+
+  // Prix « à partir de » : la chambre adulte la moins chère des grilles, jamais un prix enfant ;
+  // sans prix par chambre (voyage au prix par personne), le prix lu par l'IA.
+  const aiBase = num(d.basePrice ?? basic.basePrice, 0);
+  const gridBase = lowestAdultPrice(hotelCategories);
+  const basePrice = gridBase ?? aiBase;
+  if (gridBase && aiBase && gridBase !== aiBase) warn(`Prix « à partir de » : ${aiBase} DH lu par l'IA, ${gridBase} DH d'après les grilles (chambre adulte la moins chère) ; ${gridBase} DH retenu.`);
+
+  const { tariffPeriods, departureDates } = importTariffPeriods(hotelCategories, importedDepartures, d.pricePeriods, { warn, perPerson: gridBase ? 0 : aiBase });
 
   // Activités & Sorties au format de l'éditeur (description, inclus, jours liés, obligatoire).
-  const suppliments = (Array.isArray(d.suppliments) ? d.suppliments : []).map((s, i) => {
+  const suppliments = (Array.isArray(d.suppliments) ? d.suppliments : []).filter((s) => {
+    // Ligne « non compris » sans prix (pourboires, entrées des monuments…) recopiée en activité :
+    // elle serait proposée à 0 DH à la réservation. Elle reste dans sa section.
+    if (s?.mandatory === true || num(s?.pricePerPax, 0) > 0) return true;
+    const where = listedInSections(str(s?.label), sections);
+    if (where) warn(`« ${str(s?.label)} » : sans prix et déjà dans « ${where} », non créé comme activité.`);
+    return !where;
+  }).map((s, i) => {
     const label = str(s?.label);
     const currency = str(s?.currency, "DH").trim().toUpperCase();
     const inDh = !currency || currency === "DH" || currency === "MAD";
     const amount = s?.pricePerPax == null ? null : num(s.pricePerPax, 0);
-    if (!inDh || amount == null) warn(`Activité « ${label} » : prix ${amount ?? "?"} ${currency || ""} à saisir en DH dans l'éditeur.`.replace(/\s+\./, "."));
+    if (!inDh || amount == null || amount <= 0) warn(`Activité « ${label} » : prix ${amount ?? "?"} ${currency || ""} à saisir en DH dans l'éditeur.`.replace(/\s+\./, "."));
     const includes = (Array.isArray(s?.includes) ? s.includes : []).map((x) => str(x).trim()).filter(Boolean);
     const dayIds = (Array.isArray(s?.days) ? s.days : [])
       .map((n) => days[Number(n) - 1]?.id)
@@ -488,8 +648,8 @@ export function buildPackageData(llm, { title, warnings } = {}) {
     subtitleItalic: str(d.subtitleItalic),
     tagline: str(d.tagline),
     periodLabel: str(d.periodLabel),
-    basePrice: num(d.basePrice ?? basic.basePrice, 0),
-    currency: str(d.currency, "DH"),
+    basePrice,
+    currency: ["", "DH", "DHS", "MAD"].includes(str(d.currency).trim().toUpperCase()) ? "DH" : str(d.currency).trim(),
     priceFromLabel: "À partir de",
     heroBg: null,
     gallery: [],
@@ -622,11 +782,15 @@ const clone = (x) => JSON.parse(JSON.stringify(x));
  * Plus courte, une période l'emporte sur « Toute l'année ». Les départs ne gardent ni prix, ni
  * supplément, ni libellé (c'est la période qui les donne).
  */
-export function importTariffPeriods(cats, departures, llmPeriods, { warn = () => {} } = {}) {
+export function importTariffPeriods(cats, departures, llmPeriods, { warn = () => {}, perPerson = 0 } = {}) {
   const ids = { n: 0 };
   const pid = () => `imp-${++ids.n}`;
   const base = gridFormules(cats);
-  const periods = [{ id: pid(), name: "Toute l'année", from: "01/01", to: "31/12", supplement: 0, formules: clone(base) }];
+  // Voyage sans aucun prix par chambre : la période porte le prix par personne (comme firstPeriod()
+  // de l'éditeur, docs/tarifs-par-periode.md règle 1).
+  const roomPriced = cats.some((c) => (c.hotels || []).some((h) => (h.cols || []).some((v) => price(v) > 0)));
+  const pp = !roomPriced && perPerson > 0 ? { pricePerPerson: Math.round(perPerson) } : {};
+  const periods = [{ id: pid(), name: "Toute l'année", from: "01/01", to: "31/12", supplement: 0, ...pp, formules: clone(base) }];
 
   // 2. Offres et grilles datées (« Happy New Year »…) : chaque package de l'offre est rattaché à un
   //    package de la grille principale de même niveau (« Package Confort 4★ » = « Confort 4★ »),
@@ -663,7 +827,7 @@ export function importTariffPeriods(cats, departures, llmPeriods, { warn = () =>
         for (const lh of Array.isArray(lp?.hotels) ? lp.hotels : []) {
           let h = (c.hotels || []).find((x) => sameHotelName(x.name, lh?.name));
           if (!h) {
-            h = { id: uid(), name: str(lh?.name, "Hôtel"), city: str(lh?.city), stars: Math.min(5, Math.max(1, num(lh?.stars, 4))), nights: num(lh?.nights, 0), cols: (c.tableHeaders || []).slice(4).map(() => "0"), allotment: [], blockWhenFull: false };
+            h = { id: uid(), name: hotelName(lh?.name), city: str(lh?.city), stars: hotelStars(lh, lp?.label), nights: num(lh?.nights, 0), cols: (c.tableHeaders || []).slice(4).map(() => "0"), allotment: [], blockWhenFull: false };
             c.hotels.push(h);
             if (!c.created) warn(`Offre « ${name} » : hôtel « ${h.name} » ajouté au package « ${c.label} », proposé seulement pendant cette période.`);
           }
@@ -699,6 +863,10 @@ export function importTariffPeriods(cats, departures, llmPeriods, { warn = () =>
     periods.push({ id: pid(), name, from: first.from, to: last.from, supplement: supp, formules: clone(base) });
     group = [];
   };
+  const regular = sorted.filter((d) => !covered(d));
+  if (regular.length > 1 && regular.every((d) => d.supplement && d.supplement === regular[0].supplement)) {
+    warn(`Supplément de ${regular[0].supplement} DH imprimé sur tous les départs : vérifiez que ce n'est pas un supplément single, un prix par chambre ou le prix du voyage (un supplément de départ s'ajoute au prix de chaque voyageur).`);
+  }
   for (const d of sorted) {
     const s = sig(d);
     if (s && group.length && sig(group[0]) === s) group.push(d);

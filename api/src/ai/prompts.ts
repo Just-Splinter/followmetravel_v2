@@ -40,11 +40,11 @@ Reply with ONLY this JSON object (no markdown, no commentary):
 {
   "basic": {
     "title": string,            // short package title in French, e.g. "Séjour à Istanbul 8J/7N"
-    "country": string|null,     // destination COUNTRY, French name (e.g. "Turquie", "Égypte", "Émirats Arabes Unis", "Maroc"). It is the trip's destination in the catalogue.
+    "country": string|null,     // destination COUNTRY, French name (e.g. "Turquie", "Égypte", "Émirats Arabes Unis", "Maroc"). It is the trip's destination in the catalogue. Trip through several countries: the country where MOST nights/days are spent (e.g. Grenade, Cordoue, Séville, Cadix + Lisbonne → "Espagne"), never simply the last one named in the title
     "continent": string|null,   // exactly one of: "Europe","Asie","Afrique","Amériques","Océanie"
     "cities": string[],         // visited cities, French spelling, in visiting order (e.g. ["Le Caire","Assouan","Louxor","Hurghada"]); NEVER the departure city (Casablanca…)
     "adventures": string[],     // travel THEMES of the offer, in French, 1 to 3 short generic words (e.g. "Plage","Culture","Nature","Lune de miel","Aventure","Famille"); [] if unclear
-    "basePrice": number|null    // lowest ADULT per-person price in the document (digits only)
+    "basePrice": number|null    // lowest ADULT per-person price in the document (digits only) — a room column (Double, Triple, Single…), NEVER a child or baby column
   },
   "data": {
     "destination": string,          // main destination display name, UPPERCASE (e.g. "ISTANBUL", "ÉGYPTE")
@@ -71,14 +71,16 @@ Reply with ONLY this JSON object (no markdown, no commentary):
       { "label": string, "basePrice": string /*lowest adult price of this formula, digits, "" if unknown*/,
         "mode": "circuit"|"sejour", // "circuit" when the formula chains several hotels/cities one after another; "sejour" when its hotels are alternatives for the same stay
         "board": string,            // meal plan as printed, e.g. "Petit-déjeuner au Caire, pension complète en croisière, All Inclusive à Hurghada"; "" if not printed
-        "tableHeaders": ["Hôtel","Ville","Nuits","★", ...priceColumns],
-        "prices": string[],         // CIRCUIT priced for the WHOLE formula (not per hotel): ONE row of prices aligned with priceColumns; otherwise []
-        "hotels": [ { "name": string, "city": string, "stars": number /*1-5*/, "nights": number,
+        "tableHeaders": ["Hôtel","Ville","Nuits","★", ...priceColumns], // after "★": PRICE columns ONLY (rooms, children) — never a text column such as "Quartier", "Zone", "Pension", "Vue"
+        "prices": string[],         // price for the WHOLE formula (a circuit, or one per-person price with no price per hotel): ONE row aligned with priceColumns; otherwise []
+        "hotels": [ { "name": string /*as printed, without its star rating ("WESCOTT 3*" → "WESCOTT"); "" when the brochure names no hotel ("hôtel 4★")*/,
+                      "city": string /*city, or the district printed in a "Quartier"/"Zone" column (e.g. "Bur Dubaï")*/,
+                      "stars": number|null /*1-5 as printed (★, *, "étoiles"); null when not printed — NEVER a digit of the hotel name ("Signature 1")*/, "nights": number,
                       "cols": string[] /*per-person price of THIS hotel per price column, aligned with priceColumns; [] when the price is given for the whole formula (then fill "prices")*/ } ],
         "note": string /*footnote under the table that is not already a column, else ""*/ }
     ],
     "departureDates": [             // every departure window
-      { "from": "DD/MM", "to": "DD/MM",
+      { "from": "DD/MM" /*departure*/, "to": "DD/MM" /*RETURN date; when only departure dates are printed: from + the trip's nights (8J/7N leaving 01/01 → "08/01")*/,
         "label": string /*name printed for THIS departure only (e.g. "Vacances scolaires"); NEVER a column or block heading such as "Départ – Décembre 2026"; else ""*/,
         "supplement": number /*per-person surcharge printed for this departure only, else 0*/ }
     ],
@@ -109,14 +111,17 @@ Reply with ONLY this JSON object (no markdown, no commentary):
 
 Rules:
 - Prices: numbers without separators ("7 690 DH" → 7690). Price cells stay strings ("7690"); a missing price is "0".
-- Price columns: room columns use the room name ("Triple","Double","Single","Quadruple"). EVERY child column MUST contain its age band in years as "Enfant N-M ans" (e.g. "Enfant de 4 à 11 ans" → "Enfant 4-11 ans"; "Enfant de moins de 4 ans" → "Enfant 2-3 ans"; "Bébé moins de 2 ans" → "Bébé 0-1 ans"). One column per printed child price — never merge two child prices into one column. Put child prices in columns, not in "note".
+- Price columns: room columns use the room name ("Triple","Double","Single","Quadruple"). EVERY child column MUST contain its age band in years as "Enfant N-M ans" (e.g. "Enfant de 4 à 11 ans" → "Enfant 4-11 ans"; "Enfant de moins de 4 ans" → "Enfant 2-3 ans"; "Bébé moins de 2 ans" → "Bébé 0-1 ans"; abbreviations too: "ENF 2-4,99" → "Enfant 2-4 ans", "CHD 2-11" → "Enfant 2-11 ans"). One column per printed child price — never merge two child prices into one column. Put child prices in columns, not in "note".
 - Circuit priced per formula (one price for the whole trip, several hotels): use "prices" for the formula and leave each hotel "cols" []. NEVER copy the whole-trip price onto every hotel.
+- Hotel tables: "cols" has EXACTLY one value per price column of "tableHeaders", in the same order. A text column of the table (district/"Quartier", meal plan, view) is NOT a header: district → hotel "city", meal plan → "board", anything else → "note".
+- ONE table listing several hotels to choose from for the same stay (each row: a hotel and its own prices) is ONE hotelCategories entry, mode "sejour", with every row in "hotels" — NEVER one category per hotel row. Several categories only when the brochure prints several formulas (separate tables or headings such as "Confort 4★" / "Premium 5★").
 - Hotels: name and nights exactly as printed for EACH hotel (e.g. "(2 nuits)"). Self-check before answering: for a circuit, the nights of its hotels add up to the trip's nights; for each formula, the hotel names are the ones printed in that formula's own column or table.
 - Dates like "30 Mai" or "٣٠ مايو" → "30/05". A date range "30/05 - 06/06" is one departureDates entry.
 - Prices by period: hotelCategories hold ONLY the REGULAR price list (the year-round offer). Anything sold only on some dates goes in pricePeriods, NEVER in hotelCategories: a page or block dedicated to an event or season ("Happy New Year", "Noël", "Haute saison", "Ramadan"…) with its own departure dates and its own package tables is ONE pricePeriods entry — its tables are that entry's "formules" (with all their hotels and prices, even when hotel names differ from the regular list), "from"/"to" are its first and last departure dates. A formula or hotel absent from that offer is not sold during it. Every departure (of the offer and of the regular list) also goes in departureDates. A surcharge printed only on some departures of the regular list ("+300 Dh") stays in departureDates "supplement".
 - Before answering, check: hotelCategories contains no table that belongs to a dated offer; each dated offer of the brochure is one pricePeriods entry; its "to" is its last DEPARTURE date, not a return date.
 - departureDates: each departure ONCE (same start and end = same departure), even if it is printed in several places.
 - A paid option or pack ("Pack Discover 700 Dh", "Dîner croisière 450 Dh", excursions) is a suppliments entry, NEVER a formula: formulas (hotelCategories and pricePeriods "formules") are hotel price tables only.
+- suppliments: only options sold with a printed price. A line of the "not included" list (tips, entrance tickets, a show paid on the spot) without a price stays in that section and is NOT a suppliment.
 - subtitleItalic: the short slogan printed under the title (e.g. "La ville mythique"); tagline: one marketing sentence about the trip, built only from printed facts.
 - Fees with a printed per-person amount (visa, taxes, entry fees) are a section with "price" (and "mandatory": true when required for every traveller), e.g. { "title": "Visa", "price": 600, "mandatory": true, "items": [documents required] }. A fee without an amount ("visa non inclus") stays a plain text item.
 - Paid options go ONLY in suppliments (do not duplicate them as a section). Items that are just "not included" (extras, tips, porters) stay in the "not included" section and are NOT suppliments.
