@@ -117,9 +117,16 @@ export const CANONICAL_KEYS = CANONICAL_ROOM_TYPES.map((t) => t.key);
 
 const BEDS = { triple: 3, double: 2, single: 1, twin: 2, quadruple: 4, quad: 4 };
 
-/** Tranche d'âge d'une colonne enfant (« 2–5 ans », « Enfant 6-11 ans ») ; null sinon. */
+/**
+ * Tranche d'âge d'une colonne enfant : « 2–5 ans », « Enfant 6-11 ans », et les en-têtes des
+ * brochures sans « ans » (« ENF 2-4,99 », « CHD 2-11.99 », « Child 2-11 »). Les décimales disent
+ * « jusqu'à la veille de » : 4,99 = 4 ans révolus.
+ */
+const CHILD_BAND_YEARS = /(\d{1,2})(?:[.,]\d+)?\s*(?:-|à|a)\s*(\d{1,2})(?:[.,]\d+)?\s*ans/;
+const CHILD_BAND_PREFIX = /\b(?:enf|enfants?|chd|child|children|kids?)\b\D{0,12}?(\d{1,2})(?:[.,]\d+)?\s*(?:-|à|a)\s*(\d{1,2})(?:[.,]\d+)?/;
 export function childBand(label) {
-  const m = /(\d{1,2})\s*(?:-|à|a)\s*(\d{1,2})\s*ans/i.exec(normLabel(label));
+  const s = normLabel(label);
+  const m = CHILD_BAND_YEARS.exec(s) ?? CHILD_BAND_PREFIX.exec(s);
   if (!m) return null;
   const [min, max] = [Number(m[1]), Number(m[2])];
   return max >= min ? { min, max } : null;

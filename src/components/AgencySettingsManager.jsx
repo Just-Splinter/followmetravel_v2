@@ -511,10 +511,26 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
               {area("paymentInstructions", { style: { minHeight: 140 }, placeholder: "Virement : RIB …\nÀ l'agence : adresse, du lundi au samedi de 9 h à 19 h\nWafacash / Cash Plus : au nom de …" })}
             </Field>
           </Card>
-          <Card title="Bébés et pièces exigées">
+          <Card title="Bébés, enfants et pièces exigées">
             <div className="cms-grid">
               <Field label="Bébé : moins de (ans)" help="Sans lit.">{num("infantMaxAge", { min: 0, max: 5 })}</Field>
               <Field label="Tarif bébé (DH)" help="0 = gratuit.">{num("infantPrice")}</Field>
+              <Field label="Enfant avec son propre lit : à partir de (ans)" help="Chambre Triple ou une chambre de plus, au prix adulte. Plus jeune, il partage le lit des parents au tarif enfant. 0 = selon les colonnes enfant du voyage.">
+                {num("childBedFromAge", { max: 17 })}
+              </Field>
+              <Field label="Lit bébé">
+                <select className="cms-input" value={form.cotPolicy || "on_request"} onChange={(e) => set("cotPolicy", e.target.value)}>
+                  <option value="on_request">Sur demande, sans supplément (case à cocher)</option>
+                  <option value="provided">Fourni d'office</option>
+                  <option value="none">Non proposé</option>
+                </select>
+              </Field>
+              <Field label="Suite familiale" help="Hors packages : l'équipe étudie la demande et propose un prix.">
+                <select className="cms-input" value={form.familySuiteOnRequest === false ? "0" : "1"} onChange={(e) => set("familySuiteOnRequest", e.target.value === "1")}>
+                  <option value="1">Proposée sur demande</option>
+                  <option value="0">Non proposée</option>
+                </select>
+              </Field>
             </div>
             <div style={{ marginTop: 12 }}>
               <span className="cms-field-label">Pièces exigées par défaut, pour chaque voyageur</span>

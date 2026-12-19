@@ -116,6 +116,23 @@ describe("POST /v1/prereservations", () => {
     await bad({ hotelId: "zz" });
     await bad({ supplements: [{ id: "s1", persons: 3 }] });
   });
+  it("enfant de 6 ans (lit à partir de 5 ans) : pas à trois dans une Double, Triple acceptée au prix adulte", async () => {
+    const { svc, repo } = setup();
+    await expect(svc.create(prebook({ children: [6] }), null)).rejects.toMatchObject({ status: 400 });
+    const out = await svc.create(prebook({ children: [6], optionKey: "Triple:1" }), null);
+    expect(repo.get(out.id)).toMatchObject({ totalPax: 3, request: { optionKey: "Triple:1" } });
+    // Règle désactivée (0) : la colonne enfant décide, comme avant.
+    const off = setup({ agency: { childBedFromAge: 0 } });
+    const legacy = await off.svc.create(prebook({ children: [4] }), null);
+    expect(off.repo.get(legacy.id)).toMatchObject({ totalPax: 3, request: { optionKey: "Double:1" } });
+  });
+  it("besoins de la famille enregistrés (clés connues) et repris dans l'historique", async () => {
+    const { repo, id, audit } = await created({}, { children: [3], needs: { cot: true, adjacentRooms: false, familySuite: true, piscine: true } });
+    expect(repo.get(id).needs).toEqual({ cot: true, familySuite: true });
+    expect(audit.record).toHaveBeenCalledWith(expect.objectContaining({ message: expect.stringContaining("lit bébé, suite familiale demandée") }));
+    const plain = await created({ now: undefined }, { hotelId: "h2" });
+    expect(plain.repo.get(plain.id)).not.toHaveProperty("needs");
+  });
   it("client connecté avec le même e-mail : dossier rattaché à son compte", async () => {
     const { svc, repo } = setup();
     const out = await svc.create(prebook(), { id: "u1", email: "sara@example.ma", name: "Sara" } as never);

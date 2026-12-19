@@ -134,7 +134,10 @@ function RoomDetails({ rooms }) {
   );
 }
 
-export default function StayBooking({ kind, pkg, departures, formulas = [], prefill = {}, infantMaxAge = 2, preview = false, onBack, backLabel }) {
+/** Sans règles enfants de l'agence : comportement d'avant (colonnes enfant du voyage seules). */
+const NO_CHILD_RULES = { bedFromAge: 0, cotPolicy: "none", familySuite: false };
+
+export default function StayBooking({ kind, pkg, departures, formulas = [], prefill = {}, infantMaxAge = 2, childRules = NO_CHILD_RULES, preview = false, onBack, backLabel }) {
   const { t } = useLocale();
   const navigate = useNavigate();
   const money = useMoney();
@@ -163,6 +166,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const [contact, setContact] = useState({ name: "", phone: "", email: "" });
   const [wa, setWa] = useState(false);
   const [notes, setNotes] = useState("");
+  const [needs, setNeeds] = useState({ adjacentRooms: false, cot: false, familySuite: false });
   const [attempted, setAttempted] = useState(false);
   const [sending, setSending] = useState(false);
   const [submitError, setSubmitError] = useState(null); // { kind, message }
@@ -216,6 +220,20 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const places = omra ? omraPlaces(pilgrims, Object.fromEntries(pilgrims.map((p) => [p.id, typeOf(p)])), { wholeRoom: wholeOn }) : [];
   const placedCount = places.reduce((a, p) => a + p.count, 0);
   const paxTotal = (omra ? men + women : adults) + ages.length;
+  // Enfants (règles de l'agence, voyages seulement) : lit à partir de `bedFromAge` ans, lit bébé
+  // et suite familiale sur demande, chambres côte à côte dès deux chambres.
+  const bedFromAge = omra ? 0 : Number(childRules.bedFromAge) || 0;
+  const knownAges = ageList.filter((a) => a !== null);
+  const cotAge = bedFromAge || infantMaxAge;
+  const youngKids = !omra && knownAges.some((a) => a < cotAge);
+  const roomsChosen = sel ? sel.option.rooms.reduce((s, r) => s + r.qty, 0) : 0;
+  const offer = {
+    adjacentRooms: roomsChosen > 1,
+    cot: youngKids && childRules.cotPolicy === "on_request",
+    familySuite: !omra && !!childRules.familySuite && knownAges.length > 0,
+  };
+  const chosenNeeds = Object.fromEntries(Object.keys(offer).filter((k) => offer[k] && needs[k]).map((k) => [k, true]));
+  const toggleNeed = (k) => (e) => setNeeds((n) => ({ ...n, [k]: e.target.checked }));
   const depSupp = stay?.departure.supplement || 0;
   const stayTotal = omra ? omraPlacesTotal(places, placeTypes, depSupp) : sel?.option.total || 0;
   const recap = recapTotals({
@@ -321,7 +339,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         kind, packageId: pkg.id, date, adults, men, women, ages, formulaId,
         selection: sel ? { hotelId: sel.hotel.hotelId, optionKey: sel.option.key } : null,
         places, wholeRoom: wholeOn, supplements: stay?.supplements || [], chosen: extras, paxTotal,
-        contact, whatsappConsent: wa, notes, recaptchaToken, clientTotal: recap.total,
+        contact, whatsappConsent: wa, notes, needs: chosenNeeds, recaptchaToken, clientTotal: recap.total,
         conversationId: prefill?.conversationId, quoteId: prefill?.quoteId,
       });
       const res = await createPrereservation(body);
@@ -386,6 +404,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         </label>
       ))}
       <p className="bk2-hint">{fill(t("pr_infant_note"), { age: infantMaxAge })}</p>
+      {bedFromAge > 0 && knownAges.some((a) => a >= infantMaxAge) && <p className="bk2-hint">{fill(t("pr_bed_note"), { age: bedFromAge })}</p>}
       {!agesComplete(ages) && <p className="bk2-hint is-strong">{t("pr_ages_missing")}</p>}
     </div>
   );
@@ -806,6 +825,39 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                 <small>{t("pr_whatsapp_hint")}</small>
               </span>
             </label>
+            {(offer.adjacentRooms || offer.cot || offer.familySuite || (youngKids && childRules.cotPolicy === "provided")) && (
+              <fieldset className="bk2-needs">
+                <legend>{t("pr_needs")}</legend>
+                {offer.adjacentRooms && (
+                  <label className="bk2-check">
+                    <input type="checkbox" checked={needs.adjacentRooms} onChange={toggleNeed("adjacentRooms")} />
+                    <span>
+                      <b>{t("pr_need_adjacent")}</b>
+                      <small>{t("pr_need_adjacent_hint")}</small>
+                    </span>
+                  </label>
+                )}
+                {offer.cot && (
+                  <label className="bk2-check">
+                    <input type="checkbox" checked={needs.cot} onChange={toggleNeed("cot")} />
+                    <span>
+                      <b>{t("pr_need_cot")}</b>
+                      <small>{fill(t("pr_need_cot_hint"), { age: cotAge })}</small>
+                    </span>
+                  </label>
+                )}
+                {youngKids && childRules.cotPolicy === "provided" && <p className="bk2-hint">{fill(t("pr_cot_provided"), { age: cotAge })}</p>}
+                {offer.familySuite && (
+                  <label className="bk2-check">
+                    <input type="checkbox" checked={needs.familySuite} onChange={toggleNeed("familySuite")} />
+                    <span>
+                      <b>{t("pr_need_family")}</b>
+                      <small>{t("pr_need_family_hint")}</small>
+                    </span>
+                  </label>
+                )}
+              </fieldset>
+            )}
             <label className="bk2-field">
               <span>{t("pr_notes")}</span>
               <textarea rows={3} value={notes} maxLength={1000} placeholder={t("pr_notes_ph")} onChange={(e) => setNotes(e.target.value)} />

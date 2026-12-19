@@ -309,11 +309,10 @@ const price = (v) => {
 export function normalizePriceHeader(header) {
   let h = str(header).replace(/\s+/g, " ").trim();
   // Abréviations des fournisseurs : « ENF 2-4,99 », « CHD 2-11 », « Enfant 6 à 11,99 ans » (âges
-  // à décimales, « ans » absent) → « Enfant 2-4 ans ». Sans cela la colonne n'est pas tarifée.
-  if (!childBand(h)) {
-    const abbr = /^(enf(?:ants?)?|chd|child(?:ren)?|kids?|b[ée]b[ée]s?|infants?)\.?\s*(?:de\s+)?(\d{1,2})(?:[,.]\d+)?\s*(?:à|a|-|–)\s*(\d{1,2})(?:[,.]\d+)?\s*(?:ans|years?|yrs?)?\b\s*(.*)$/i.exec(h);
-    if (abbr) h = `${/^(b[ée]b|inf)/i.test(abbr[1]) ? "Bébé" : "Enfant"} ${abbr[2]}-${abbr[3]} ans${abbr[4] ? ` ${abbr[4]}` : ""}`;
-  }
+  // à décimales, « ans » absent) → « Enfant 2-4 ans », forme lisible dans la fiche. Le calcul les
+  // reconnaît aussi telles quelles (childBand), mais l'en-tête importé reste uniforme.
+  const abbr = /^(enf(?:ants?)?|chd|child(?:ren)?|kids?|b[ée]b[ée]s?|infants?)\.?\s*(?:de\s+)?(\d{1,2})(?:[,.]\d+)?\s*(?:à|a|-|–)\s*(\d{1,2})(?:[,.]\d+)?\s*(?:ans|years?|yrs?)?\b\s*(.*)$/i.exec(h);
+  if (abbr) h = `${/^(b[ée]b|inf)/i.test(abbr[1]) ? "Bébé" : "Enfant"} ${abbr[2]}-${abbr[3]} ans${abbr[4] ? ` ${abbr[4]}` : ""}`;
   h = h.replace(/(?:de\s+)?(\d{1,2})\s*(?:à|a|-|–)\s*(\d{1,2})\s*ans/i, "$1-$2 ans");
   const under = /moins\s+de\s+(\d{1,2})\s*ans/i.exec(h);
   if (under && !childBand(h)) {

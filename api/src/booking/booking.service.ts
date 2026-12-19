@@ -204,7 +204,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
 
   private tripContext(pkg: Pkg, dep: DepartureInfo, party: Party, agency: Agency, rows: Row[], media?: Map<string, HotelMedia>, exceptId?: string) {
     // Voyage à périodes : les cartes et les prix sont ceux de la période du départ (tariffs.ts).
-    return { pkg: packageForDeparture(pkg, dep), departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, held: heldRooms(rows, dep.date, exceptId), media };
+    return { pkg: packageForDeparture(pkg, dep), departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, childBedFromAge: agency.childBedFromAge, held: heldRooms(rows, dep.date, exceptId), media };
   }
 
   async stayOptions(packageId: string, q: Record<string, unknown>) {
@@ -217,7 +217,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const remaining = dep.capacity === null ? null : Math.max(0, dep.capacity - soldPax(rows, dep.date));
     const total = party.adults + party.ages.length;
     const fits = remaining === null || total <= remaining;
-    const bands = childBands(pkg, party.ages, agency.infantMaxAge);
+    const bands = childBands(pkg, party.ages, agency.infantMaxAge, isOmra ? 0 : agency.childBedFromAge);
     const common = {
       packageId,
       kind: isOmra ? "omra" : "trip",
@@ -266,6 +266,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     if (!phone) throw invalid("Téléphone obligatoire (format international, ex. +212 6…).");
     if (!EMAIL.test(email)) throw invalid("E-mail obligatoire et valide.");
     const notes = String(body.notes ?? "").trim().slice(0, 1000);
+    const needs = familyNeeds(body.needs);
     await verifyRecaptcha(this.config, body.recaptchaToken);
 
     const packageId = String(body.packageId ?? "");
@@ -278,7 +279,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const supplements = chosenSupplements(pkg, body.supplements, totalPax);
     if ("error" in supplements) throw invalid(supplements.error);
     const supplementsTotal = supplements.reduce((s, l) => s + l.price, 0);
-    const bands = childBands(pkg, party.ages, agency.infantMaxAge);
+    const bands = childBands(pkg, party.ages, agency.infantMaxAge, isOmra ? 0 : agency.childBedFromAge);
     const places = isOmra ? parsePlaces(body.places) : null;
     if (isOmra && !places) throw invalid("Places : type (quad, triple, double, single), sexe (m, f) et nombre.");
     const id = uniqueId();
@@ -335,6 +336,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         userName: name,
         contactPhone: phone,
         notes,
+        // Besoins cochés par la famille (chambres côte à côte, lit bébé, suite familiale) : à traiter par l'équipe.
+        ...(needs && !isOmra ? { needs } : {}),
         ...(quoteId ? { quoteId } : {}),
         ...(origin ? { source: origin.channel, conversationId: origin.conversationId } : {}),
         ...(consent ? { whatsappConsent: { utility: true, marketing: false, at: now.toISOString() } } : {}),
@@ -347,7 +350,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       return tx.insert(id, data);
     });
 
-    await this.record(row, null, "create", `Pré-réservation en ligne de ${name} (sans compte)${row.data.onRequest ? " — disponibilité à confirmer" : ""}`);
+    await this.record(row, null, "create", `Pré-réservation en ligne de ${name} (sans compte)${row.data.onRequest ? " — disponibilité à confirmer" : ""}${row.data.needs ? ` — ${needsLabel(row.data.needs as FamilyNeeds)}` : ""}`);
     if (origin && this.chat) await this.chat.updateConversation(origin.conversationId, { reservation_id: row.id }).catch(() => null);
     if (consent && this.chat) {
       await this.chat
@@ -779,6 +782,18 @@ const TRAVELER_FIELDS: Record<string, { test: RegExp; message: string; label: st
 };
 
 /** Fiches voyageurs du dossier : le contact en premier, ids stables t1, t2… (pièces `passport:t1`). */
+/** Besoins de la famille cochés à la pré-réservation (clés connues, à `true` seulement). */
+export type FamilyNeeds = Partial<Record<"adjacentRooms" | "cot" | "familySuite", true>>;
+const NEED_LABELS: Record<keyof FamilyNeeds, string> = { adjacentRooms: "chambres côte à côte", cot: "lit bébé", familySuite: "suite familiale demandée" };
+
+export function familyNeeds(raw: unknown): FamilyNeeds | null {
+  if (!raw || typeof raw !== "object") return null;
+  const on = (Object.keys(NEED_LABELS) as (keyof FamilyNeeds)[]).filter((k) => (raw as Record<string, unknown>)[k] === true);
+  return on.length ? Object.fromEntries(on.map((k) => [k, true])) : null;
+}
+
+export const needsLabel = (needs: FamilyNeeds) => (Object.keys(NEED_LABELS) as (keyof FamilyNeeds)[]).filter((k) => needs[k]).map((k) => NEED_LABELS[k]).join(", ");
+
 function travelersFor(party: Party, bands: { age: number; band: string }[], contact: { name: string; phone: string; email: string }) {
   const adults = Array.from({ length: party.adults }, (_, i) => ({ id: `t${i + 1}`, type: "adult", ...(i === 0 ? { fullName: contact.name, phone: contact.phone, email: contact.email } : {}) }));
   return [...adults, ...bands.map((b, i) => ({ id: `t${party.adults + i + 1}`, type: "child", age: b.age }))];

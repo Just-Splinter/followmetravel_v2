@@ -18,6 +18,7 @@ import {
   omraPlacesTotal,
   optionLabel,
   prereservationBody,
+  needsList,
   recapTotals,
   resendTriggers,
   reviewQueue,
@@ -191,6 +192,15 @@ describe("coordonnées", () => {
     expect(body).toMatchObject({ men: 1, women: 2, children: [7], formulaId: "f1", places: [{ type: "quad", gender: "f", count: 2 }], wholeRoom: false, notes: "Fauteuil", whatsappConsent: false });
     expect(body).not.toHaveProperty("hotelId");
     expect(body).not.toHaveProperty("conversationId");
+  });
+  it("besoins de la famille : cases cochées seulement, clés connues", () => {
+    const base = { kind: "omra", packageId: "o1", date: "2026-12-01", men: 1, women: 0, ages: [], formulaId: "f1", places: [], supplements: [], paxTotal: 1, contact: { name: "A", phone: "0612345678", email: "a@b.ma" } };
+    expect(prereservationBody({ ...base, needs: { adjacentRooms: true, cot: false, familySuite: true, autre: true } }).needs).toEqual({ adjacentRooms: true, familySuite: true });
+    expect(prereservationBody({ ...base, needs: { cot: false } })).not.toHaveProperty("needs");
+    expect(prereservationBody(base)).not.toHaveProperty("needs");
+    expect(needsList({ cot: true, adjacentRooms: true }).map((n) => n.key)).toEqual(["adjacentRooms", "cot"]);
+    expect(needsList('{"familySuite":true}').map((n) => n.key)).toEqual(["familySuite"]);
+    expect(needsList(null)).toEqual([]);
   });
   it("attribution transmise seulement si présente (conversation, devis)", () => {
     const base = { kind: "omra", packageId: "o1", date: "2026-12-01", men: 1, women: 0, ages: [], formulaId: "f1", places: [], supplements: [], paxTotal: 1, contact: { name: "A", phone: "0612345678", email: "a@b.ma" } };

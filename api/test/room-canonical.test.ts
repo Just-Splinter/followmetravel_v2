@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalRoomType, roomCapacity } from "../src/reservations/pricing";
+import { canonicalRoomType, childBand, roomCapacity } from "../src/reservations/pricing";
 
 describe("canonicalRoomType : même table que le site", () => {
   it("chaque libellé de src/services/roomTypes.cases.js, côté API et côté site", async () => {
@@ -16,6 +16,17 @@ describe("canonicalRoomType : même table que le site", () => {
         expect(roomCapacity(label), label).toBe(beds);
         expect(front.roomCapacity(label), label).toBe(beds);
       }
+    }
+  });
+
+  it("colonnes enfant : même tranche d'âge côté API et côté site (ENF 2-4,99, CHD 2-11…)", async () => {
+    // @ts-expect-error — module JS du front, sans types
+    const { CHILD_BAND_CASES } = await import("../../src/services/roomTypes.cases.js");
+    // @ts-expect-error — module JS du front, sans types
+    const front = await import("../../src/services/roomTypes.js");
+    for (const [label, band] of CHILD_BAND_CASES as [string, { min: number; max: number } | null][]) {
+      expect(childBand(label), label).toEqual(band);
+      expect(front.childBand(label), label).toEqual(band);
     }
   });
 });

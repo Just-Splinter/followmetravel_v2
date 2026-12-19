@@ -78,3 +78,60 @@ describe("matrice des combinaisons de chambres", () => {
     if (process.env.STAY_MATRIX_OUT) require("node:fs").writeFileSync(process.env.STAY_MATRIX_OUT, report.join("\n"));
   });
 });
+
+/*
+ * Règle de l'agence « lit enfant à partir de 5 ans » (childBedFromAge) : un enfant de 5 ans ou
+ * plus occupe un lit. Jamais trois dans une Double : chambre Triple ou une chambre de plus. Plus
+ * jeune, il partage le lit des parents au tarif de la colonne enfant qui couvre son âge.
+ */
+describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
+  // Grille de la brochure Dubaï : colonnes enfant sans « ans ».
+  const DUBAI = sejour(["DOUBLE", "TRIPLE (avec extra bed)", "SINGLE", "ENF 2-4,99", "ENF 5-11,99"], ["12400", "12400", "16500", "9900", "10400"]);
+  const withRule = (pkg: Pkg, adults: number, ages: number[], bed = 5) => tripCards({ ...ctx(pkg, adults, ages), childBedFromAge: bed })[0]?.options ?? [];
+  const keys = (opts: { key: string }[]) => opts.map((o) => o.key).sort();
+  const beds = (o: { rooms: { qty: number; capacity: number }[] }) => o.rooms.reduce((s, r) => s + r.qty * r.capacity, 0);
+
+  it("2 parents + enfant de 6 ans : Triple ou Double + Single, jamais une Double seule", () => {
+    const opts = withRule(DUBAI, 2, [6]);
+    expect(keys(opts)).toEqual(["Double:1|Single:1", "TRIPLE (avec extra bed):1"].sort());
+    for (const o of opts) expect(beds(o), o.key).toBe(3);
+    // Prix adulte de la chambre : 3 × Triple / pers. (pas la colonne ENF 5-11,99).
+    expect(opts.find((o) => o.key.startsWith("TRIPLE"))!.total).toBe(3 * 12400);
+  });
+
+  it("2 parents + enfant de 4 ans : il partage la Double au tarif ENF 2-4,99", () => {
+    const opts = withRule(DUBAI, 2, [4]);
+    expect(keys(opts)).toContain("Double:1");
+    expect(opts.find((o) => o.key === "Double:1")!.total).toBe(2 * 12400 + 9900);
+  });
+
+  it("enfant de 5 ans pile : il occupe un lit", () => {
+    const opts = withRule(DUBAI, 2, [5]);
+    expect(keys(opts)).not.toContain("Double:1");
+    for (const o of opts) expect(beds(o)).toBe(3);
+  });
+
+  it("2 parents + 6 ans + 3 ans + bébé : le 6 ans a un lit, les plus jeunes partagent", () => {
+    for (const o of withRule(DUBAI, 2, [6, 3, 1])) expect(beds(o), o.key).toBe(3);
+  });
+
+  it("sans Triple tarifée : deux chambres (Double + Single), la règle tient sur toutes les grilles", () => {
+    for (const [grid, pkg] of Object.entries(GRIDS)) {
+      for (let adults = 1; adults <= 4; adults++) {
+        for (const ages of [[5], [8], [13], [5, 8], [4, 8]]) {
+          const big = ages.filter((a) => a >= 5).length;
+          for (const o of withRule(pkg, adults, ages)) {
+            if (o.key === "pax") continue;
+            expect(beds(o), `${grid} ${adults}A [${ages}] ${o.key}`).toBeGreaterThanOrEqual(adults + big);
+          }
+        }
+      }
+    }
+  });
+
+  it("règle désactivée (0) : comportement d'avant, la colonne enfant décide", () => {
+    const pkg = GRIDS["abrégées / pers. + Enfant 2-11 ans"];
+    expect(keys(withRule(pkg, 2, [8], 0))).toContain("DBL / pers.:1");
+    expect(keys(withRule(pkg, 2, [8], 5))).not.toContain("DBL / pers.:1");
+  });
+});

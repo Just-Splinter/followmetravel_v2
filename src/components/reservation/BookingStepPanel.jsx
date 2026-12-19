@@ -16,6 +16,7 @@ import {
   formatCountdown,
   formatDeadline,
   isPrereservationFlow,
+  needsList,
   offerDefaults,
   paymentProofsOf,
   resendTriggers,
@@ -324,6 +325,22 @@ export default function BookingStepPanel({ res, pkgDoc, onUpdated, onRecordPayme
           {res.travelStart || res.dateFrom ? ` sur le départ du ${res.travelStart ? new Date(`${res.travelStart}T00:00:00`).toLocaleDateString("fr-FR", { day: "numeric", month: "long" }) : res.dateFrom}` : ""}.
           {" "}Rien n'est libéré automatiquement : envoyez l'offre, ou refusez la demande pour libérer les places.
         </p>
+      )}
+
+      {(needsList(res.needs).length > 0 || String(res.notes || "").trim()) && (
+        <div className="res-client-request" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
+          {needsList(res.needs).length > 0 && (
+            <p style={{ margin: "0 0 6px", display: "flex", flexWrap: "wrap", gap: 6, alignItems: "center" }}>
+              <b>Besoins de la famille :</b>
+              {needsList(res.needs).map((n) => (
+                <span key={n.key} className="res-step-badge is-review">{n.label}</span>
+              ))}
+            </p>
+          )}
+          {String(res.notes || "").trim() && (
+            <p style={{ margin: 0, whiteSpace: "pre-wrap" }}><b>Précision du client :</b> {String(res.notes).trim()}</p>
+          )}
+        </div>
       )}
 
       {deadline && (

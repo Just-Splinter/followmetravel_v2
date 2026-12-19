@@ -87,6 +87,7 @@ export default function BookingPage() {
         departures={departures}
         prefill={bookingPrefill(searchParams, { departures, hotelCategories: pkg.hotelCategories })}
         infantMaxAge={Number(agency.infantMaxAge) || 2}
+        childRules={{ bedFromAge: Number(agency.childBedFromAge) || 0, cotPolicy: agency.cotPolicy || "on_request", familySuite: agency.familySuiteOnRequest !== false }}
         onBack={() => navigate(packagePath(pkg.$id, pkg.title))}
       />
     </GoogleReCaptchaProvider>

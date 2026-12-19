@@ -138,8 +138,15 @@ export interface ChildPlacement {
   band: string;
 }
 
-/** Tranche de chaque enfant : bébé (moins de `infantMaxAge` ans), colonne enfant du voyage qui couvre son âge, sinon adulte. */
-export function childBands(pkg: Pkg, ages: number[], infantMaxAge: number): ChildPlacement[] {
+/** Un enfant de cet âge occupe-t-il un lit ? (règle de l'agence `childBedFromAge` ; 0 = pas de règle) */
+export const needsBed = (age: number, bedFromAge = 0) => bedFromAge > 0 && age >= bedFromAge;
+
+/**
+ * Tranche de chaque enfant : bébé (moins de `infantMaxAge` ans), colonne enfant du voyage qui
+ * couvre son âge, sinon adulte. À partir de `bedFromAge` ans (voyages, pas l'Omra), l'enfant
+ * occupe un lit : il compte comme un adulte, même si une colonne enfant couvre son âge.
+ */
+export function childBands(pkg: Pkg, ages: number[], infantMaxAge: number, bedFromAge = 0): ChildPlacement[] {
   if (pkg.kind === "omra") {
     const childPrice = Number(pkg.childPrice) > 0;
     return ages.map((age) => ({ age, band: age < infantMaxAge ? "bébé" : childPrice && age <= OMRA_CHILD_MAX_AGE ? "enfant" : "adulte" }));
@@ -147,6 +154,7 @@ export function childBands(pkg: Pkg, ages: number[], infantMaxAge: number): Chil
   const bands = (pkg.hotelCategories || []).flatMap((c) => categoryRoomTypes(c).filter((t) => t.band));
   return ages.map((age) => {
     if (age < infantMaxAge) return { age, band: "bébé" };
+    if (needsBed(age, bedFromAge)) return { age, band: "adulte" };
     const band = bands.find((t) => age >= t.band!.min && age <= t.band!.max);
     return { age, band: band?.label ?? "adulte" };
   });
@@ -270,6 +278,8 @@ export interface TripContext {
   ages: number[];
   infantMaxAge: number;
   infantPrice: number;
+  /** Âge à partir duquel un enfant occupe un lit (Agency.childBedFromAge) ; absent ou 0 : pas de règle. */
+  childBedFromAge?: number;
   held: Map<string, number>;
   /** Photos des hôtels du catalogue, par id (BookingRepo.hotelMedia). */
   media?: Map<string, HotelMedia>;
@@ -340,6 +350,8 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   const banded = new Map<string, number>();
   for (const age of ctx.ages) {
     if (age < ctx.infantMaxAge) infants++;
+    // Enfant qui occupe un lit : chambre Triple ou une chambre de plus, au prix adulte.
+    else if (needsBed(age, ctx.childBedFromAge)) asAdults++;
     else {
       const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
       if (band) banded.set(band.label, (banded.get(band.label) ?? 0) + 1);

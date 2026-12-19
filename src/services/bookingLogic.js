@@ -336,8 +336,22 @@ export function validateContact({ name, phone, email } = {}) {
   return errors;
 }
 
+/** Besoins cochés, réduits aux clés connues ; null si aucun. */
+export const NEED_KEYS = ["adjacentRooms", "cot", "familySuite"];
+const needsOf = (needs) => {
+  const on = NEED_KEYS.filter((k) => needs?.[k] === true);
+  return on.length ? Object.fromEntries(on.map((k) => [k, true])) : null;
+};
+
+/** Libellés des besoins pour l'équipe (fiche du dossier), dans l'ordre de NEED_KEYS. */
+export const NEED_LABELS = { adjacentRooms: "Chambres côte à côte", cot: "Lit bébé", familySuite: "Suite familiale demandée (hors package, à chiffrer)" };
+export const needsList = (needs) => {
+  const on = needsOf(asObject(needs));
+  return on ? NEED_KEYS.filter((k) => on[k]).map((k) => ({ key: k, label: NEED_LABELS[k] })) : [];
+};
+
 /** Corps de POST /v1/prereservations (contrat §10), voyage ou Omra. */
-export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, recaptchaToken, clientTotal, conversationId, quoteId }) {
+export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, needs, recaptchaToken, clientTotal, conversationId, quoteId }) {
   const persons = supplementPersons(supplements, chosen, paxTotal);
   const children = childAges(ages).filter((a) => a !== null);
   const group = kind === "omra"
@@ -351,6 +365,8 @@ export function prereservationBody({ kind, packageId, date, adults, men, women, 
     contact: { name: str(contact?.name).trim(), phone: normalizePhone(contact?.phone), email: str(contact?.email).trim() },
     whatsappConsent: !!whatsappConsent,
     ...(str(notes).trim() ? { notes: str(notes).trim() } : {}),
+    // Besoins de la famille (cases cochées) : chambres côte à côte, lit bébé, suite familiale.
+    ...(needsOf(needs) ? { needs: needsOf(needs) } : {}),
     recaptchaToken: recaptchaToken || null,
     clientTotal: num(clientTotal),
     ...(str(conversationId) ? { conversationId: str(conversationId) } : {}),

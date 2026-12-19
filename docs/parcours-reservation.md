@@ -58,8 +58,16 @@ leur état (envoyé ou échec) et l'identifiant du message.
 1. **Date** : les départs à venir, avec les places restantes, le supplément éventuel et la mention « garanti ».
 2. **Voyageurs** : nombre d'adultes et **âge de chaque enfant**.
    - Moins de 2 ans : bébé, sans lit, au tarif bébé de l'agence (gratuit par défaut).
-   - Enfant : tarif de la colonne enfant du voyage qui correspond à son âge (ex. « 2–5 ans »).
-   - Au-delà : tarif adulte, avec un lit.
+   - Enfant de moins de **5 ans** (réglage de l'agence) : il partage le lit des parents, au tarif de
+     la colonne enfant du voyage qui couvre son âge (« 2–5 ans », « ENF 2-4,99 », « CHD 2-11 »).
+     Sans colonne qui le couvre : tarif adulte, avec un lit.
+   - À partir de **5 ans** : l'enfant a **son propre lit**, au prix adulte, même si une colonne
+     enfant couvre son âge. Deux parents et un enfant de 6 ans ne logent donc jamais dans une
+     Double : Triple, ou Double + Single (deux chambres).
+   - Cases proposées au client à l'étape contact, enregistrées sur le dossier (`needs`) :
+     « Chambres côte à côte » (dès deux chambres), « Lit bébé » (enfant de moins de 5 ans, sur
+     demande et sans supplément), « Suite familiale » (hors package : l'équipe vérifie avec
+     l'hôtel et propose un prix ; le choix du client reste réservé en attendant).
 3. **Hôtels** : une carte par hôtel de la formule, avec photo, ville, étoiles et nuits. Un circuit
    donne une seule carte avec l'itinéraire. Chaque carte ne propose que les **combinaisons de
    chambres** qui logent exactement le groupe :
@@ -161,6 +169,9 @@ Les statuts existants restent les mêmes. Une sous-étape `bookingStep` s'ajoute
   - solde J-x (défaut **15**) ;
   - texte des modalités de paiement (RIB, adresse, horaires, Wafacash/Cash Plus) ;
   - tarif et âge limite des bébés (défaut : moins de 2 ans, gratuit) ;
+  - enfants : âge à partir duquel l'enfant a son propre lit (défaut **5 ans** ; 0 = selon les
+    colonnes enfant du voyage seules), lit bébé (sur demande par défaut, fourni d'office ou non
+    proposé), suite familiale sur demande (oui par défaut) ;
   - pièces exigées par défaut.
 - **Voyage** :
   - solde J-x (recopié dans le dossier à la réservation) ;
@@ -200,6 +211,8 @@ le message part par e-mail seulement.
   - « Valider » ou « Refuser le reçu » ;
   - « Renvoyer le message ».
 - Le compte à rebours de chaque dossier en offre ou en paiement est visible.
+- La fiche affiche les besoins cochés par la famille (chambres côte à côte, lit bébé, suite
+  familiale) et la précision écrite par le client.
 - Les dossiers expirés restent consultables, avec le motif.
 
 ## 10. Contrat technique (API)

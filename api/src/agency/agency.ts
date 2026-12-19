@@ -11,6 +11,10 @@ export interface CancellationTier {
   feePercent: number;
 }
 
+/** Lit bébé : fourni d'office, sur demande (sans supplément) ou non proposé. */
+export type CotPolicy = "provided" | "on_request" | "none";
+export const COT_POLICIES: CotPolicy[] = ["provided", "on_request", "none"];
+
 export interface Agency {
   tradeName: string;
   legalName: string;
@@ -70,6 +74,16 @@ export interface Agency {
   /** Bébés : moins de `infantMaxAge` ans, sans lit, au tarif `infantPrice` (DH). */
   infantMaxAge: number;
   infantPrice: number;
+  /**
+   * Enfants : à partir de `childBedFromAge` ans, un enfant occupe un lit (chambre Triple ou deux
+   * chambres, jamais à trois dans une Double) et paie comme un adulte ; plus jeune, il partage le lit
+   * de ses parents au tarif de la colonne enfant qui couvre son âge. 0 : pas de règle (colonnes seules).
+   */
+  childBedFromAge: number;
+  /** Lit bébé : fourni d'office, sur demande (case à cocher, sans supplément) ou non proposé. */
+  cotPolicy: CotPolicy;
+  /** Suite familiale proposée sur demande (hors packages) : l'agence étudie et chiffre. */
+  familySuiteOnRequest: boolean;
   /** Pièces exigées par voyageur quand le voyage n'en fixe pas. */
   requiredDocumentsDefault: RequiredDocument[];
 }
@@ -126,6 +140,9 @@ export const DEFAULT_AGENCY: Agency = {
   paymentInstructions: "",
   infantMaxAge: 2,
   infantPrice: 0,
+  childBedFromAge: 5,
+  cotPolicy: "on_request",
+  familySuiteOnRequest: true,
   requiredDocumentsDefault: DEFAULT_REQUIRED_DOCUMENTS,
 };
 
@@ -165,7 +182,7 @@ export function mobileSettings(data: Record<string, unknown>) {
 const NUMERIC: (keyof Agency)[] = [
   "depositPercent", "depositDueDays", "balanceDaysBeforeDeparture",
   "reminderDaysBefore", "overdueReminderEveryDays", "maxOverdueReminders", "passportValidityMonths",
-  "infantMaxAge", "infantPrice",
+  "infantMaxAge", "infantPrice", "childBedFromAge",
 ];
 /** Délais en heures : strictement positifs (0 ferait expirer l'offre dès l'envoi), 30 jours au plus. */
 const HOURS: (keyof Agency)[] = ["offerAcceptHours", "paymentDelayHours", "reviewAlertHours"];
@@ -188,6 +205,9 @@ export function parseAgencyData(raw: unknown): Agency | null {
     (agency as Record<string, unknown>)[k] = Number.isFinite(n) && n > 0 ? Math.min(n, 24 * 30) : DEFAULT_AGENCY[k];
   }
   agency.depositPercent = Math.min(agency.depositPercent, 100);
+  agency.childBedFromAge = Math.min(Math.floor(agency.childBedFromAge), 17);
+  agency.cotPolicy = COT_POLICIES.includes(data.cotPolicy as CotPolicy) ? (data.cotPolicy as CotPolicy) : DEFAULT_AGENCY.cotPolicy;
+  agency.familySuiteOnRequest = typeof data.familySuiteOnRequest === "boolean" ? data.familySuiteOnRequest : DEFAULT_AGENCY.familySuiteOnRequest;
   agency.openingHours = parseWeeklyHours(data.openingHours);
   agency.closedDays = parseClosedDays(data.closedDays);
   agency.paymentInstructions = typeof data.paymentInstructions === "string" ? data.paymentInstructions.slice(0, 3000) : "";

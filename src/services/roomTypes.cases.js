@@ -28,3 +28,20 @@ export const ROOM_LABEL_CASES = [
   ["Nouveau", null, null],
   ["", null, null],
 ];
+
+// Table partagée : libellé de colonne → tranche d'âge enfant (childBand), site ET API.
+export const CHILD_BAND_CASES = [
+  ["2–5 ans", { min: 2, max: 5 }],
+  ["Enfant 6-11 ans", { min: 6, max: 11 }],
+  ["Enfant 2 à 11,99 ans", { min: 2, max: 11 }],
+  ["ENF 2-4,99", { min: 2, max: 4 }],
+  ["ENF 5-11,99", { min: 5, max: 11 }],
+  ["CHD 2-11.99", { min: 2, max: 11 }],
+  ["Child 2-11", { min: 2, max: 11 }],
+  ["Enfants (6-12)", { min: 6, max: 12 }],
+  ["Baby 1-2", null],
+  ["Double", null],
+  ["TRIPLE (avec extra bed)", null],
+  ["DBL / pers.", null],
+  ["", null],
+];

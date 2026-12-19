@@ -113,6 +113,11 @@ export const DEFAULT_AGENCY = {
   paymentInstructions: "",
   infantMaxAge: 2,
   infantPrice: 0,
+  // Enfants (miroir d'api/src/agency/agency.ts) : lit à partir de 5 ans, lit bébé sur demande,
+  // suite familiale sur demande.
+  childBedFromAge: 5,
+  cotPolicy: "on_request",
+  familySuiteOnRequest: true,
   requiredDocumentsDefault: ["passport"],
   // Vide : la page /legal/cgv affiche le texte par défaut du site.
   cgvText: "",
