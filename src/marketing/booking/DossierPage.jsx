@@ -11,7 +11,7 @@ import { Footer } from "../Sections";
 import { usePageMeta } from "../usePageMeta";
 import { CIVILITIES } from "../../services/travelers";
 import { acceptOffer, cancelDossier, dossierDocumentUrl, getDossier, saveTraveler, uploadPaymentProof, uploadTravelerDocument } from "../../services/booking";
-import { bookingErrorKind, dossierStage, dossierTimeline, isMasked, offerComparison, travelerDocStatus } from "../../services/bookingLogic";
+import { bookingErrorKind, docSlot, dossierStage, dossierTimeline, isMasked, offerComparison, travelerDocStatus } from "../../services/bookingLogic";
 import { fill } from "./bookingI18n";
 import { Deadline, Notice } from "./parts";
 import { useDayLabel, useMoney } from "./hooks";
@@ -218,14 +218,15 @@ function TravelerCard({ d, traveler, index, token, onChanged, t }) {
   };
   const upload = async (status, file) => {
     if (!file) return;
-    const kind = status.uploadKinds.length > 1 ? choice[status.kind] || status.uploadKinds[0] : status.uploadKinds[0];
-    setUploads((u) => ({ ...u, [status.kind]: "uploading" }));
+    const slot = docSlot(status);
+    const kind = status.uploadKinds.length > 1 ? choice[slot] || status.uploadKinds[0] : status.uploadKinds[0];
+    setUploads((u) => ({ ...u, [slot]: "uploading" }));
     try {
       await uploadTravelerDocument(d.id, traveler.id, token, { file, kind });
-      setUploads((u) => ({ ...u, [status.kind]: null }));
+      setUploads((u) => ({ ...u, [slot]: null }));
       onChanged();
     } catch {
-      setUploads((u) => ({ ...u, [status.kind]: "error" }));
+      setUploads((u) => ({ ...u, [slot]: "error" }));
     }
   };
   const fid = (k) => `ds-${traveler.id}-${k}`;
@@ -255,16 +256,16 @@ function TravelerCard({ d, traveler, index, token, onChanged, t }) {
         <ul className="ds-docs">
           {docs.map((s) => {
             const label = s.kind === "other" && s.label ? s.label : t(`ds_doc_${s.kind}`);
-            const up = uploads[s.kind];
+            const up = uploads[docSlot(s)];
             return (
-              <li key={s.kind + s.label} className={s.done ? "is-done" : ""}>
+              <li key={docSlot(s)} className={s.done ? "is-done" : ""}>
                 <span>
                   <b>{label}</b> · <span className="ds-doc-state">{up === "uploading" ? t("ds_doc_uploading") : s.done ? t("ds_doc_done") : t("ds_doc_missing")}</span>
                   {up === "error" && <span role="alert" className="ds-muted"> — {t("ds_doc_err")}</span>}
                 </span>
                 <span className="ds-file">
                   {s.uploadKinds.length > 1 && (
-                    <select aria-label={label} value={choice[s.kind] || s.uploadKinds[0]} onChange={(e) => setChoice((c) => ({ ...c, [s.kind]: e.target.value }))}>
+                    <select aria-label={label} value={choice[docSlot(s)] || s.uploadKinds[0]} onChange={(e) => setChoice((c) => ({ ...c, [docSlot(s)]: e.target.value }))}>
                       {s.uploadKinds.map((k) => <option key={k} value={k}>{t(`ds_doc_${k}`)}</option>)}
                     </select>
                   )}

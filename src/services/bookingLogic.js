@@ -107,12 +107,27 @@ export function stayQuery({ kind, date, adults = 0, men = 0, women = 0, ages = [
 
 export const DOCUMENT_KINDS = ["passport", "cin", "passport_or_cin", "photo", "vaccine", "other"];
 
-/** Pièce exigée : "passport" ou { kind: "other", label } → { kind, label }. */
+/**
+ * Pièce exigée : "passport" ou { kind: "other", label } → { kind, label }. Plusieurs pièces « autre »
+ * (miroir de parseRequiredDocuments de l'API) : la 1re dépose sous « other », les suivantes
+ * (libellé non vide et distinct, 5 au plus) sous « other2 »… (`slot`).
+ */
+export const MAX_OTHER_DOCUMENTS = 5;
 export function normalizeRequiredDocs(list) {
+  const seen = [];
   return arr(list)
     .map((d) => (typeof d === "string" ? { kind: d, label: "" } : { kind: str(d?.kind || d?.type), label: str(d?.label) }))
-    .filter((d) => DOCUMENT_KINDS.includes(d.kind));
+    .filter((d) => DOCUMENT_KINDS.includes(d.kind))
+    .map((d) => {
+      const label = d.label.trim().toLowerCase();
+      if (d.kind !== "other" || !label || seen.includes(label) || seen.length >= MAX_OTHER_DOCUMENTS) return d;
+      seen.push(label);
+      return seen.length > 1 ? { ...d, slot: `other${seen.length}` } : d;
+    });
 }
+
+/** Emplacement de dépôt d'une pièce exigée (« other2 » pour la 2e pièce « autre »). */
+export const docSlot = (d) => d?.slot || d?.kind;
 
 /** Réponse de GET /v1/packages/:id/stay-options → forme sûre (champs manquants tolérés). */
 export function normalizeStayOptions(raw) {
@@ -138,7 +153,7 @@ export function normalizeStayOptions(raw) {
         .map((o) => ({
           key: str(o.key),
           // label : nom affiché (« Double » pour la colonne « DBL / pers. ») ; type : clé de la colonne.
-          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity), label: str(rm.label) || str(rm.type), photo: str(rm.photo), description: str(rm.description) })),
+          rooms: arr(o.rooms).map((rm) => ({ type: str(rm.type), qty: num(rm.qty), capacity: num(rm.capacity), label: str(rm.label) || str(rm.type), photo: str(rm.photo), description: str(rm.description), ...(num(rm.childBeds) > 0 ? { childBeds: num(rm.childBeds) } : {}) })),
           onRequest: !!o.onRequest,
           perPerson: num(o.perPerson),
           total: num(o.total),
@@ -202,6 +217,9 @@ export const optionLabel = (option) =>
   arr(option?.rooms)
     .map((r) => `${r.qty} ${r.label || r.type}`)
     .join(" + ");
+
+/** Lits d'appoint de l'option occupés par un enfant (au tarif enfant). */
+export const childExtraBeds = (option) => arr(option?.rooms).reduce((s, r) => s + num(r.childBeds), 0);
 
 /** Le moins cher par personne d'un hôtel (en-tête de la carte). */
 export const cheapestPerPerson = (hotel) =>
@@ -453,7 +471,7 @@ function travelerDoc(t, kind, id, attachments) {
   return att ? { name: str(att.fileName || att.label), uploadedAt: str(att.uploadedAt || att.at) } : null;
 }
 
-const UPLOAD_KINDS = ["passport", "cin", "photo", "vaccine", "other"];
+const UPLOAD_KINDS = ["passport", "cin", "photo", "vaccine", "other", "other2", "other3", "other4", "other5"];
 
 // Numéro masqué par l'API (« ••••567 ») : affiché en indice, jamais renvoyé tel quel.
 export const isMasked = (v) => /[•*]/.test(str(v));
@@ -462,10 +480,10 @@ function normalizeTraveler(t, i, attachments) {
   const id = str(pick(t?.id, t?.tid, t?.travelerId, i));
   // Vue de l'API : documents = [{ kind, label, received, at }] par pièce exigée.
   const docList = Array.isArray(t?.documents)
-    ? t.documents.map((x) => ({ kind: str(x?.kind), label: str(x?.label), received: !!x?.received, at: str(x?.at) }))
+    ? t.documents.map((x) => ({ kind: str(x?.kind), ...(str(x?.slot) ? { slot: str(x.slot) } : {}), label: str(x?.label), received: !!x?.received, at: str(x?.at) }))
     : null;
   const fromList = (kind) => {
-    const x = docList?.find((e) => e.kind === kind && e.received);
+    const x = docList?.find((e) => docSlot(e) === kind && e.received);
     return x ? { name: "", uploadedAt: x.at } : null;
   };
   return {
@@ -492,8 +510,8 @@ export function travelerDocStatus(traveler, requiredDocuments) {
   const d = traveler?.documents || {};
   const list = traveler?.docList;
   return normalizeRequiredDocs(requiredDocuments).map((r) => {
-    const uploadKinds = r.kind === "passport_or_cin" ? ["passport", "cin"] : [r.kind];
-    const entry = list?.find((e) => e.kind === r.kind);
+    const uploadKinds = r.kind === "passport_or_cin" ? ["passport", "cin"] : [docSlot(r)];
+    const entry = list?.find((e) => docSlot(e) === docSlot(r));
     return { ...r, label: r.label || entry?.label || "", uploadKinds, done: entry ? entry.received : uploadKinds.some((k) => !!d[k]) };
   });
 }

@@ -19,6 +19,7 @@ import {
   optionLabel,
   prereservationBody,
   needsList,
+  normalizeRequiredDocs,
   recapTotals,
   resendTriggers,
   reviewQueue,
@@ -206,6 +207,18 @@ describe("coordonnées", () => {
     const base = { kind: "omra", packageId: "o1", date: "2026-12-01", men: 1, women: 0, ages: [], formulaId: "f1", places: [], supplements: [], paxTotal: 1, contact: { name: "A", phone: "0612345678", email: "a@b.ma" } };
     expect(prereservationBody({ ...base, conversationId: "c123", quoteId: "q456" })).toMatchObject({ conversationId: "c123", quoteId: "q456" });
     expect(prereservationBody({ ...base, conversationId: "", quoteId: undefined })).not.toHaveProperty("quoteId");
+  });
+});
+
+describe("pièces « autre » multiples (miroir de l'API)", () => {
+  it("emplacement par rang, libellé vide ou en double sans emplacement", () => {
+    const docs = normalizeRequiredDocs(["passport", { kind: "other", label: "Attestation" }, { kind: "other", label: "Relevé" }, { kind: "other", label: "" }, { kind: "other", label: "relevé" }]);
+    expect(docs.map((d) => d.slot || d.kind)).toEqual(["passport", "other", "other2", "other", "other"]);
+  });
+  it("dépôt de la 2e pièce « autre » sous other2, reconnu dans la vue de l'API", () => {
+    const traveler = { documents: { other: null, other2: null }, docList: [{ kind: "other", label: "Attestation", received: false }, { kind: "other", slot: "other2", label: "Relevé", received: true }] };
+    const st = travelerDocStatus(traveler, [{ kind: "other", label: "Attestation" }, { kind: "other", label: "Relevé" }]);
+    expect(st.map((s) => [s.label, s.uploadKinds, s.done])).toEqual([["Attestation", ["other"], false], ["Relevé", ["other2"], true]]);
   });
 });
 

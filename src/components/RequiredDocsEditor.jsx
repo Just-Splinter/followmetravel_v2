@@ -1,8 +1,8 @@
 // Pièces exigées par voyageur (docs/parcours-reservation.md §5) : liste
 // choisie parmi passeport, CIN, passeport ou CIN, photo, vaccin, autre (libellé).
-// Valeur : ["passport", "photo", { kind: "other", label: "…" }] ; une seule
-// pièce « autre » (l'API garde une entrée par genre de pièce).
-import { normalizeRequiredDocs } from "../services/bookingLogic";
+// Valeur : ["passport", "photo", { kind: "other", label: "…" }, { kind: "other", label: "…" }] ;
+// jusqu'à 5 pièces « autre », chacune avec son libellé (l'API ignore un libellé vide ou en double).
+import { MAX_OTHER_DOCUMENTS, normalizeRequiredDocs } from "../services/bookingLogic";
 
 const DOC_LABELS = {
   passport: "Passeport",
@@ -49,8 +49,8 @@ export default function RequiredDocsEditor({ value, onChange, idPrefix = "rd", i
           <button type="button" className="em-btn-secondary cms-btn-sm" onClick={() => removeOther(i)}>Retirer</button>
         </div>
       ))}
-      {others.length === 0 && (
-        <button type="button" className="em-btn-secondary cms-btn-sm" style={{ justifySelf: "start" }} onClick={() => onChange([...toValue(docs), { kind: "other", label: "" }])}>
+      {others.length < MAX_OTHER_DOCUMENTS && (
+        <button type="button" className="em-btn-secondary cms-btn-sm" style={{ justifySelf: "start" }} disabled={others.some((d) => !d.label.trim())} title={others.some((d) => !d.label.trim()) ? "Nommez d'abord la pièce ajoutée" : undefined} onClick={() => onChange([...toValue(docs), { kind: "other", label: "" }])}>
           Ajouter une autre pièce
         </button>
       )}

@@ -517,7 +517,7 @@ function computeBasePrice(
     return { total: ppPrice * pax, verified: true, pax };
   }
 
-  const bodyHotels = parseJSON<{ hotelId?: string; name?: string; rooms?: { type?: string; qty?: unknown }[] }[]>(body.hotels, []);
+  const bodyHotels = parseJSON<{ hotelId?: string; name?: string; rooms?: { type?: string; qty?: unknown; childBeds?: unknown }[] }[]>(body.hotels, []);
   if (!Array.isArray(bodyHotels) || !bodyHotels.length) {
     return { total: null, verified: false, reason: "hotels payload vide ou invalide", pax: 0 };
   }
@@ -549,7 +549,9 @@ function computeBasePrice(
       // Colonne d'après son libellé (position sous les en-têtes), sinon le type générique (« Double »).
       const rt = resolveRoomType(category, line.type);
       if (!rt) return { total: null, verified: false, reason: `type de chambre "${line.type}" inconnu`, pax: 0 };
-      const linePax = (Number(line.qty) || 0) * rt.paxPerRoom;
+      // Lits d'appoint d'une Triple (ou plus) occupés par un enfant : il paie la ligne de sa colonne
+      // enfant (« ENF 5-11 ans »), pas le prix de la chambre (lineRoomPax).
+      const linePax = lineRoomPax(line, rt.paxPerRoom);
       // Circuit : prix de la formule, compté une fois (première étape) ; pas d'addition des étapes.
       const listed = mode === "circuit" ? groupPrice(stages, rt.colIdx) : parsePrice(hotel.cols?.[rt.colIdx]);
       const unit = mode === "circuit" && i > 0 ? 0 : listed;
@@ -565,6 +567,16 @@ function computeBasePrice(
   }
 
   return { total: baseTotal, verified: true, pax, hotelSupplements };
+}
+
+/**
+ * Voyageurs payés au prix d'une ligne de chambre : quantité × voyageurs par unité, moins les lits
+ * d'appoint occupés par un enfant (`childBeds`), payés à part sur la ligne de sa colonne enfant.
+ */
+export function lineRoomPax(line: { qty?: unknown; childBeds?: unknown }, paxPerRoom: number): number {
+  const full = (Number(line.qty) || 0) * paxPerRoom;
+  const beds = Math.floor(Number(line.childBeds) || 0);
+  return full - Math.max(0, Math.min(beds, full));
 }
 
 /**

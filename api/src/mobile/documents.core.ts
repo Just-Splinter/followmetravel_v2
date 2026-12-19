@@ -70,7 +70,7 @@ export function documentList(data: Record<string, unknown>, o: { isOmra?: boolea
     if (required) {
       for (const doc of travelerDocuments(required, String(p.id ?? i), attachments)) {
         const file = doc.key ? attached(doc.key) : undefined;
-        out.push({ key: doc.key ?? `${uploadKindsFor({ kind: doc.kind })[0]}:${p.id ?? i}`, family: "client", label: `${doc.label} — ${who}`, status: file ? "received" : "expected", ...(file ? { fileId: file.fileId, at: file.at } : {}) });
+        out.push({ key: doc.key ?? `${uploadKindsFor({ kind: doc.kind, slot: doc.slot })[0]}:${p.id ?? i}`, family: "client", label: `${doc.label} — ${who}`, status: file ? "received" : "expected", ...(file ? { fileId: file.fileId, at: file.at } : {}) });
       }
     } else {
       const key = `passport:${p.id ?? i}`;

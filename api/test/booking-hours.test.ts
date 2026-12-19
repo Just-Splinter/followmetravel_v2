@@ -121,6 +121,36 @@ describe("pièces exigées", () => {
     expect(parseRequiredDocuments([])).toBeNull();
     expect(parseRequiredDocuments('["cin"]')).toEqual([{ kind: "cin" }]);
   });
+  it("plusieurs pièces « autre » : une par libellé, 5 au plus, chacune déposée à son emplacement", () => {
+    const list = parseRequiredDocuments([
+      "passport",
+      { kind: "other", label: "Attestation de travail" },
+      { kind: "other", label: "Relevé bancaire" },
+      { kind: "other", label: "relevé BANCAIRE" },
+      { kind: "other", label: "" },
+      ...["A", "B", "C", "D"].map((label) => ({ kind: "other", label })),
+    ])!;
+    expect(list).toEqual([
+      { kind: "passport" },
+      { kind: "other", label: "Attestation de travail" },
+      { kind: "other", label: "Relevé bancaire", slot: "other2" },
+      { kind: "other", label: "A", slot: "other3" },
+      { kind: "other", label: "B", slot: "other4" },
+      { kind: "other", label: "C", slot: "other5" },
+    ]);
+    // Relu depuis le dossier (avec ses emplacements) : même résultat.
+    expect(parseRequiredDocuments(JSON.stringify(list))).toEqual(list);
+    const docs = travelerDocuments(list, "t1", [{ key: "other2:t1", at: "2026-11-20T10:00:00Z" }, { key: "other:t2" }]);
+    expect(docs.map((d) => [d.label, d.received, d.key])).toEqual([
+      ["Passeport", false, null],
+      ["Attestation de travail", false, null],
+      ["Relevé bancaire", true, "other2:t1"],
+      ["A", false, null],
+      ["B", false, null],
+      ["C", false, null],
+    ]);
+    expect(docs[2].slot).toBe("other2");
+  });
   it("passeport ou CIN : satisfait par l'un ou l'autre ; dernier dépôt retenu", () => {
     const docs = travelerDocuments([{ kind: "passport_or_cin" }, ...OMRA_REQUIRED_DOCUMENTS.slice(1)], "t1", [
       { key: "cin:t1", at: "2026-11-20T10:00:00Z" },

@@ -25,6 +25,7 @@ import {
   omraPlaces,
   omraPlacesTotal,
   optionLabel,
+  childExtraBeds,
   prereservationBody,
   recapTotals,
   validateContact,
@@ -645,6 +646,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                             <span className="bk2-option-main">
                               <b>{optionLabel(o)}</b>
                               {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
+                              {childExtraBeds(o) > 0 && <small className="bk2-option-note">{t(childExtraBeds(o) > 1 ? "pr_child_extra_beds" : "pr_child_extra_bed")}</small>}
                               <RoomDetails rooms={o.rooms} />
                             </span>
                             <span className="bk2-option-price">

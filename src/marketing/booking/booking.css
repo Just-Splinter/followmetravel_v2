@@ -234,6 +234,7 @@
 .bk2-options { display: grid; gap: 8px; margin-top: 8px; }
 .bk2-option-main { flex: 1; display: grid; gap: 4px; min-width: 0; }
 .bk2-option-main b { font-size: 14px; font-weight: 600; }
+.bk2-option-note { font-size: 12.5px; color: var(--ink-2); }
 .bk2-option-price { display: grid; text-align: end; gap: 1px; }
 .bk2-option-price small { font-size: 12px; color: var(--ink-2); }
 .bk2-option-price b { font-variant-numeric: tabular-nums; font-size: 15px; }

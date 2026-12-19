@@ -9,7 +9,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
-import { categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
+import { categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, lineRoomPax, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
 import { hasTariffs, soldPackage } from "../reservations/tariffs";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
@@ -235,6 +235,8 @@ export interface RoomLine {
   capacity: number;
   /** Nom affiché au client (« Double » pour la colonne « DBL / pers. »). */
   label: string;
+  /** Lits d'appoint de ces chambres occupés par un enfant, payés au tarif de sa colonne enfant. */
+  childBeds?: number;
 }
 
 export interface StayOption {
@@ -246,7 +248,7 @@ export interface StayOption {
   /** Interne : combinaison, épuisement d'un contingent bloquant, hébergement à enregistrer. */
   combination: Combination;
   blocked: boolean;
-  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number }[]; subtotal: number; pax: number; seasonSupplement?: number }[];
+  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number; childBeds?: number }[]; subtotal: number; pax: number; seasonSupplement?: number }[];
   pax: number;
   departureSupplement: number;
 }
@@ -332,13 +334,30 @@ function stockOf(c: Combination, stages: Hotel[], types: CategoryRoomType[], hel
  * Sous-total d'une étape : prix de la colonne × quantité × voyageurs par unité (règle de
  * computeServerPrice). Circuit : tout le prix de la formule sur la première étape, 0 ensuite.
  */
-const stageSubtotal = (stages: Hotel[], index: number, lines: { type: string; qty: number }[], types: CategoryRoomType[]) =>
+const stageSubtotal = (stages: Hotel[], index: number, lines: { type: string; qty: number; childBeds?: number }[], types: CategoryRoomType[]) =>
   index > 0
     ? 0
     : lines.reduce((sum, l) => {
         const t = types.find((x) => x.label === l.type);
-        return t ? sum + groupPrice(stages, t.colIdx) * l.qty * t.paxPerRoom : sum;
+        return t ? sum + groupPrice(stages, t.colIdx) * lineRoomPax(l, t.paxPerRoom) : sum;
       }, 0);
+
+/**
+ * Lits d'appoint d'une combinaison : au-delà de deux lits, chaque lit d'une chambre (Triple : 1,
+ * Quadruple : 2) peut accueillir un enfant qui a son lit, au tarif de sa colonne enfant. Rend le
+ * nombre d'enfants placés par type de chambre, dans l'ordre des chambres les plus grandes.
+ */
+function extraBedsFor(c: Combination, bedTypes: BedType[], kids: number): Map<string, number> {
+  const out = new Map<string, number>();
+  let left = kids;
+  for (const t of [...bedTypes].sort((a, b) => b.capacity - a.capacity)) {
+    if (left <= 0 || t.capacity < 3) continue;
+    const n = Math.min(left, (c.get(t.type) ?? 0) * (t.capacity - 2));
+    if (n > 0) out.set(t.type, n);
+    left -= n;
+  }
+  return out;
+}
 
 function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): StayOption[] {
   const types = categoryRoomTypes(category);
@@ -348,11 +367,17 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   let infants = 0;
   let asAdults = 0;
   const banded = new Map<string, number>();
+  // Enfants qui ont leur lit ET une colonne enfant tarifée pour leur âge (« ENF 5-11 ans ») : au tarif
+  // enfant sur un lit d'appoint de Triple, au prix adulte dans un lit ordinaire (Double + Single).
+  const bedBands: string[] = [];
   for (const age of ctx.ages) {
     if (age < ctx.infantMaxAge) infants++;
-    // Enfant qui occupe un lit : chambre Triple ou une chambre de plus, au prix adulte.
-    else if (needsBed(age, ctx.childBedFromAge)) asAdults++;
-    else {
+    // Enfant qui occupe un lit : chambre Triple ou une chambre de plus.
+    else if (needsBed(age, ctx.childBedFromAge)) {
+      asAdults++;
+      const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
+      if (band) bedBands.push(band.label);
+    } else {
       const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
       if (band) banded.set(band.label, (banded.get(band.label) ?? 0) + 1);
       else asAdults++;
@@ -367,7 +392,16 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     if (roomsCount(c) > ctx.adults) continue;
     if (roomsCount(c) * MAX_SHARING_PER_ROOM < sharing) continue;
     // Lignes dans l'unité de la colonne (prix, stock, dossier) : 1 chambre « DBL / pers. » = 2 unités.
-    const lines = [...[...c.entries()].map(([type, qty]) => ({ type, qty: qty * unitsPerRoom(types.find((x) => x.label === type)) })), ...[...banded.entries()].map(([type, qty]) => ({ type, qty }))];
+    // Lits d'appoint occupés par un enfant : `childBeds` sur la chambre, l'enfant sur sa colonne enfant.
+    const extra = extraBedsFor(c, bedTypes, bedBands.length);
+    const onExtra = new Map<string, number>();
+    bedBands.slice(0, [...extra.values()].reduce((a, b) => a + b, 0)).forEach((label) => onExtra.set(label, (onExtra.get(label) ?? 0) + 1));
+    const childLines = new Map(banded);
+    for (const [label, n] of onExtra) childLines.set(label, (childLines.get(label) ?? 0) + n);
+    const lines = [
+      ...[...c.entries()].map(([type, qty]) => ({ type, qty: qty * unitsPerRoom(types.find((x) => x.label === type)), ...(extra.get(type) ? { childBeds: extra.get(type)! } : {}) })),
+      ...[...childLines.entries()].map(([type, qty]) => ({ type, qty })),
+    ];
     const body = { hotels: stages.map((h) => ({ hotelId: h.hotelId, name: h.name, rooms: lines })), category: category.label, totalPax: paying, dateFrom: ctx.departure.from, dateTo: ctx.departure.toRaw, supplements: [] };
     const price = computeServerPrice(ctx.pkg, body);
     if (!price.verified || price.total === null) continue;
@@ -375,7 +409,7 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     const stock = stockOf(c, stages, types, ctx.held);
     out.push({
       key: optionKey(c, bedTypes),
-      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity, label: types.find((x) => x.label === type)?.display ?? type })),
+      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity, label: types.find((x) => x.label === type)?.display ?? type, ...(extra.get(type) ? { childBeds: extra.get(type)! } : {}) })),
       onRequest: stock.onRequest,
       blocked: stock.blocked,
       perPerson: paying ? Math.round(total / paying) : total,

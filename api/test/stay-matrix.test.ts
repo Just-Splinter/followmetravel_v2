@@ -95,8 +95,25 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     const opts = withRule(DUBAI, 2, [6]);
     expect(keys(opts)).toEqual(["Double:1|Single:1", "TRIPLE (avec extra bed):1"].sort());
     for (const o of opts) expect(beds(o), o.key).toBe(3);
-    // Prix adulte de la chambre : 3 × Triple / pers. (pas la colonne ENF 5-11,99).
-    expect(opts.find((o) => o.key.startsWith("TRIPLE"))!.total).toBe(3 * 12400);
+    // Triple : l'enfant est sur le lit d'appoint, au tarif ENF 5-11,99 (décision du gérant, 19/12).
+    const triple = opts.find((o) => o.key.startsWith("TRIPLE"))!;
+    expect(triple.total).toBe(2 * 12400 + 10400);
+    expect(triple.rooms[0]).toMatchObject({ qty: 1, childBeds: 1 });
+    expect(triple.hotels[0].rooms).toEqual([{ type: "TRIPLE (avec extra bed)", qty: 3, childBeds: 1 }, { type: "ENF 5-11,99", qty: 1 }]);
+    expect(triple.hotels[0].subtotal).toBe(triple.total);
+    // Double + Single : l'enfant a un lit ordinaire, au prix adulte.
+    expect(opts.find((o) => o.key === "Double:1|Single:1")!.total).toBe(2 * 12400 + 16500);
+  });
+
+  it("Quadruple : deux lits d'appoint, deux enfants au tarif enfant ; sans colonne enfant, prix adulte", () => {
+    const QUAD = sejour(["Quadruple", "Triple", "Double", "Single", "Enfant 5-11 ans"], ["7000", "8000", "9000", "12000", "4000"]);
+    const quad = withRule(QUAD, 2, [6, 8]).find((o) => o.key === "Quadruple:1")!;
+    expect(quad.total).toBe(4 * 7000 - 2 * 7000 + 2 * 4000);
+    // 1 adulte + 2 enfants dans une Triple : un seul lit d'appoint, l'autre enfant au prix Triple.
+    const one = withRule(QUAD, 1, [6, 8]).find((o) => o.key === "Triple:1")!;
+    expect(one.total).toBe(2 * 8000 + 4000);
+    // Enfant de 13 ans : aucune colonne ne le couvre, prix adulte.
+    expect(withRule(QUAD, 2, [13]).find((o) => o.key === "Triple:1")!.total).toBe(3 * 8000);
   });
 
   it("2 parents + enfant de 4 ans : il partage la Double au tarif ENF 2-4,99", () => {

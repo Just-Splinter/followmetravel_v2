@@ -262,7 +262,7 @@ export function dossierView(id: string, d: Record<string, unknown>, ctx: ViewCon
         passportNumber: mask(p.passportNumber),
         passportExpiry: p.passportExpiry ?? null,
         cinNumber: mask(t.cinNumber),
-        documents: travelerDocuments(required, tid, attachments).map((x) => ({ kind: x.kind, label: x.label, received: x.received, at: iso(x.at) })),
+        documents: travelerDocuments(required, tid, attachments).map((x) => ({ kind: x.kind, ...(x.slot ? { slot: x.slot } : {}), label: x.label, received: x.received, at: iso(x.at) })),
       };
     }),
     documents: clientDocumentTypes(d).map((type) => ({ type, label: DOCUMENT_LABELS[type], url: ctx.documentUrl(type) })),
