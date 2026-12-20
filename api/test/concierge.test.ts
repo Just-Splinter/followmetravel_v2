@@ -439,3 +439,52 @@ describe("sélection d'accueil, configuration publique, résumé du conseiller",
     expect(briefDigest(parseBrief({ budgetMax: 12000, budget: "10000-15000" }), DEFAULT_CONCIERGE)).toBe("Budget par personne : 12000 DH au plus");
   });
 });
+
+/* ── quote_price avec enfants : chambres et prix du parcours de réservation (règles enfants) ── */
+
+describe("quote_price : enfants placés par le serveur selon les règles de l'agence", () => {
+  // Istanbul : Triple 9 000, Double 9 900, Single 12 000 par personne, « 2–5 ans » 4 500 ; DEFAULT_AGENCY : bébé < 2 ans gratuit, lit à partir de 5 ans.
+  const ctx = { channel: "whatsapp" as const, conversation: null, contact: null, dryRun: true };
+  const quote = async (t: ReturnType<typeof setup>, args: Record<string, unknown>, c: Parameters<AgentTools["run"]>[2] = ctx) =>
+    (await t.tools.run("quote_price", JSON.stringify({ package_id: "pkgA", departure_index: 0, ...args }), c)).data;
+
+  it("sans enfant : inchangé (chambres composées comme avant)", async () => {
+    const d = await quote(setup(), { adults: 2 });
+    expect(d).toMatchObject({ total_dh: 19800, travelers: 2, rooms: [{ type: "Double", qty: 1 }] });
+  });
+
+  it("enfant de 7 ans : jamais à trois dans une Double, Triple au prix adulte (pas de tarif enfant à son âge)", async () => {
+    const d = await quote(setup(), { adults: 2, children_ages: [7] });
+    expect(d).toMatchObject({ total_dh: 27000, travelers: 3, adults: 2, children_ages: [7], infants: 0, rooms: [{ type: "Triple", qty: 1 }], verified: true });
+    expect(d.other_options).toEqual([expect.objectContaining({ total_dh: 31800, rooms: expect.arrayContaining([{ type: "Double", qty: 1 }, { type: "Single", qty: 1 }]) })]);
+    expect(d.children_rules).toMatch(/À partir de 5 ans/);
+  });
+
+  it("enfant de 5 ans : lit d'appoint de la Triple au tarif enfant de sa colonne", async () => {
+    const d = await quote(setup(), { adults: 2, children_ages: [5] });
+    expect(d).toMatchObject({ total_dh: 9000 * 2 + 4500, rooms: [{ type: "Triple", qty: 1, child_extra_beds: 1 }] });
+  });
+
+  it("enfant de 4 ans : dans le lit des parents au tarif enfant ; bébé gratuit", async () => {
+    expect(await quote(setup(), { adults: 2, children_ages: [4] })).toMatchObject({ total_dh: 19800 + 4500, rooms: [{ type: "Double", qty: 1 }] });
+    expect(await quote(setup(), { adults: 2, children_ages: [1] })).toMatchObject({ total_dh: 19800, infants: 1, travelers: 3 });
+  });
+
+  it("chambres demandées : gardées si permises, sinon la composition la moins chère", async () => {
+    const ok = await quote(setup(), { adults: 2, children_ages: [7], rooms: [{ type: "Double", qty: 1 }, { type: "Single", qty: 1 }] });
+    expect(ok).toMatchObject({ total_dh: 31800, requested_rooms_allowed: true });
+    const refused = await quote(setup(), { adults: 2, children_ages: [7], rooms: [{ type: "Double", qty: 1 }, { type: "2–5 ans", qty: 1 }] });
+    expect(refused).toMatchObject({ total_dh: 27000, requested_rooms_allowed: false, rooms: [{ type: "Triple", qty: 1 }] });
+  });
+
+  it("chat du site : âges repris du brief quand le modèle ne les passe pas", async () => {
+    const web = { channel: "web" as const, conversation: { id: "conv9" } as never, contact: null, dryRun: true, brief: { ...emptyBrief(), adults: 2, childrenAges: [7] } };
+    expect(await quote(setup(), { adults: 2 }, web)).toMatchObject({ total_dh: 27000, children_ages: [7] });
+  });
+
+  it("aucune composition possible (un adulte, trois enfants qui ont leur lit) : erreur, pas de prix", async () => {
+    const d = await quote(setup(), { adults: 1, children_ages: [8, 9, 10] });
+    expect(d.error).toMatch(/aucune composition/);
+    expect(d.total_dh).toBeUndefined();
+  });
+});

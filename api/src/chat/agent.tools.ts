@@ -10,12 +10,13 @@ import { financeOf, reservationTravel } from "../finance/schedule";
 import { PdfService } from "../pdf/pdf.service";
 import { PushService } from "../push/push.service";
 import { ProgrammeFiles } from "../whatsapp/programme-files";
-import { categoryHasPricedRooms, categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type PackageData } from "../reservations/pricing";
+import { categoryHasPricedRooms, categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, normLabel, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type Departure, type PackageData } from "../reservations/pricing";
 import { hasTariffs, isSellable, soldPackage, tariffPeriodFor } from "../reservations/tariffs";
 import { formuleMode, tripNightsOf } from "../reservations/formules";
 import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
 import { hotelMediaOf } from "../booking/hotel-media";
+import { chosenSupplements, departuresOf, packageForDeparture, tripCards, type Pkg, type StayOption, type HotelCard } from "../booking/stay";
 import { MOOD_ANY, bookingUrl, cleanText, normalizePhone, type Channel, type ConciergeSettings, type ToolName } from "./chat.core";
 import { ChatStore, type ContactRow, type ConversationRow } from "./chat.store";
 import {
@@ -76,14 +77,15 @@ export const TOOL_DEFS: Record<ToolName, Json> = {
   }),
   get_package: fn("get_package", "Détail d'un voyage : formules, hôtels, départs (avec leur index), suppléments, lien de la fiche.", { package_id: { type: "string" } }, ["package_id"]),
   get_availability: fn("get_availability", "Places restantes et suppléments par départ d'un voyage.", { package_id: { type: "string" } }, ["package_id"]),
-  quote_price: fn("quote_price", "Calcule le prix exact (serveur) d'un voyage pour un nombre de voyageurs. SEULE source de prix autorisée.", {
+  quote_price: fn("quote_price", "Calcule le prix exact (serveur) d'un voyage pour un nombre de voyageurs. SEULE source de prix autorisée. Avec des enfants, passer TOUJOURS leurs âges (children_ages) : le serveur choisit les chambres selon les règles enfants de l'agence.", {
     package_id: { type: "string" },
-    adults: { type: "integer", description: "Nombre de voyageurs." },
+    adults: { type: "integer", description: "Nombre d'adultes (18 ans et plus) ; les enfants vont dans children_ages. Sans enfant : nombre de voyageurs." },
+    children_ages: { type: "array", items: { type: "integer" }, description: "Âge de chaque enfant (0-17). Voyages : chambres et prix enfants calculés par le serveur (ne pas mettre de colonne enfant dans rooms)." },
     departure_index: { type: "integer", description: "Index du départ (get_package)." },
     formula: { type: "string", description: "Libellé de la formule (catégorie d'hôtels) ou id de formule Omra." },
     rooms: {
       type: "array",
-      description: "Chambres. Voyages : type Single|Double|Twin|Triple|Quadruple (nombre de chambres) ou nom de colonne renvoyé par get_package ; enfants : tranche d'âge (ex. « 2–5 ans »). Omra : quad|triple|double|single|child.",
+      description: "Chambres souhaitées. Voyages : type Single|Double|Twin|Triple|Quadruple (nombre de chambres) ou nom de colonne renvoyé par get_package ; avec children_ages, seulement une préférence (le serveur garde une composition permise, sinon la moins chère). Omra : quad|triple|double|single|child.",
       items: { type: "object", properties: { type: { type: "string" }, qty: { type: "integer" } }, required: ["type", "qty"] },
     },
   }, ["package_id", "adults"]),
@@ -150,6 +152,17 @@ const MAX_RESULT_CHARS = 6_000;
 const CATALOG_TTL_MS = 30_000;
 
 const blobOf = (row: Row): PackageData & Json => parseJSON<PackageData & Json>(row.data.data, {});
+
+/** Règles enfants de l'agence, en clair pour le modèle (réglages Console › Agence). */
+const childRules = (a: Agency) =>
+  [
+    `Moins de ${a.infantMaxAge} ans : bébé, sans lit, ${a.infantPrice > 0 ? `${a.infantPrice} DH` : "gratuit"}.`,
+    a.childBedFromAge > 0
+      ? `À partir de ${a.childBedFromAge} ans : un lit à lui (lit d'appoint d'une Triple au tarif enfant, ou une chambre de plus au prix adulte) ; plus jeune, il dort avec ses parents au tarif enfant.`
+      : "Les enfants partagent la chambre de leurs parents au tarif de la colonne enfant de leur âge.",
+    "Sans tarif enfant pour son âge, un enfant paie le prix adulte. Jamais un enfant seul dans une chambre.",
+    `Lit bébé : ${({ provided: "fourni", on_request: "sur demande, sans supplément", none: "non proposé" } as const)[a.cotPolicy]}${a.familySuiteOnRequest ? " ; suite familiale sur demande (chiffrée par un conseiller)" : ""}.`,
+  ].join(" ");
 
 type Formula = NonNullable<PackageData["hotelCategories"]>[number];
 /**
@@ -219,7 +232,7 @@ export class AgentTools {
         case "search_catalog": return { data: await this.searchCatalog(args) };
         case "get_package": return await this.getPackage(args);
         case "get_availability": return { data: await this.availability(args) };
-        case "quote_price": return await this.quote(args);
+        case "quote_price": return await this.quote(args, ctx);
         case "omra_programs": return { data: await this.omraPrograms(), effect: { omraQuoted: true } };
         case "faq_search": return { data: await this.faq(args) };
         case "create_lead": return await this.createLead(args, ctx);
@@ -515,7 +528,7 @@ export class AgentTools {
   }
 
   /** Prix serveur (computeServerPrice / omraServerPrice) : jamais un prix calculé par le modèle. */
-  async quote(args: Json): Promise<ToolResult> {
+  async quote(args: Json, ctx?: ToolContext): Promise<ToolResult> {
     const row = await this.packageRow(args.package_id);
     const blob = blobOf(row);
     const adults = int(args.adults, 1, 60) ?? 1;
@@ -540,6 +553,10 @@ export class AgentTools {
     const category = categories.find((c) => c.label === args.formula) ?? categories[0];
     const di = int(args.departure_index, 0, 200);
     const departure = di !== null ? (blob.departureDates || [])[di] : (blob.departureDates || []).find((d) => isSellable(blob, d));
+    // Enfants : âges passés à l'outil, sinon ceux du brief du chat du site (comme send_booking_link).
+    const kids = cleanAges(args.children_ages);
+    const ages = kids.length ? kids : ctx?.channel === "web" ? ctx.brief?.childrenAges ?? [] : [];
+    if (ages.length) return this.familyQuote(row, blob, departure, adults, ages, args, rooms);
     const priced = categories.some((c) => categoryHasPricedRooms(c));
     let hotels: Json[] = [];
     let usedRooms = rooms;
@@ -572,6 +589,68 @@ export class AgentTools {
         note: "Prix calculé par le système de l'agence ; places et tarifs à confirmer à la réservation.",
       },
       effect: { pax, packageId: row.id },
+    };
+  }
+
+  /**
+   * Devis d'un groupe avec enfants : les chambres et les prix du parcours de réservation du site
+   * (stay.ts, réglages enfants de l'agence : bébé, lit à partir de `childBedFromAge` ans, lit
+   * d'appoint de Triple au tarif enfant), jamais une composition de chambres choisie par le
+   * modèle. Les chambres demandées (`rooms`) ne sont qu'une préférence parmi les compositions
+   * permises ; sinon la moins chère. Frais obligatoires pour tous les voyageurs, comme le site.
+   */
+  private async familyQuote(row: Row, blob: PackageData & Json, departure: Departure | undefined, adults: number, ages: number[], args: Json, wanted: { type: string; qty: number }[]): Promise<ToolResult> {
+    if (!departure) return { data: { error: "aucun départ en vente pour ce voyage" } };
+    const pkg = blob as Pkg;
+    const dep = departuresOf(pkg, todayIso()).find((d) => d.from === String(departure.from ?? "") && d.toRaw === String(departure.to ?? departure.from ?? ""));
+    if (!dep || dep.withoutTariff) return { data: { error: "prix non calculable (départ sans tarif : aucune période ne le couvre)" } };
+    if (dep.closed) return { data: { error: "départ fermé à la réservation" } };
+    const agency = await this.agency.get();
+    const cards = tripCards({
+      pkg: packageForDeparture(pkg, dep), departure: dep, adults, ages,
+      infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, childBedFromAge: agency.childBedFromAge, held: new Map(),
+    });
+    const inFormula = cards.filter((c) => args.formula && normLabel(c.formula) === normLabel(args.formula));
+    const candidates = (inFormula.length ? inFormula : cards).flatMap((card) => card.options.map((option) => ({ card, option })));
+    if (!candidates.length) {
+      return { data: { error: "aucune composition de chambres ne loge ce groupe selon les règles de l'agence (au moins un adulte par chambre, lit à partir de l'âge prévu) : proposer un conseiller", children_rules: childRules(agency) } };
+    }
+    const travelers = adults + ages.length;
+    const fees = chosenSupplements(pkg, [], travelers);
+    const feeLines = "error" in fees ? [] : fees;
+    const feesTotal = feeLines.reduce((s, l) => s + l.price, 0);
+    const sameRooms = (o: StayOption) =>
+      wanted.length > 0 && wanted.length === o.rooms.length &&
+      wanted.every((w) => o.rooms.some((r) => r.qty === w.qty && [r.label, r.type].some((x) => normLabel(x) === normLabel(w.type))));
+    const sorted = [...candidates].sort((a, b) => a.option.total - b.option.total);
+    const chosen = sorted.find((c) => sameRooms(c.option)) ?? sorted[0];
+    const roomsOf = (o: StayOption) => o.rooms.map((r) => ({ type: r.label, qty: r.qty, ...(r.childBeds ? { child_extra_beds: r.childBeds } : {}) }));
+    const hotelOf = (c: HotelCard) => (c.mode === "circuit" || c.hotelId === "package" ? null : c.name);
+    const { card, option } = chosen;
+    const total = option.total + feesTotal;
+    return {
+      data: {
+        package_id: row.id,
+        title: row.data.title,
+        formula: card.formula || null,
+        hotel: hotelOf(card),
+        departure: { from: departure.from, to: departure.to, start: dep.date },
+        adults,
+        children_ages: ages,
+        infants: ages.filter((a) => a < agency.infantMaxAge).length,
+        travelers,
+        rooms: card.hotelId === "package" ? null : roomsOf(option),
+        requested_rooms_allowed: wanted.length ? sameRooms(option) : null,
+        departure_supplement_per_person_dh: option.departureSupplement,
+        mandatory_fees: feeLines.map((x) => ({ label: x.label, per_person_dh: x.pricePerPax, travelers: x.qty, total_dh: x.price })),
+        departure_label: dep.label || null,
+        total_dh: total,
+        other_options: sorted.filter((c) => c !== chosen).slice(0, 3).map((c) => ({ formula: c.card.formula || null, hotel: hotelOf(c.card), rooms: roomsOf(c.option), total_dh: c.option.total + feesTotal })),
+        children_rules: childRules(agency),
+        verified: true,
+        note: "Prix calculé par le système de l'agence avec les règles enfants ; places et tarifs à confirmer à la réservation.",
+      },
+      effect: { pax: travelers, packageId: row.id },
     };
   }
 
