@@ -4,7 +4,7 @@
 // assistant chat/WhatsApp, devis de l'app) : ?depart=<n> (rang du départ),
 // ?children=<n>, ?formule=<n>&hotel=<n> (rangs dans les formules du voyage),
 // ?date= une date souhaitée quelconque (formulaire d'accueil).
-import { isIsoDay, nearestDeparture } from "../../services/bookingLogic";
+import { MAX_CHILD_AGE, isIsoDay, nearestDeparture } from "../../services/bookingLogic";
 
 const int = (v) => (v === null || v === undefined || v === "" || isNaN(Number(v)) ? null : Math.floor(Number(v)));
 
@@ -21,9 +21,13 @@ export function bookingPrefill(q, { departures = [], hotelCategories = [] } = {}
   if (!date && idx !== null && departures[idx]) date = departures[idx].date;
 
   const agesParam = q.get("ages");
-  const ages = agesParam
+  const allAges = agesParam
     ? agesParam.split(",").map((a) => (a.trim() === "" ? "" : Math.max(0, Math.min(17, int(a) ?? 0)))).slice(0, 10)
     : Array.from({ length: Math.max(0, Math.min(10, int(q.get("children")) || 0)) }, () => "");
+  // À partir de 12 ans (MAX_CHILD_AGE + 1), un voyageur compte comme adulte (lien du Concierge, devis de l'app).
+  const ages = allAges.filter((a) => a === "" || a <= MAX_CHILD_AGE);
+  const teens = allAges.length - ages.length;
+  const adultsParam = int(q.get("adults"));
 
   let hotelId = q.get("h") || "";
   const f = int(q.get("formule"));
@@ -32,7 +36,8 @@ export function bookingPrefill(q, { departures = [], hotelCategories = [] } = {}
 
   return {
     date,
-    adults: int(q.get("adults")) || undefined,
+    // Sans « adults » dans le lien, le parcours part de 2 adultes : les ados s'y ajoutent.
+    adults: adultsParam ? adultsParam + teens : teens ? 2 + teens : undefined,
     men: int(q.get("men")) ?? undefined,
     women: int(q.get("women")) ?? undefined,
     ages,

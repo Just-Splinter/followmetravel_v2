@@ -26,3 +26,13 @@ describe("bookingPrefill", () => {
     expect(tripBookingPath("p1")).toBe("/reserver/p1");
   });
 });
+
+describe("âges : enfant jusqu'à 11 ans, adulte à partir de 12 ans", () => {
+  it("les âges de 12 ans et plus d'un lien deviennent des adultes", async () => {
+    const { bookingPrefill: pf } = await import("./prefill");
+    expect(pf(new URLSearchParams("adults=2&ages=4,14,9,12"))).toMatchObject({ adults: 4, ages: [4, 9] });
+    expect(pf(new URLSearchParams("ages=15"))).toMatchObject({ adults: 3, ages: [] });
+    expect(pf(new URLSearchParams("adults=2&ages=11,"))).toMatchObject({ adults: 2, ages: [11, ""] });
+    expect(pf(new URLSearchParams("ages=3")).adults).toBeUndefined();
+  });
+});

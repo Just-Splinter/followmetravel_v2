@@ -17,7 +17,9 @@ import {
   MAX_TRAVELERS,
   agesComplete,
   bookingErrorKind,
+  adultPrice,
   cheapestPerPerson,
+  mixedAdultPrices,
   childAges,
   findSelection,
   isInfant,
@@ -260,6 +262,19 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const canContinue = ready && !loading && choiceOk && !seatsShort && !stay?.departure.closed;
   const onRequest = omra ? places.some((p) => placeTypes.find((x) => x.type === p.type)?.onRequest) : !!sel?.option.onRequest;
 
+  // Détail du prix (API stay-options) : libellé d'une ligne et résumé des enfants sous l'option.
+  const priceLineLabel = (b) =>
+    b.kind === "room" ? b.label
+      : b.kind === "extraBed" ? fill(t("pr_bd_extra"), { room: b.label })
+      : b.kind === "child" ? fill(t("pr_bd_child"), { band: b.label })
+      : b.kind === "infant" ? t("pr_bd_infant")
+      : t("pr_bd_free");
+  const kidsNote = (o) =>
+    (o.breakdown || [])
+      .filter((b) => b.kind !== "room")
+      .map((b) => `${b.persons} × ${priceLineLabel(b)} ${b.unit > 0 ? money(b.unit) : t("pr_free").toLowerCase()}`)
+      .join(" · ");
+
   const facets = hotelFacets(stay?.hotels || []);
   const activeFilters = effectiveFilters(hotelFilters, facets);
   const shownHotels = stay ? filterSortHotels(stay.hotels, activeFilters, hotelSort, { pinnedId: sel?.hotel.hotelId || null, preferredId: prefill.hotelId || null }) : [];
@@ -400,9 +415,11 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
       {ages.map((a, i) => (
         <label key={i} className="bk2-field bk2-field--age">
           <span>{fill(t("pr_child_age"), { n: i + 1 })}</span>
-          <select value={a === "" ? "" : String(a)} onChange={(e) => setAge(i, e.target.value)} aria-invalid={a === ""}>
+          <select value={a === "" ? "" : String(a < infantMaxAge ? 0 : a)} onChange={(e) => setAge(i, e.target.value)} aria-invalid={a === ""}>
             <option value="">{t("pr_age_pick")}</option>
-            {Array.from({ length: MAX_CHILD_AGE + 1 }, (_, n) => (
+            {/* « Moins de 2 ans » (bébé), puis 2 à 11 ans : à partir de 12 ans, c'est un adulte. */}
+            <option value={0}>{fill(t("pr_age_under"), { n: infantMaxAge })}</option>
+            {Array.from({ length: Math.max(0, MAX_CHILD_AGE + 1 - infantMaxAge) }, (_, k) => infantMaxAge + k).map((n) => (
               <option key={n} value={n}>{ageLabel(t, n)}</option>
             ))}
           </select>
@@ -424,7 +441,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
             <Stepper id="bk2-women" label={t("pr_women")} value={women} min={0} max={MAX_TRAVELERS} onChange={setWomen} />
           </>
         ) : (
-          <Stepper id="bk2-adults" label={t("pr_adults")} value={adults} min={1} max={MAX_TRAVELERS} onChange={setAdults} />
+          <Stepper id="bk2-adults" label={t("pr_adults")} hint={t("pr_adults_hint")} value={adults} min={1} max={MAX_TRAVELERS} onChange={setAdults} />
         )}
         <Stepper id="bk2-children" label={t("pr_children")} hint={t("pr_children_hint")} value={ages.length} min={0} max={10} onChange={setChildren} />
         {childAgesBlock}
@@ -632,7 +649,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                     <h4 id={`bk2-h-${h.hotelId}`}>{h.name}</h4>
                     <p className="bk2-meta">
                       {[circuit ? h.itinerary.map((s) => s.city || s.name).join(" → ") : h.city, h.nights ? (h.nights === 1 ? t("pr_night") : fill(t("pr_nights"), { n: h.nights })) : ""].filter(Boolean).join(" · ")}
-                      {from !== null && <> · {t("pr_from")} <b>{money(from)}</b> {t("pr_per_pers")}</>}
+                      {from !== null && <> · {t("pr_from")} <b>{money(from)}</b> {t(h.options.some((o) => adultPrice(o) !== null) ? "pr_per_adult" : "pr_per_pers")}</>}
                     </p>
                     {h.itinerary.length > 1 && (
                       <ol className="bk2-itin" aria-label={t("pr_itinerary")}>
@@ -651,10 +668,11 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                               <b>{optionLabel(o)}</b>
                               {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
                               {childExtraBeds(o) > 0 && <small className="bk2-option-note">{t(childExtraBeds(o) > 1 ? "pr_child_extra_beds" : "pr_child_extra_bed")}</small>}
+                              {kidsNote(o) && <small className="bk2-option-note">{kidsNote(o)}</small>}
                               <RoomDetails rooms={o.rooms} />
                             </span>
                             <span className="bk2-option-price">
-                              <small>{money(o.perPerson)} {t("pr_per_pers")}</small>
+                              <small>{adultPrice(o) !== null ? `${mixedAdultPrices(o) ? `${t("pr_from")} ` : ""}${money(adultPrice(o))} ${t("pr_per_adult")}` : `${money(o.perPerson)} ${t("pr_per_pers")}`}</small>
                               <b>{money(o.total)}</b>
                             </span>
                           </button>
@@ -764,6 +782,12 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
             <dd>{money(stayTotal)}</dd>
           </div>
         )}
+        {stayTotal > 0 && !omra && (sel.option.breakdown || []).map((b, i) => (
+          <div key={`bd-${i}`} className="is-sub">
+            <dt>{priceLineLabel(b)} <small>× {b.persons}{b.unit > 0 ? ` · ${money(b.unit)}` : ""}</small></dt>
+            <dd>{b.total > 0 ? money(b.total) : t("pr_free")}</dd>
+          </div>
+        ))}
         {recap.seasonTotal !== 0 && (
           <div className="is-sub"><dt>{stay?.departure.label ? fill(t("pr_recap_season"), { label: stay.departure.label }) : t("pr_recap_season_plain")}</dt><dd>{money(recap.seasonTotal)}</dd></div>
         )}

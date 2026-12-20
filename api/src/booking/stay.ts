@@ -253,8 +253,23 @@ export interface RoomLine {
   childBeds?: number;
 }
 
+/**
+ * Détail du prix d'une option (récapitulatif du site) : voyageurs au prix de la chambre, lits
+ * d'appoint au prix de la chambre, colonnes enfant, bébés, enfants gratuits. La somme des `total`
+ * fait le prix des chambres (sans supplément de saison ni de départ).
+ */
+export interface PriceLine {
+  kind: "room" | "extraBed" | "child" | "infant" | "free";
+  /** Chambre (« Double ») ou colonne enfant (« -5 Ans ») ; vide pour un bébé au tarif agence ou un enfant gratuit. */
+  label: string;
+  persons: number;
+  unit: number;
+  total: number;
+}
+
 export interface StayOption {
   key: string;
+  breakdown: PriceLine[];
   rooms: RoomLine[];
   onRequest: boolean;
   perPerson: number;
@@ -444,10 +459,28 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     if (!price.verified || price.total === null) return null;
     const total = price.total + (infantCol ? 0 : infants * ctx.infantPrice);
     const stock = stockOf(c, stages, types, ctx.held);
+    const breakdown: PriceLine[] = [];
+    for (const raw of lines) {
+      const l = raw as { type: string; qty: number; childBeds?: number; extraBedsRoomPrice?: number };
+      const t = types.find((x) => x.label === l.type);
+      if (!t) continue;
+      const unit = groupPrice(stages, t.colIdx);
+      if (t.beds) {
+        const persons = lineRoomPax({ qty: l.qty, childBeds: l.childBeds }, t.paxPerRoom);
+        if (persons > 0) breakdown.push({ kind: "room", label: t.display, persons, unit, total: unit * persons });
+        const added = l.extraBedsRoomPrice ?? 0;
+        if (added > 0) breakdown.push({ kind: "extraBed", label: t.display, persons: added, unit, total: unit * added });
+      } else {
+        breakdown.push({ kind: infantCol && t.label === infantCol.label ? "infant" : "child", label: t.label.trim(), persons: l.qty, unit, total: unit * l.qty });
+      }
+    }
+    if (infants && !infantCol) breakdown.push({ kind: "infant", label: "", persons: infants, unit: ctx.infantPrice, total: infants * ctx.infantPrice });
+    if (free) breakdown.push({ kind: "free", label: "", persons: free, unit: 0, total: 0 });
     // Affichage : lits d'appoint occupés par un enfant, dans la Triple ou ajoutés à la chambre.
     const shown = (type: string) => (extras.get(type)?.childBeds ?? 0) + (extras.get(type)?.extraBeds ?? 0);
     return {
       key: optionKey(c, bedTypes),
+      breakdown,
       rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity, label: types.find((x) => x.label === type)?.display ?? type, ...(shown(type) ? { childBeds: shown(type) } : {}) })),
       onRequest: stock.onRequest,
       blocked: stock.blocked,
@@ -566,7 +599,7 @@ export function perPersonCard(ctx: TripContext, title: string): HotelCard | null
   const total = price.total + infants * ctx.infantPrice;
   return {
     hotelId: "package", name: title, city: "", stars: null, nights: 0, photo: null, photos: [], roomMedia: {}, formula: "", itinerary: [], category: "", mode: "sejour", familyRoom: false,
-    options: [{ key: "pax", rooms: [], onRequest: false, blocked: false, perPerson: paying ? Math.round(total / paying) : total, total, combination: new Map(), hotels: [], pax: paying, departureSupplement: price.departureSupplement ?? 0 }],
+    options: [{ key: "pax", breakdown: [], rooms: [], onRequest: false, blocked: false, perPerson: paying ? Math.round(total / paying) : total, total, combination: new Map(), hotels: [], pax: paying, departureSupplement: price.departureSupplement ?? 0 }],
   };
 }
 

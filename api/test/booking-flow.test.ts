@@ -55,7 +55,9 @@ describe("GET /v1/packages/:id/stay-options", () => {
     });
     const h1 = out.hotels.find((h) => h.hotelId === "h1")!;
     expect(h1).toMatchObject({ photo: "https://media.test/h1.jpg", formula: "Confort" });
-    expect(Object.keys(h1.options[0]).sort()).toEqual(["key", "onRequest", "perPerson", "rooms", "seasonSupplement", "total"]);
+    expect(Object.keys(h1.options[0]).sort()).toEqual(["breakdown", "key", "onRequest", "perPerson", "rooms", "seasonSupplement", "total"]);
+    // Détail du prix pour le récapitulatif : voyageurs au prix de la chambre (pas de champ interne).
+    expect(h1.options[0].breakdown.every((b: { kind: string }) => ["room", "extraBed", "child", "infant", "free"].includes(b.kind))).toBe(true);
   });
   it("erreurs : voyage inconnu ou brouillon 404, départ fermé 409, date inconnue 400", async () => {
     const { svc } = setup();

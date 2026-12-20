@@ -55,6 +55,8 @@ describe("matrice des combinaisons de chambres", () => {
             const rooms = o.rooms.reduce((s, r) => s + r.qty, 0);
             // Chaque chambre a au moins un adulte : jamais un enfant seul.
             expect(rooms, `${o.key} : plus de chambres que d'adultes`).toBeLessThanOrEqual(adults);
+            // Le détail du prix fait le prix des chambres (bébés au tarif agence compris).
+            if (o.key !== "pax") expect(o.breakdown.reduce((s, b) => s + b.total, 0), `${o.key} : détail`).toBe(o.hotels[0].subtotal + infants * 500);
             // Le total correspond au prix par personne (arrondi) et compte les bébés au tarif agence.
             expect(o.total).toBeGreaterThan(0);
             expect(Math.abs(o.perPerson * o.pax - o.total)).toBeLessThanOrEqual(o.pax);
@@ -168,6 +170,16 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     expect(one([1])[0]).toEqual(["Double / personne:1", 2 * 8000 + 1200, 0]);
     // 13 ans : aucune tranche, lit d'appoint au prix Double par personne.
     expect(one([13])).toEqual([["Double / personne:1", 3 * 8000, 1]]);
+    // Détail affiché au client : adultes au prix Double, enfant « -12 ans » sur le lit d'appoint, bébé au prix du voyage.
+    expect(withRule(IST, 2, [6, 1])[0].breakdown).toEqual([
+      { kind: "room", label: "Double", persons: 2, unit: 8000, total: 16000 },
+      { kind: "child", label: "-12 ans", persons: 1, unit: 6500, total: 6500 },
+      { kind: "infant", label: "bebe", persons: 1, unit: 1200, total: 1200 },
+    ]);
+    expect(withRule(IST, 2, [13])[0].breakdown).toEqual([
+      { kind: "room", label: "Double", persons: 2, unit: 8000, total: 16000 },
+      { kind: "extraBed", label: "Double", persons: 1, unit: 8000, total: 8000 },
+    ]);
     const [o] = withRule(IST, 2, [6, 1]);
     expect(o.hotels[0].rooms).toEqual([{ type: "Double / personne", qty: 2, extraBeds: 1 }, { type: "-12 ans", qty: 1 }, { type: "bebe", qty: 1 }]);
     expect(o.hotels[0].subtotal).toBe(o.total);

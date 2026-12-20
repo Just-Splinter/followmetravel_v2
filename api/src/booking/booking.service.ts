@@ -862,7 +862,7 @@ function publicCard(c: HotelCard) {
     options: c.options.map((o) => ({
       key: o.key,
       rooms: o.rooms.map((r) => ({ ...r, photo: roomOf(r.type)?.photo ?? null, description: roomOf(r.type)?.description ?? null })),
-      onRequest: o.onRequest, perPerson: o.perPerson, total: o.total,
+      onRequest: o.onRequest, perPerson: o.perPerson, total: o.total, breakdown: o.breakdown,
       // Supplément de saison des hôtels pour ce départ (compris dans total) : détail du récapitulatif.
       seasonSupplement: o.hotels.reduce((s, h) => s + (h.seasonSupplement ?? 0), 0),
     })),

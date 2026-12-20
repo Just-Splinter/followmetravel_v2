@@ -86,7 +86,7 @@ describe("normalizeStayOptions", () => {
     expect(optionLabel({ rooms: [{ type: "DBL / pers.", label: "Double", qty: 1 }] })).toBe("1 Double");
   });
   it("query : âges valides seulement", () => {
-    expect(stayQuery({ kind: "trip", date: "2026-12-13", adults: 2, ages: [4, "", 30] })).toEqual({ date: "2026-12-13", children: "4,17", adults: "2" });
+    expect(stayQuery({ kind: "trip", date: "2026-12-13", adults: 2, ages: [4, "", 30] })).toEqual({ date: "2026-12-13", children: "4,11", adults: "2" });
   });
 });
 
@@ -391,5 +391,29 @@ describe("chambre familiale sur devis (dès deux enfants)", () => {
     expect(s.hotels.map((h) => h.hotelId)).toEqual(["h1"]);
     expect(find(s, { hotelId: "h1", optionKey: FAMILY_ROOM_KEY })).toMatchObject({ option: { familyRoom: true, total: 0, rooms: [] } });
     expect(find(s, { hotelId: "h2", optionKey: FAMILY_ROOM_KEY })).toBeNull();
+  });
+});
+
+describe("détail du prix (prix adulte, dès)", () => {
+  it("prix adulte = plus bas prix par personne des chambres ; « dès » de la carte sur ce prix, sinon la moyenne", async () => {
+    const { adultPrice, cheapestPerPerson: cheapest, mixedAdultPrices, normalizeStayOptions: norm } = await import("./bookingLogic");
+    const s = norm({ hotels: [{ hotelId: "h1", name: "Grand Ons", options: [
+      { key: "Double:1", perPerson: 6600, total: 26400, rooms: [{ type: "Double", qty: 1 }], breakdown: [
+        { kind: "room", label: "Double", persons: 2, unit: 8000, total: 16000 },
+        { kind: "child", label: "-5 Ans", persons: 2, unit: 5200, total: 10400 },
+        { kind: "bizarre", label: "x", persons: 1, unit: 1, total: 1 },
+      ] },
+      { key: "Double:1|Single:1", perPerson: 9000, total: 27000, rooms: [], breakdown: [
+        { kind: "room", label: "Double", persons: 1, unit: 8000, total: 8000 },
+        { kind: "room", label: "Single", persons: 1, unit: 9850, total: 9850 },
+      ] },
+    ] }] });
+    const [a, b] = s.hotels[0].options;
+    expect(a.breakdown.map((x) => x.kind)).toEqual(["room", "child"]);
+    expect(adultPrice(a)).toBe(8000);
+    expect(mixedAdultPrices(a)).toBe(false);
+    expect(mixedAdultPrices(b)).toBe(true);
+    expect(cheapest(s.hotels[0])).toBe(8000);
+    expect(cheapest({ options: [{ perPerson: 6600, breakdown: [] }] })).toBe(6600);
   });
 });

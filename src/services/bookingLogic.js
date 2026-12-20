@@ -32,7 +32,8 @@ export function asObject(v) {
 }
 
 export const MAX_TRAVELERS = 20;
-export const MAX_CHILD_AGE = 17;
+/** Enfant : jusqu'à 11 ans (décision du gérant du 20/12, comme la colonne « -12 ans ») ; à partir de 12 ans, adulte. */
+export const MAX_CHILD_AGE = 11;
 
 /* ─── Dates ───────────────────────────────────────────────────────────── */
 
@@ -159,6 +160,10 @@ export function normalizeStayOptions(raw) {
           total: num(o.total),
           // Supplément de saison des hôtels pour ce départ, compris dans total (récapitulatif).
           seasonSupplement: num(o.seasonSupplement),
+          // Détail du prix : voyageurs au prix de la chambre, lits d'appoint, enfants, bébés, gratuits.
+          breakdown: arr(o.breakdown)
+            .map((b) => ({ kind: str(b?.kind), label: str(b?.label), persons: num(b?.persons), unit: num(b?.unit), total: num(b?.total) }))
+            .filter((b) => PRICE_LINE_KINDS.includes(b.kind) && b.persons > 0),
         }))
         .filter((o) => o.key),
       // Chambre familiale sur devis (dès deux enfants), en plus des chambres à prix fixe.
@@ -223,9 +228,21 @@ export const optionLabel = (option) =>
 /** Lits d'appoint de l'option occupés par un enfant (au tarif enfant). */
 export const childExtraBeds = (option) => arr(option?.rooms).reduce((s, r) => s + num(r.childBeds), 0);
 
-/** Le moins cher par personne d'un hôtel (en-tête de la carte). */
+export const PRICE_LINE_KINDS = ["room", "extraBed", "child", "infant", "free"];
+
+/** Prix adulte d'une option : le plus bas prix par personne de ses chambres (null sans détail). */
+export const adultPrice = (option) =>
+  arr(option?.breakdown).reduce((min, b) => (b.kind === "room" && b.unit > 0 && (min === null || b.unit < min) ? b.unit : min), null);
+
+/** L'option a-t-elle plusieurs prix adulte (Double + Single…) ? */
+export const mixedAdultPrices = (option) => new Set(arr(option?.breakdown).filter((b) => b.kind === "room" && b.unit > 0).map((b) => b.unit)).size > 1;
+
+/** Le moins cher par adulte d'un hôtel (en-tête de la carte, tri par prix) ; sans détail, le prix moyen par personne. */
 export const cheapestPerPerson = (hotel) =>
-  arr(hotel?.options).reduce((min, o) => (o.perPerson > 0 && (min === null || o.perPerson < min) ? o.perPerson : min), null);
+  arr(hotel?.options).reduce((min, o) => {
+    const p = adultPrice(o) ?? (o.perPerson > 0 ? o.perPerson : null);
+    return p !== null && (min === null || p < min) ? p : min;
+  }, null);
 
 /** Clé de la chambre familiale sur devis (FAMILY_ROOM_KEY de l'API) et son option : pas de prix, l'équipe le met dans l'offre. */
 export const FAMILY_ROOM_KEY = "famille";
