@@ -98,7 +98,8 @@ export function childBand(label: unknown): { min: number; max: number } | null {
 }
 
 /** Colonne de prix des bébés (« bébé », « bebe », « BB », « Baby 0-2 », « Infant ») : prix du bébé pour ce voyage. */
-export const isInfantColumn = (label: unknown) => /^(?:b[ée]b[ée]s?|bb|baby|infants?|inf)\b/.test(normLabel(label));
+// Pas de \b : en JavaScript, \b ne voit pas la fin de « bébé » (é n'est pas un caractère de mot).
+export const isInfantColumn = (label: unknown) => /^(?:b[ée]b[ée]s?|bb|baby|infants?|inf)(?![a-zà-ÿ])/.test(normLabel(label));
 
 export interface CategoryRoomType {
   label: string;

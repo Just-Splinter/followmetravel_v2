@@ -7,7 +7,7 @@
 // date de début. Pas de période = pas de vente. Les prix d'une période ont la forme de
 // `hotel.cols` : prix aux positions des chambres, null = colonne non tarifaire (Pension…).
 import { formuleMode, groupPrice } from "./formules";
-import { childBand, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
+import { childBand, isInfantColumn, parsePriceCell, roomCapacity, roomTypesFor } from "./roomTypes";
 
 /** Clé d'un package dans une période : son id, sinon son libellé. */
 export const tariffFormuleKey = (c) => String(c?.id ?? c?.label ?? "");
@@ -319,3 +319,46 @@ export const periodDepartures = (pkg, p) => (pkg?.departureDates || []).filter((
 
 /** Départs du voyage sans tarif (aucune période ne les couvre). */
 export const departuresWithoutTariff = (pkg) => (pkg?.departureDates || []).filter((d) => d?.from && isWithoutTariff(pkg, d));
+
+/** Colonnes de prix enfant d'un package (tranches d'âge et bébé). */
+export const childColumns = (cat) => priceColumns(cat).filter((t) => childBand(t.label) || isInfantColumn(t.label));
+
+/** Prix effectif d'une case dans la période : celui de la période, sinon celui de la grille (comme soldPackage). */
+const effectivePrice = (p, cat, h, colIdx) => {
+  const own = hotelIn(p, cat, h).cols?.[colIdx];
+  return parsePriceCell(own === null || own === undefined ? h?.cols?.[colIdx] : own);
+};
+
+/**
+ * Prix enfant manquants (alerte de l'éditeur, décision du 20/12) : sans eux, le site ne
+ * compte pas de prix enfant (petit enfant gratuit, plus grand au prix de la chambre, bébé au
+ * tarif de l'agence). Par période et par package proposé :
+ *   - « noColumns » : le package n'a aucune colonne enfant alors qu'un autre package du voyage en a ;
+ *   - « missing » : des hôtels proposés ont une colonne enfant vide ou à 0 dans la période
+ *     (circuit : le prix du circuit, une ligne).
+ * `none` : aucun package du voyage n'a de colonne enfant (simple information).
+ */
+export function childPriceAlerts(pkg, tripNights = 0) {
+  const cats = pkg?.hotelCategories || [];
+  if (!hasTariffs(pkg) || isPerPersonTrip(pkg)) return { none: false, items: [] };
+  const anyColumns = cats.some((c) => childColumns(c).length > 0);
+  const items = [];
+  for (const p of pkg.tariffPeriods) {
+    for (const c of cats) {
+      if (!formuleIn(p, c).open) continue;
+      const cols = childColumns(c);
+      if (!cols.length) {
+        if (anyColumns) items.push({ periodId: p.id, period: p.name || "Sans nom", formule: c.label || "Package sans nom", kind: "noColumns" });
+        continue;
+      }
+      const hotels = (c.hotels || []).filter((h) => hotelIn(p, c, h).open);
+      const circuit = formuleMode(c, tripNights) === "circuit" && (c.hotels || []).length > 1;
+      const rows = circuit ? [{ name: "Circuit", stages: c.hotels }] : hotels.map((h) => ({ name: h.name || "Hôtel sans nom", stages: [h] }));
+      const missing = rows
+        .map((r) => ({ hotel: r.name, columns: cols.filter((t) => !r.stages.some((h) => effectivePrice(p, c, h, t.colIdx) > 0)).map((t) => t.label.trim()) }))
+        .filter((r) => r.columns.length);
+      if (missing.length) items.push({ periodId: p.id, period: p.name || "Sans nom", formule: c.label || "Package sans nom", kind: "missing", hotels: missing });
+    }
+  }
+  return { none: !anyColumns, items };
+}

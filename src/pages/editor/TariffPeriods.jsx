@@ -6,8 +6,10 @@ import { useState } from "react";
 import { normalizeDDMM } from "../../services/opsFields";
 import { parseDDMM } from "../../marketing/dates";
 import { formuleMode } from "../../services/formules";
+import { useAgency } from "../../services/useAgency";
+import { parsePriceCell } from "../../services/roomTypes";
 import {
-  departuresWithoutTariff, duplicatePeriod, legacyDepartures, periodsFromLegacy, firstPeriod, formuleIn, hotelIn, hotelPrice, isPerPersonTrip,
+  childColumns, childPriceAlerts, departuresWithoutTariff, duplicatePeriod, legacyDepartures, periodsFromLegacy, firstPeriod, formuleIn, hotelIn, hotelPrice, isPerPersonTrip,
   inTariffPeriod, periodDepartures, priceColumns, setFormuleOpen, setHotelOpen, setHotelPrice, tariffPeriodFor,
 } from "../../services/tariffPeriods";
 
@@ -41,6 +43,8 @@ const badDay = (v) => v.trim() !== "" && !parseDDMM(v);
 function FormuleBlock({ period, cat, tripNights, onChange }) {
   const f = formuleIn(period, cat);
   const types = priceColumns(cat);
+  // Cases enfant vides ou à 0 : surlignées (alerte « prix enfant manquants » du panneau).
+  const childIdx = new Set(childColumns(cat).map((t) => t.colIdx));
   const hotels = cat.hotels || [];
   const circuit = formuleMode(cat, tripNights) === "circuit" && hotels.length > 1;
   const price = (rows, colIdx, label) => (
@@ -48,6 +52,7 @@ function FormuleBlock({ period, cat, tripNights, onChange }) {
       className="ed-input ed-tp-price"
       inputMode="numeric"
       aria-label={label}
+      invalid={childIdx.has(colIdx) ? (v) => !(parsePriceCell(v) > 0) : undefined}
       placeholder="—"
       value={hotelPrice(period, cat, rows[0], colIdx)}
       onCommit={(v) => onChange(setHotelPrice(period, cat, rows, colIdx, v.replace(/[^\d.,\s]/g, "")))}
@@ -117,6 +122,10 @@ export default function TariffPeriods({ pkg, tripNights = 0, onPeriods, onDepart
   const cats = pkg?.hotelCategories || [];
   const perPerson = isPerPersonTrip(pkg);
   const without = departuresWithoutTariff(pkg);
+  const kids = childPriceAlerts(pkg, tripNights);
+  const agency = useAgency();
+  const bedAge = Number(agency?.childBedFromAge) || 0;
+  const kidsMissing = new Set(kids.items.map((i) => i.periodId));
   // Restes de l'ancien système sur les départs (supplément, libellé, prix) : ignorés au calcul.
   const legacy = legacyDepartures(pkg);
   const convertLegacy = () => {
@@ -151,6 +160,27 @@ export default function TariffPeriods({ pkg, tripNights = 0, onPeriods, onDepart
         </p>
       )}
 
+      {kids.items.length > 0 && (
+        <div className="ed-tp-warn ed-tp-kids" role="status">
+          <b>⚠ Prix enfant manquants.</b> Sans eux, le site ne compte pas de prix enfant :{" "}
+          {bedAge > 0 ? `moins de ${bedAge} ans gratuit, à partir de ${bedAge} ans au prix de la chambre` : "l'enfant paie le prix de la chambre"}, bébé au tarif de l'agence.
+          <ul>
+            {kids.items.map((i) => (
+              <li key={`${i.periodId}-${i.formule}`}>
+                <button type="button" className="res-link-btn" onClick={() => setActiveId(i.periodId)}>{i.period} › {i.formule}</button>
+                {" : "}
+                {i.kind === "noColumns"
+                  ? <>aucune colonne enfant — ajoutez « -5 ans », « -12 ans », « bébé » dans le package (au-dessus).</>
+                  : i.hotels.map((h) => `${h.hotel} (${h.columns.join(", ")})`).join(" · ")}
+              </li>
+            ))}
+          </ul>
+        </div>
+      )}
+      {kids.none && periods.length > 0 && !perPerson && (
+        <p className="ed-tp-cover">Aucun prix enfant dans ce voyage : {bedAge > 0 ? `moins de ${bedAge} ans gratuit, à partir de ${bedAge} ans au prix de la chambre` : "l'enfant paie le prix de la chambre"}. Pour les tarifer, ajoutez des colonnes « -5 ans », « -12 ans », « bébé » dans les packages.</p>
+      )}
+
       {legacy.length > 0 && (
         <div className="ed-tp-warn" role="status">
           ⚠ {legacy.length} départ{legacy.length > 1 ? "s portent" : " porte"} encore un supplément, un libellé ou des prix saisis sur le départ (ancien système), <b>ignorés</b> : {legacy.map((d) => `${d.from}${Number(d.supplement) ? ` (+${Number(d.supplement)} DH)` : ""}`).join(", ")}.
@@ -173,7 +203,7 @@ export default function TariffPeriods({ pkg, tripNights = 0, onPeriods, onDepart
               const n = periodDepartures(pkg, p).length;
               return (
                 <button key={p.id} type="button" role="tab" aria-selected={p === active} className={p === active ? "is-on" : ""} onClick={() => setActiveId(p.id)}>
-                  {p.name || "Sans nom"}
+                  {p.name || "Sans nom"}{kidsMissing.has(p.id) && <span className="ed-tp-kidsdot" title="Prix enfant manquants"> ⚠</span>}
                   <small>{p.from && p.to ? `${p.from} → ${p.to}` : "dates à choisir"} · {n} départ{n > 1 ? "s" : ""}</small>
                 </button>
               );

@@ -29,6 +29,22 @@ export const ROOM_LABEL_CASES = [
   ["", null, null],
 ];
 
+// Table partagée : libellé de colonne → colonne bébé (isInfantColumn), site ET API.
+export const INFANT_COLUMN_CASES = [
+  ["bebe", true],
+  ["Bébé", true],
+  ["BB 0-1,99", true],
+  ["Baby 1-2", true],
+  ["Infant", true],
+  ["-12 ans", false],
+  ["Double", false],
+  ["Bébé confort", true],
+  ["Bebe-12", true],
+  ["Bébés", true],
+  ["BBQ", false],
+  ["Infantile", false],
+];
+
 // Table partagée : libellé de colonne → tranche d'âge enfant (childBand), site ET API.
 export const CHILD_BAND_CASES = [
   ["2–5 ans", { min: 2, max: 5 }],

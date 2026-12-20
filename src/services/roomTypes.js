@@ -138,6 +138,10 @@ export function childBand(label) {
   return max >= min ? { min, max } : null;
 }
 
+/** Colonne de prix des bébés (« bébé », « bebe », « BB », « Baby 0-2 », « Infant »). Miroir de isInfantColumn() de l'API. */
+// Pas de \b : en JavaScript, \b ne voit pas la fin de « bébé » (é n'est pas un caractère de mot).
+export const isInfantColumn = (label) => /^(?:b[ée]b[ée]s?|bb|baby|infants?|inf)(?![a-zà-ÿ])/.test(normLabel(label));
+
 /** Lits d'une chambre d'après le libellé de colonne (abréviations comprises) ; null sinon. */
 export function roomCapacity(label) {
   const exact = BEDS[normLabel(label)];

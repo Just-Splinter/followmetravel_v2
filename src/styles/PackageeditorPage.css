@@ -1220,6 +1220,12 @@ textarea.ed-input { height: auto; padding-block: 8px; resize: vertical; font: in
 .ed-tp-field.wide { flex: 1 1 220px; width: auto; }
 .ed-tp-field .ed-input { width: 100%; min-width: 0; box-sizing: border-box; }
 .ed-tp-field .ed-input.is-invalid { border-color: var(--adm-danger-fg); }
+/* Prix enfant manquants : cases surlignées et liste par période › package. */
+.ed-tp-table .ed-input.is-invalid { border-color: var(--adm-danger-fg); background: var(--adm-danger-bg, #fdecea); }
+.ed-tp-kids ul { margin: 6px 0 0; padding-inline-start: 18px; display: grid; gap: 3px; }
+.ed-tp-kids .res-link-btn { padding: 0; border: 0; background: none; font: inherit; font-weight: 600; color: inherit; text-decoration: underline; cursor: pointer; }
+.ed-tp-kidsdot { color: var(--adm-danger-fg); }
+.ed-tp-tabs button.is-on .ed-tp-kidsdot { color: #fca5a5; }
 .ed-tp-cover { margin: 0; font-size: 13px; color: var(--adm-text-2); line-height: 1.45; }
 .ed-tp-cover b { color: var(--adm-ink); }
 .ed-tp-muted { color: var(--adm-muted, #a1a1aa); }

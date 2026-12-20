@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { canonicalRoomType, childBand, roomCapacity } from "../src/reservations/pricing";
+import { canonicalRoomType, childBand, isInfantColumn, roomCapacity } from "../src/reservations/pricing";
 
 describe("canonicalRoomType : même table que le site", () => {
   it("chaque libellé de src/services/roomTypes.cases.js, côté API et côté site", async () => {
@@ -16,6 +16,17 @@ describe("canonicalRoomType : même table que le site", () => {
         expect(roomCapacity(label), label).toBe(beds);
         expect(front.roomCapacity(label), label).toBe(beds);
       }
+    }
+  });
+
+  it("colonnes bébé : reconnues de la même façon côté API et côté site", async () => {
+    // @ts-expect-error — module JS du front, sans types
+    const { INFANT_COLUMN_CASES } = await import("../../src/services/roomTypes.cases.js");
+    // @ts-expect-error — module JS du front, sans types
+    const front = await import("../../src/services/roomTypes.js");
+    for (const [label, infant] of INFANT_COLUMN_CASES as [string, boolean][]) {
+      expect(isInfantColumn(label), label).toBe(infant);
+      expect(front.isInfantColumn(label), label).toBe(infant);
     }
   });
 

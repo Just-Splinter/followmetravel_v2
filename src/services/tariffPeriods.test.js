@@ -113,3 +113,48 @@ describe("restes de l'ancien système sur les départs (cas du Séjour à Istanb
     expect(tariffPeriodFor(next, "27/12").name).toBe("Noël");
   });
 });
+
+describe("prix enfant manquants (alerte de l'éditeur)", () => {
+  // Données d'Istanbul au 20/12 : colonnes enfant en ÉCONOMIQUES seulement, vides en « Vacances scolaire ».
+  const H = ["Hôtel", "Ville", "Nuits", "★"];
+  const ECO = { id: 131, label: "ÉCONOMIQUES 3*", tableHeaders: [...H, "Double / personne", "Triple / personne", "Single", "-5 Ans ", "-12 ans", "bebe"], hotels: [
+    { id: 129, name: "Grand Ons", city: "Istanbul", nights: 7, cols: ["8000", "7850", "9850", "0", "0", "0"] },
+    { id: 130, name: "Grand Ant", city: "Istanbul", nights: 7, cols: ["8050", "7850", "9850", "0", "0", "0"] },
+  ] };
+  const CONF = { id: 136, label: "CONFORT 4*", tableHeaders: [...H, "Double / personne", "Triple / personne", "Single"], hotels: [{ id: 132, name: "Marmaray", city: "Istanbul", nights: 7, cols: ["6990", "6990", "10150"] }] };
+  const open = (cols) => ({ open: true, cols });
+  const pkg = {
+    hotelCategories: [ECO, CONF],
+    tariffPeriods: [
+      { id: "jan", name: "Janvier 2027", from: "01/01", to: "31/12", formules: {
+        131: { open: true, hotels: { 129: open(["8000", "7850", "9850", "5200", "6500", "1200"]), 130: open(["8050", "7850", "9850", "5200", "", "1200"]) } },
+        136: { open: true, hotels: { 132: open(["6990", "6990", "10150"]) } },
+      } },
+      { id: "vac", name: "Vacances scolaire", from: "22/01", to: "25/01", formules: {
+        131: { open: true, hotels: { 129: open(["8000", "7850", "9850"]), 130: open(["8050", "7850", "9850"]) } },
+        136: { open: false, hotels: {} },
+      } },
+    ],
+  };
+
+  it("package sans colonne enfant, colonnes vides ou à 0 dans une période (grille à 0 comprise)", async () => {
+    const { childPriceAlerts, childColumns } = await import("./tariffPeriods");
+    expect(childColumns(ECO).map((t) => t.label.trim())).toEqual(["-5 Ans", "-12 ans", "bebe"]);
+    const { none, items } = childPriceAlerts(pkg);
+    expect(none).toBe(false);
+    expect(items).toEqual([
+      { periodId: "jan", period: "Janvier 2027", formule: "ÉCONOMIQUES 3*", kind: "missing", hotels: [{ hotel: "Grand Ant", columns: ["-12 ans"] }] },
+      { periodId: "jan", period: "Janvier 2027", formule: "CONFORT 4*", kind: "noColumns" },
+      { periodId: "vac", period: "Vacances scolaire", formule: "ÉCONOMIQUES 3*", kind: "missing", hotels: [
+        { hotel: "Grand Ons", columns: ["-5 Ans", "-12 ans", "bebe"] },
+        { hotel: "Grand Ant", columns: ["-5 Ans", "-12 ans", "bebe"] },
+      ] },
+    ]);
+  });
+
+  it("aucune colonne enfant dans le voyage : une information, pas d'alerte par package", async () => {
+    const { childPriceAlerts } = await import("./tariffPeriods");
+    expect(childPriceAlerts({ hotelCategories: [CONF], tariffPeriods: [{ id: "a", name: "A", from: "01/01", to: "31/12", formules: { 136: { open: true, hotels: { 132: open(["6990", "6990", "10150"]) } } } }] })).toEqual({ none: true, items: [] });
+    expect(childPriceAlerts({ hotelCategories: [ECO] })).toEqual({ none: false, items: [] });
+  });
+});
