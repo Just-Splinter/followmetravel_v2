@@ -9,7 +9,7 @@ import { ACTIVE_STATUSES } from "../finance/finance.service";
 import { reservationTravel } from "../finance/schedule";
 import { formuleMode, formuleNights, tripNightsOf } from "../reservations/formules";
 import { OMRA_ROOM_CAPACITY, OMRA_ROOM_KEYS, omraProgram, omraServerPrice, type OmraData, type OmraRoomKey } from "../reservations/omra";
-import { categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, lineRoomPax, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
+import { categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, isInfantColumn, lineRoomPax, normLabel, packageExtras, parsePrice, type CategoryRoomType, type PackageData, type SupplementLine, departureLabel, withSeasonSupplements } from "../reservations/pricing";
 import { travelPeriod } from "../reservations/travel-dates";
 import { hasTariffs, soldPackage } from "../reservations/tariffs";
 import type { HotelMedia, HotelPhoto } from "./hotel-media";
@@ -151,13 +151,19 @@ export function childBands(pkg: Pkg, ages: number[], infantMaxAge: number, bedFr
     const childPrice = Number(pkg.childPrice) > 0;
     return ages.map((age) => ({ age, band: age < infantMaxAge ? "bébé" : childPrice && age <= OMRA_CHILD_MAX_AGE ? "enfant" : "adulte" }));
   }
-  const bands = (pkg.hotelCategories || []).flatMap((c) => categoryRoomTypes(c).filter((t) => t.band));
+  const bands = (pkg.hotelCategories || []).flatMap((c) => categoryRoomTypes(c).filter((t) => t.band && !isInfantColumn(t.label)));
   return ages.map((age) => {
     if (age < infantMaxAge) return { age, band: "bébé" };
     if (needsBed(age, bedFromAge)) return { age, band: "adulte" };
-    const band = bands.find((t) => age >= t.band!.min && age <= t.band!.max);
-    return { age, band: band?.label ?? "adulte" };
+    return { age, band: narrowestBand(bands, age)?.label ?? "adulte" };
   });
+}
+
+/** Colonne enfant qui couvre cet âge : la tranche la plus étroite (« -5 ans » avant « -12 ans » pour 3 ans). */
+export function narrowestBand<T extends { band: { min: number; max: number } | null }>(types: T[], age: number): T | undefined {
+  return types
+    .filter((t) => t.band && age >= t.band.min && age <= t.band.max)
+    .sort((a, b) => a.band!.max - a.band!.min - (b.band!.max - b.band!.min))[0];
 }
 
 /* ── Combinaisons de chambres ────────────────────────────────────────── */
@@ -386,7 +392,9 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   // Circuit : un type de chambre est proposé si la formule a un prix pour lui (pas étape par étape).
   const beds = types.filter((t) => t.beds && groupPrice(stages, t.colIdx) > 0);
   const bedTypes: BedType[] = beds.map((t) => ({ type: t.label, capacity: t.beds! }));
-  const bandFor = (age: number) => types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
+  const bandFor = (age: number) => narrowestBand(types.filter((t) => groupPrice(stages, t.colIdx) > 0 && !isInfantColumn(t.label)), age);
+  // Colonne bébé tarifée sur ce voyage (« bebe » 1 200) : prix du bébé ; sinon le tarif de l'agence.
+  const infantCol = types.find((t) => !t.beds && isInfantColumn(t.label) && groupPrice(stages, t.colIdx) > 0);
   let infants = 0;
   let asAdults = 0;
   const banded = new Map<string, number>();
@@ -405,7 +413,8 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   const sharing = infants + bandedCount;
   const paying = ctx.adults + asAdults + bedKids.length + bandedCount;
 
-  const priceOption = (c: Combination, extras: Map<string, RoomExtras>, childLines: Map<string, number>): StayOption | null => {
+  const priceOption = (c: Combination, extras: Map<string, RoomExtras>, kidLines: Map<string, number>): StayOption | null => {
+    const childLines = infantCol && infants ? new Map([...kidLines, [infantCol.label, infants]]) : kidLines;
     const extrasOf = (type: string) => {
       const e = extras.get(type) ?? {};
       return { ...(e.childBeds ? { childBeds: e.childBeds } : {}), ...(e.extraBeds ? { extraBeds: e.extraBeds } : {}), ...(e.extraBedsRoomPrice ? { extraBedsRoomPrice: e.extraBedsRoomPrice } : {}) };
@@ -418,7 +427,7 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     const body = { hotels: stages.map((h) => ({ hotelId: h.hotelId, name: h.name, rooms: lines })), category: category.label, totalPax: paying, dateFrom: ctx.departure.from, dateTo: ctx.departure.toRaw, supplements: [] };
     const price = computeServerPrice(ctx.pkg, body);
     if (!price.verified || price.total === null) return null;
-    const total = price.total + infants * ctx.infantPrice;
+    const total = price.total + (infantCol ? 0 : infants * ctx.infantPrice);
     const stock = stockOf(c, stages, types, ctx.held);
     // Affichage : lits d'appoint occupés par un enfant, dans la Triple ou ajoutés à la chambre.
     const shown = (type: string) => (extras.get(type)?.childBeds ?? 0) + (extras.get(type)?.extraBeds ?? 0);

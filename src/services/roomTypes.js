@@ -124,10 +124,16 @@ const BEDS = { triple: 3, double: 2, single: 1, twin: 2, quadruple: 4, quad: 4 }
  */
 const CHILD_BAND_YEARS = /(\d{1,2})(?:[.,]\d+)?\s*(?:-|à|a)\s*(\d{1,2})(?:[.,]\d+)?\s*ans/;
 const CHILD_BAND_PREFIX = /\b(?:enf|enfants?|chd|child|children|kids?)\b\D{0,12}?(\d{1,2})(?:[.,]\d+)?\s*(?:-|à|a)\s*(\d{1,2})(?:[.,]\d+)?/;
+/** « -12 ans », « moins de 12 ans », « < 12 ans » : jusqu'à la veille des 12 ans (0–11). */
+const CHILD_BAND_UNDER = /(?:^|[\s(])(?:-|<|moins\s+de)\s*(\d{1,2})\s*ans\b/;
 export function childBand(label) {
   const s = normLabel(label);
   const m = CHILD_BAND_YEARS.exec(s) ?? CHILD_BAND_PREFIX.exec(s);
-  if (!m) return null;
+  if (!m) {
+    const under = CHILD_BAND_UNDER.exec(s);
+    const n = under ? Number(under[1]) : 0;
+    return n >= 1 ? { min: 0, max: n - 1 } : null;
+  }
   const [min, max] = [Number(m[1]), Number(m[2])];
   return max >= min ? { min, max } : null;
 }

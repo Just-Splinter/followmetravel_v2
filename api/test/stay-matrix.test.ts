@@ -157,6 +157,25 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     }
   });
 
+  it("grille d'Istanbul (« -5 Ans », « -12 ans », « bebe ») : la tranche la plus étroite, le bébé au prix du voyage", () => {
+    const IST = sejour(["Double / personne", "Triple / personne", "Single", "-5 Ans ", "-12 ans", "bebe"], ["8000", "7850", "9850", "5200", "6500", "1200"]);
+    const one = (ages: number[]) => withRule(IST, 2, ages).map((o) => [o.key, o.total, added(o)]);
+    // 6 ans : lit d'appoint dans la Double, au tarif « -12 ans ».
+    expect(one([6])).toEqual([["Double / personne:1", 2 * 8000 + 6500, 1]]);
+    // 3 ans : dans le lit des parents, au tarif « -5 Ans » (plus étroit que « -12 ans »).
+    expect(one([3])[0]).toEqual(["Double / personne:1", 2 * 8000 + 5200, 0]);
+    // Bébé : 1 200 DH (colonne du voyage), pas le tarif de l'agence (500).
+    expect(one([1])[0]).toEqual(["Double / personne:1", 2 * 8000 + 1200, 0]);
+    // 13 ans : aucune tranche, lit d'appoint au prix Double par personne.
+    expect(one([13])).toEqual([["Double / personne:1", 3 * 8000, 1]]);
+    const [o] = withRule(IST, 2, [6, 1]);
+    expect(o.hotels[0].rooms).toEqual([{ type: "Double / personne", qty: 2, extraBeds: 1 }, { type: "-12 ans", qty: 1 }, { type: "bebe", qty: 1 }]);
+    expect(o.hotels[0].subtotal).toBe(o.total);
+    // Sans prix dans la colonne bébé : tarif de l'agence.
+    const noBaby = sejour(["Double / personne", "Single", "-12 ans", "bebe"], ["8000", "9850", "6500", "0"]);
+    expect(withRule(noBaby, 2, [1])[0].total).toBe(2 * 8000 + 500);
+  });
+
   it("règle désactivée (0) : comportement d'avant, la colonne enfant décide", () => {
     const pkg = GRIDS["abrégées / pers. + Enfant 2-11 ans"];
     expect(keys(withRule(pkg, 2, [8], 0))).toContain("DBL / pers.:1");
