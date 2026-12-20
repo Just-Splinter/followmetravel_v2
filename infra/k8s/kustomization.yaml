@@ -14,7 +14,7 @@ resources:
 images:
   - name: followmetravel/api
     newName: hamzashoul/followmetravel-api
-    newTag: "0.19.18"
+    newTag: "0.19.19"
   # Worker WhatsApp Web (wweb/) : docker build -t hamzashoul/followmetravel-wweb:<tag> wweb
   - name: followmetravel/wweb
     newName: hamzashoul/followmetravel-wweb
