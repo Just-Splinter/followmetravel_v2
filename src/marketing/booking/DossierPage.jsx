@@ -439,12 +439,13 @@ export default function DossierPage() {
         <section className="ds-panel" aria-labelledby="ds-amounts-t">
           <h3 id="ds-amounts-t">{t("ds_amounts")}</h3>
           <dl className="ds-rows">
-            <div><dt>{t("ds_total")}</dt><dd>{money(d.amounts.total)}</dd></div>
-            {d.amounts.deposit > 0 && <div><dt>{t("ds_deposit")}</dt><dd>{money(d.amounts.deposit)}</dd></div>}
+            <div><dt>{t("ds_total")}</dt><dd>{d.amounts.onQuote ? t("pr_on_quote") : money(d.amounts.total)}</dd></div>
+            {d.amounts.onQuote && <p className="ds-muted">{t("pr_family_room_recap")}</p>}
+            {!d.amounts.onQuote && d.amounts.deposit > 0 && <div><dt>{t("ds_deposit")}</dt><dd>{money(d.amounts.deposit)}</dd></div>}
             <div><dt>{t("ds_paid")}</dt><dd>{money(d.amounts.paid)}</dd></div>
             <div><dt>{t("ds_remaining")}</dt><dd>{money(d.amounts.remaining)}</dd></div>
           </dl>
-          {d.amounts.schedule.length > 0 && (
+          {!d.amounts.onQuote && d.amounts.schedule.length > 0 && (
             <>
               <h4>{t("ds_schedule")}</h4>
               <dl className="ds-rows">

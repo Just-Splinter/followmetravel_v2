@@ -19,6 +19,13 @@ export const LIMITS = { adults: 20, children: 10, age: 17 };
 export const MAX_OPTIONS = 6;
 /** Enfants au tarif enfant et bébés partagent une chambre : deux au plus par chambre. */
 export const MAX_SHARING_PER_ROOM = 2;
+/**
+ * Chambre familiale sur devis (décision du gérant du 20/12/2026) : proposée sur chaque carte dès
+ * deux enfants, en plus des chambres à prix fixe ; pas de prix, l'équipe le met dans son offre.
+ */
+export const FAMILY_ROOM_KEY = "famille";
+export const FAMILY_ROOM_LABEL = "Chambre familiale";
+export const FAMILY_ROOM_MIN_CHILDREN = 2;
 /** Omra : le tarif enfant (childPrice) vaut jusqu'à 11 ans révolus ; au-delà, une place adulte. */
 export const OMRA_CHILD_MAX_AGE = 11;
 
@@ -155,7 +162,8 @@ export function childBands(pkg: Pkg, ages: number[], infantMaxAge: number, bedFr
   return ages.map((age) => {
     if (age < infantMaxAge) return { age, band: "bébé" };
     if (needsBed(age, bedFromAge)) return { age, band: "adulte" };
-    return { age, band: narrowestBand(bands, age)?.label ?? "adulte" };
+    // Plus jeune que l'âge du lit, sans colonne : dans le lit des parents, gratuit (20/12).
+    return { age, band: narrowestBand(bands, age)?.label ?? (bedFromAge > 0 ? "enfant" : "adulte") };
   });
 }
 
@@ -272,6 +280,8 @@ export interface HotelCard {
   /** Interne : photo et description par type canonique (séjour ; un circuit change d'hôtel à chaque étape). */
   roomMedia: HotelMedia["rooms"];
   formula: string;
+  /** Chambre familiale sur devis proposée sur cette carte (FAMILY_ROOM_KEY), en plus des options à prix. */
+  familyRoom: boolean;
   /** Circuit : étapes dans l'ordre, avec la couverture et les étoiles de chaque hôtel (carrousel de la carte). */
   itinerary: { name: string; city: string; nights: number; stars: number | null; photo: string | null }[];
   options: StayOption[];
@@ -291,6 +301,8 @@ export interface TripContext {
   held: Map<string, number>;
   /** Photos des hôtels du catalogue, par id (BookingRepo.hotelMedia). */
   media?: Map<string, HotelMedia>;
+  /** Chambre familiale sur devis proposée dès deux enfants (Agency.familySuiteOnRequest). */
+  familyRoom?: boolean;
 }
 
 const priced = (h: Hotel, colIdx: number) => parsePrice(h.cols?.[colIdx]) > 0;
@@ -397,6 +409,8 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
   const infantCol = types.find((t) => !t.beds && isInfantColumn(t.label) && groupPrice(stages, t.colIdx) > 0);
   let infants = 0;
   let asAdults = 0;
+  // Plus jeune que l'âge du lit et sans colonne enfant dans cette formule : lit des parents, gratuit (20/12).
+  let free = 0;
   const banded = new Map<string, number>();
   // Enfants qui ont leur lit : colonne enfant tarifée pour leur âge (« ENF 5-11 ans »), sinon null.
   const bedKids: (string | null)[] = [];
@@ -406,11 +420,12 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     else {
       const band = bandFor(age);
       if (band) banded.set(band.label, (banded.get(band.label) ?? 0) + 1);
+      else if ((ctx.childBedFromAge ?? 0) > 0) free++;
       else asAdults++;
     }
   }
   const bandedCount = [...banded.values()].reduce((a, b) => a + b, 0);
-  const sharing = infants + bandedCount;
+  const sharing = infants + bandedCount + free;
   const paying = ctx.adults + asAdults + bedKids.length + bandedCount;
 
   const priceOption = (c: Combination, extras: Map<string, RoomExtras>, kidLines: Map<string, number>): StayOption | null => {
@@ -507,7 +522,9 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
       if (!g.stages.length) continue;
       const options = cardOptions(ctx, category, g.stages);
       const kept = all ? options : selectOptions(options.filter((o) => !o.blocked), singlesOf(categoryRoomTypes(category)), ctx.adults);
-      if (!kept.length) continue;
+      // Dès deux enfants : chambre familiale sur devis, même quand aucune chambre à prix ne loge le groupe.
+      const familyRoom = !!ctx.familyRoom && ctx.ages.length >= FAMILY_ROOM_MIN_CHILDREN;
+      if (!kept.length && !familyRoom) continue;
       const first = g.stages[0];
       const media = first.hotelId ? ctx.media?.get(String(first.hotelId)) : undefined;
       const single = mode !== "circuit" || g.stages.length === 1;
@@ -531,6 +548,7 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
             }))
           : [],
         options: kept,
+        familyRoom,
         category: String(category.label ?? ""),
         mode,
       });
@@ -547,7 +565,7 @@ export function perPersonCard(ctx: TripContext, title: string): HotelCard | null
   if (!price.verified || price.total === null || !(Number(ctx.pkg.basePrice) > 0)) return null;
   const total = price.total + infants * ctx.infantPrice;
   return {
-    hotelId: "package", name: title, city: "", stars: null, nights: 0, photo: null, photos: [], roomMedia: {}, formula: "", itinerary: [], category: "", mode: "sejour",
+    hotelId: "package", name: title, city: "", stars: null, nights: 0, photo: null, photos: [], roomMedia: {}, formula: "", itinerary: [], category: "", mode: "sejour", familyRoom: false,
     options: [{ key: "pax", rooms: [], onRequest: false, blocked: false, perPerson: paying ? Math.round(total / paying) : total, total, combination: new Map(), hotels: [], pax: paying, departureSupplement: price.departureSupplement ?? 0 }],
   };
 }

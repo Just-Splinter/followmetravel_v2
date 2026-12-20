@@ -162,9 +162,11 @@ const childRules = (a: Agency) =>
     a.childBedFromAge > 0
       ? `À partir de ${a.childBedFromAge} ans : un lit d'appoint dans la chambre des parents (Double + lit enfant), au tarif enfant de son âge (sinon au prix par personne de la chambre) ; plus jeune, il dort avec ses parents au tarif enfant.`
       : "Les enfants partagent la chambre de leurs parents au tarif de la colonne enfant de leur âge.",
-    "Sans tarif enfant pour son âge, un enfant paie le prix adulte. Jamais un enfant seul dans une chambre.",
+    a.childBedFromAge > 0 ? `Plus jeune que ${a.childBedFromAge} ans et sans tarif enfant dans la formule : gratuit, dans le lit des parents.` : "",
+    a.familySuiteOnRequest ? "Dès deux enfants, une chambre familiale est proposée sur devis (prix envoyé par un conseiller)." : "",
+    "Jamais un enfant seul dans une chambre.",
     `Lit bébé : ${({ provided: "fourni", on_request: "sur demande, sans supplément", none: "non proposé" } as const)[a.cotPolicy]}${a.familySuiteOnRequest ? " ; suite familiale sur demande (chiffrée par un conseiller)" : ""}.`,
-  ].join(" ");
+  ].filter(Boolean).join(" ");
 
 type Formula = NonNullable<PackageData["hotelCategories"]>[number];
 /**
@@ -600,12 +602,14 @@ export class AgentTools {
     const agency = await this.agency.get();
     const cards = tripCards({
       pkg: packageForDeparture(pkg, dep), departure: dep, adults, ages,
-      infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, childBedFromAge: agency.childBedFromAge, held: new Map(),
+      infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, childBedFromAge: agency.childBedFromAge, held: new Map(), familyRoom: agency.familySuiteOnRequest,
     });
+    // Dès deux enfants : chambre familiale sur devis proposée sur le site (prix par un conseiller).
+    const familyRoom = cards.some((c) => c.familyRoom);
     const inFormula = cards.filter((c) => args.formula && normLabel(c.formula) === normLabel(args.formula));
     const candidates = (inFormula.length ? inFormula : cards).flatMap((card) => card.options.map((option) => ({ card, option })));
     if (!candidates.length) {
-      return { data: { error: "aucune composition de chambres ne loge ce groupe selon les règles de l'agence (au moins un adulte par chambre, lit à partir de l'âge prévu) : proposer un conseiller", children_rules: childRules(agency) } };
+      return { data: { error: `aucune composition de chambres à prix fixe ne loge ce groupe selon les règles de l'agence${familyRoom ? " : proposer la chambre familiale sur devis (lien de réservation) ou un conseiller" : " : proposer un conseiller"}`, family_room_on_request: familyRoom, children_rules: childRules(agency) } };
     }
     const travelers = adults + ages.length;
     const fees = chosenSupplements(pkg, [], travelers);
@@ -639,6 +643,7 @@ export class AgentTools {
         total_dh: total,
         other_options: sorted.filter((c) => c !== chosen).slice(0, 3).map((c) => ({ formula: c.card.formula || null, hotel: hotelOf(c.card), rooms: roomsOf(c.option), total_dh: c.option.total + feesTotal })),
         children_rules: childRules(agency),
+        family_room_on_request: familyRoom,
         verified: true,
         note: "Prix calculé par le système de l'agence avec les règles enfants ; places et tarifs à confirmer à la réservation.",
       },

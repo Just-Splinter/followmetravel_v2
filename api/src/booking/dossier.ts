@@ -238,6 +238,8 @@ export function dossierView(id: string, d: Record<string, unknown>, ctx: ViewCon
     deadlines: { acceptBy: step === "offer" ? iso(offer?.acceptBy) : null, paymentDueAt: step === "payment" ? iso(d.paymentDueAt) : null },
     amounts: {
       total: finance.total,
+      // Chambre familiale sur devis : pas encore de prix tant que l'équipe n'a pas envoyé son offre.
+      onQuote: d.familyRoom === true && !offer,
       deposit: depositAmount(d, ctx.createdAt, ctx.agency),
       paid: finance.paid,
       remaining: finance.remaining,

@@ -383,3 +383,13 @@ describe("tarifs par départ : récapitulatif de la réservation", () => {
     expect(recapTotals({ ...base, fullPayment: true })).toMatchObject({ deposit: 17400, fullPayment: true });
   });
 });
+
+describe("chambre familiale sur devis (dès deux enfants)", () => {
+  it("carte gardée même sans chambre à prix ; sélection par la clé « famille », sans prix", async () => {
+    const { FAMILY_ROOM_KEY, findSelection: find, normalizeStayOptions: norm } = await import("./bookingLogic");
+    const s = norm({ hotels: [{ hotelId: "h1", name: "A", options: [], familyRoom: true }, { hotelId: "h2", name: "B", options: [] }] });
+    expect(s.hotels.map((h) => h.hotelId)).toEqual(["h1"]);
+    expect(find(s, { hotelId: "h1", optionKey: FAMILY_ROOM_KEY })).toMatchObject({ option: { familyRoom: true, total: 0, rooms: [] } });
+    expect(find(s, { hotelId: "h2", optionKey: FAMILY_ROOM_KEY })).toBeNull();
+  });
+});

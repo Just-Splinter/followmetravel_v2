@@ -127,12 +127,14 @@ function OfferDialog({ res, pkgDoc, alternative, onClose, onDone, notify }) {
     supplierOptionUntil: "",
     note: "",
     hotelId: requested.hotelId || "",
-    total: Number(res.totalEstimate) || 0,
+    // Chambre familiale sur devis : le prix est à saisir (le total estimé ne compte que les options).
+    total: res.familyRoom === true ? 0 : Number(res.totalEstimate) || 0,
     rooms: (requested.rooms || []).map((r) => ({ type: r.type, qty: r.qty })),
   }));
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState(null);
   const set = (k, v) => setForm((f) => ({ ...f, [k]: v }));
+  const priceNeeded = res.familyRoom === true && !alternative;
   const setRoom = (i, k, v) => set("rooms", form.rooms.map((r, n) => (n === i ? { ...r, [k]: v } : r)));
   const submit = async (e) => {
     e.preventDefault();
@@ -145,6 +147,7 @@ function OfferDialog({ res, pkgDoc, alternative, onClose, onDone, notify }) {
         supplierOptionUntil: localToIso(form.supplierOptionUntil),
         note: form.note,
         ...(alternative ? { rooms: form.rooms, hotelId: form.hotelId !== requested.hotelId ? form.hotelId : undefined, total: form.total } : {}),
+        ...(priceNeeded ? { total: form.total } : {}),
       });
       notify(alternative ? "Alternative envoyée au client" : "Offre envoyée au client");
       onDone();
@@ -160,7 +163,9 @@ function OfferDialog({ res, pkgDoc, alternative, onClose, onDone, notify }) {
         <p className="res-modal-message" style={{ marginTop: 0 }}>
           {alternative
             ? "Modifiez les chambres, l'hôtel ou le prix : le client verra ce qui change par rapport à sa demande."
-            : "L'offre reprend la demande du client. Il reçoit la fiche, les conditions et le bouton « Accepter »."}
+            : priceNeeded
+              ? "Chambre familiale demandée : indiquez le prix que vous proposez. Le client reçoit la fiche, les conditions et le bouton « Accepter »."
+              : "L'offre reprend la demande du client. Il reçoit la fiche, les conditions et le bouton « Accepter »."}
           {" "}Délais comptés en heures d'ouverture de l'agence.
         </p>
         {alternative && (
@@ -191,6 +196,13 @@ function OfferDialog({ res, pkgDoc, alternative, onClose, onDone, notify }) {
             </div>
           </>
         )}
+        {priceNeeded && (
+          <div className="res-field">
+            <label className="res-label" htmlFor="of-total-family">Prix total de l'offre (DH)</label>
+            <input id="of-total-family" className="res-input" type="number" min="0" step="100" required value={form.total || ""} onChange={(e) => set("total", Number(e.target.value))} />
+            <span className="res-help">Chambre familiale et options comprises{Number(res.totalEstimate) > 0 ? ` (options déjà choisies : ${Number(res.totalEstimate).toLocaleString("fr-FR")} DH)` : ""}.</span>
+          </div>
+        )}
         <div className="res-field-row">
           <div className="res-field">
             <label className="res-label" htmlFor="of-accept">Délai d'acceptation (h)</label>
@@ -213,7 +225,7 @@ function OfferDialog({ res, pkgDoc, alternative, onClose, onDone, notify }) {
         {err && <p className="res-error" role="alert">{err}</p>}
         <div className="res-modal-actions">
           <button type="button" className="res-btn ghost" onClick={onClose} disabled={busy}>Annuler</button>
-          <button type="submit" className="res-btn primary" disabled={busy || (alternative && (!form.rooms.some((r) => r.type && r.qty > 0) || !(form.total > 0)))}>
+          <button type="submit" className="res-btn primary" disabled={busy || (priceNeeded && !(form.total > 0)) || (alternative && (!form.rooms.some((r) => r.type && r.qty > 0) || !(form.total > 0)))}>
             {busy ? "Envoi…" : alternative ? "Envoyer l'alternative" : "Envoyer l'offre"}
           </button>
         </div>
@@ -327,6 +339,9 @@ export default function BookingStepPanel({ res, pkgDoc, onUpdated, onRecordPayme
         </p>
       )}
 
+      {res.familyRoom === true && res.bookingStep === "review" && (
+        <p className="res-help"><b>Chambre familiale demandée — prix à chiffrer.</b> Mettez le prix dans l'offre (ou proposez une alternative en chambres à prix fixe).</p>
+      )}
       {(needsList(res.needs).length > 0 || String(res.notes || "").trim()) && (
         <div className="res-client-request" style={{ margin: "4px 0 10px", fontSize: 13.5 }}>
           {needsList(res.needs).length > 0 && (

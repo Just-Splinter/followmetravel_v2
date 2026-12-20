@@ -183,6 +183,21 @@ describe("offre, alternative, acceptation", () => {
     expect(sent()).toContain("offer_sent");
     await expect(svc.offer(id, admin, {})).rejects.toMatchObject({ status: 409 });
   });
+  it("chambre familiale sur devis : demande sans prix d'hébergement, l'offre porte le prix (version 1), puis parcours normal", async () => {
+    const { svc, repo, id } = await created({}, { children: [6, 8], optionKey: "famille" });
+    expect(repo.get(id)).toMatchObject({ familyRoom: true, totalEstimate: 300, request: { optionKey: "famille", familyRoom: true, rooms: [{ type: "Chambre familiale", qty: 1 }] } });
+    expect(JSON.parse(repo.get(id).hotels as string)).toEqual([{ hotelId: "h1", name: "Hôtel A", rooms: [{ type: "Chambre familiale", qty: 1 }], subtotal: 0, pax: 4 }]);
+    expect((await svc.view(id, token(id))).amounts).toMatchObject({ onQuote: true });
+    await expect(svc.offer(id, admin, {})).rejects.toMatchObject({ status: 400 });
+    const out = await svc.offer(id, admin, { total: 40000 });
+    expect(out.offer).toMatchObject({ version: 1, alternative: false, total: 40000, changes: [] });
+    expect(repo.get(id).totalEstimate).toBe(40000);
+    expect((await svc.view(id, token(id))).amounts).toMatchObject({ onQuote: false, total: 40000 });
+  });
+  it("chambre familiale : pas avec un seul enfant", async () => {
+    const { svc } = setup();
+    await expect(svc.create(prebook({ children: [6], optionKey: "famille" }), null)).rejects.toMatchObject({ status: 400 });
+  });
   it("option fournisseur plus proche : c'est elle qui fixe l'échéance", async () => {
     const { svc, id } = await created();
     const out = await svc.offer(id, admin, { acceptHours: 10, supplierOptionUntil: hoursAfter(1) });

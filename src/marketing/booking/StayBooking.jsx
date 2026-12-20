@@ -26,6 +26,7 @@ import {
   omraPlacesTotal,
   optionLabel,
   childExtraBeds,
+  FAMILY_ROOM_KEY,
   prereservationBody,
   recapTotals,
   validateContact,
@@ -231,12 +232,15 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const offer = {
     adjacentRooms: roomsChosen > 1,
     cot: youngKids && childRules.cotPolicy === "on_request",
-    familySuite: !omra && !!childRules.familySuite && knownAges.length > 0,
+    // Remplacée par la carte « Chambre familiale — prix sur devis » des hôtels (20/12).
+    familySuite: false,
   };
   const chosenNeeds = Object.fromEntries(Object.keys(offer).filter((k) => offer[k] && needs[k]).map((k) => [k, true]));
   const toggleNeed = (k) => (e) => setNeeds((n) => ({ ...n, [k]: e.target.checked }));
   const depSupp = stay?.departure.supplement || 0;
   const stayTotal = omra ? omraPlacesTotal(places, placeTypes, depSupp) : sel?.option.total || 0;
+  // Chambre familiale sur devis : pas de prix d'hébergement, ni d'acompte, avant l'offre de l'équipe.
+  const onQuote = !omra && !!sel?.option.familyRoom;
   const recap = recapTotals({
     stayTotal,
     supplements: stay?.supplements || [],
@@ -656,6 +660,21 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                           </button>
                         );
                       })}
+                      {h.familyRoom && (() => {
+                        const on = sel?.hotel.hotelId === h.hotelId && !!sel.option.familyRoom;
+                        return (
+                          <button type="button" role="radio" aria-checked={on} className={`bk2-option is-quote${on ? " is-on" : ""}`} onClick={() => setSelection({ hotelId: h.hotelId, optionKey: FAMILY_ROOM_KEY })}>
+                            <i aria-hidden="true" />
+                            <span className="bk2-option-main">
+                              <b>{t("pr_family_room")}</b>
+                              <small className="bk2-option-note">{t("pr_family_room_hint")}</small>
+                            </span>
+                            <span className="bk2-option-price">
+                              <b>{t("pr_on_quote")}</b>
+                            </span>
+                          </button>
+                        );
+                      })()}
                     </div>
                   </div>
                 </article>
@@ -730,6 +749,12 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
       </div>
       <h3 id="bk2-recap-t">{t("pr_recap")}</h3>
       <dl className="bk2-recap-rows">
+        {onQuote && (
+          <div>
+            <dt>{sel.hotel.name}<small>{t("pr_family_room")}</small></dt>
+            <dd>{t("pr_on_quote")}</dd>
+          </div>
+        )}
         {stayTotal > 0 && (
           <div>
             <dt>
@@ -751,7 +776,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
       </dl>
       <div className="bk2-total">
         <span>{t("pr_total")}</span>
-        <b>{stayTotal > 0 ? money(recap.total) : "—"}</b>
+        <b>{onQuote ? t("pr_on_quote") : stayTotal > 0 ? money(recap.total) : "—"}</b>
       </div>
       {stayTotal > 0 && stay?.deposit.percent > 0 && (
         <p className="bk2-deposit">
@@ -759,7 +784,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {recap.fullPayment ? t("pr_recap_full") : fill(t("pr_recap_deposit"), { p: stay.deposit.percent })} <b>{money(recap.deposit)}</b>
         </p>
       )}
-      {onRequest && <p className="bk2-hint"><em className="bk2-badge">{t("pr_on_request")}</em> {t("pr_on_request_hint")}</p>}
+      {onQuote ? <p className="bk2-hint">{t("pr_family_room_recap")}</p> : onRequest && <p className="bk2-hint"><em className="bk2-badge">{t("pr_on_request")}</em> {t("pr_on_request_hint")}</p>}
       <p className="bk2-nopay"><b>{t("pr_no_payment")}</b> {t("pr_no_payment_d")}</p>
       {cta}
     </aside>
@@ -924,7 +949,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           <div className="bk2-bar">
             <div className="bk2-bar-info">
               <span>{day(departure.date, { day: "numeric", month: "short" })}{departure.to ? ` → ${day(departure.to, { day: "numeric", month: "short" })}` : ""}</span>
-              {canContinue ? <b>{money(recap.total)}</b> : <small>{t(omra ? "pr_choose_places" : "pr_choose_first")}</small>}
+              {canContinue ? <b>{onQuote ? t("pr_on_quote") : money(recap.total)}</b> : <small>{t(omra ? "pr_choose_places" : "pr_choose_first")}</small>}
             </div>
             <button type="button" className="mk-btn mk-btn--sm mk-btn--action" disabled={!canContinue} onClick={() => goStep("contact")}>{t("pr_continue")}</button>
           </div>

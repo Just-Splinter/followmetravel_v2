@@ -161,9 +161,11 @@ export function normalizeStayOptions(raw) {
           seasonSupplement: num(o.seasonSupplement),
         }))
         .filter((o) => o.key),
+      // Chambre familiale sur devis (dès deux enfants), en plus des chambres à prix fixe.
+      familyRoom: !!h.familyRoom,
     }))
-    // Un hôtel sans combinaison n'est jamais proposé (l'API les retire déjà).
-    .filter((h) => h.hotelId && h.options.length);
+    // Un hôtel sans combinaison ni chambre familiale n'est jamais proposé (l'API les retire déjà).
+    .filter((h) => h.hotelId && (h.options.length || h.familyRoom));
   const omra = r.omra && typeof r.omra === "object"
     ? {
         placeTypes: arr(r.omra.placeTypes)
@@ -225,11 +227,15 @@ export const childExtraBeds = (option) => arr(option?.rooms).reduce((s, r) => s 
 export const cheapestPerPerson = (hotel) =>
   arr(hotel?.options).reduce((min, o) => (o.perPerson > 0 && (min === null || o.perPerson < min) ? o.perPerson : min), null);
 
+/** Clé de la chambre familiale sur devis (FAMILY_ROOM_KEY de l'API) et son option : pas de prix, l'équipe le met dans l'offre. */
+export const FAMILY_ROOM_KEY = "famille";
+export const familyRoomOption = Object.freeze({ key: FAMILY_ROOM_KEY, familyRoom: true, rooms: [], onRequest: true, perPerson: 0, total: 0, seasonSupplement: 0 });
+
 /** Combinaison `{ hotelId, optionKey }` encore proposée dans ces options, ou null. */
 export function findSelection(stay, selection) {
   if (!stay || !selection) return null;
   const hotel = stay.hotels.find((h) => h.hotelId === selection.hotelId);
-  const option = hotel?.options.find((o) => o.key === selection.optionKey);
+  const option = selection.optionKey === FAMILY_ROOM_KEY ? (hotel?.familyRoom ? familyRoomOption : null) : hotel?.options.find((o) => o.key === selection.optionKey);
   return hotel && option ? { hotel, option } : null;
 }
 
@@ -575,6 +581,8 @@ export function normalizeDossier(raw) {
     cancellation,
     amounts: {
       total,
+      // Chambre familiale sur devis : pas encore de prix (offre de l'équipe à venir).
+      onQuote: !!amounts.onQuote,
       deposit: num(pick(amounts.deposit, r.deposit?.amount, r.depositAmount)),
       paid,
       remaining: num(pick(amounts.remaining, Math.max(0, total - paid))),

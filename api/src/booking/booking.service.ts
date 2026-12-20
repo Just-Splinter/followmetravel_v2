@@ -45,6 +45,8 @@ import {
   soldPax,
   supplementOffers,
   tripCards,
+  FAMILY_ROOM_KEY,
+  FAMILY_ROOM_LABEL,
   wholeRoomType,
   type Combination,
   type DepartureInfo,
@@ -204,7 +206,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
 
   private tripContext(pkg: Pkg, dep: DepartureInfo, party: Party, agency: Agency, rows: Row[], media?: Map<string, HotelMedia>, exceptId?: string) {
     // Voyage à périodes : les cartes et les prix sont ceux de la période du départ (tariffs.ts).
-    return { pkg: packageForDeparture(pkg, dep), departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, childBedFromAge: agency.childBedFromAge, held: heldRooms(rows, dep.date, exceptId), media };
+    return { pkg: packageForDeparture(pkg, dep), departure: dep, adults: party.adults, ages: party.ages, infantMaxAge: agency.infantMaxAge, infantPrice: agency.infantPrice, childBedFromAge: agency.childBedFromAge, held: heldRooms(rows, dep.date, exceptId), media, familyRoom: agency.familySuiteOnRequest };
   }
 
   async stayOptions(packageId: string, q: Record<string, unknown>) {
@@ -317,7 +319,9 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
         party: { ...(isOmra ? { men: party.men, women: party.women } : { adults: party.adults }), children: bands.filter((b) => b.band !== "bébé"), infants: bands.filter((b) => b.band === "bébé").length, total: totalPax },
         participants: travelersFor(party, bands, { name, phone, email }),
         ...(isOmra ? { omraPlaces: stay.places, wholeRoom: stay.wholeRoom } : {}),
-        request: { hotelId: stay.hotelId, hotelName: stay.hotelName, formula: stay.formula, optionKey: stay.optionKey, rooms: stay.rooms, total, onRequest: stay.onRequest },
+        request: { hotelId: stay.hotelId, hotelName: stay.hotelName, formula: stay.formula, optionKey: stay.optionKey, rooms: stay.rooms, total, onRequest: stay.onRequest, ...(stay.familyRoom ? { familyRoom: true } : {}) },
+        // Chambre familiale sur devis : prix à mettre dans l'offre (offer exige un total).
+        ...(stay.familyRoom ? { familyRoom: true } : {}),
         onRequest: stay.onRequest,
         supplements,
         departureSupplement: stay.departureSupplement,
@@ -350,7 +354,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       return tx.insert(id, data);
     });
 
-    await this.record(row, null, "create", `Pré-réservation en ligne de ${name} (sans compte)${row.data.onRequest ? " — disponibilité à confirmer" : ""}${row.data.needs ? ` — ${needsLabel(row.data.needs as FamilyNeeds)}` : ""}`);
+    await this.record(row, null, "create", `Pré-réservation en ligne de ${name} (sans compte)${row.data.familyRoom ? " — chambre familiale, prix à chiffrer" : row.data.onRequest ? " — disponibilité à confirmer" : ""}${row.data.needs ? ` — ${needsLabel(row.data.needs as FamilyNeeds)}` : ""}`);
     if (origin && this.chat) await this.chat.updateConversation(origin.conversationId, { reservation_id: row.id }).catch(() => null);
     if (consent && this.chat) {
       await this.chat
@@ -369,6 +373,10 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const cards = tripCards(this.tripContext(pkg, dep, party, agency, rows, undefined, exceptId ?? undefined), true);
     const card = cards.find((c) => c.hotelId === String(hotelId ?? ""));
     if (!card) throw invalid("Hôtel inconnu ou sans chambre pour ce groupe.");
+    if (String(key ?? "") === FAMILY_ROOM_KEY) {
+      if (!card.familyRoom) throw invalid("Chambre familiale non proposée pour ce groupe.");
+      return familyStayOf(card, party.adults + party.ages.length);
+    }
     const wanted = card.hotelId === "package" ? null : parseOptionKey(key);
     if (card.hotelId !== "package" && !wanted) throw invalid("Combinaison de chambres invalide.");
     const option = card.options.find((o) => (wanted ? sameCombination(o.combination, wanted) : o.key === "pax"));
@@ -382,7 +390,7 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     if (!quote.ok) throw invalid(quote.reason);
     return {
       total: quote.total, hotels: quote.hotels, formula: quote.formula, hotelId: String(formulaId), hotelName: quote.formula, optionKey: null,
-      rooms: quote.places, onRequest: false, departureSupplement: 0, places: quote.places, wholeRoom: quote.wholeRoom,
+      rooms: quote.places, onRequest: false, departureSupplement: 0, places: quote.places, wholeRoom: quote.wholeRoom, familyRoom: false,
     };
   }
 
@@ -556,6 +564,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     const note = String(body.note ?? "").trim().slice(0, 1000);
     const total = body.total === undefined || body.total === null || body.total === "" ? null : Number(body.total);
     if (total !== null && (!Number.isFinite(total) || total < 0)) throw invalid("Prix total invalide.");
+    // Chambre familiale sur devis : l'offre porte le prix (sauf alternative en chambres à prix fixe).
+    if (row.data.familyRoom === true && body.rooms === undefined && !(total !== null && total > 0)) throw invalid("Chambre familiale : indiquez le prix total de l'offre.");
     const schedule = this.schedule(agency);
     const acceptBy = stepDeadline(now, acceptHours, schedule, option?.toISOString());
     const travelStart = String(row.data.travelStart);
@@ -597,11 +607,13 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       stay = { hotelId: s.hotelId, hotelName: s.hotelName, rooms: s.rooms, total: s.total + supplementsTotal };
       if (stay.hotelId !== current.hotelId) changes.push(`Hébergement : ${current.hotelName || "—"} → ${stay.hotelName}`);
       if (JSON.stringify(stay.rooms) !== JSON.stringify(current.rooms)) changes.push(`Chambres : ${describeRooms(current.rooms)} → ${describeRooms(stay.rooms)}`);
-      patch = { hotels: s.hotels, category: s.formula, unitPrices: unitPricesOf(pkg), ...(isOmra ? { omraPlaces: s.places, wholeRoom: s.wholeRoom } : {}) };
+      patch = { hotels: s.hotels, category: s.formula, unitPrices: unitPricesOf(pkg), ...(isOmra ? { omraPlaces: s.places, wholeRoom: s.wholeRoom } : {}), familyRoom: s.familyRoom === true };
     }
     const finalTotal = total ?? stay.total;
-    if (Math.round(finalTotal) !== Math.round(current.total)) changes.push(`Prix total : ${current.total} DH → ${finalTotal} DH`);
-    if (changes.length) patch = { ...patch, totalEstimate: finalTotal };
+    // Chambre familiale chiffrée par l'équipe : le prix EST l'offre, pas un écart avec la demande.
+    const priced = d.familyRoom === true && !wantsStay;
+    if (!priced && Math.round(finalTotal) !== Math.round(current.total)) changes.push(`Prix total : ${current.total} DH → ${finalTotal} DH`);
+    if (changes.length || priced) patch = { ...patch, totalEstimate: finalTotal };
     return { hotelId: stay.hotelId, hotelName: stay.hotelName, rooms: stay.rooms, total: finalTotal, changes, patch };
   }
 
@@ -811,6 +823,19 @@ function stayOf(card: HotelCard, option: StayOption) {
   return {
     total: option.total, hotels: JSON.stringify(option.hotels), formula: card.formula, hotelId: card.hotelId, hotelName: card.name,
     optionKey: option.key, rooms: option.rooms, onRequest: option.onRequest || option.blocked, departureSupplement: option.departureSupplement, places: null, wholeRoom: false,
+    familyRoom: false,
+  };
+}
+
+/** Chambre familiale sur devis : une ligne « Chambre familiale », sans prix (l'équipe le met dans l'offre). */
+function familyStayOf(card: HotelCard, pax: number) {
+  const rooms = [{ type: FAMILY_ROOM_LABEL, qty: 1, capacity: pax, label: FAMILY_ROOM_LABEL }];
+  const stages = card.mode === "circuit" && card.itinerary.length ? card.itinerary.map((s) => ({ hotelId: null, name: s.name })) : [{ hotelId: card.hotelId.split("@")[0], name: card.name }];
+  return {
+    total: 0,
+    hotels: JSON.stringify(stages.map((s) => ({ ...s, rooms: [{ type: FAMILY_ROOM_LABEL, qty: 1 }], subtotal: 0, pax }))),
+    formula: card.formula, hotelId: card.hotelId, hotelName: card.name,
+    optionKey: FAMILY_ROOM_KEY, rooms, onRequest: true, departureSupplement: 0, places: null, wholeRoom: false, familyRoom: true,
   };
 }
 
@@ -833,7 +858,7 @@ function publicCard(c: HotelCard) {
     return (key && c.roomMedia[key]) || null;
   };
   return {
-    hotelId: c.hotelId, name: c.name, city: c.city, stars: c.stars, nights: c.nights, photo: c.photo, photos: c.photos, formula: c.formula, itinerary: c.itinerary,
+    hotelId: c.hotelId, name: c.name, city: c.city, stars: c.stars, nights: c.nights, photo: c.photo, photos: c.photos, formula: c.formula, itinerary: c.itinerary, familyRoom: c.familyRoom,
     options: c.options.map((o) => ({
       key: o.key,
       rooms: o.rooms.map((r) => ({ ...r, photo: roomOf(r.type)?.photo ?? null, description: roomOf(r.type)?.description ?? null })),
