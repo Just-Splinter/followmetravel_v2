@@ -158,7 +158,7 @@ const childRules = (a: Agency) =>
   [
     `Moins de ${a.infantMaxAge} ans : bébé, sans lit, ${a.infantPrice > 0 ? `${a.infantPrice} DH` : "gratuit"}.`,
     a.childBedFromAge > 0
-      ? `À partir de ${a.childBedFromAge} ans : un lit à lui (lit d'appoint d'une Triple au tarif enfant, ou une chambre de plus au prix adulte) ; plus jeune, il dort avec ses parents au tarif enfant.`
+      ? `À partir de ${a.childBedFromAge} ans : un lit d'appoint dans la chambre des parents (Double + lit enfant), au tarif enfant de son âge (sinon au prix par personne de la chambre) ; plus jeune, il dort avec ses parents au tarif enfant.`
       : "Les enfants partagent la chambre de leurs parents au tarif de la colonne enfant de leur âge.",
     "Sans tarif enfant pour son âge, un enfant paie le prix adulte. Jamais un enfant seul dans une chambre.",
     `Lit bébé : ${({ provided: "fourni", on_request: "sur demande, sans supplément", none: "non proposé" } as const)[a.cotPolicy]}${a.familySuiteOnRequest ? " ; suite familiale sur demande (chiffrée par un conseiller)" : ""}.`,

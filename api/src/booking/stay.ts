@@ -235,7 +235,7 @@ export interface RoomLine {
   capacity: number;
   /** Nom affiché au client (« Double » pour la colonne « DBL / pers. »). */
   label: string;
-  /** Lits d'appoint de ces chambres occupés par un enfant, payés au tarif de sa colonne enfant. */
+  /** Lits d'appoint de ces chambres occupés par un enfant (dans la Triple, ou ajoutés à la Double). */
   childBeds?: number;
 }
 
@@ -248,7 +248,7 @@ export interface StayOption {
   /** Interne : combinaison, épuisement d'un contingent bloquant, hébergement à enregistrer. */
   combination: Combination;
   blocked: boolean;
-  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number; childBeds?: number }[]; subtotal: number; pax: number; seasonSupplement?: number }[];
+  hotels: { hotelId: string | null; name: string; rooms: { type: string; qty: number; childBeds?: number; extraBeds?: number; extraBedsRoomPrice?: number }[]; subtotal: number; pax: number; seasonSupplement?: number }[];
   pax: number;
   departureSupplement: number;
 }
@@ -334,7 +334,7 @@ function stockOf(c: Combination, stages: Hotel[], types: CategoryRoomType[], hel
  * Sous-total d'une étape : prix de la colonne × quantité × voyageurs par unité (règle de
  * computeServerPrice). Circuit : tout le prix de la formule sur la première étape, 0 ensuite.
  */
-const stageSubtotal = (stages: Hotel[], index: number, lines: { type: string; qty: number; childBeds?: number }[], types: CategoryRoomType[]) =>
+const stageSubtotal = (stages: Hotel[], index: number, lines: { type: string; qty: number; childBeds?: number; extraBedsRoomPrice?: number }[], types: CategoryRoomType[]) =>
   index > 0
     ? 0
     : lines.reduce((sum, l) => {
@@ -359,57 +359,72 @@ function extraBedsFor(c: Combination, bedTypes: BedType[], kids: number): Map<st
   return out;
 }
 
+/**
+ * Lits d'appoint ajoutés à la chambre des parents (décision du gérant du 20/12/2026 : « Double +
+ * lit enfant », pas de Triple) : un lit par chambre de deux lits ou plus, les plus petites
+ * chambres d'abord. Rend, par type de chambre, la colonne enfant tarifée de chaque enfant placé
+ * (null : pas de colonne pour son âge, prix par personne de la chambre) ; null si la combinaison
+ * n'a pas assez de chambres pour tous.
+ */
+function addedBedsFor(c: Combination, bedTypes: BedType[], kids: (string | null)[]): Map<string, (string | null)[]> | null {
+  const out = new Map<string, (string | null)[]>();
+  let placed = 0;
+  for (const t of [...bedTypes].sort((a, b) => a.capacity - b.capacity)) {
+    if (t.capacity < 2 || placed >= kids.length) continue;
+    const n = Math.min(kids.length - placed, c.get(t.type) ?? 0);
+    if (n > 0) out.set(t.type, kids.slice(placed, placed + n));
+    placed += n;
+  }
+  return placed >= kids.length ? out : null;
+}
+
+/** Lits d'appoint d'un type de chambre : `childBeds` (dans un lit de la Triple), `extraBeds` (ajoutés), dont `extraBedsRoomPrice` au prix de la chambre. */
+type RoomExtras = { childBeds?: number; extraBeds?: number; extraBedsRoomPrice?: number };
+
 function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): StayOption[] {
   const types = categoryRoomTypes(category);
   // Circuit : un type de chambre est proposé si la formule a un prix pour lui (pas étape par étape).
   const beds = types.filter((t) => t.beds && groupPrice(stages, t.colIdx) > 0);
   const bedTypes: BedType[] = beds.map((t) => ({ type: t.label, capacity: t.beds! }));
+  const bandFor = (age: number) => types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
   let infants = 0;
   let asAdults = 0;
   const banded = new Map<string, number>();
-  // Enfants qui ont leur lit ET une colonne enfant tarifée pour leur âge (« ENF 5-11 ans ») : au tarif
-  // enfant sur un lit d'appoint de Triple, au prix adulte dans un lit ordinaire (Double + Single).
-  const bedBands: string[] = [];
+  // Enfants qui ont leur lit : colonne enfant tarifée pour leur âge (« ENF 5-11 ans »), sinon null.
+  const bedKids: (string | null)[] = [];
   for (const age of ctx.ages) {
     if (age < ctx.infantMaxAge) infants++;
-    // Enfant qui occupe un lit : chambre Triple ou une chambre de plus.
-    else if (needsBed(age, ctx.childBedFromAge)) {
-      asAdults++;
-      const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
-      if (band) bedBands.push(band.label);
-    } else {
-      const band = types.find((t) => t.band && age >= t.band.min && age <= t.band.max && groupPrice(stages, t.colIdx) > 0);
+    else if (needsBed(age, ctx.childBedFromAge)) bedKids.push(bandFor(age)?.label ?? null);
+    else {
+      const band = bandFor(age);
       if (band) banded.set(band.label, (banded.get(band.label) ?? 0) + 1);
       else asAdults++;
     }
   }
-  const occupants = ctx.adults + asAdults;
-  const sharing = infants + [...banded.values()].reduce((a, b) => a + b, 0);
-  const paying = occupants + sharing - infants;
-  const out: StayOption[] = [];
-  for (const c of exactCombinations(occupants, bedTypes)) {
-    // Au moins un adulte par chambre : jamais un enfant (ou un ado sans tarif enfant) seul.
-    if (roomsCount(c) > ctx.adults) continue;
-    if (roomsCount(c) * MAX_SHARING_PER_ROOM < sharing) continue;
+  const bandedCount = [...banded.values()].reduce((a, b) => a + b, 0);
+  const sharing = infants + bandedCount;
+  const paying = ctx.adults + asAdults + bedKids.length + bandedCount;
+
+  const priceOption = (c: Combination, extras: Map<string, RoomExtras>, childLines: Map<string, number>): StayOption | null => {
+    const extrasOf = (type: string) => {
+      const e = extras.get(type) ?? {};
+      return { ...(e.childBeds ? { childBeds: e.childBeds } : {}), ...(e.extraBeds ? { extraBeds: e.extraBeds } : {}), ...(e.extraBedsRoomPrice ? { extraBedsRoomPrice: e.extraBedsRoomPrice } : {}) };
+    };
     // Lignes dans l'unité de la colonne (prix, stock, dossier) : 1 chambre « DBL / pers. » = 2 unités.
-    // Lits d'appoint occupés par un enfant : `childBeds` sur la chambre, l'enfant sur sa colonne enfant.
-    const extra = extraBedsFor(c, bedTypes, bedBands.length);
-    const onExtra = new Map<string, number>();
-    bedBands.slice(0, [...extra.values()].reduce((a, b) => a + b, 0)).forEach((label) => onExtra.set(label, (onExtra.get(label) ?? 0) + 1));
-    const childLines = new Map(banded);
-    for (const [label, n] of onExtra) childLines.set(label, (childLines.get(label) ?? 0) + n);
     const lines = [
-      ...[...c.entries()].map(([type, qty]) => ({ type, qty: qty * unitsPerRoom(types.find((x) => x.label === type)), ...(extra.get(type) ? { childBeds: extra.get(type)! } : {}) })),
+      ...[...c.entries()].map(([type, qty]) => ({ type, qty: qty * unitsPerRoom(types.find((x) => x.label === type)), ...extrasOf(type) })),
       ...[...childLines.entries()].map(([type, qty]) => ({ type, qty })),
     ];
     const body = { hotels: stages.map((h) => ({ hotelId: h.hotelId, name: h.name, rooms: lines })), category: category.label, totalPax: paying, dateFrom: ctx.departure.from, dateTo: ctx.departure.toRaw, supplements: [] };
     const price = computeServerPrice(ctx.pkg, body);
-    if (!price.verified || price.total === null) continue;
+    if (!price.verified || price.total === null) return null;
     const total = price.total + infants * ctx.infantPrice;
     const stock = stockOf(c, stages, types, ctx.held);
-    out.push({
+    // Affichage : lits d'appoint occupés par un enfant, dans la Triple ou ajoutés à la chambre.
+    const shown = (type: string) => (extras.get(type)?.childBeds ?? 0) + (extras.get(type)?.extraBeds ?? 0);
+    return {
       key: optionKey(c, bedTypes),
-      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity, label: types.find((x) => x.label === type)?.display ?? type, ...(extra.get(type) ? { childBeds: extra.get(type)! } : {}) })),
+      rooms: [...c.entries()].map(([type, qty]) => ({ type, qty, capacity: bedTypes.find((t) => t.type === type)!.capacity, label: types.find((x) => x.label === type)?.display ?? type, ...(shown(type) ? { childBeds: shown(type) } : {}) })),
       onRequest: stock.onRequest,
       blocked: stock.blocked,
       perPerson: paying ? Math.round(total / paying) : total,
@@ -419,7 +434,44 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
       hotels: withSeasonSupplements(stages.map((h, hi) => ({ hotelId: h.hotelId ? String(h.hotelId) : null, name: String(h.name ?? ""), rooms: lines, subtotal: stageSubtotal(stages, hi, lines, types), pax: paying })), price.hotelSupplements),
       pax: paying,
       departureSupplement: price.departureSupplement ?? 0,
-    });
+    };
+  };
+
+  const out: StayOption[] = [];
+  const fits = (c: Combination, sharers: number) => roomsCount(c) <= ctx.adults && roomsCount(c) * MAX_SHARING_PER_ROOM >= sharers;
+  // 1. Enfant qui a son lit : lit d'appoint dans la chambre des parents (Double + lit enfant), au
+  //    tarif de sa colonne enfant, sinon au prix par personne de la chambre.
+  if (bedKids.length) {
+    for (const c of exactCombinations(ctx.adults + asAdults, bedTypes)) {
+      // Au moins un adulte par chambre ; enfants qui partagent et lits d'appoint : deux au plus par chambre.
+      if (!fits(c, sharing + bedKids.length)) continue;
+      const placed = addedBedsFor(c, bedTypes, bedKids);
+      if (!placed) continue;
+      const extras = new Map<string, RoomExtras>();
+      const childLines = new Map(banded);
+      for (const [type, kids] of placed) {
+        extras.set(type, { extraBeds: kids.length, extraBedsRoomPrice: kids.filter((k) => !k).length });
+        for (const k of kids) if (k) childLines.set(k, (childLines.get(k) ?? 0) + 1);
+      }
+      const o = priceOption(c, extras, childLines);
+      if (o) out.push(o);
+    }
+    if (out.length) return out;
+  }
+  // 2. Pas d'enfant qui a son lit, ou pas assez de chambres pour un lit d'appoint chacun (deux
+  //    enfants de 5 ans ou plus avec deux parents…) : l'enfant prend un lit de la combinaison
+  //    (règle du 19/12) — lit d'appoint d'une Triple au tarif enfant, sinon prix adulte.
+  const bedBands = bedKids.filter((k): k is string => !!k);
+  for (const c of exactCombinations(ctx.adults + asAdults + bedKids.length, bedTypes)) {
+    // Au moins un adulte par chambre : jamais un enfant (ou un ado sans tarif enfant) seul.
+    if (!fits(c, sharing)) continue;
+    const extra = extraBedsFor(c, bedTypes, bedBands.length);
+    const onExtra = new Map<string, number>();
+    bedBands.slice(0, [...extra.values()].reduce((a, b) => a + b, 0)).forEach((label) => onExtra.set(label, (onExtra.get(label) ?? 0) + 1));
+    const childLines = new Map(banded);
+    for (const [label, n] of onExtra) childLines.set(label, (childLines.get(label) ?? 0) + n);
+    const o = priceOption(c, new Map([...extra].map(([type, n]) => [type, { childBeds: n }])), childLines);
+    if (o) out.push(o);
   }
   return out;
 }

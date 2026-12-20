@@ -515,7 +515,7 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
             <div className="cms-grid">
               <Field label="Bébé : moins de (ans)" help="Sans lit.">{num("infantMaxAge", { min: 0, max: 5 })}</Field>
               <Field label="Tarif bébé (DH)" help="0 = gratuit.">{num("infantPrice")}</Field>
-              <Field label="Enfant avec son propre lit : à partir de (ans)" help="Chambre Triple ou une chambre de plus, au prix adulte. Plus jeune, il partage le lit des parents au tarif enfant. 0 = selon les colonnes enfant du voyage.">
+              <Field label="Enfant avec son propre lit : à partir de (ans)" help="Lit d'appoint dans la chambre des parents (Double + lit enfant), au tarif de sa colonne enfant, sinon au prix de la chambre. Plus jeune, il partage le lit des parents au tarif enfant. 0 = selon les colonnes enfant du voyage.">
                 {num("childBedFromAge", { max: 17 })}
               </Field>
               <Field label="Lit bébé">

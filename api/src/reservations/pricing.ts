@@ -517,7 +517,7 @@ function computeBasePrice(
     return { total: ppPrice * pax, verified: true, pax };
   }
 
-  const bodyHotels = parseJSON<{ hotelId?: string; name?: string; rooms?: { type?: string; qty?: unknown; childBeds?: unknown }[] }[]>(body.hotels, []);
+  const bodyHotels = parseJSON<{ hotelId?: string; name?: string; rooms?: { type?: string; qty?: unknown; childBeds?: unknown; extraBedsRoomPrice?: unknown }[] }[]>(body.hotels, []);
   if (!Array.isArray(bodyHotels) || !bodyHotels.length) {
     return { total: null, verified: false, reason: "hotels payload vide ou invalide", pax: 0 };
   }
@@ -571,12 +571,16 @@ function computeBasePrice(
 
 /**
  * Voyageurs payés au prix d'une ligne de chambre : quantité × voyageurs par unité, moins les lits
- * d'appoint occupés par un enfant (`childBeds`), payés à part sur la ligne de sa colonne enfant.
+ * d'appoint occupés par un enfant (`childBeds`), payés à part sur la ligne de sa colonne enfant,
+ * plus les lits d'appoint ajoutés à ces chambres pour un enfant sans colonne enfant à son âge
+ * (`extraBedsRoomPrice`, décision du gérant du 20/12 : Double + lit d'appoint), payés au prix
+ * par personne de la chambre.
  */
-export function lineRoomPax(line: { qty?: unknown; childBeds?: unknown }, paxPerRoom: number): number {
+export function lineRoomPax(line: { qty?: unknown; childBeds?: unknown; extraBedsRoomPrice?: unknown }, paxPerRoom: number): number {
   const full = (Number(line.qty) || 0) * paxPerRoom;
   const beds = Math.floor(Number(line.childBeds) || 0);
-  return full - Math.max(0, Math.min(beds, full));
+  const added = Math.max(0, Math.min(Math.floor(Number(line.extraBedsRoomPrice) || 0), 10));
+  return full - Math.max(0, Math.min(beds, full)) + added;
 }
 
 /**

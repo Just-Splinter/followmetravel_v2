@@ -81,8 +81,10 @@ describe("matrice des combinaisons de chambres", () => {
 
 /*
  * Règle de l'agence « lit enfant à partir de 5 ans » (childBedFromAge) : un enfant de 5 ans ou
- * plus occupe un lit. Jamais trois dans une Double : chambre Triple ou une chambre de plus. Plus
- * jeune, il partage le lit des parents au tarif de la colonne enfant qui couvre son âge.
+ * plus a son lit — un lit d'appoint dans la chambre des parents (Double + lit enfant, décision du
+ * 20/12), au tarif de sa colonne enfant, sinon au prix par personne de la chambre. Pas assez de
+ * chambres pour un lit d'appoint chacun : règle du 19/12 (lit de la Triple, ou une chambre de
+ * plus). Plus jeune, il partage le lit des parents au tarif de la colonne enfant de son âge.
  */
 describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
   // Grille de la brochure Dubaï : colonnes enfant sans « ans ».
@@ -90,19 +92,26 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
   const withRule = (pkg: Pkg, adults: number, ages: number[], bed = 5) => tripCards({ ...ctx(pkg, adults, ages), childBedFromAge: bed })[0]?.options ?? [];
   const keys = (opts: { key: string }[]) => opts.map((o) => o.key).sort();
   const beds = (o: { rooms: { qty: number; capacity: number }[] }) => o.rooms.reduce((s, r) => s + r.qty * r.capacity, 0);
+  /** Lits d'appoint ajoutés aux chambres (Double + lit enfant). */
+  const added = (o: { hotels: { rooms: { extraBeds?: number }[] }[] }) => (o.hotels[0]?.rooms ?? []).reduce((s, l) => s + (l.extraBeds ?? 0), 0);
 
-  it("2 parents + enfant de 6 ans : Triple ou Double + Single, jamais une Double seule", () => {
+  it("2 parents + enfant de 6 ans : Double + lit d'appoint seule, au tarif ENF 5-11,99 (décision du 20/12)", () => {
     const opts = withRule(DUBAI, 2, [6]);
-    expect(keys(opts)).toEqual(["Double:1|Single:1", "TRIPLE (avec extra bed):1"].sort());
-    for (const o of opts) expect(beds(o), o.key).toBe(3);
-    // Triple : l'enfant est sur le lit d'appoint, au tarif ENF 5-11,99 (décision du gérant, 19/12).
-    const triple = opts.find((o) => o.key.startsWith("TRIPLE"))!;
-    expect(triple.total).toBe(2 * 12400 + 10400);
-    expect(triple.rooms[0]).toMatchObject({ qty: 1, childBeds: 1 });
-    expect(triple.hotels[0].rooms).toEqual([{ type: "TRIPLE (avec extra bed)", qty: 3, childBeds: 1 }, { type: "ENF 5-11,99", qty: 1 }]);
-    expect(triple.hotels[0].subtotal).toBe(triple.total);
-    // Double + Single : l'enfant a un lit ordinaire, au prix adulte.
-    expect(opts.find((o) => o.key === "Double:1|Single:1")!.total).toBe(2 * 12400 + 16500);
+    expect(keys(opts)).toEqual(["Double:1"]);
+    const [double] = opts;
+    expect(double.total).toBe(2 * 12400 + 10400);
+    expect(double.rooms[0]).toMatchObject({ qty: 1, childBeds: 1 });
+    expect(double.hotels[0].rooms).toEqual([{ type: "Double", qty: 1, extraBeds: 1 }, { type: "ENF 5-11,99", qty: 1 }]);
+    expect(double.hotels[0].subtotal).toBe(double.total);
+    expect(double.pax).toBe(3);
+  });
+
+  it("enfant sans colonne à son âge (13 ans) : lit d'appoint au prix Double par personne", () => {
+    const opts = withRule(DUBAI, 2, [13]);
+    expect(keys(opts)).toEqual(["Double:1"]);
+    expect(opts[0].total).toBe(3 * 12400);
+    expect(opts[0].hotels[0].rooms).toEqual([{ type: "Double", qty: 1, extraBeds: 1, extraBedsRoomPrice: 1 }]);
+    expect(opts[0].hotels[0].subtotal).toBe(opts[0].total);
   });
 
   it("Quadruple : deux lits d'appoint, deux enfants au tarif enfant ; sans colonne enfant, prix adulte", () => {
@@ -112,8 +121,8 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     // 1 adulte + 2 enfants dans une Triple : un seul lit d'appoint, l'autre enfant au prix Triple.
     const one = withRule(QUAD, 1, [6, 8]).find((o) => o.key === "Triple:1")!;
     expect(one.total).toBe(2 * 8000 + 4000);
-    // Enfant de 13 ans : aucune colonne ne le couvre, prix adulte.
-    expect(withRule(QUAD, 2, [13]).find((o) => o.key === "Triple:1")!.total).toBe(3 * 8000);
+    // Enfant de 13 ans : aucune colonne ne le couvre, lit d'appoint dans la Double au prix Double.
+    expect(withRule(QUAD, 2, [13]).map((o) => [o.key, o.total])).toEqual([["Double:1", 3 * 9000]]);
   });
 
   it("2 parents + enfant de 4 ans : il partage la Double au tarif ENF 2-4,99", () => {
@@ -122,14 +131,14 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     expect(opts.find((o) => o.key === "Double:1")!.total).toBe(2 * 12400 + 9900);
   });
 
-  it("enfant de 5 ans pile : il occupe un lit", () => {
+  it("enfant de 5 ans pile : il a son lit (lit d'appoint)", () => {
     const opts = withRule(DUBAI, 2, [5]);
-    expect(keys(opts)).not.toContain("Double:1");
-    for (const o of opts) expect(beds(o)).toBe(3);
+    expect(keys(opts)).toEqual(["Double:1"]);
+    expect(added(opts[0])).toBe(1);
   });
 
   it("2 parents + 6 ans + 3 ans + bébé : le 6 ans a un lit, les plus jeunes partagent", () => {
-    for (const o of withRule(DUBAI, 2, [6, 3, 1])) expect(beds(o), o.key).toBe(3);
+    for (const o of withRule(DUBAI, 2, [6, 3, 1])) expect(beds(o) + added(o), o.key).toBe(3);
   });
 
   it("sans Triple tarifée : deux chambres (Double + Single), la règle tient sur toutes les grilles", () => {
@@ -139,7 +148,9 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
           const big = ages.filter((a) => a >= 5).length;
           for (const o of withRule(pkg, adults, ages)) {
             if (o.key === "pax") continue;
-            expect(beds(o), `${grid} ${adults}A [${ages}] ${o.key}`).toBeGreaterThanOrEqual(adults + big);
+            expect(beds(o) + added(o), `${grid} ${adults}A [${ages}] ${o.key}`).toBeGreaterThanOrEqual(adults + big);
+            // Un lit d'appoint ajouté par chambre au plus, jamais dans une single.
+            expect(added(o), `${grid} ${adults}A [${ages}] ${o.key}`).toBeLessThanOrEqual(o.rooms.filter((r) => r.capacity >= 2).reduce((s, r) => s + r.qty, 0));
           }
         }
       }
@@ -149,6 +160,8 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
   it("règle désactivée (0) : comportement d'avant, la colonne enfant décide", () => {
     const pkg = GRIDS["abrégées / pers. + Enfant 2-11 ans"];
     expect(keys(withRule(pkg, 2, [8], 0))).toContain("DBL / pers.:1");
-    expect(keys(withRule(pkg, 2, [8], 5))).not.toContain("DBL / pers.:1");
+    expect(added(withRule(pkg, 2, [8], 0)[0])).toBe(0);
+    // Règle à 5 ans : même chambre, mais avec un lit d'appoint pour l'enfant.
+    expect(withRule(pkg, 2, [8], 5).map((o) => [o.key, added(o)])).toEqual([["DBL / pers.:1", 1]]);
   });
 });
