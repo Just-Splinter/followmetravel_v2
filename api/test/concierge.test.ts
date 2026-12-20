@@ -488,3 +488,56 @@ describe("quote_price : enfants placés par le serveur selon les règles de l'ag
     expect(d.total_dh).toBeUndefined();
   });
 });
+
+/* ── quote_price Omra : places calculées comme la réservation du site (omraQuote) ── */
+
+describe("quote_price Omra : places, enfants et bébés selon les règles du site", () => {
+  const ctx = { channel: "whatsapp" as const, conversation: null, contact: null, dryRun: true };
+  // Programme à deux formules, quadruple / double, tarif enfant 9 000 DH.
+  const FAMILY = row("omra2", {
+    title: "Omra famille", status: "published",
+    data: JSON.stringify({
+      kind: "omra", v: 2, childPrice: 9000,
+      departures: [{ from: "2020-01-10", to: "2020-01-20" }, { from: "2027-02-10", to: "2027-02-20" }],
+      formulas: [
+        { id: "eco", makkah: { name: "Dar Eiman" }, madinah: { name: "Taiba" }, prices: { quad: 12000, double: 15000 } },
+        { id: "lux", makkah: { name: "Fairmont" }, madinah: { name: "Oberoi" }, prices: { double: 22000 } },
+      ],
+    }),
+  });
+  const quote = async (args: Record<string, unknown>, pkg?: ReturnType<typeof row>) => {
+    const t = setup();
+    if (pkg) t.docs.findRow.mockImplementationOnce(async () => pkg as never);
+    return (await t.tools.run("quote_price", JSON.stringify({ package_id: pkg?.id ?? "omra1", ...args }), ctx));
+  };
+
+  it("deux adultes : place double, prix serveur, effet Omra", async () => {
+    const r = await quote({ adults: 2 });
+    expect(r.data).toMatchObject({ total_dh: 30000, place_type: "double", formula_id: "f1", men: 2, women: 0, departure: { start: "2027-01-10" }, verified: true });
+    expect(r.effect).toMatchObject({ omraQuoted: true, pax: 2 });
+  });
+
+  it("sans tarif enfant : l'enfant occupe une place ; le bébé au tarif de l'agence (gratuit par défaut)", async () => {
+    const r = await quote({ men: 1, women: 1, children_ages: [7, 1] });
+    expect(r.data).toMatchObject({ total_dh: 3 * 15000, children_on_a_place: 1, children_at_child_price: 0, infants: 1 });
+    expect(r.data.children_rules).toMatch(/Pas de tarif enfant/);
+    expect(r.effect?.pax).toBe(4);
+  });
+
+  it("tarif enfant jusqu'à 11 ans, place au-delà ; le moins cher par défaut, premier départ à venir", async () => {
+    const r = await quote({ men: 1, women: 1, children_ages: [7, 14] }, FAMILY);
+    // 3 places en quadruple (2 adultes + 14 ans) + enfant de 7 ans au tarif enfant.
+    expect(r.data).toMatchObject({ formula_id: "eco", place_type: "quad", total_dh: 3 * 12000 + 9000, children_at_child_price: 1, children_on_a_place: 1, departure: { start: "2027-02-10" } });
+    expect(r.data.other_options).toEqual([
+      { formula: expect.any(String), formula_id: "eco", place_type: "double", total_dh: 3 * 15000 + 9000 },
+      { formula: expect.any(String), formula_id: "lux", place_type: "double", total_dh: 3 * 22000 + 9000 },
+    ]);
+  });
+
+  it("type de place et formule demandés : gardés s'ils existent ; départ passé refusé", async () => {
+    expect((await quote({ adults: 2, rooms: [{ type: "double", qty: 2 }] }, FAMILY)).data).toMatchObject({ place_type: "double", total_dh: 30000, requested_place_type_allowed: true });
+    expect((await quote({ adults: 2, formula: "lux", rooms: [{ type: "quad", qty: 2 }] }, FAMILY)).data).toMatchObject({ formula_id: "lux", place_type: "double", total_dh: 44000, requested_place_type_allowed: false });
+    expect((await quote({ adults: 2, departure_index: 0 }, FAMILY)).data.error).toMatch(/passé/);
+    expect((await quote({ adults: 2, formula: "inconnue" }, FAMILY)).data.error).toMatch(/formule/);
+  });
+});

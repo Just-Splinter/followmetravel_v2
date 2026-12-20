@@ -13,10 +13,10 @@ import { ProgrammeFiles } from "../whatsapp/programme-files";
 import { categoryHasPricedRooms, categoryRoomTypes, closedFormulesOf, computeServerPrice, groupPrice, normLabel, packageExtras, parseJSON, parsePrice, withMandatoryExtras, type Departure, type PackageData } from "../reservations/pricing";
 import { hasTariffs, isSellable, soldPackage, tariffPeriodFor } from "../reservations/tariffs";
 import { formuleMode, tripNightsOf } from "../reservations/formules";
-import { isOmraData, omraServerPrice, type OmraData } from "../reservations/omra";
+import { OMRA_ROOM_KEYS, isOmraData, type OmraData, type OmraRoomKey } from "../reservations/omra";
 import { daysBetween, travelPeriod, todayIso } from "../reservations/travel-dates";
 import { hotelMediaOf } from "../booking/hotel-media";
-import { chosenSupplements, departuresOf, packageForDeparture, tripCards, type Pkg, type StayOption, type HotelCard } from "../booking/stay";
+import { OMRA_CHILD_MAX_AGE, chosenSupplements, departuresOf, omraFormulas, omraPlacesNeeded, omraQuote, packageForDeparture, tripCards, wholeRoomType, type HotelCard, type OmraPlace, type Pkg, type StayOption } from "../booking/stay";
 import { MOOD_ANY, bookingUrl, cleanText, normalizePhone, type Channel, type ConciergeSettings, type ToolName } from "./chat.core";
 import { ChatStore, type ContactRow, type ConversationRow } from "./chat.store";
 import {
@@ -79,13 +79,15 @@ export const TOOL_DEFS: Record<ToolName, Json> = {
   get_availability: fn("get_availability", "Places restantes et suppléments par départ d'un voyage.", { package_id: { type: "string" } }, ["package_id"]),
   quote_price: fn("quote_price", "Calcule le prix exact (serveur) d'un voyage pour un nombre de voyageurs. SEULE source de prix autorisée. Avec des enfants, passer TOUJOURS leurs âges (children_ages) : le serveur choisit les chambres selon les règles enfants de l'agence.", {
     package_id: { type: "string" },
-    adults: { type: "integer", description: "Nombre d'adultes (18 ans et plus) ; les enfants vont dans children_ages. Sans enfant : nombre de voyageurs." },
+    adults: { type: "integer", description: "Nombre d'adultes (18 ans et plus) ; les enfants vont dans children_ages. Sans enfant : nombre de voyageurs. Omra : préférer men et women." },
+    men: { type: "integer", description: "Omra : nombre d'hommes adultes (places partagées entre pèlerins du même sexe)." },
+    women: { type: "integer", description: "Omra : nombre de femmes adultes." },
     children_ages: { type: "array", items: { type: "integer" }, description: "Âge de chaque enfant (0-17). Voyages : chambres et prix enfants calculés par le serveur (ne pas mettre de colonne enfant dans rooms)." },
     departure_index: { type: "integer", description: "Index du départ (get_package)." },
     formula: { type: "string", description: "Libellé de la formule (catégorie d'hôtels) ou id de formule Omra." },
     rooms: {
       type: "array",
-      description: "Chambres souhaitées. Voyages : type Single|Double|Twin|Triple|Quadruple (nombre de chambres) ou nom de colonne renvoyé par get_package ; avec children_ages, seulement une préférence (le serveur garde une composition permise, sinon la moins chère). Omra : quad|triple|double|single|child.",
+      description: "Chambres souhaitées. Voyages : type Single|Double|Twin|Triple|Quadruple (nombre de chambres) ou nom de colonne renvoyé par get_package ; avec children_ages, seulement une préférence (le serveur garde une composition permise, sinon la moins chère). Omra : type de place souhaité pour le groupe, quad|triple|double|single (facultatif ; les enfants passent par children_ages).",
       items: { type: "object", properties: { type: { type: "string" }, qty: { type: "integer" } }, required: ["type", "qty"] },
     },
   }, ["package_id", "adults"]),
@@ -537,25 +539,15 @@ export class AgentTools {
       .map((r: Json) => ({ type: String(r?.type ?? ""), qty: int(r?.qty, 0, 30) ?? 0 }))
       .filter((r: { qty: number }) => r.qty > 0);
 
-    if (isOmraData(blob)) {
-      const omra = blob as OmraData;
-      const formulaId = String(args.formula ?? (omra.formulas?.[0]?.id ?? "v1"));
-      const starts = (omra.v === 2 ? omra.departures : omra.dates) || [];
-      const di = int(args.departure_index, 0, 50) ?? 0;
-      const dateFrom = starts[di]?.from;
-      const omraRooms = rooms.length ? rooms : [{ type: adults % 2 === 0 ? "double" : "single", qty: adults % 2 === 0 ? adults : 1 }].concat(adults % 2 && adults > 1 ? [{ type: "double", qty: adults - 1 }] : []);
-      const p = omraServerPrice(omra, { hotels: [{ hotelId: formulaId, rooms: omraRooms }], dateFrom });
-      if (!p.verified || p.total === null) return { data: { error: `prix non calculable (${p.reason})` }, effect: { omraQuoted: true } };
-      return { data: { package_id: row.id, total_dh: p.total, travelers: p.pax, rooms: omraRooms, departure: dateFrom ?? null, verified: true, note: "Prix Omra indicatif, à confirmer par un conseiller." }, effect: { omraQuoted: true, pax: p.pax } };
-    }
+    // Enfants : âges passés à l'outil, sinon ceux du brief du chat du site (comme send_booking_link).
+    const kids = cleanAges(args.children_ages);
+    const ages = kids.length ? kids : ctx?.channel === "web" ? ctx.brief?.childrenAges ?? [] : [];
+    if (isOmraData(blob)) return this.pilgrimQuote(row, blob as Pkg, args, adults, ages, rooms);
 
     const categories = blob.hotelCategories || [];
     const category = categories.find((c) => c.label === args.formula) ?? categories[0];
     const di = int(args.departure_index, 0, 200);
     const departure = di !== null ? (blob.departureDates || [])[di] : (blob.departureDates || []).find((d) => isSellable(blob, d));
-    // Enfants : âges passés à l'outil, sinon ceux du brief du chat du site (comme send_booking_link).
-    const kids = cleanAges(args.children_ages);
-    const ages = kids.length ? kids : ctx?.channel === "web" ? ctx.brief?.childrenAges ?? [] : [];
     if (ages.length) return this.familyQuote(row, blob, departure, adults, ages, args, rooms);
     const priced = categories.some((c) => categoryHasPricedRooms(c));
     let hotels: Json[] = [];
@@ -651,6 +643,77 @@ export class AgentTools {
         note: "Prix calculé par le système de l'agence avec les règles enfants ; places et tarifs à confirmer à la réservation.",
       },
       effect: { pax: travelers, packageId: row.id },
+    };
+  }
+
+  /**
+   * Devis Omra : places calculées comme la réservation du site (omraQuote, stay.ts) — enfant au
+   * tarif enfant jusqu'à 11 ans s'il y en a un, sinon sur une place ; bébé au tarif de l'agence —
+   * pour chaque formule ouverte et chaque type de place qu'elle propose (tout le groupe sur le même
+   * type). Le type demandé par le modèle est gardé s'il existe, sinon le moins cher. Jamais une
+   * composition de places choisie par le modèle.
+   */
+  private async pilgrimQuote(row: Row, pkg: Pkg, args: Json, adults: number, ages: number[], wanted: { type: string }[]): Promise<ToolResult> {
+    const effect = { omraQuoted: true };
+    const today = todayIso();
+    const deps = departuresOf(pkg, today);
+    const di = int(args.departure_index, 0, 50);
+    const dep = di !== null ? deps[di] : deps.find((d) => !d.closed && d.date >= today);
+    if (!dep) return { data: { error: "aucun départ Omra ouvert" }, effect };
+    if (dep.closed || dep.date < today) return { data: { error: "départ fermé ou passé : prendre un autre départ (omra_programs)" }, effect };
+    const formulas = omraFormulas(pkg, dep);
+    const formulaId = args.formula === undefined || args.formula === null || args.formula === "" ? null : String(args.formula);
+    const asked = formulaId ? formulas.filter((f) => f.formulaId === formulaId) : formulas;
+    if (!asked.length) return { data: { error: "formule inconnue ou fermée : voir omra_programs" }, effect };
+    const [menArg, womenArg] = [int(args.men, 0, 60), int(args.women, 0, 60)];
+    const [men, women] = menArg !== null || womenArg !== null ? [menArg ?? 0, womenArg ?? 0] : [adults, 0];
+    if (men + women < 1) return { data: { error: "au moins un pèlerin adulte" }, effect };
+    const agency = await this.agency.get();
+    const need = omraPlacesNeeded(pkg, men, women, ages, agency.infantMaxAge);
+    const quotes = asked.flatMap((f) =>
+      OMRA_ROOM_KEYS.filter((k) => f.prices[k] > 0).flatMap((type) => {
+        // Places de même sexe ; les enfants qui ont une place (sans tarif enfant, ou plus de 11 ans) sont comptés avec les hommes (même prix).
+        const places = ([{ type, gender: "m", count: need.beds - women }, { type, gender: "f", count: women }] as OmraPlace[]).filter((p) => p.count > 0);
+        const q = omraQuote(pkg, dep, { formulaId: f.formulaId, men, women, ages, places, wholeRoom: false }, { maxAge: agency.infantMaxAge, price: agency.infantPrice });
+        return q.ok ? [{ formula: f, type, total: q.total }] : [];
+      }),
+    ).sort((a, b) => a.total - b.total);
+    if (!quotes.length) return { data: { error: "prix non calculable pour ce groupe : proposer un conseiller" }, effect };
+    const wantedType = wanted.map((r) => r.type.trim().toLowerCase()).find((t): t is OmraRoomKey => (OMRA_ROOM_KEYS as string[]).includes(t));
+    const chosen = quotes.find((q) => q.type === wantedType) ?? quotes[0];
+    const childPrice = Number(pkg.childPrice) || 0;
+    return {
+      data: {
+        package_id: row.id,
+        title: row.data.title,
+        formula: chosen.formula.formula,
+        formula_id: chosen.formula.formulaId,
+        departure: { start: dep.date, end: dep.to },
+        men,
+        women,
+        children_ages: ages,
+        children_at_child_price: need.children,
+        children_on_a_place: need.beds - men - women,
+        infants: need.infants,
+        place_type: chosen.type,
+        requested_place_type_allowed: wantedType ? chosen.type === wantedType : null,
+        price_per_place_dh: chosen.formula.prices[chosen.type],
+        child_price_dh: childPrice || null,
+        infant_price_dh: agency.infantPrice,
+        total_dh: chosen.total,
+        whole_room_for_family_possible: !!wholeRoomType(chosen.formula.prices, need.beds),
+        other_options: quotes.filter((q) => q !== chosen).slice(0, 5).map((q) => ({ formula: q.formula.formula, formula_id: q.formula.formulaId, place_type: q.type, total_dh: q.total })),
+        children_rules: [
+          `Moins de ${agency.infantMaxAge} ans : bébé, sans place, ${agency.infantPrice > 0 ? `${agency.infantPrice} DH` : "gratuit"}.`,
+          childPrice
+            ? `Jusqu'à ${OMRA_CHILD_MAX_AGE} ans : tarif enfant ${childPrice} DH, sans place ; au-delà, une place au prix adulte.`
+            : "Pas de tarif enfant sur ce programme : chaque enfant (hors bébé) occupe une place au prix adulte.",
+          "Places partagées entre pèlerins du même sexe ; une famille peut demander une chambre entière si elle la remplit exactement.",
+        ].join(" "),
+        verified: true,
+        note: "Prix Omra indicatif, à confirmer par un conseiller.",
+      },
+      effect: { ...effect, pax: need.beds + need.children + need.infants },
     };
   }
 
