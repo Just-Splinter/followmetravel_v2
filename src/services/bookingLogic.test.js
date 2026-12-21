@@ -465,6 +465,21 @@ describe("brouillon d'abandon (relance)", () => {
     expect(omra).toMatchObject({ men: 1, women: 2, formulaId: "f1" });
     expect(omra.hotelId).toBeUndefined();
   });
+  it("optionCompare : moins cher + écart (façon Expedia)", async () => {
+    const { optionCompare } = await import("./bookingLogic");
+    const opts = [
+      { key: "a", total: 22000 },
+      { key: "b", total: 20970 },
+      { key: "c", total: 24000 },
+      { key: "fam", familyRoom: true, total: 0 },
+    ];
+    const cmp = optionCompare(opts);
+    expect(cmp.cheapestKey).toBe("b");
+    expect(cmp.delta).toEqual({ a: 1030, c: 3030 });
+    // Une seule option chiffrée : pas de repère.
+    expect(optionCompare([{ key: "a", total: 20000 }])).toEqual({ cheapestKey: null, delta: {} });
+    expect(optionCompare([])).toEqual({ cheapestKey: null, delta: {} });
+  });
   it("prereservationBody transmet draftId quand présent", async () => {
     const { prereservationBody } = await import("./bookingLogic");
     const base = { kind: "trip", packageId: "p1", date: "2026-12-13", adults: 2, ages: [], selection: { hotelId: "h1", optionKey: "Double:1" }, supplements: [], chosen: {}, paxTotal: 2, contact: { name: "Sara", phone: "+212661234567", email: "a@b.ma" } };

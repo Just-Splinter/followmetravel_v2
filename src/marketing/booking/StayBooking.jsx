@@ -28,6 +28,7 @@ import {
   omraPilgrims,
   omraPlaces,
   omraPlacesTotal,
+  optionCompare,
   optionLabel,
   childExtraBeds,
   FAMILY_ROOM_KEY,
@@ -650,6 +651,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
           {shownHotels
             .map((h, hi) => {
               const from = cheapestPerPerson(h);
+              // Comparaison des répartitions (façon Expedia) : moins chère repérée, écart sur les autres.
+              const cmp = optionCompare(h.options);
               // Circuit : les hôtels des étapes en carrousel, l'itinéraire à la place de la ville,
               // pas d'étiquette qui répète le nom de la formule ni d'étoiles d'un seul hôtel.
               const circuit = h.itinerary.length > 1;
@@ -696,6 +699,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                             <i aria-hidden="true" />
                             <span className="bk2-option-main">
                               <b>{optionLabel(o)}</b>
+                              {o.key === cmp.cheapestKey && <em className="bk2-badge is-best">{t("pr_cheapest")}</em>}
                               {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
                               {kidsBadges(o)}
                               {childExtraBeds(o) > 0 && <small className="bk2-option-note">{t(childExtraBeds(o) > 1 ? "pr_child_extra_beds" : "pr_child_extra_bed")}</small>}
@@ -705,6 +709,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                             <span className="bk2-option-price">
                               <small>{adultPrice(o) !== null ? `${mixedAdultPrices(o) ? `${t("pr_from")} ` : ""}${money(adultPrice(o))} ${t("pr_per_adult")}` : `${money(o.perPerson)} ${t("pr_per_pers")}`}</small>
                               <b>{money(o.total)}</b>
+                              {cmp.delta[o.key] > 0 && <small className="bk2-option-delta">{fill(t("pr_delta"), { amount: money(cmp.delta[o.key]) })}</small>}
                             </span>
                           </button>
                         );

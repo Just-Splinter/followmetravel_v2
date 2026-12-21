@@ -261,6 +261,27 @@ export const adultPrice = (option) =>
 /** L'option a-t-elle plusieurs prix adulte (Double + Single…) ? */
 export const mixedAdultPrices = (option) => new Set(arr(option?.breakdown).filter((b) => b.kind === "room" && b.unit > 0).map((b) => b.unit)).size > 1;
 
+/**
+ * Comparaison des répartitions d'un hôtel (façon Expedia : repère « le moins cher »
+ * + écart de prix). Parmi les options chiffrées (total > 0 ; la chambre familiale
+ * sur devis est ignorée), renvoie la clé de la moins chère et l'écart de prix de
+ * chacune par rapport à elle. S'il n'y a qu'une seule option chiffrée, pas de
+ * comparaison (cheapestKey à null : aucun repère affiché).
+ * @returns {{ cheapestKey: string|null, delta: Record<string, number> }}
+ */
+export function optionCompare(options) {
+  const priced = arr(options).filter((o) => o && o.key && !o.familyRoom && num(o.total) > 0);
+  if (priced.length < 2) return { cheapestKey: null, delta: {} };
+  const min = priced.reduce((m, o) => Math.min(m, num(o.total)), Infinity);
+  const cheapest = priced.find((o) => num(o.total) === min);
+  const delta = {};
+  for (const o of priced) {
+    const d = num(o.total) - min;
+    if (d > 0) delta[o.key] = d;
+  }
+  return { cheapestKey: cheapest ? cheapest.key : null, delta };
+}
+
 /** Le moins cher par adulte d'un hôtel (en-tête de la carte, tri par prix) ; sans détail, le prix moyen par personne. */
 export const cheapestPerPerson = (hotel) =>
   arr(hotel?.options).reduce((min, o) => {
