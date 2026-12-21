@@ -21,6 +21,13 @@ export async function getStayOptions(packageId, group) {
 /** Envoie la pré-réservation → `{ id, ref, accessUrl }`. */
 export const createPrereservation = (body) => request("POST", "/v1/prereservations", { body });
 
+/**
+ * Enregistre un brouillon de pré-réservation (relance d'abandon) → `{ id, saved }`.
+ * Appelé quand l'e-mail devient valide à l'étape coordonnées ; renvoyer l'`id` pour mettre
+ * à jour le même brouillon. `id` nul = relance désactivée côté agence.
+ */
+export const saveBookingDraft = (body) => request("POST", "/v1/prereservation-drafts", { body });
+
 /** Vue client du dossier (jeton du lien, ou session du client connecté). */
 export async function getDossier(id, token) {
   const raw = await request("GET", `/v1/dossiers/${enc(id)}`, { query: tokenQuery(token) });

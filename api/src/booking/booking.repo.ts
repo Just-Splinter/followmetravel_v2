@@ -126,6 +126,46 @@ export class BookingRepo {
     return rows;
   }
 
+  /* ── Brouillons d'abandon (collection booking_drafts) ───────────────── */
+
+  /** Enregistre ou met à jour un brouillon de pré-réservation (relance d'abandon). */
+  async upsertDraft(id: string, data: Record<string, unknown>): Promise<Row> {
+    const { rows } = await this.db.query<Row>(
+      `INSERT INTO documents (collection, id, data) VALUES ('booking_drafts', $1, $2::jsonb)
+       ON CONFLICT (collection, id) DO UPDATE SET data = documents.data || $2::jsonb, updated_at = now()
+       RETURNING ${COLUMNS}`,
+      [id, JSON.stringify(data)],
+    );
+    return rows[0];
+  }
+
+  /** Brouillons en attente dont l'heure de relance est atteinte (un e-mail au plus par brouillon). */
+  async recoverableDrafts(nowIso: string, limit = 50): Promise<Row[]> {
+    const { rows } = await this.db.query<Row>(
+      `SELECT ${COLUMNS} FROM documents WHERE collection = 'booking_drafts'
+         AND coalesce(data->>'status', 'pending') = 'pending' AND data->>'recoverAt' <= $1
+       ORDER BY created_at LIMIT $2`,
+      [nowIso, limit],
+    );
+    return rows;
+  }
+
+  /** Change l'état d'un brouillon seulement s'il est encore `expectStatus` (relance ou conversion une seule fois). */
+  async markDraft(id: string, expectStatus: string, patch: Record<string, unknown>): Promise<Row | null> {
+    const { rows } = await this.db.query<Row>(
+      `UPDATE documents SET data = data || $3::jsonb, updated_at = now()
+         WHERE collection = 'booking_drafts' AND id = $1 AND coalesce(data->>'status', 'pending') = $2
+       RETURNING ${COLUMNS}`,
+      [id, expectStatus, JSON.stringify(patch)],
+    );
+    return rows[0] ?? null;
+  }
+
+  /** Purge des vieux brouillons (relancés, convertis ou restés en attente). */
+  async pruneDrafts(beforeIso: string): Promise<void> {
+    await this.db.query(`DELETE FROM documents WHERE collection = 'booking_drafts' AND created_at < $1`, [beforeIso]);
+  }
+
   /** Photos des hôtels du catalogue (collection hotels : galerie, ancien champ image, photos de chambre). */
   async hotelMedia(ids: string[]): Promise<Map<string, HotelMedia>> {
     if (!ids.length) return new Map();

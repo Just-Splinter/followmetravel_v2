@@ -92,6 +92,36 @@ export class MemBookingRepo {
   async tryLock<T>(_name: string, fn: () => Promise<T>) {
     return fn();
   }
+
+  /* Brouillons d'abandon (mêmes contrats que BookingRepo). */
+  async upsertDraft(id: string, data: Record<string, unknown>): Promise<Row> {
+    const existing = this.rows.get(`booking_drafts|${id}`);
+    const merged = existing ? { ...existing.data, ...structuredClone(data) } : structuredClone(data);
+    return this.put("booking_drafts", id, merged, existing?.created_at);
+  }
+
+  async recoverableDrafts(nowIso: string, limit = 50): Promise<Row[]> {
+    return [...this.rows.values()]
+      .filter((r) => r.collection === "booking_drafts" && String(r.data.status ?? "pending") === "pending" && String(r.data.recoverAt ?? "") <= nowIso)
+      .slice(0, limit)
+      .map((r) => structuredClone(r));
+  }
+
+  async markDraft(id: string, expectStatus: string, patch: Record<string, unknown>): Promise<Row | null> {
+    const r = this.rows.get(`booking_drafts|${id}`);
+    if (!r || String(r.data.status ?? "pending") !== expectStatus) return null;
+    r.data = { ...r.data, ...structuredClone(patch) };
+    r.updated_at = new Date();
+    return structuredClone(r);
+  }
+
+  async pruneDrafts(beforeIso: string): Promise<void> {
+    for (const [k, r] of this.rows) if (r.collection === "booking_drafts" && r.created_at.toISOString() < beforeIso) this.rows.delete(k);
+  }
+
+  draft(id: string) {
+    return this.rows.get(`booking_drafts|${id}`)?.data;
+  }
 }
 
 /** Ouvert jour et nuit : échéances = maintenant + N heures, quel que soit le fuseau du Node de test. */
@@ -124,7 +154,11 @@ export function setup(o: { agency?: Partial<Agency>; now?: string } = {}) {
   repo.put("products", "draft", { title: "Brouillon", status: "draft", data: JSON.stringify(TRIP) });
   const agencyData: Agency = { ...DEFAULT_AGENCY, openingHours: ALWAYS_OPEN as Agency["openingHours"], ...o.agency };
   const agency = { get: vi.fn(async () => agencyData) };
-  const emails = { sendForReservation: vi.fn(async (_t: string, _r: Record<string, unknown>, _p?: Record<string, string>) => ({ sent: true })), seedDefaultTemplates: vi.fn() };
+  const emails = {
+    sendForReservation: vi.fn(async (_t: string, _r: Record<string, unknown>, _p?: Record<string, string>) => ({ sent: true })),
+    seedDefaultTemplates: vi.fn(),
+    sendPrereservationAbandoned: vi.fn(async (_o: Record<string, unknown>) => ({ sent: true })),
+  };
   const audit = { record: vi.fn(async (_e: Record<string, unknown>) => undefined) };
   const storage = { putPrivate: vi.fn(async () => undefined) };
   const pdf = { render: vi.fn(async (type: string) => ({ filename: `${type}.pdf`, buffer: Buffer.from("pdf") })) };

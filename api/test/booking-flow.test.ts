@@ -53,6 +53,10 @@ describe("GET /v1/packages/:id/stay-options", () => {
       supplements: [{ id: "s1", label: "Croisière", pricePerPerson: 300, mandatory: false }],
       deposit: { percent: 30 }, balanceDaysBeforeDeparture: 15, requiredDocuments: ["passport"],
     });
+    // Barème d'annulation visible dès le choix (lignes lisibles de l'agence par défaut).
+    expect(out.cancellation).toHaveLength(4);
+    expect(out.cancellation[0]).toMatch(/Plus de 30 jours.*10 %/);
+    expect(out.cancellation.at(-1)).toMatch(/aucun remboursement/);
     const h1 = out.hotels.find((h) => h.hotelId === "h1")!;
     expect(h1).toMatchObject({ photo: "https://media.test/h1.jpg", formula: "Confort" });
     expect(Object.keys(h1.options[0]).sort()).toEqual(["breakdown", "key", "onRequest", "perPerson", "rooms", "seasonSupplement", "total"]);
@@ -72,6 +76,66 @@ describe("GET /v1/packages/:id/stay-options", () => {
     const out = await svc.stayOptions("om1", { date: "2026-12-20", men: "1", women: "1", children: "7" });
     expect(out).toMatchObject({ kind: "omra", mode: "omra", hotels: [], pax: { men: 1, women: 1, children: [{ age: 7, band: "enfant" }], total: 3 }, requiredDocuments: ["passport", "photo", "vaccine"] });
     expect("omra" in out && out.omra).toMatchObject({ formulaId: "f1", wholeRoom: true, placeTypes: [{ type: "quad", pricePerPerson: 14700, available: 40, onRequest: false }, { type: "triple" }, { type: "double" }] });
+  });
+});
+
+describe("relance d'abandon (brouillon → un e-mail)", () => {
+  const draftBody = (over: Record<string, unknown> = {}) => ({
+    packageId: "p1", date: "2026-12-13", adults: 2, children: [4], hotelId: "h1", optionKey: "Double:1",
+    contact: { name: "Sara", email: "Sara@Example.ma" }, ...over,
+  });
+
+  it("enregistre un brouillon, relance une seule fois une fois le délai atteint", async () => {
+    const { svc, repo, emails, advance } = setup();
+    const { id, saved } = await svc.saveDraft(draftBody());
+    expect(saved).toBe(true);
+    expect(repo.draft(id!)).toMatchObject({ status: "pending", email: "sara@example.ma", packageId: "p1", prefill: { date: "2026-12-13", adults: 2, hotelId: "h1", ages: [4] } });
+
+    // Avant le délai (2 h d'ouverture par défaut) : rien ne part.
+    expect(await svc.runAbandonedRecovery()).toEqual([]);
+    expect(emails.sendPrereservationAbandoned).not.toHaveBeenCalled();
+
+    // Après le délai : un e-mail, avec le lien pour reprendre, puis plus rien.
+    advance(3);
+    const first = await svc.runAbandonedRecovery();
+    expect(first).toEqual([{ id, action: "abandoned_recovery", done: true }]);
+    expect(emails.sendPrereservationAbandoned).toHaveBeenCalledTimes(1);
+    expect(emails.sendPrereservationAbandoned.mock.calls[0][0]).toMatchObject({
+      to: "sara@example.ma", packageTitle: "Istanbul",
+      recoverUrl: expect.stringContaining("/reserver/p1?"),
+    });
+    expect(emails.sendPrereservationAbandoned.mock.calls[0][0].recoverUrl).toContain("date=2026-12-13");
+    expect(repo.draft(id!)).toMatchObject({ status: "emailed" });
+    expect(await svc.runAbandonedRecovery()).toEqual([]);
+    expect(emails.sendPrereservationAbandoned).toHaveBeenCalledTimes(1);
+  });
+
+  it("met à jour le même brouillon et ne relance pas après conversion", async () => {
+    const { svc, repo, emails, advance } = setup();
+    const { id } = await svc.saveDraft(draftBody());
+    const again = await svc.saveDraft(draftBody({ draftId: id, adults: 3 }));
+    expect(again.id).toBe(id);
+    expect(repo.draft(id!)).toMatchObject({ prefill: { adults: 3 } });
+    // La demande est envoyée (draftId) : le brouillon passe « converti ».
+    await svc.create(prebook({ draftId: id }), null);
+    expect(repo.draft(id!)).toMatchObject({ status: "converted" });
+    advance(3);
+    expect(await svc.runAbandonedRecovery()).toEqual([]);
+    expect(emails.sendPrereservationAbandoned).not.toHaveBeenCalled();
+  });
+
+  it("relance désactivée : aucun brouillon enregistré, aucun envoi", async () => {
+    const { svc, emails, advance } = setup({ agency: { abandonedRecovery: false } });
+    expect(await svc.saveDraft(draftBody())).toEqual({ id: null, saved: false });
+    advance(3);
+    expect(await svc.runAbandonedRecovery()).toEqual([]);
+    expect(emails.sendPrereservationAbandoned).not.toHaveBeenCalled();
+  });
+
+  it("e-mail invalide ou voyage inconnu : refusé", async () => {
+    const { svc } = setup();
+    await expect(svc.saveDraft(draftBody({ contact: { email: "pasunemail" } }))).rejects.toMatchObject({ status: 400 });
+    await expect(svc.saveDraft(draftBody({ packageId: "inconnu" }))).rejects.toMatchObject({ status: 404 });
   });
 });
 

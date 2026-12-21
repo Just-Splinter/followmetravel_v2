@@ -1,5 +1,5 @@
 import { BeforeApplicationShutdown, Inject, Injectable, Logger, OnApplicationBootstrap, Optional } from "@nestjs/common";
-import { AgencyService, type Agency } from "../agency/agency";
+import { AgencyService, cancellationLines, type Agency } from "../agency/agency";
 import { defaultSchedule, depositPercentOf } from "../finance/schedule";
 import { autoStatus } from "../reservations/status-sync";
 import { AuditService } from "../audit/audit.service";
@@ -235,6 +235,8 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       deposit: { percent: depositPercentOf(pkg) ?? agency.depositPercent, full: defaultSchedule(1000, today, dep.date, agency, { depositPercent: depositPercentOf(pkg), balanceDaysBeforeDeparture: this.balanceDays(pkg, agency), awaitingAcceptance: true }).length === 1 },
       balanceDaysBeforeDeparture: this.balanceDays(pkg, agency),
       requiredDocuments: this.requiredDocuments(pkg, agency, isOmra).map((d) => d.kind),
+      // Barème d'annulation visible dès le choix (même pour tout le voyage) : package sinon agence.
+      cancellation: cancellationLines((pkg as { cancellationPolicy?: unknown }).cancellationPolicy ?? agency.cancellationPolicy),
     };
     if (isOmra) return { ...common, mode: "omra", hotels: [], omra: this.omraOptions(pkg, dep, party, agency, remaining, fits, q.formulaId) };
     const ids = (pkg.hotelCategories || []).flatMap((c) => (c.hotels || []).map((h) => String(h.hotelId ?? ""))).filter(Boolean);
@@ -255,6 +257,58 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       wholeRoom: !!chosen && !!wholeRoomType(chosen.prices, need.beds),
       childPrice: Number(pkg.childPrice) || 0,
     };
+  }
+
+  /* ── Public : brouillon d'abandon ─────────────────────────────────── */
+
+  /** Lien pour reprendre une réservation abandonnée (page /reserver avec le groupe pré-rempli). */
+  private recoverUrl(data: Record<string, unknown>): string {
+    const p = (data.prefill ?? {}) as Record<string, unknown>;
+    const q = new URLSearchParams();
+    if (p.date) q.set("date", String(p.date));
+    if (Number(p.adults) > 0) q.set("adults", String(p.adults));
+    if (Number(p.men) > 0) q.set("men", String(p.men));
+    if (Number(p.women) > 0) q.set("women", String(p.women));
+    if (Array.isArray(p.ages) && p.ages.length) q.set("ages", p.ages.join(","));
+    if (p.hotelId) q.set("h", String(p.hotelId));
+    if (p.formulaId) q.set("formula", String(p.formulaId));
+    q.set("reprise", "1");
+    return `${this.site()}/reserver/${encodeURIComponent(String(data.packageId ?? ""))}?${q.toString()}`;
+  }
+
+  /**
+   * Enregistre un brouillon de pré-réservation (e-mail saisi mais demande non envoyée) pour la
+   * relance d'abandon (docs/parcours-reservation.md ; réglage `abandonedRecovery`). Best-effort :
+   * seul un e-mail valide et un voyage connu sont exigés, le reste sert à reconstruire le lien.
+   */
+  async saveDraft(body: Record<string, unknown>) {
+    const contact = (body.contact ?? {}) as Record<string, unknown>;
+    const email = String(contact.email ?? "").trim().toLowerCase().slice(0, 200);
+    if (!EMAIL.test(email)) throw invalid("E-mail valide requis.");
+    const { isOmra, title } = await this.loadPackage(String(body.packageId ?? ""));
+    const agency = await this.agencies.get();
+    if (!agency.abandonedRecovery) return { id: null, saved: false };
+    const now = this.now();
+    const draftId = /^[a-zA-Z0-9]{8,40}$/.test(String(body.draftId ?? "")) ? String(body.draftId) : uniqueId();
+    const ages = parseAges(body.children) ?? [];
+    const count = (v: unknown) => { const n = Math.floor(Number(v)); return Number.isFinite(n) && n > 0 ? Math.min(n, LIMITS.adults) : 0; };
+    const prefill = {
+      date: typeof body.date === "string" ? body.date : "",
+      adults: count(body.adults), men: count(body.men), women: count(body.women),
+      ages, hotelId: String(body.hotelId ?? "").slice(0, 60), formulaId: String(body.formulaId ?? "").slice(0, 60),
+    };
+    await this.repo.upsertDraft(draftId, {
+      kind: isOmra ? "omra" : "trip",
+      status: "pending",
+      packageId: String(body.packageId ?? ""),
+      packageTitle: title,
+      email,
+      name: String(contact.name ?? "").trim().slice(0, 120),
+      prefill,
+      recoverAt: addOpeningMinutes(now, agency.abandonedRecoveryHours * 60, this.schedule(agency)).toISOString(),
+      updatedAt: now.toISOString(),
+    });
+    return { id: draftId, saved: true };
   }
 
   /* ── Public : pré-réservation ─────────────────────────────────────── */
@@ -355,6 +409,9 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
     });
 
     await this.record(row, null, "create", `Pré-réservation en ligne de ${name} (sans compte)${row.data.familyRoom ? " — chambre familiale, prix à chiffrer" : row.data.onRequest ? " — disponibilité à confirmer" : ""}${row.data.needs ? ` — ${needsLabel(row.data.needs as FamilyNeeds)}` : ""}`);
+    // Brouillon devenu une vraie demande : plus de relance d'abandon.
+    const draftId = String(body.draftId ?? "");
+    if (/^[a-zA-Z0-9]{8,40}$/.test(draftId)) await this.repo.markDraft(draftId, "pending", { status: "converted", convertedAt: now.toISOString() }).catch(() => null);
     if (origin && this.chat) await this.chat.updateConversation(origin.conversationId, { reservation_id: row.id }).catch(() => null);
     if (consent && this.chat) {
       await this.chat
@@ -694,10 +751,42 @@ export class BookingService implements OnApplicationBootstrap, BeforeApplication
       this.lastStatusSync = now.getTime();
       for (const r of await this.syncStatuses(now, agency)) report.push(r);
     }
+    for (const r of await this.runAbandonedRecovery(now, agency)) report.push(r);
     return { at: now.toISOString(), count: report.length, done: report.filter((r) => r.done).length, report };
   }
 
   private lastStatusSync = 0;
+
+  /**
+   * Relance d'abandon : un e-mail unique vers les brouillons en attente dont l'heure est atteinte
+   * (docs/parcours-reservation.md). Le brouillon passe à « emailed » avant l'envoi (transition
+   * conditionnelle) : un seul e-mail, même avec deux passages. Purge des brouillons de plus de 30 jours.
+   */
+  async runAbandonedRecovery(now = this.now(), agency?: Agency) {
+    const a = agency ?? (await this.agencies.get());
+    if (!a.abandonedRecovery) return [];
+    const out: { id: string; action: string; done: boolean }[] = [];
+    for (const d of await this.repo.recoverableDrafts(now.toISOString())) {
+      const marked = await this.repo.markDraft(d.id, "pending", { status: "emailed", emailedAt: now.toISOString() });
+      if (!marked) continue;
+      try {
+        const data = marked.data as Record<string, unknown>;
+        const res = await this.emails.sendPrereservationAbandoned({
+          to: String(data.email ?? ""),
+          name: String(data.name ?? ""),
+          packageId: String(data.packageId ?? ""),
+          packageTitle: String(data.packageTitle ?? ""),
+          recoverUrl: this.recoverUrl(data),
+        });
+        out.push({ id: d.id, action: "abandoned_recovery", done: !!res.sent });
+      } catch (e) {
+        this.logger.warn(`relance d'abandon ${d.id} en échec (${(e as Error).message})`);
+        out.push({ id: d.id, action: "abandoned_recovery", done: false });
+      }
+    }
+    await this.repo.pruneDrafts(new Date(now.getTime() - 30 * 86_400_000).toISOString()).catch(() => {});
+    return out;
+  }
 
   /**
    * « Payée » quand le solde est encaissé, « Terminée » le lendemain du retour d'un dossier soldé.

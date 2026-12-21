@@ -540,6 +540,32 @@ ${name ? `<p style="margin:0 0 12px">Bonjour ${name},</p>` : ""}${paragraphs}
     return { sent: true };
   }
 
+  /**
+   * Relance d'une pré-réservation commencée mais non envoyée (parcours sans compte) : un unique
+   * e-mail avec un lien pour reprendre. Déclencheur `prereservation_abandoned`, actif d'office,
+   * modifiable dans le dashboard. `sent: false` si le déclencheur est désactivé ou sans modèle.
+   */
+  async sendPrereservationAbandoned(o: { to: string; name: string; packageId: string; packageTitle: string; recoverUrl: string }) {
+    if (!this.mailer.configured) return { sent: false, reason: "smtp_not_configured" };
+    const cfg = triggerConfig(await this.settings(), "prereservation_abandoned");
+    if (!cfg.enabled || !cfg.templateId) return { sent: false, reason: "trigger_disabled" };
+    const template = await this.templateFor("prereservation_abandoned", cfg.templateId);
+    if (!template) return { sent: false, reason: "template_not_found" };
+    const agency = await this.agency.get();
+    const data = template as Record<string, string>;
+    const { subject, html } = renderTemplate(data, {
+      ...agencyParams(agency),
+      client_name: o.name || "",
+      package_title: o.packageTitle,
+      recover_url: o.recoverUrl,
+    });
+    const { messageId } = await this.deliver(
+      { to: o.to, subject, html, ...templateEnvelope(data, this.mailer.senderAddress) },
+      { kind: "prereservation_abandoned", audit: null },
+    );
+    return { sent: true, messageId };
+  }
+
   /** Bouton « envoyer un test » de l'éditeur de templates (admin). */
   async test(templateId: string, to: string) {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(to)) throw badRequest("Adresse email invalide.");

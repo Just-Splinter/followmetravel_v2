@@ -118,6 +118,10 @@ export const DEFAULT_AGENCY = {
   childBedFromAge: 5,
   cotPolicy: "on_request",
   familySuiteOnRequest: true,
+  // Relance d'abandon : un e-mail de rappel si une pré-réservation est commencée (e-mail saisi)
+  // mais non envoyée, après N heures d'ouverture. Désactivable.
+  abandonedRecovery: true,
+  abandonedRecoveryHours: 2,
   requiredDocumentsDefault: ["passport"],
   // Vide : la page /legal/cgv affiche le texte par défaut du site.
   cgvText: "",

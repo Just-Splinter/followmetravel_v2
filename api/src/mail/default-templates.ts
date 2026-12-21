@@ -54,6 +54,14 @@ export const DEFAULT_TEMPLATES: Record<string, DefaultTemplate> = {
     <p><b>Client :</b> {{client_name}} — {{client_phone}} — {{client_email}}</p>
     ${block("booking_notes")}`, { label: "Ouvrir le dashboard", url: "{{dashboard_url}}" }),
   },
+  prereservation_abandoned: {
+    name: "Pré-réservation non terminée (relance)", category: "Réservation",
+    subject: "Vous étiez presque prêt pour {{package_title}}",
+    preheader: "Reprenez votre réservation là où vous l'avez laissée.",
+    html: layout("Reprenez votre réservation", `<p>Bonjour {{client_name}},</p>
+    <p>Vous avez commencé une réservation pour <b>{{package_title}}</b> mais ne l'avez pas terminée. Vos choix sont toujours là : reprenez en un clic, il n'y a rien à payer maintenant.</p>
+    <p>Des questions sur les dates, les chambres ou le prix ? Appelez-nous au {{agency_phone}}, nous sommes là pour vous aider.</p>`, { label: "Reprendre ma réservation", url: "{{recover_url}}" }),
+  },
   offer_sent: {
     name: "Offre de réservation", category: "Réservation",
     subject: "Votre offre pour {{package_title}} — à accepter avant le {{offer_accept_by}}",

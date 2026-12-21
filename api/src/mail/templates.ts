@@ -21,6 +21,7 @@ export const EMAIL_TRIGGERS: Record<string, { audience: "client" | "admin" }> = 
   // Parcours de réservation (docs/parcours-reservation.md §8).
   prereservation_received: { audience: "client" },
   prereservation_admin: { audience: "admin" },
+  prereservation_abandoned: { audience: "client" },
   offer_sent: { audience: "client" },
   offer_reminder: { audience: "client" },
   offer_accepted: { audience: "client" },

@@ -80,6 +80,11 @@ describe("normalizeStayOptions", () => {
     expect(s.hotels).toEqual([]);
     expect(s.requiredDocuments).toEqual([]);
     expect(s.mode).toBe("sejour");
+    expect(s.cancellation).toEqual([]);
+  });
+  it("barème d'annulation : lignes lisibles de l'API", () => {
+    const s = normalizeStayOptions({ cancellation: ["Plus de 30 jours avant le départ : 10 % du prix", "", 42] });
+    expect(s.cancellation).toEqual(["Plus de 30 jours avant le départ : 10 % du prix", "42"]);
   });
   it("libellé de combinaison", () => {
     expect(optionLabel({ rooms: [{ type: "Double", qty: 1 }, { type: "Single", qty: 1 }] })).toBe("1 Double + 1 Single");
@@ -415,5 +420,55 @@ describe("détail du prix (prix adulte, dès)", () => {
     expect(mixedAdultPrices(b)).toBe(true);
     expect(cheapest(s.hotels[0])).toBe(8000);
     expect(cheapest({ options: [{ perPerson: 6600, breakdown: [] }] })).toBe(6600);
+  });
+});
+
+describe("avantage enfant (badge gratuit / réduit)", () => {
+  it("compte les enfants gratuits et la meilleure remise par rapport au prix adulte", async () => {
+    const { childDeal } = await import("./bookingLogic");
+    // Double + 1 lit enfant à tarif réduit, et un bébé gratuit.
+    const reducedAndFree = { breakdown: [
+      { kind: "room", label: "Double", persons: 2, unit: 8000, total: 16000 },
+      { kind: "child", label: "-5 Ans", persons: 1, unit: 4800, total: 4800 }, // 40 % de remise
+      { kind: "infant", label: "", persons: 1, unit: 0, total: 0 },
+    ] };
+    expect(childDeal(reducedAndFree)).toEqual({ free: 1, reduced: 1, pct: 40 });
+    // Enfant « dans le lit des parents » gratuit (ligne free) : compté comme gratuit, pas réduit.
+    const freeOnly = { breakdown: [
+      { kind: "room", label: "Double", persons: 2, unit: 8000, total: 16000 },
+      { kind: "free", label: "", persons: 1, unit: 0, total: 0 },
+    ] };
+    expect(childDeal(freeOnly)).toEqual({ free: 1, reduced: 0, pct: 0 });
+    // Enfant au prix adulte (aucune remise) : ni gratuit ni réduit.
+    const noDeal = { breakdown: [
+      { kind: "room", label: "Double", persons: 1, unit: 8000, total: 8000 },
+      { kind: "extraBed", label: "Triple", persons: 1, unit: 8000, total: 8000 },
+    ] };
+    expect(childDeal(noDeal)).toEqual({ free: 0, reduced: 0, pct: 0 });
+    // Bébé payant (infant avec un prix) : pas gratuit.
+    const paidInfant = { breakdown: [
+      { kind: "room", label: "Double", persons: 2, unit: 8000, total: 16000 },
+      { kind: "infant", label: "", persons: 1, unit: 1200, total: 1200 },
+    ] };
+    expect(childDeal(paidInfant)).toEqual({ free: 0, reduced: 0, pct: 0 });
+  });
+});
+
+describe("brouillon d'abandon (relance)", () => {
+  it("corps du brouillon : voyage, groupe partiel, e-mail ; draftId optionnel", async () => {
+    const { bookingDraftBody } = await import("./bookingLogic");
+    const trip = bookingDraftBody({ kind: "trip", packageId: "p1", date: "2026-12-13", adults: 2, ages: [4, "", 9], selection: { hotelId: "h1", optionKey: "Double:1" }, contact: { name: " Sara ", email: " a@b.ma " } });
+    expect(trip).toEqual({ packageId: "p1", date: "2026-12-13", children: [4, 9], adults: 2, hotelId: "h1", optionKey: "Double:1", contact: { name: "Sara", email: "a@b.ma" } });
+    const draft2 = bookingDraftBody({ kind: "trip", draftId: "abc123", packageId: "p1", date: "", contact: { email: "x@y.ma" } });
+    expect(draft2.draftId).toBe("abc123");
+    const omra = bookingDraftBody({ kind: "omra", packageId: "o1", date: "2026-12-20", men: 1, women: 2, formulaId: "f1", contact: { email: "a@b.ma" } });
+    expect(omra).toMatchObject({ men: 1, women: 2, formulaId: "f1" });
+    expect(omra.hotelId).toBeUndefined();
+  });
+  it("prereservationBody transmet draftId quand présent", async () => {
+    const { prereservationBody } = await import("./bookingLogic");
+    const base = { kind: "trip", packageId: "p1", date: "2026-12-13", adults: 2, ages: [], selection: { hotelId: "h1", optionKey: "Double:1" }, supplements: [], chosen: {}, paxTotal: 2, contact: { name: "Sara", phone: "+212661234567", email: "a@b.ma" } };
+    expect(prereservationBody({ ...base, draftId: "draft123" }).draftId).toBe("draft123");
+    expect("draftId" in prereservationBody(base)).toBe(false);
   });
 });

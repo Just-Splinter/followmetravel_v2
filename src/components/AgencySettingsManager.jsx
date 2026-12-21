@@ -500,6 +500,22 @@ export default function AgencySettingsManager({ tabs: only = null } = {}) {
               <Field label="Solde exigé avant le départ (jours)" help="Défaut 15. Un voyage peut avoir le sien.">{num("balanceDaysBeforeDeparture")}</Field>
             </div>
           </Card>
+          <Card
+            title="Relance d'abandon"
+            desc="Si un visiteur commence une pré-réservation (e-mail saisi) sans l'envoyer, un unique e-mail de rappel part après le délai, avec un lien pour reprendre. Modèle : Console › E-mails › « Pré-réservation non terminée »."
+          >
+            <div className="cms-grid">
+              <Field label="Relance d'abandon">
+                <select className="cms-input" value={form.abandonedRecovery === false ? "0" : "1"} onChange={(e) => set("abandonedRecovery", e.target.value === "1")}>
+                  <option value="1">Activée</option>
+                  <option value="0">Désactivée</option>
+                </select>
+              </Field>
+              <Field label="Délai avant la relance (h d'ouverture)" help="Défaut 2 h. Le compte repart tant que le visiteur modifie sa demande.">
+                {num("abandonedRecoveryHours", { min: 1 })}
+              </Field>
+            </div>
+          </Card>
           <Card title="Horaires d'ouverture" desc="Plages par jour de semaine. Exemple : une offre de 2 h envoyée à 18 h 30 expire le lendemain à 10 h 30.">
             <OpeningHoursEditor value={form.openingHours} onChange={(v) => set("openingHours", v)} />
           </Card>

@@ -11,16 +11,18 @@ import { useLocale } from "../i18n";
 import Header from "../Header";
 import { Footer } from "../Sections";
 import { Arrow } from "../ui";
-import { accessPath, createPrereservation, getStayOptions } from "../../services/booking";
+import { accessPath, createPrereservation, getStayOptions, saveBookingDraft } from "../../services/booking";
 import {
   MAX_CHILD_AGE,
   MAX_TRAVELERS,
   agesComplete,
+  bookingDraftBody,
   bookingErrorKind,
   adultPrice,
   cheapestPerPerson,
   mixedAdultPrices,
   childAges,
+  childDeal,
   findSelection,
   isInfant,
   omraPilgrims,
@@ -182,6 +184,8 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   // de date » ouvre la liste complète, par mois, dans une fenêtre.
   const [datesOpen, setDatesOpen] = useState(false);
   const changeRef = useRef(null);
+  // Relance d'abandon : identifiant du brouillon enregistré à l'étape coordonnées (null si désactivé côté agence).
+  const draftIdRef = useRef("");
 
   /* ── Disponibilités ─────────────────────────────────────────────── */
   const ageList = childAges(ages);
@@ -274,6 +278,17 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
       .filter((b) => b.kind !== "room")
       .map((b) => `${b.persons} × ${priceLineLabel(b)} ${b.unit > 0 ? money(b.unit) : t("pr_free").toLowerCase()}`)
       .join(" · ");
+  // Avantage enfant (badge vert) : enfants gratuits et/ou meilleur pourcentage de remise de l'option.
+  const kidsBadges = (o) => {
+    const { free, reduced, pct } = childDeal(o);
+    if (!free && !(reduced && pct > 0)) return null;
+    return (
+      <>
+        {free > 0 && <em className="bk2-badge is-deal">{free > 1 ? fill(t("pr_kids_free_n"), { n: free }) : t("pr_kids_free1")}</em>}
+        {reduced > 0 && pct > 0 && <em className="bk2-badge is-deal">{fill(t("pr_kids_reduced"), { pct })}</em>}
+      </>
+    );
+  };
 
   const facets = hotelFacets(stay?.hotels || []);
   const activeFilters = effectiveFilters(hotelFilters, facets);
@@ -303,6 +318,21 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
   const showErr = (k) => (attempted || contact[`_${k}`]) && errors[k];
   const touch = (k) => setContact((c) => ({ ...c, [`_${k}`]: true }));
   const fieldRefs = { name: useRef(null), phone: useRef(null), email: useRef(null) };
+
+  // Relance d'abandon : dès que l'e-mail est valide à l'étape coordonnées, on enregistre un
+  // brouillon (débounce). L'API ne retient rien si l'agence a désactivé la relance.
+  useEffect(() => {
+    if (preview || step !== "contact" || errors.email || !date) return undefined;
+    const timer = setTimeout(() => {
+      saveBookingDraft(bookingDraftBody({
+        kind, draftId: draftIdRef.current, packageId: pkg.id, date, adults, men, women, ages,
+        selection: sel ? { hotelId: sel.hotel.hotelId, optionKey: sel.option.key } : null,
+        formulaId, contact,
+      })).then((r) => { if (r && r.id) draftIdRef.current = r.id; }, () => {});
+    }, 800);
+    return () => clearTimeout(timer);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preview, step, errors.email, contact.email, contact.name, date, adults, men, women, agesKey, sel?.hotel.hotelId, sel?.option.key, formulaId, kind, pkg.id]);
 
   /* ── Suivi (analytics) ──────────────────────────────────────────── */
   const doneRef = useRef(false);
@@ -360,7 +390,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         selection: sel ? { hotelId: sel.hotel.hotelId, optionKey: sel.option.key } : null,
         places, wholeRoom: wholeOn, supplements: stay?.supplements || [], chosen: extras, paxTotal,
         contact, whatsappConsent: wa, notes, needs: chosenNeeds, recaptchaToken, clientTotal: recap.total,
-        conversationId: prefill?.conversationId, quoteId: prefill?.quoteId,
+        conversationId: prefill?.conversationId, quoteId: prefill?.quoteId, draftId: draftIdRef.current,
       });
       const res = await createPrereservation(body);
       setDone({ ...res, email: contact.email.trim() });
@@ -667,6 +697,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                             <span className="bk2-option-main">
                               <b>{optionLabel(o)}</b>
                               {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
+                              {kidsBadges(o)}
                               {childExtraBeds(o) > 0 && <small className="bk2-option-note">{t(childExtraBeds(o) > 1 ? "pr_child_extra_beds" : "pr_child_extra_bed")}</small>}
                               {kidsNote(o) && <small className="bk2-option-note">{kidsNote(o)}</small>}
                               <RoomDetails rooms={o.rooms} />
@@ -809,6 +840,12 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
         </p>
       )}
       {onQuote ? <p className="bk2-hint">{t("pr_family_room_recap")}</p> : onRequest && <p className="bk2-hint"><em className="bk2-badge">{t("pr_on_request")}</em> {t("pr_on_request_hint")}</p>}
+      {stay?.cancellation?.length > 0 && (
+        <div className="bk2-cancel">
+          <b>{t("pr_cancel_t")}</b>
+          <ul>{stay.cancellation.map((l, i) => <li key={i}>{l}</li>)}</ul>
+        </div>
+      )}
       <p className="bk2-nopay"><b>{t("pr_no_payment")}</b> {t("pr_no_payment_d")}</p>
       {cta}
     </aside>

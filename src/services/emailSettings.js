@@ -31,6 +31,13 @@ export const EMAIL_TRIGGERS = [
     hint: "À l'équipe, dès qu'une pré-réservation arrive dans la file « À étudier ».",
   },
   {
+    key: "prereservation_abandoned",
+    label: "Pré-réservation non terminée — relance",
+    audience: "client",
+    defaultOn: true,
+    hint: "Automatique : un e-mail unique si un visiteur a commencé une réservation (e-mail saisi) sans l'envoyer, avec un lien pour reprendre (réglages dans Paramètres → Agence : activation et délai).",
+  },
+  {
     key: "review_overdue",
     label: "Pré-réservation non traitée — alerte gérant",
     audience: "admin",

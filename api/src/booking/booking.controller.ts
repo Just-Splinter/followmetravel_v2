@@ -53,6 +53,13 @@ export class BookingController {
     return this.booking.create(body, req.user ?? null);
   }
 
+  /** Brouillon d'abandon : enregistré quand l'e-mail est saisi mais la demande non envoyée (relance d'abandon). */
+  @Post("prereservation-drafts")
+  @Throttle({ default: { limit: 20, ttl: 60_000 } })
+  saveDraft(@Body() body: Record<string, unknown>) {
+    return this.booking.saveDraft(body ?? {});
+  }
+
   @Get("dossiers/:id")
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   view(@Param("id") id: string, @Query("t") t: string | undefined, @Req() req: Request, @Res({ passthrough: true }) res: Response) {

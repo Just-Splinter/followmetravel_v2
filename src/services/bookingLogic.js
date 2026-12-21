@@ -216,6 +216,8 @@ export function normalizeStayOptions(raw) {
     deposit: { percent: num(r.deposit?.percent), full: !!r.deposit?.full },
     balanceDaysBeforeDeparture: num(r.balanceDaysBeforeDeparture),
     requiredDocuments: normalizeRequiredDocs(r.requiredDocuments),
+    // Barème d'annulation (lignes lisibles de l'API), affiché dès le choix.
+    cancellation: arr(r.cancellation).map(str).filter(Boolean),
   };
 }
 
@@ -227,6 +229,28 @@ export const optionLabel = (option) =>
 
 /** Lits d'appoint de l'option occupés par un enfant (au tarif enfant). */
 export const childExtraBeds = (option) => arr(option?.rooms).reduce((s, r) => s + num(r.childBeds), 0);
+
+/**
+ * Avantage enfant d'une option, pour le badge des cartes (« 1 enfant gratuit »,
+ * « enfant à −30 % »), lu dans le détail du prix (breakdown) :
+ * - `free` : enfants (ou bébés) dont le total est 0 — lignes `free` et `infant` gratuites ;
+ * - `reduced` / `pct` : enfants au tarif d'une colonne enfant inférieure au prix adulte
+ *   (le meilleur pourcentage de remise). Le prix adulte de référence est le plus bas de l'option.
+ */
+export function childDeal(option) {
+  const adult = adultPrice(option);
+  let free = 0;
+  let reduced = 0;
+  let pct = 0;
+  for (const b of arr(option?.breakdown)) {
+    if ((b.kind === "free" || b.kind === "infant") && b.total === 0) free += b.persons;
+    else if (b.kind === "child" && b.unit > 0 && adult !== null && b.unit < adult) {
+      reduced += b.persons;
+      pct = Math.max(pct, Math.round((1 - b.unit / adult) * 100));
+    }
+  }
+  return { free, reduced, pct };
+}
 
 export const PRICE_LINE_KINDS = ["room", "extraBed", "child", "infant", "free"];
 
@@ -392,7 +416,7 @@ export const needsList = (needs) => {
 };
 
 /** Corps de POST /v1/prereservations (contrat §10), voyage ou Omra. */
-export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, needs, recaptchaToken, clientTotal, conversationId, quoteId }) {
+export function prereservationBody({ kind, packageId, date, adults, men, women, ages, selection, formulaId, places, wholeRoom, supplements, chosen, paxTotal, contact, whatsappConsent, notes, needs, recaptchaToken, clientTotal, conversationId, quoteId, draftId }) {
   const persons = supplementPersons(supplements, chosen, paxTotal);
   const children = childAges(ages).filter((a) => a !== null);
   const group = kind === "omra"
@@ -412,6 +436,25 @@ export function prereservationBody({ kind, packageId, date, adults, men, women, 
     clientTotal: num(clientTotal),
     ...(str(conversationId) ? { conversationId: str(conversationId) } : {}),
     ...(str(quoteId) ? { quoteId: str(quoteId) } : {}),
+    // Brouillon d'abandon à marquer « converti » (pas de relance).
+    ...(str(draftId) ? { draftId: str(draftId) } : {}),
+  };
+}
+
+/**
+ * Corps de POST /v1/prereservation-drafts (relance d'abandon) : voyage ou Omra, choix partiel
+ * accepté. `draftId` pour mettre à jour le même brouillon. L'e-mail (normalisé plus bas) est le
+ * seul champ exigé par l'API.
+ */
+export function bookingDraftBody({ kind, draftId, packageId, date, adults, men, women, ages, selection, formulaId, contact }) {
+  const children = childAges(ages).filter((a) => a !== null);
+  return {
+    ...(str(draftId) ? { draftId: str(draftId) } : {}),
+    packageId: str(packageId),
+    date: str(date),
+    children,
+    ...(kind === "omra" ? { men: num(men), women: num(women), formulaId: str(formulaId) } : { adults: num(adults), hotelId: str(selection?.hotelId), optionKey: str(selection?.optionKey) }),
+    contact: { name: str(contact?.name).trim(), email: str(contact?.email).trim() },
   };
 }
 
