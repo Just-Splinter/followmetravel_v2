@@ -127,6 +127,36 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     expect(withRule(QUAD, 2, [13]).map((o) => [o.key, o.total])).toEqual([["Double:1", 3 * 9000]]);
   });
 
+  const FAMILLE = sejour(["Triple", "Double", "Single", "Enfant 5-11 ans"], ["9000", "10000", "13000", "5000"]);
+
+  it("3 adultes + 1 enfant : Double (2 ad.) + Double (1 ad. + enfant) proposée, le 3e adulte avec l'enfant", () => {
+    const opts = withRule(FAMILLE, 3, [6]);
+    const fam = opts.find((o) => o.key === "Double:2")!;
+    expect(fam).toBeTruthy();
+    // 3 adultes au tarif Double par personne + 1 enfant au tarif enfant (2e lit de la Double non facturé).
+    expect(fam.total).toBe(3 * 10000 + 5000);
+    expect(fam.rooms).toEqual([{ type: "Double", qty: 2, capacity: 2, label: "Double", childBeds: 1 }]);
+    expect(fam.hotels[0].subtotal).toBe(fam.total);
+    expect(fam.pax).toBe(4);
+    // On garde aussi la Triple (tous ensemble, moins chère).
+    expect(opts.map((o) => o.key)).toContain("Triple:1");
+  });
+
+  it("2 adultes + 2 enfants : 2 Doubles (1 ad. + 1 enfant chacune) au tarif enfant, pas plein tarif adulte", () => {
+    const opts = withRule(FAMILLE, 2, [6, 8]);
+    const fam = opts.find((o) => o.key === "Double:2")!;
+    expect(fam).toBeTruthy();
+    // 2 adultes + 2 enfants au tarif enfant — surtout pas 4 × tarif adulte.
+    expect(fam.total).toBe(2 * 10000 + 2 * 5000);
+    expect(fam.total).not.toBe(4 * 10000);
+    expect(fam.rooms).toEqual([{ type: "Double", qty: 2, capacity: 2, label: "Double", childBeds: 2 }]);
+    expect(fam.pax).toBe(4);
+  });
+
+  it("2 adultes + 1 enfant : une seule Double + lit enfant, pas de couple séparé", () => {
+    expect(keys(withRule(FAMILLE, 2, [6]))).toEqual(["Double:1"]);
+  });
+
   it("2 parents + enfant de 4 ans : il partage la Double au tarif ENF 2-4,99", () => {
     const opts = withRule(DUBAI, 2, [4]);
     expect(keys(opts)).toContain("Double:1");

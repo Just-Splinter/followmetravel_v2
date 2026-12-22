@@ -376,16 +376,20 @@ const stageSubtotal = (stages: Hotel[], index: number, lines: { type: string; qt
       }, 0);
 
 /**
- * Lits d'appoint d'une combinaison : au-delà de deux lits, chaque lit d'une chambre (Triple : 1,
- * Quadruple : 2) peut accueillir un enfant qui a son lit, au tarif de sa colonne enfant. Rend le
- * nombre d'enfants placés par type de chambre, dans l'ordre des chambres les plus grandes.
+ * Lits d'appoint d'une combinaison, quand il manque des chambres pour un lit d'appoint chacun : un
+ * lit par chambre peut accueillir un enfant qui a son lit, au tarif de sa colonne enfant. Une
+ * Triple garde deux adultes (son 3e lit pour l'enfant) ; une Double peut n'avoir qu'un adulte
+ * (1 adulte + 1 enfant), au plus un lit d'appoint, en gardant toujours un adulte par chambre. Rend
+ * le nombre d'enfants placés par type de chambre, dans l'ordre des chambres les plus grandes.
  */
 function extraBedsFor(c: Combination, bedTypes: BedType[], kids: number): Map<string, number> {
   const out = new Map<string, number>();
   let left = kids;
   for (const t of [...bedTypes].sort((a, b) => b.capacity - a.capacity)) {
-    if (left <= 0 || t.capacity < 3) continue;
-    const n = Math.min(left, (c.get(t.type) ?? 0) * (t.capacity - 2));
+    // Triple et plus : un lit après deux adultes (capacité − 2). Double : un lit après un adulte.
+    const slots = t.capacity >= 3 ? t.capacity - 2 : t.capacity - 1;
+    if (left <= 0 || slots < 1) continue;
+    const n = Math.min(left, (c.get(t.type) ?? 0) * slots);
     if (n > 0) out.set(t.type, n);
     left -= n;
   }
@@ -513,7 +517,26 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
       const o = priceOption(c, extras, childLines);
       if (o) out.push(o);
     }
-    if (out.length) return out;
+    // Base trouvée (une chambre par enfant) : ces options suffisent, on n'ajoute que la famille.
+    // Sinon (pas assez de chambres) on laisse aussi tourner la règle du 19/12 ci-dessous.
+    const basePlaced = out.length > 0;
+    // Répartition « famille » (ajoutée) : chaque enfant qui a une colonne enfant tarifée partage
+    // une Double avec un seul adulte — adulte au tarif Double par personne, enfant au tarif de sa
+    // colonne, 2e lit non facturé — les adultes restants allant en couples. Proposée seulement
+    // quand les adultes restants sont en nombre pair (couples entiers, aucune chambre à un lit) et
+    // sans bébé ni enfant qui partage un lit. Évite de serrer l'enfant sur un couple en laissant un
+    // adulte seul : 3 adultes + 1 enfant → Double + Double, pas Double (+ lit enfant) + Single.
+    const paidKids = bedKids.filter((k): k is string => !!k);
+    const soloAdults = ctx.adults + asAdults - paidKids.length;
+    const double = beds.filter((t) => t.beds === 2).sort((a, b) => groupPrice(stages, a.colIdx) - groupPrice(stages, b.colIdx))[0];
+    if (paidKids.length === bedKids.length && !sharing && double && soloAdults >= 0 && soloAdults % 2 === 0) {
+      const c: Combination = new Map([[double.label, paidKids.length + soloAdults / 2]]);
+      const childLines = new Map(banded);
+      for (const k of paidKids) childLines.set(k, (childLines.get(k) ?? 0) + 1);
+      const o = fits(c, sharing) ? priceOption(c, new Map([[double.label, { childBeds: paidKids.length }]]), childLines) : null;
+      if (o && !out.some((x) => x.key === o.key)) out.push(o);
+    }
+    if (basePlaced) return out;
   }
   // 2. Pas d'enfant qui a son lit, ou pas assez de chambres pour un lit d'appoint chacun (deux
   //    enfants de 5 ans ou plus avec deux parents…) : l'enfant prend un lit de la combinaison
@@ -528,7 +551,7 @@ function cardOptions(ctx: TripContext, category: Category, stages: Hotel[]): Sta
     const childLines = new Map(banded);
     for (const [label, n] of onExtra) childLines.set(label, (childLines.get(label) ?? 0) + n);
     const o = priceOption(c, new Map([...extra].map(([type, n]) => [type, { childBeds: n }])), childLines);
-    if (o) out.push(o);
+    if (o && !out.some((x) => x.key === o.key)) out.push(o);
   }
   return out;
 }
