@@ -231,6 +231,13 @@ export const optionLabel = (option) =>
 export const childExtraBeds = (option) => arr(option?.rooms).reduce((s, r) => s + num(r.childBeds), 0);
 
 /**
+ * Tranches tarifées (colonnes enfant) présentes dans l'option, pour préciser l'âge accepté sur la
+ * note du lit d'appoint. Dès 2 enfants la carte client ne propose que la chambre familiale sur devis
+ * (API ≥ 0.19.23) : une option chiffrée a donc au plus un enfant, et cette liste vaut sa tranche.
+ */
+export const childBedBands = (option) => [...new Set(arr(option?.breakdown).filter((b) => b.kind === "child" && b.label).map((b) => b.label))];
+
+/**
  * Avantage enfant d'une option, pour le badge des cartes (« 1 enfant gratuit »,
  * « enfant à −30 % »), lu dans le détail du prix (breakdown) :
  * - `free` : enfants (ou bébés) dont le total est 0 — lignes `free` et `infant` gratuites ;

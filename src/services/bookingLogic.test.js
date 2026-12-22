@@ -454,6 +454,24 @@ describe("avantage enfant (badge gratuit / réduit)", () => {
   });
 });
 
+describe("tranches des enfants sur lit d'appoint (childBedBands)", () => {
+  it("renvoie les colonnes enfant distinctes du détail, et rien sans tranche", async () => {
+    const { childBedBands } = await import("./bookingLogic");
+    const banded = { breakdown: [
+      { kind: "room", label: "Double", persons: 1, unit: 8000, total: 8000 },
+      { kind: "child", label: "-12 ans", persons: 1, unit: 6500, total: 6500 },
+    ] };
+    expect(childBedBands(banded)).toEqual(["-12 ans"]);
+    // Lit d'appoint au prix de la chambre (kind extraBed, sans colonne) : aucune tranche.
+    const roomPrice = { breakdown: [
+      { kind: "room", label: "Triple", persons: 2, unit: 8000, total: 16000 },
+      { kind: "extraBed", label: "Triple", persons: 1, unit: 8000, total: 8000 },
+    ] };
+    expect(childBedBands(roomPrice)).toEqual([]);
+    expect(childBedBands({})).toEqual([]);
+  });
+});
+
 describe("brouillon d'abandon (relance)", () => {
   it("corps du brouillon : voyage, groupe partiel, e-mail ; draftId optionnel", async () => {
     const { bookingDraftBody } = await import("./bookingLogic");

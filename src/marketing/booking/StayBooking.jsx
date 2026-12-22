@@ -31,6 +31,7 @@ import {
   optionCompare,
   optionLabel,
   childExtraBeds,
+  childBedBands,
   FAMILY_ROOM_KEY,
   prereservationBody,
   recapTotals,
@@ -279,6 +280,14 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
       .filter((b) => b.kind !== "room")
       .map((b) => `${b.persons} × ${priceLineLabel(b)} ${b.unit > 0 ? money(b.unit) : t("pr_free").toLowerCase()}`)
       .join(" · ");
+  // Note du lit d'appoint : libellé + âge accepté (tranche tarifée de l'enfant, et « à partir de N ans »).
+  const extraBedNote = (o) => {
+    const n = childExtraBeds(o);
+    if (n <= 0) return null;
+    const detail = [...childBedBands(o), ...(bedFromAge > 0 ? [fill(t("pr_from_age"), { age: bedFromAge })] : [])].join(", ");
+    const base = t(n > 1 ? "pr_child_extra_beds" : "pr_child_extra_bed");
+    return detail ? `${base} (${detail})` : base;
+  };
   // Avantage enfant (badge vert) : enfants gratuits et/ou meilleur pourcentage de remise de l'option.
   const kidsBadges = (o) => {
     const { free, reduced, pct } = childDeal(o);
@@ -702,7 +711,7 @@ export default function StayBooking({ kind, pkg, departures, formulas = [], pref
                               {o.key === cmp.cheapestKey && <em className="bk2-badge is-best">{t("pr_cheapest")}</em>}
                               {o.onRequest && <em className="bk2-badge">{t("pr_on_request")}</em>}
                               {kidsBadges(o)}
-                              {childExtraBeds(o) > 0 && <small className="bk2-option-note">{t(childExtraBeds(o) > 1 ? "pr_child_extra_beds" : "pr_child_extra_bed")}</small>}
+                              {childExtraBeds(o) > 0 && <small className="bk2-option-note">{extraBedNote(o)}</small>}
                               {kidsNote(o) && <small className="bk2-option-note">{kidsNote(o)}</small>}
                               <RoomDetails rooms={o.rooms} />
                             </span>
