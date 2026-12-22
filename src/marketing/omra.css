@@ -2652,3 +2652,194 @@
   .mk .om-pp-book { width: 100%; justify-content: center; }
   .om-pp-band .om-prog-from { align-items: flex-start; text-align: start; }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Boutons de programmes (hero + appel final) et MODAL de choix d'une Omra
+   (coquille mk-dlg des packages) : dates → détail, avec bascule date/programme.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* boutons « un programme = un bouton » */
+.om-prog-btns {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  min-width: 0;
+}
+.om-hero-actions .om-prog-btns { justify-content: flex-start; }
+
+/* Bande des programmes, juste après le hero : une seule ligne, défile si trop large. */
+.om-progbar {
+  background: var(--om-night-2);
+  border-block: 1px solid var(--om-gold-faint);
+  padding: clamp(16px, 2.4vw, 24px) 0;
+}
+.om-hero-progs {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+  overflow-x: auto;
+  scrollbar-width: none;
+  -webkit-overflow-scrolling: touch;
+}
+.om-hero-progs::-webkit-scrollbar { display: none; }
+.om-hero-progs .om-prog-btn { flex: 0 0 auto; }
+@media (max-width: 640px) {
+  .om-hero-progs { justify-content: flex-start; }
+}
+
+.mk .om-prog-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 12px;
+  text-align: start;
+  padding-inline: 20px 8px;
+}
+.mk .om-prog-btn > span:first-child { min-width: 0; }
+.mk .om-prog-btn .mk-roundgo { width: 30px; height: 30px; background: #14100a; }
+.mk .om-prog-btn:hover .mk-roundgo { transform: translateX(3px); }
+[dir="rtl"] .mk .om-prog-btn:hover .mk-roundgo { transform: translateX(-3px); }
+@media (max-width: 560px) {
+  .om-prog-btns { width: 100%; }
+  .mk .om-hero-actions .om-prog-btn,
+  .om-cta-sec .om-prog-btn { width: 100%; justify-content: space-between; }
+}
+
+/* — Modal — */
+.om-dlg-root {
+  position: fixed;
+  inset: 0;
+  z-index: 10000;
+  display: grid;
+  place-items: center;
+  padding: 24px;
+  background: rgba(15, 12, 9, 0.5);
+  animation: mkDlgFade 0.18s ease;
+}
+.mk .om-dlg {
+  width: min(820px, 100%);
+  max-height: min(88vh, 900px);
+  display: flex;
+  flex-direction: column;
+  background: #fff;
+  color: var(--ink, #1b1713);
+  border-radius: 18px;
+  box-shadow: 0 30px 80px rgba(15, 12, 9, 0.28);
+  overflow: hidden;
+}
+.om-dlg-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 16px;
+  border-bottom: 1px solid var(--om-gold-faint);
+}
+.mk .om-dlg-back,
+.om-dlg-head-spacer {
+  flex: none;
+  width: 38px;
+  height: 38px;
+}
+.mk .om-dlg-back {
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  background: #fff;
+  color: var(--om-gold-deep);
+  cursor: pointer;
+}
+.mk .om-dlg-back:hover { border-color: var(--om-gold-deep); }
+.om-dlg-back-arrow { transform: scaleX(-1); font-size: 17px; line-height: 1; }
+[dir="rtl"] .om-dlg-back-arrow { transform: none; }
+.om-dlg-title {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: clamp(18px, 2.4vw, 23px);
+  line-height: 1.2;
+  color: var(--ink, #1b1713);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.om-dlg-title em { font-style: normal; font-family: var(--om-arabic); color: var(--om-gold-deep); font-size: 0.8em; }
+.om-dlg-body { overflow-y: auto; overscroll-behavior: contain; padding: 18px 20px; display: grid; gap: 16px; }
+.om-dlg-lead { margin: 0; color: var(--ink-2, #6b6259); font-size: 14.5px; line-height: 1.6; }
+
+/* étape programme (dans le modal) */
+.om-dlg-progs { display: grid; gap: 10px; }
+.mk .om-dlg-prog {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  text-align: start;
+  background: #fff;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  border-radius: 12px;
+  padding: 14px 16px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink, #1b1713);
+  transition: border-color 220ms ease, box-shadow 220ms ease;
+}
+.mk .om-dlg-prog:hover { border-color: var(--om-gold-deep); box-shadow: 0 10px 26px -20px rgba(20,16,10,0.5); }
+.om-dlg-prog-main { display: grid; gap: 3px; min-width: 0; }
+.om-dlg-prog-main > b { font-family: var(--serif, serif); font-weight: 500; font-size: 18px; line-height: 1.2; }
+.om-dlg-prog .om-pack-ar { margin: 0; font-size: 17px; }
+.om-dlg-prog-sub { color: var(--ink-2, #6b6259); font-size: 13px; line-height: 1.5; }
+.om-dlg-prog-meta { display: flex; flex-wrap: wrap; gap: 4px 8px; font-size: 12.5px; color: var(--ink-2, #6b6259); }
+.om-dlg-prog-meta > span + span::before { content: "·"; margin-inline-end: 8px; color: var(--om-gold-deep); }
+.om-dlg-prog-go { flex: none; display: flex; align-items: center; gap: 12px; }
+.om-dlg-prog-from { font-family: var(--serif, serif); font-size: 13px; color: var(--ink-2, #6b6259); white-space: nowrap; }
+.om-dlg-prog-from b { font-size: 16px; color: var(--ink, #1b1713); }
+
+/* étape détail : bandeau de bascule date / programme */
+.om-dlg-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 14px;
+  padding: 12px 14px;
+  background: var(--paper-2, #f5f5f4);
+  border: 1px solid var(--om-gold-faint);
+  border-radius: 10px;
+}
+.om-dlg-chosen-date { font-size: 14px; }
+.om-dlg-chosen-date b { font-family: var(--serif, serif); font-weight: 500; }
+.om-dlg-switch { display: flex; flex-wrap: wrap; gap: 8px 16px; }
+
+/* pied : prix « dès » + réserver */
+.om-dlg-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 20px;
+  padding: 14px 20px calc(14px + env(safe-area-inset-bottom));
+  border-top: 1px solid var(--om-gold-faint);
+  background: #fff;
+}
+.om-dlg-foot-from { font-family: var(--serif, serif); font-size: 15px; color: var(--ink-2, #6b6259); }
+.om-dlg-foot-from b { font-size: 21px; color: var(--ink, #1b1713); }
+.om-dlg-foot-from i { font-style: normal; font-size: 12px; }
+.mk .om-dlg-book {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px 26px;
+}
+[dir="rtl"] .om-dlg-book svg { transform: scaleX(-1); }
+
+@media (max-width: 639px) {
+  .om-dlg-root { place-items: end stretch; padding: 0; }
+  .mk .om-dlg { width: 100%; max-height: 92dvh; border-radius: 18px 18px 0 0; animation: mkDlgUp 0.22s ease; }
+  .om-dlg-foot { position: sticky; bottom: 0; }
+  .mk .om-dlg-book { flex: 1; justify-content: center; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .om-dlg-root, .mk .om-dlg { animation: none; }
+}

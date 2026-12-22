@@ -1,5 +1,5 @@
-import { useEffect, useMemo, useRef } from "react";
-import { useNavigate } from "react-router-dom";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useTravelData } from "../context/TravelDataContext";
 import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
@@ -7,6 +7,7 @@ import usePageDefaultLocale from "./usePageDefaultLocale";
 import { cityLabel, nextDeparture, omraFromPackages, omraMinPrice, omraTitle, omraYear } from "../services/omra";
 import { DepartureDates } from "./OmraProgram";
 import OmraProgramCards from "./OmraProgramCards";
+import OmraDialog from "./OmraDialog";
 import { useOmraMoney } from "./useOmraMoney";
 import { departureStays, nightsWord } from "./omraView";
 import Header from "./Header";
@@ -181,13 +182,27 @@ export default function OmraPage() {
     jsonLd,
   }));
 
-  const openBooking = (o) => {
-    trackReserve({ targetId: o.$id ?? o.id, label: omraTitle(o, "fr"), page: "/omra" });
-    navigate(`/omra/reserver/${encodeURIComponent(o.$id ?? o.id)}`);
+  const [searchParams, setSearchParams] = useSearchParams();
+  const [manualId, setManualId] = useState(null);
+  // Modal ouvert sur un programme : clic d'un bouton/carte (manualId) ou lien
+  // d'atterrissage /omra/<id> → /omra?voir=<id> (sans effet, pour éviter un setState d'effet).
+  const dlgId = manualId ?? searchParams.get("voir");
+  const openProgram = (o) => setManualId(o.$id ?? o.id);
+  const closeDlg = () => {
+    setManualId(null);
+    if (searchParams.has("voir")) {
+      const next = new URLSearchParams(searchParams);
+      next.delete("voir");
+      setSearchParams(next, { replace: true });
+    }
   };
 
-  // Choix d'un programme : on ouvre sa page (dates, puis détails et réservation).
-  const openProgram = (o) => navigate(`/omra/${encodeURIComponent(o.$id ?? o.id)}`);
+  // Réservation d'une Omra depuis le modal : date choisie pré-remplie, tunnel inchangé.
+  const reserveOmra = (o, dep) => {
+    trackReserve({ targetId: o.$id ?? o.id, label: omraTitle(o, "fr"), page: "/omra" });
+    const q = dep?.from ? `?date=${encodeURIComponent(dep.from)}` : "";
+    navigate(`/omra/reserver/${encodeURIComponent(o.$id ?? o.id)}${q}`);
+  };
 
   // starfield depth — two layers drift gently with the cursor
   const heroRef = useRef(null);
@@ -284,13 +299,13 @@ export default function OmraPage() {
               </h1>
               <p className="om-hero-sub">{t("om_sub")}</p>
               <div className="om-cta-row om-hero-actions">
-                <button className="om-cta-gold" onClick={goPacks}>{t("om_cta_book")}</button>
+                {list.length === 0 && <button className="om-cta-gold" onClick={goPacks}>{t("om_cta_book")}</button>}
                 <button className="om-cta-ghost" onClick={() => navigate("/contact")}>{t("om_cta_contact")}</button>
               </div>
             </div>
 
             {next && (
-              <button className="om-hero-card" onClick={() => openBooking(next)}>
+              <button className="om-hero-card" onClick={() => openProgram(next)}>
                 <span className="om-kicker">{t("trips_next")}</span>
                 <b className="om-hero-card-ttl">{omraTitle(next, locale)}</b>
                 {nextAr && <em lang="ar">{nextAr}</em>}
@@ -321,6 +336,20 @@ export default function OmraPage() {
             )}
           </div>
         </section>
+
+        {/* Les programmes Omra, sur une seule ligne juste après le hero : chacun ouvre le modal. */}
+        {list.length > 0 && (
+          <section className="om-progbar">
+            <div className="om-wrap om-hero-progs" role="list">
+              {list.map((o) => (
+                <button key={o.$id} type="button" role="listitem" className="om-cta-gold om-prog-btn" onClick={() => openProgram(o)}>
+                  <span>{omraTitle(o, locale)}</span>
+                  <span className="mk-roundgo" aria-hidden="true"><Arrow size={14} /></span>
+                </button>
+              ))}
+            </div>
+          </section>
+        )}
 
         {/* — L'intention — */}
         <section className="om-niyya">
@@ -453,7 +482,18 @@ export default function OmraPage() {
             <h2>{t("om_cta_t")}</h2>
             <p>{t("om_cta_d")}</p>
             <div className="om-cta-row">
-              <button className="om-cta-gold" onClick={goPacks}>{t("om_cta_book")}</button>
+              {list.length > 0 ? (
+                <div className="om-prog-btns">
+                  {list.map((o) => (
+                    <button key={o.$id} type="button" className="om-cta-gold om-prog-btn" onClick={() => openProgram(o)}>
+                      <span>{omraTitle(o, locale)}</span>
+                      <span className="mk-roundgo" aria-hidden="true"><Arrow size={14} /></span>
+                    </button>
+                  ))}
+                </div>
+              ) : (
+                <button className="om-cta-gold" onClick={goPacks}>{t("om_cta_book")}</button>
+              )}
               <button className="om-cta-ghost" onClick={() => navigate("/contact")}>
                 {t("om_cta_contact")}
               </button>
@@ -465,6 +505,9 @@ export default function OmraPage() {
       </main>
       <Footer />
 
+      {dlgId && list.length > 0 && (
+        <OmraDialog programs={list} initialId={dlgId} onClose={closeDlg} onReserve={reserveOmra} />
+      )}
     </div>
   );
 }
