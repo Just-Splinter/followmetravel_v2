@@ -5,7 +5,8 @@ import { useEvents } from "../context/EventsContext";
 import { useLocale } from "./i18n";
 import usePageDefaultLocale from "./usePageDefaultLocale";
 import { cityLabel, nextDeparture, omraFromPackages, omraMinPrice, omraTitle, omraYear } from "../services/omra";
-import OmraProgram, { DepartureDates } from "./OmraProgram";
+import { DepartureDates } from "./OmraProgram";
+import OmraProgramCards from "./OmraProgramCards";
 import { useOmraMoney } from "./useOmraMoney";
 import { departureStays, nightsWord } from "./omraView";
 import Header from "./Header";
@@ -184,6 +185,9 @@ export default function OmraPage() {
     trackReserve({ targetId: o.$id ?? o.id, label: omraTitle(o, "fr"), page: "/omra" });
     navigate(`/omra/reserver/${encodeURIComponent(o.$id ?? o.id)}`);
   };
+
+  // Choix d'un programme : on ouvre sa page (dates, puis détails et réservation).
+  const openProgram = (o) => navigate(`/omra/${encodeURIComponent(o.$id ?? o.id)}`);
 
   // starfield depth — two layers drift gently with the cursor
   const heroRef = useRef(null);
@@ -415,6 +419,7 @@ export default function OmraPage() {
               <h2 className="om-chap-latin" style={{ marginBottom: 0 }}>
                 {t("om_pk_title")}
               </h2>
+              {list.length > 0 && <p className="om-packs-lead">{t("om_choose_prog_d")}</p>}
             </Reveal>
 
             {list.length === 0 ? (
@@ -429,11 +434,7 @@ export default function OmraPage() {
                 </div>
               </Reveal>
             ) : (
-              <div className="om-progs">
-                {list.map((o) => (
-                  <OmraProgram key={o.$id} o={o} onBook={openBooking} />
-                ))}
-              </div>
+              <OmraProgramCards list={list} onPick={openProgram} />
             )}
           </div>
         </section>

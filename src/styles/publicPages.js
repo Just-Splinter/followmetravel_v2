@@ -15,6 +15,7 @@ export const PackagePage = lazyPage(() => import("../marketing/PackagePage.jsx")
 export const DestinationPage = lazyPage(() => import("../marketing/DestinationPage.jsx"));
 export const BookingPage = lazyPage(() => import("../marketing/BookingPage.jsx"));
 export const OmraBookingPage = lazyPage(() => import("../marketing/OmraBookingPage.jsx"));
+export const OmraProgramPage = lazyPage(() => import("../marketing/OmraProgramPage.jsx"));
 export const ProfilePage = lazyPage(() => import("../marketing/ProfilePage.jsx"));
 export const LegalPage = lazyPage(() => import("../marketing/LegalPage.jsx"));
 export const NotFoundPage = lazyPage(() => import("../marketing/NotFoundPage.jsx"));
@@ -34,6 +35,7 @@ export function publicPageFor(pathname) {
   if (/^\/voyages\/[^/]+(\/[^/]+)?$/.test(p) || p === "/packages/view") return PackagePage;
   if (/^\/reserver\/[^/]+$/.test(p)) return BookingPage;
   if (/^\/omra\/reserver\/[^/]+$/.test(p)) return OmraBookingPage;
+  if (/^\/omra\/[^/]+$/.test(p)) return OmraProgramPage;
   if (p === "/search") return SearchPage;
   if (p === "/contact") return MarketingContactPage;
   if (p === "/agence") return AgencyPage;

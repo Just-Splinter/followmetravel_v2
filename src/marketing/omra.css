@@ -2303,3 +2303,352 @@
   text-transform: none;
   font-size: 12px;
 }
+
+/* ═══════════════════════════════════════════════════════════════════════════
+   Choix d'une Omra — cartes de programmes (étape 1, sur /omra) puis page
+   programme (/omra/<id> : dates, puis programme en détail et réservation).
+   Même nuit, même or, sur fond clair.
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* accroche sous le titre de la section Forfaits */
+.om-packs-lead {
+  max-width: 56ch;
+  margin: 16px auto 0;
+  text-align: center;
+  color: var(--ink-2, #6b6259);
+  font-size: 15px;
+  line-height: 1.75;
+}
+
+/* — Rangée de cartes qui défile à l'horizontale — */
+.om-progcards {
+  display: grid;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(84%, 340px);
+  gap: 16px;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scroll-padding-inline: 16px;
+  padding: 6px 16px 22px;
+  margin-inline: -16px;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: thin;
+  scrollbar-color: var(--om-gold-line) transparent;
+}
+.om-progcards::-webkit-scrollbar { height: 8px; }
+.om-progcards::-webkit-scrollbar-thumb { background: var(--om-gold-line); border-radius: 999px; }
+@media (min-width: 720px) {
+  .om-progcards {
+    grid-auto-columns: minmax(320px, 1fr);
+    padding-inline: 0;
+    margin-inline: 0;
+  }
+  /* jusqu'à 3 programmes : une seule ligne, centrée, sans défilement */
+  .om-progcards:not(:has(> :nth-child(4))) {
+    grid-auto-flow: row;
+    grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+    overflow: visible;
+  }
+}
+.om-progcard-wrap {
+  scroll-snap-align: start;
+  display: flex;
+  min-width: 0;
+}
+.mk .om-progcard {
+  flex: 1;
+  min-width: 0;
+  display: grid;
+  gap: 14px;
+  align-content: start;
+  text-align: start;
+  background: #ffffff;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  border-radius: 10px;
+  padding: clamp(22px, 3.2vw, 30px);
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink, #1b1713);
+  transition: border-color 260ms ease, box-shadow 260ms ease, transform 260ms var(--ease, ease);
+}
+.mk .om-progcard:hover,
+.mk .om-progcard:focus-visible {
+  border-color: var(--om-gold-deep);
+  box-shadow: 0 14px 34px -22px rgba(20, 16, 10, 0.5);
+  transform: translateY(-2px);
+  outline: none;
+}
+.om-progcard-year {
+  justify-self: start;
+  font-family: var(--serif, serif);
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+  color: var(--om-gold-deep);
+  border: 1px solid var(--om-gold-line);
+  border-radius: 999px;
+  padding: 5px 13px 6px;
+}
+[dir="rtl"] .om .om-progcard-year { letter-spacing: 0; }
+.om-progcard-titles { display: grid; gap: 4px; }
+.om-progcard-ttl {
+  font-family: var(--serif, serif);
+  font-weight: 400;
+  font-size: clamp(21px, 2.6vw, 26px);
+  line-height: 1.2;
+}
+[dir="rtl"] .om .om-progcard-ttl { font-weight: 600; }
+.om-progcard .om-pack-ar { margin: 2px 0 0; font-size: 20px; }
+.om-progcard-sub {
+  color: var(--ink-2, #6b6259);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.om-progcard-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 10px;
+  font-size: 13px;
+  color: var(--ink-2, #6b6259);
+}
+.om-progcard-meta > span { display: inline-flex; align-items: center; min-width: 0; }
+.om-progcard-meta > span + span::before {
+  content: "·";
+  margin-inline-end: 10px;
+  color: var(--om-gold-deep);
+}
+.om-progcard-foot {
+  margin-top: 2px;
+  padding-top: 14px;
+  border-top: 1px solid var(--om-gold-faint);
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+}
+.om-progcard-prices { display: grid; gap: 3px; min-width: 0; }
+.om-progcard-deps {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.1em;
+  text-transform: uppercase;
+  color: var(--om-gold-deep);
+}
+[dir="rtl"] .om .om-progcard-deps { letter-spacing: 0; text-transform: none; font-size: 12.5px; }
+.om-progcard-from {
+  font-family: var(--serif, serif);
+  font-size: 15px;
+  color: var(--ink-2, #6b6259);
+}
+.om-progcard-from b {
+  font-size: 22px;
+  color: var(--ink, #1b1713);
+  white-space: nowrap;
+}
+.om-progcard-from i { font-style: normal; font-size: 12px; }
+.om-progcard-go {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  flex: 0 0 auto;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  color: var(--om-gold-deep);
+}
+.mk .om-progcard:hover .mk-roundgo { transform: translateX(3px); }
+[dir="rtl"] .mk .om-progcard:hover .mk-roundgo { transform: translateX(-3px); }
+
+/* — Page d'un programme : fond clair, même or — */
+.mk.om-pp {
+  background: var(--paper, #ffffff);
+  color: var(--ink, #1b1713);
+}
+.om-pp-head {
+  background: var(--paper-2, #f5f5f4);
+  border-bottom: 1px solid var(--om-gold-faint);
+  padding: clamp(22px, 4vw, 40px) 0 clamp(26px, 4vw, 44px);
+}
+.om-crumbs {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--ink-2, #6b6259);
+  margin-bottom: clamp(18px, 3vw, 30px);
+}
+.om-crumbs button {
+  border: 0;
+  background: none;
+  font: inherit;
+  color: var(--om-gold-deep);
+  cursor: pointer;
+  padding: 0;
+}
+.om-crumbs button:hover { text-decoration: underline; }
+.om-crumbs b { color: var(--ink, #1b1713); font-weight: 600; min-width: 0; }
+.om-pp-band {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px 36px;
+}
+.om-pp-titles { min-width: 0; flex: 1 1 320px; display: grid; gap: 6px; }
+.om-pp-year {
+  justify-self: start;
+  font-family: var(--serif, serif);
+  font-size: 12.5px;
+  letter-spacing: 0.1em;
+  color: var(--om-gold-deep);
+  border: 1px solid var(--om-gold-line);
+  border-radius: 999px;
+  padding: 5px 13px 6px;
+  margin-bottom: 4px;
+}
+[dir="rtl"] .om .om-pp-year { letter-spacing: 0; }
+.om-pp-titles h1 {
+  font-family: var(--serif, serif);
+  font-weight: 400;
+  font-size: clamp(28px, 4vw, 42px);
+  line-height: 1.12;
+  letter-spacing: -0.01em;
+  margin: 0;
+}
+[dir="rtl"] .om .om-pp-titles h1 { font-weight: 600; letter-spacing: 0; }
+.om-pp-titles .om-pack-ar { margin: 2px 0 0; }
+.om-pp-sub {
+  margin: 6px 0 0;
+  color: var(--ink-2, #6b6259);
+  font-size: 15.5px;
+  line-height: 1.65;
+  max-width: 60ch;
+}
+.om-pp-head .om-pack-meta { margin: clamp(18px, 3vw, 28px) 0 0; }
+
+.om-pp-body { padding: clamp(32px, 5vw, 60px) 0 clamp(60px, 8vw, 100px); }
+.om-pp-step { display: grid; gap: clamp(18px, 2.4vw, 26px); }
+.om-pp-step + .om-pp-step { margin-top: clamp(40px, 6vw, 64px); }
+.om-pp-step-head {
+  display: flex;
+  align-items: flex-start;
+  gap: 14px;
+}
+.om-pp-step-n {
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-items: center;
+  width: 34px;
+  height: 34px;
+  border-radius: 999px;
+  background: var(--om-gold);
+  color: #14100a;
+  font-family: var(--serif, serif);
+  font-size: 17px;
+}
+.om-pp-step-head h2 {
+  font-family: var(--serif, serif);
+  font-weight: 400;
+  font-size: clamp(21px, 2.8vw, 28px);
+  line-height: 1.2;
+  margin: 0;
+}
+[dir="rtl"] .om .om-pp-step-head h2 { font-weight: 600; }
+.om-pp-step-head p {
+  margin: 4px 0 0;
+  color: var(--ink-2, #6b6259);
+  font-size: 14.5px;
+  line-height: 1.6;
+}
+.om-pp-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 12px;
+}
+.om-pp-chosen b { font-family: var(--serif, serif); font-weight: 500; }
+.om-pp-change {
+  border: 0;
+  background: none;
+  font: inherit;
+  font-size: 13px;
+  color: var(--om-gold-deep);
+  text-decoration: underline;
+  cursor: pointer;
+  padding: 0;
+}
+
+/* cartes de dates (étape 1 de la page) */
+.om-dategrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 280px), 1fr));
+  gap: 12px;
+}
+.mk .om-date {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  text-align: start;
+  background: #ffffff;
+  border: 1px solid rgba(164, 129, 61, 0.4);
+  border-radius: 10px;
+  padding: 15px 17px 16px;
+  cursor: pointer;
+  font-family: inherit;
+  color: var(--ink, #1b1713);
+  transition: border-color 240ms ease, background 240ms ease, box-shadow 240ms ease;
+}
+.mk .om-date:hover { border-color: var(--om-gold-deep); }
+.mk .om-date.is-on {
+  border-color: var(--om-gold-deep);
+  background: rgba(201, 169, 97, 0.12);
+  box-shadow: inset 0 0 0 1px var(--om-gold-deep);
+}
+.mk .om-date.is-off {
+  cursor: not-allowed;
+  opacity: 0.55;
+}
+.om-date-main {
+  font-family: var(--serif, serif);
+  font-weight: 500;
+  font-size: 17px;
+}
+.om-date-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 2px;
+}
+.om-date-air {
+  font-size: 12.5px;
+  color: var(--ink-2, #6b6259);
+  min-width: 0;
+}
+.om-date-check {
+  margin-inline-start: auto;
+  color: var(--om-gold-deep);
+  font-weight: 700;
+}
+.om-badge {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  border-radius: 999px;
+  padding: 3px 10px;
+}
+.om-badge--ok { background: rgba(201, 169, 97, 0.16); color: var(--om-gold-deep); }
+.om-badge--off { background: rgba(120, 110, 100, 0.14); color: var(--ink-2, #6b6259); }
+
+.om-pp-details { scroll-margin-top: 16px; }
+.mk .om-pp-book {
+  width: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+}
+[dir="rtl"] .om-pp-book svg { transform: scaleX(-1); }
+@media (max-width: 620px) {
+  .mk .om-pp-book { width: 100%; justify-content: center; }
+  .om-pp-band .om-prog-from { align-items: flex-start; text-align: start; }
+}

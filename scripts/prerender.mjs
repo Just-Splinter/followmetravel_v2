@@ -28,7 +28,7 @@ const env = loadEnv("production", ROOT, "VITE_");
 Object.assign(process.env, env); // seo.js lit VITE_SITE_URL sous Node
 
 const seo = await import("../src/marketing/seo.js");
-const { omraFromPackages, omraYear } = await import("../src/services/omra.js");
+const { omraFromPackages, omraYear, omraTitle, omraText, omraMinPrice } = await import("../src/services/omra.js");
 const { SITE_URL, SITE_NAME, DEFAULT_TITLE, DEFAULT_DESCRIPTION, DEFAULT_IMAGE, absoluteUrl, packageSeo, packageJsonLd, agencyJsonLd, websiteJsonLd, breadcrumbJsonLd } = seo;
 const API_URL = (env.VITE_API_URL || "http://localhost:3000").replace(/\/$/, "");
 const PUBLIC_STATUSES = ["active", "published"];
@@ -217,6 +217,38 @@ pages.push(["/search", "0.9", "daily"]);
     }),
   );
   pages.push(["/omra", "0.8", "weekly"]);
+
+  // Une page par programme Omra publié (point d'atterrissage des campagnes : dates, hôtels, tarifs).
+  for (const o of omraFromPackages(products)) {
+    const title = omraTitle(o, "fr");
+    const subtitle = omraText(o, "fr", "subtitle");
+    const includes = omraText(o, "fr", "includes");
+    const deps = (o.departures || []).filter((d) => d.from);
+    const min = omraMinPrice(o);
+    const path = `/omra/${o.$id}`;
+    const meta = [o.airline, o.departureCity, o.duration].filter(Boolean).map(esc).join(" — ");
+    const body = [
+      `<nav>${link("/", "Accueil")} › ${link("/omra", "Omra")} › ${esc(title)}</nav>`,
+      `<h1>${esc(title)}</h1>`,
+      subtitle ? `<p>${esc(subtitle)}</p>` : "",
+      meta || min > 0 ? `<p>${meta}${min > 0 ? `${meta ? "<br />" : ""}À partir de <strong>${money(min)}</strong> par personne` : ""}</p>` : "",
+      deps.length
+        ? `<h2>Dates de départ</h2><ul>${deps.map((d) => `<li>${dateFr(d.from)}${d.to ? ` → ${dateFr(d.to)}` : ""}${d.label ? ` — ${esc(d.label)}` : ""}${d.closed ? " — complet" : ""}</li>`).join("")}</ul>`
+        : "",
+      includes.length ? `<h2>Le programme comprend</h2><ul>${includes.map((i) => `<li>${esc(i)}</li>`).join("")}</ul>` : "",
+      footerInfo(),
+    ].join("");
+    await write(`omra/${decodeURIComponent(o.$id)}.html`, render({
+      path,
+      title,
+      description: subtitle || `${title} avec Asfari Voyage : vols, hôtels proches du Haram, accompagnement et assistance pendant tout le voyage.`,
+      image: "/omra/hero-makkah.jpg",
+      ogType: "product",
+      body,
+      jsonLd: [breadcrumbJsonLd([["Accueil", "/"], ["Omra", "/omra"], [title, path]])],
+    }));
+    pages.push([path, "0.7", "weekly"]);
+  }
 }
 
 // Contact

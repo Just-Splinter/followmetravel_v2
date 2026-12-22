@@ -34,6 +34,7 @@ import {
   DestinationPage,
   BookingPage,
   OmraBookingPage,
+  OmraProgramPage,
   ProfilePage,
   LegalPage,
   NotFoundPage,
@@ -287,6 +288,7 @@ export default function Starter() {
               <Route path="/sur-mesure" element={<CustomTripPage />} />
               <Route path="/omra" element={<OmraPage />} />
               <Route path="/omra/reserver/:id" element={<OmraBookingPage />} />
+              <Route path="/omra/:id" element={<OmraProgramPage />} />
               <Route path="/search" element={<SearchPage />} />
               {/* Page destination (SEO) : voyages organisés d'une destination du CMS. */}
               <Route path="/voyages-organises/:slug" element={<DestinationPage />} />

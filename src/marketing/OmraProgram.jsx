@@ -1,16 +1,13 @@
 import { Fragment } from "react";
 import { useLocale } from "./i18n";
-import { Reveal } from "./ui";
 import { useOmraMoney } from "./useOmraMoney";
 import {
   cityLabel,
   formulasByTier,
   hotelName,
   mealLabel,
-  omraMinPrice,
   omraRooms,
   omraText,
-  omraTitle,
   roomLabel,
   tierLabel,
 } from "../services/omra";
@@ -171,70 +168,18 @@ export function FlightsTable({ flights }) {
   );
 }
 
-/** Un programme Omra complet, tel que le flyer : départs, formules, vols, inclus. */
-export default function OmraProgram({ o, onBook }) {
+/**
+ * Détails d'un programme pour la page de choix : tableau des formules (hôtels +
+ * tarifs par personne), vols, inclus, remarques. Les départs ne sont pas repris
+ * ici — la date est déjà choisie à ce stade (OmraProgramPage).
+ */
+export function OmraProgramDetails({ o }) {
   const { t, locale } = useLocale();
   const money = useOmraMoney();
-  const title = omraTitle(o, locale);
-  const subtitle = omraText(o, locale, "subtitle");
   const includes = omraText(o, locale, "includes");
   const notes = omraText(o, locale, "notes");
-  const arTitle = locale !== "ar" ? o.text?.ar?.title : "";
-  const min = omraMinPrice(o);
-  const departures = (o.departures || []).filter((d) => d.from);
-  const meta = [
-    o.airline && [t("om_airline"), o.airline],
-    o.departureCity && [t("om_pk_departure"), o.departureCity],
-    o.duration && [t("om_pk_duration"), o.duration],
-  ].filter(Boolean);
-
   return (
-    <article className="om-prog">
-      <span className="om-pack-year">
-        {o.hijriYear ? `${o.hijriYear} ${t("om_hijri")} · ${o.year}` : `${t("om_title")} ${o.year}`}
-      </span>
-
-      <Reveal className="om-prog-head">
-        <div className="om-prog-titles">
-          <h3>{title}</h3>
-          {arTitle && <span className="om-pack-ar" lang="ar">{arTitle}</span>}
-          {subtitle && <p className="om-prog-sub">{subtitle}</p>}
-        </div>
-        {min > 0 && (
-          <div className="om-prog-from">
-            <span>{t("om_from")}</span>
-            <b>{money(min)}</b>
-            <i>/ {t("om_pk_pp")}</i>
-          </div>
-        )}
-      </Reveal>
-
-      {meta.length > 0 && (
-        <dl className="om-pack-meta om-prog-meta">
-          {meta.map(([k, v]) => (
-            <div key={k}>
-              <dt>{k}</dt>
-              <dd><b><bdi>{v}</bdi></b></dd>
-            </div>
-          ))}
-        </dl>
-      )}
-
-      {departures.length > 0 && (
-        <section className="om-prog-sec">
-          <h4 className="om-prog-cap">{t("om_departures")}</h4>
-          <div className="om-deps">
-            {departures.map((d) => (
-              <div className="om-dep" key={d.id}>
-                <b><DepartureDates departure={d} /></b>
-                {d.label && <span className="om-dep-label">{d.label}</span>}
-                <StaysChain departure={d} />
-              </div>
-            ))}
-          </div>
-        </section>
-      )}
-
+    <>
       {o.formulas?.length > 0 && (
         <section className="om-prog-sec">
           <h4 className="om-prog-cap">{t("om_formulas")}</h4>
@@ -282,18 +227,6 @@ export default function OmraProgram({ o, onBook }) {
           )}
         </div>
       )}
-
-      <footer className="om-prog-foot">
-        <p>{t("om_pk_note")}</p>
-        <div className="om-prog-foot-act">
-          {min > 0 && (
-            <span className="om-prog-foot-from">
-              {t("om_from")} <b>{money(min)}</b>
-            </span>
-          )}
-          <button className="om-book-btn" onClick={() => onBook(o)}>{t("om_book_prog")}</button>
-        </div>
-      </footer>
-    </article>
+    </>
   );
 }
