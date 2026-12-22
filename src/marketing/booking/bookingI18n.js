@@ -78,7 +78,7 @@ export const BOOKING_TEXT = {
     pr_empty_d: "Essayez un autre départ :",
     pr_on_request: "Disponibilité à confirmer",
     pr_cheapest: "Le moins cher",
-    pr_delta: "soit +{amount}",
+    pr_delta: "+{amount}",
     pr_family_room: "Chambre familiale",
     pr_family_room_hint: "Une seule chambre pour toute la famille : l'équipe vérifie avec l'hôtel et vous envoie le prix.",
     pr_family_room_recap: "Prix sur devis : l'équipe vérifie avec l'hôtel et vous envoie une offre. Rien à payer avant de l'accepter.",
