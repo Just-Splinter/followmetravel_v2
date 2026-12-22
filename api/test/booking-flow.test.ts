@@ -45,11 +45,11 @@ describe("lien du dossier (HMAC)", () => {
 describe("GET /v1/packages/:id/stay-options", () => {
   it("départ, groupe, cartes d'hôtel sans champ interne, compléments, acompte, pièces", async () => {
     const { svc } = setup();
-    const out = await svc.stayOptions("p1", { date: "2026-12-13", adults: "2", children: "4,1" });
+    const out = await svc.stayOptions("p1", { date: "2026-12-13", adults: "2", children: "4" });
     expect(out).toMatchObject({
       packageId: "p1", kind: "trip", mode: "sejour",
       departure: { date: "2026-12-13", to: "2026-12-20", remaining: 6, supplement: 500, guaranteed: true, closed: false },
-      pax: { adults: 2, children: [{ age: 4, band: "2–5 ans" }], infants: 1, total: 4 },
+      pax: { adults: 2, children: [{ age: 4, band: "2–5 ans" }], infants: 0, total: 3 },
       supplements: [{ id: "s1", label: "Croisière", pricePerPerson: 300, mandatory: false }],
       deposit: { percent: 30 }, balanceDaysBeforeDeparture: 15, requiredDocuments: ["passport"],
     });
@@ -62,6 +62,9 @@ describe("GET /v1/packages/:id/stay-options", () => {
     expect(Object.keys(h1.options[0]).sort()).toEqual(["breakdown", "key", "onRequest", "perPerson", "rooms", "seasonSupplement", "total"]);
     // Détail du prix pour le récapitulatif : voyageurs au prix de la chambre (pas de champ interne).
     expect(h1.options[0].breakdown.every((b: { kind: string }) => ["room", "extraBed", "child", "infant", "free"].includes(b.kind))).toBe(true);
+    // Dès deux enfants : la carte ne propose que la chambre familiale sur devis (aucune option chiffrée).
+    const famille = await svc.stayOptions("p1", { date: "2026-12-13", adults: "2", children: "4,8" });
+    expect(famille.hotels.find((h) => h.hotelId === "h1")).toMatchObject({ familyRoom: true, options: [] });
   });
   it("erreurs : voyage inconnu ou brouillon 404, départ fermé 409, date inconnue 400", async () => {
     const { svc } = setup();

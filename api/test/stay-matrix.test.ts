@@ -142,15 +142,15 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     expect(opts.map((o) => o.key)).toContain("Triple:1");
   });
 
-  it("2 adultes + 2 enfants : 2 Doubles (1 ad. + 1 enfant chacune) au tarif enfant, pas plein tarif adulte", () => {
-    const opts = withRule(FAMILLE, 2, [6, 8]);
-    const fam = opts.find((o) => o.key === "Double:2")!;
-    expect(fam).toBeTruthy();
-    // 2 adultes + 2 enfants au tarif enfant — surtout pas 4 × tarif adulte.
-    expect(fam.total).toBe(2 * 10000 + 2 * 5000);
-    expect(fam.total).not.toBe(4 * 10000);
-    expect(fam.rooms).toEqual([{ type: "Double", qty: 2, capacity: 2, label: "Double", childBeds: 2 }]);
-    expect(fam.pax).toBe(4);
+  it("2 adultes + 2 enfants : uniquement la chambre familiale sur devis (22/12), pas de répartition chiffrée", () => {
+    // Prod (chambre familiale activée) : dès 2 enfants, aucune option chiffrée, seulement le devis.
+    const card = tripCards({ ...ctx(FAMILLE, 2, [6, 8]), childBedFromAge: 5, familyRoom: true })[0];
+    expect(card).toMatchObject({ familyRoom: true, options: [] });
+    // Repli si l'agence désactive la chambre familiale : 2 Doubles au tarif enfant, jamais 4 × plein tarif adulte.
+    const fallback = withRule(FAMILLE, 2, [6, 8]).find((o) => o.key === "Double:2")!;
+    expect(fallback.total).toBe(2 * 10000 + 2 * 5000);
+    expect(fallback.total).not.toBe(4 * 10000);
+    expect(fallback.rooms).toEqual([{ type: "Double", qty: 2, capacity: 2, label: "Double", childBeds: 2 }]);
   });
 
   it("2 adultes + 1 enfant : une seule Double + lit enfant, pas de couple séparé", () => {
@@ -225,12 +225,12 @@ describe("enfants : lit à partir de 5 ans (childBedFromAge)", () => {
     expect(withRule(CONF, 2, [3, 7]).map((o) => [o.key, o.total, added(o)])).toEqual([["Double / personne:1", 3 * 9000, 1]]);
   });
 
-  it("chambre familiale sur devis : dès deux enfants, même sans chambre à prix pour le groupe", () => {
+  it("chambre familiale sur devis : dès deux enfants, uniquement le devis (pas de répartition chiffrée)", () => {
     const CONF = sejour(["Double / personne", "Triple / personne", "Single"], ["9000", "8700", "12000"]);
     const cards = (adults: number, ages: number[], familyRoom = true) => tripCards({ ...ctx(CONF, adults, ages), childBedFromAge: 5, familyRoom });
     expect(cards(2, [6])[0].familyRoom).toBe(false);
-    expect(cards(2, [6, 8])[0]).toMatchObject({ familyRoom: true });
-    expect(cards(2, [6, 8])[0].options.length).toBeGreaterThan(0);
+    // Deux enfants : la chambre familiale sur devis remplace les options chiffrées (22/12).
+    expect(cards(2, [6, 8])[0]).toMatchObject({ familyRoom: true, options: [] });
     // 1 adulte + 3 enfants qui ont leur lit : aucune chambre à prix, la carte reste pour la chambre familiale.
     expect(cards(1, [6, 8, 10])[0]).toMatchObject({ familyRoom: true, options: [] });
     // Réglage de l'agence désactivé : pas de chambre familiale.

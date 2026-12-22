@@ -20,8 +20,9 @@ export const MAX_OPTIONS = 6;
 /** Enfants au tarif enfant et bébés partagent une chambre : deux au plus par chambre. */
 export const MAX_SHARING_PER_ROOM = 2;
 /**
- * Chambre familiale sur devis (décision du gérant du 20/12/2026) : proposée sur chaque carte dès
- * deux enfants, en plus des chambres à prix fixe ; pas de prix, l'équipe le met dans son offre.
+ * Chambre familiale sur devis (décision du gérant, 20/12 puis 22/12/2026) : dès deux enfants, elle
+ * remplace les répartitions chiffrées sur chaque carte (trop de combinaisons possibles) ; pas de
+ * prix, l'équipe le met dans son offre. Un seul enfant ou moins : les chambres à prix sont proposées.
  */
 export const FAMILY_ROOM_KEY = "famille";
 export const FAMILY_ROOM_LABEL = "Chambre familiale";
@@ -295,7 +296,7 @@ export interface HotelCard {
   /** Interne : photo et description par type canonique (séjour ; un circuit change d'hôtel à chaque étape). */
   roomMedia: HotelMedia["rooms"];
   formula: string;
-  /** Chambre familiale sur devis proposée sur cette carte (FAMILY_ROOM_KEY), en plus des options à prix. */
+  /** Chambre familiale sur devis (FAMILY_ROOM_KEY) : dès deux enfants, à la place des options à prix. */
   familyRoom: boolean;
   /** Circuit : étapes dans l'ordre, avec la couverture et les étoiles de chaque hôtel (carrousel de la carte). */
   itinerary: { name: string; city: string; nights: number; stars: number | null; photo: string | null }[];
@@ -577,9 +578,12 @@ export function hotelCards(ctx: TripContext, all = false): HotelCard[] {
     for (const g of groups) {
       if (!g.stages.length) continue;
       const options = cardOptions(ctx, category, g.stages);
-      const kept = all ? options : selectOptions(options.filter((o) => !o.blocked), singlesOf(categoryRoomTypes(category)), ctx.adults);
-      // Dès deux enfants : chambre familiale sur devis, même quand aucune chambre à prix ne loge le groupe.
+      // Dès deux enfants : côté client, uniquement la chambre familiale sur devis (22/12), sans
+      // répartition chiffrée (l'équipe la chiffre dans son offre). `all` (validation d'un choix et
+      // offre de l'équipe) garde toutes les combinaisons : l'équipe choisit des chambres précises à
+      // proposer pour acceptation. Un seul enfant ou moins : les chambres à prix restent proposées.
       const familyRoom = !!ctx.familyRoom && ctx.ages.length >= FAMILY_ROOM_MIN_CHILDREN;
+      const kept = all ? options : familyRoom ? [] : selectOptions(options.filter((o) => !o.blocked), singlesOf(categoryRoomTypes(category)), ctx.adults);
       if (!kept.length && !familyRoom) continue;
       const first = g.stages[0];
       const media = first.hotelId ? ctx.media?.get(String(first.hotelId)) : undefined;
